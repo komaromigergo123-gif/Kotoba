@@ -1,0 +1,82 @@
+import * as DialogPrimitive from '@radix-ui/react-dialog';
+import { cva, type VariantProps } from 'class-variance-authority';
+import { clsx, type ClassValue } from 'clsx';
+import { twMerge } from 'tailwind-merge';
+import { X } from 'lucide-react';
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  type ButtonHTMLAttributes,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+const buttonVariants = cva('btn', {
+  variants: {
+    variant: {
+      default: 'btn-primary',
+      secondary: 'btn-secondary',
+      ghost: 'btn-ghost',
+      destructive: 'btn-danger',
+    },
+  },
+  defaultVariants: { variant: 'default' },
+});
+export function Button({
+  className,
+  variant,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>) {
+  return <button className={cn(buttonVariants({ variant }), className)} {...props} />;
+}
+export function Dialog({
+  open,
+  onOpenChange,
+  title,
+  children,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="dialog-overlay" />
+        <DialogPrimitive.Content className="dialog-content" aria-describedby={undefined}>
+          <div className="dialog-header">
+            <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
+            <DialogPrimitive.Close className="icon-button" aria-label="Close">
+              <X size={20} />
+            </DialogPrimitive.Close>
+          </div>
+          {children}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  );
+}
+export function Empty({ title, children }: { title: string; children?: ReactNode }) {
+  return (
+    <div className="empty">
+      <span className="empty-symbol">葉</span>
+      <h3>{title}</h3>
+      {children}
+    </div>
+  );
+}
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  const generatedId = useId();
+  const control = isValidElement(children) ? (children as ReactElement<{ id?: string }>) : null;
+  const id = control?.props.id ?? generatedId;
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      {control ? cloneElement(control, { id }) : children}
+    </div>
+  );
+}

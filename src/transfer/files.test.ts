@@ -1,0 +1,117 @@
+import { beforeEach, describe, it, expect } from 'vitest';
+import { db, deletePack, deleteWord } from '../db/database';
+import { starterWords } from '../domain/starter';
+import { defaultConfig, defaultSettings } from '../domain/models';
+import { startSession, submitAnswer } from '../practice/engine';
+import {
+  previewRows,
+  commitImport,
+  createBackup,
+  restoreBackup,
+  validateBackup,
+  readImport,
+  protectCsv,
+  unprotectCsv,
+} from './files';
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+  await db.settings.put(defaultSettings);
+});
+const row = {
+  japanese: '水',
+  reading: 'みず',
+  meanings: '["water"]',
+  tags: '["everyday"]',
+  packs: '["Essentials"]',
+};
+describe('transactional transfer and repository behavior', () => {
+  it('reversibly protects formula cells and literal leading apostrophes', () => {
+    for (const value of [
+      '=1+1',
+      '+SUM(A1)',
+      '-2',
+      '@x',
+      '\tvalue',
+      '\nvalue',
+      "'=literal",
+      "''quoted",
+      '水',
+      'to eat',
+      '  =1',
+    ])
+      expect(unprotectCsv(protectCsv(value))).toBe(value);
+  });
+  it('preserves words referenced by an interrupted session before its first answer', async () => {
+    await commitImport(await previewRows([row]));
+    const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+    await deleteWord(s.questions[0].targets[0].id);
+    expect((await db.words.toArray())[0].archived).toBe(true);
+    const backup = await createBackup();
+    expect(validateBackup(backup)).toEqual(backup);
+  });
+  it('validates all rows, reports spreadsheet row numbers and refuses partial import', async () => {
+    const p = await previewRows([row, { ...row, japanese: '' }]);
+    expect(p.rows[1].row).toBe(3);
+    expect(p.rows[1].kind).toBe('invalid');
+    await expect(commitImport(p)).rejects.toThrow();
+    expect(await db.words.count()).toBe(0);
+  });
+  it('conservatively flags duplicates without merging homographs', async () => {
+    await commitImport(await previewRows([row]));
+    const duplicate = await previewRows([row]);
+    expect(duplicate.rows[0].kind).toBe('duplicate');
+    expect(duplicate.rows[0].action).toBe('skip');
+    const different = await previewRows([
+      { ...row, reading: 'すい', meanings: '["Wednesday (abbreviation)"]' },
+    ]);
+    expect(different.rows[0].kind).toBe('new');
+  });
+  it('updates stable IDs while preserving attempts and immutable expected answers', async () => {
+    await db.words.bulkAdd(starterWords());
+    const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+    const q = s.questions[0];
+    await submitAnswer(s.id, q.targets[0].id, q.expected[0], { hint: false, durationMs: 5 });
+    const p = await previewRows([{ ...row, id: q.targets[0].id, meanings: '["updated meaning"]' }]);
+    expect(p.rows[0].kind).toBe('update');
+    await commitImport(p);
+    expect(await db.attempts.count()).toBe(1);
+    expect((await db.attempts.toArray())[0].expected).toEqual(q.expected);
+  });
+  it('supports CSV Unicode and JSON array round trips, including protected formula text', async () => {
+    const csv = 'japanese,reading,meanings,notes\n水,みず,"[""water"",""drinking water""]",\'=1+1';
+    const file = { name: 'words.csv', size: csv.length, text: async () => csv } as File;
+    const p = await readImport(file);
+    expect(p.rows[0].word?.meanings).toEqual(['water', 'drinking water']);
+    expect(p.rows[0].word?.notes).toBe('=1+1');
+    await commitImport(p);
+    expect((await db.words.toArray())[0].japanese).toBe('水');
+  });
+  it('validates and atomically restores full backup with actual history', async () => {
+    await commitImport(await previewRows([row]));
+    const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+    await submitAnswer(s.id, s.questions[0].targets[0].id, 'water', { hint: false, durationMs: 2 });
+    const backup = await createBackup();
+    expect(validateBackup(backup)).toEqual(backup);
+    await db.words.clear();
+    await db.attempts.clear();
+    await restoreBackup(backup);
+    expect(await db.words.count()).toBe(1);
+    expect(await db.attempts.count()).toBe(1);
+    const bad = { ...backup, attempts: [{ ...backup.attempts[0], sessionId: 'missing' }] };
+    await expect(restoreBackup(bad)).rejects.toThrow();
+    expect(await db.attempts.count()).toBe(1);
+  });
+  it('archives practiced words on deletion and removes packs without deleting vocabulary', async () => {
+    await commitImport(await previewRows([row]));
+    const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+    const id = s.questions[0].targets[0].id;
+    await submitAnswer(s.id, id, 'water', { hint: false, durationMs: 1 });
+    await deleteWord(id);
+    expect((await db.words.get(id))?.archived).toBe(true);
+    const pack = (await db.packs.toArray())[0];
+    await deletePack(pack.id);
+    expect(await db.words.count()).toBe(1);
+    expect((await db.words.get(id))?.packIds).toEqual([]);
+  });
+});

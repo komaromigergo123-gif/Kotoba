@@ -1,0 +1,113 @@
+import { test, expect, type Page } from '@playwright/test';
+async function starter(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await expect(page.getByText('60 still to discover')).toBeVisible();
+}
+async function typing(page: Page, count = 1) {
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  for (const label of await page.locator('.config-exercise').all()) {
+    const name = await label.locator('h3').textContent();
+    await label.getByRole('checkbox').setChecked(name === 'Meaning recall');
+  }
+  await page.getByLabel('Question count').fill(String(count));
+}
+test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
+test('hint usage survives reload and manual acceptance remains assisted', async ({ page }) => {
+  await starter(page);
+  await typing(page);
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Hint', exact: true }).click();
+  await page.reload();
+  await expect(page.locator('.hint')).toBeVisible();
+  await page.getByRole('textbox', { name: 'Your answer' }).fill('a legitimate alternative');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept my answer manually', exact: true }).click();
+  await expect(page.getByText('Accepted by you.', { exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
+  await expect(page.locator('.result-manual')).toBeVisible();
+});
+test('unlimited practice can be finished voluntarily and navigation abandonment saves history', async ({
+  page,
+}) => {
+  await starter(page);
+  await typing(page);
+  await page.getByLabel('Unlimited · finish whenever you like').check();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Vocabulary', exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'History', exact: true }).click();
+  await expect(page.getByText('abandoned', { exact: true })).toBeVisible();
+});
+test('packs can be created, edited, assigned, and deleted without deleting words', async ({
+  page,
+}) => {
+  await starter(page);
+  await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('button', { name: 'Create pack', exact: true }).click();
+  await page.getByLabel('Pack name').fill('My collection');
+  await page
+    .getByLabel('Description', { exact: true })
+    .fill('Testing my own vocabulary collection');
+  await page.getByRole('button', { name: 'Save pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit My collection', exact: true }).click();
+  await page.getByLabel('Pack name').fill('Renamed collection');
+  await page.getByRole('button', { name: 'Save pack', exact: true }).click();
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select 水', exact: true }).check();
+  await page.getByLabel('Bulk pack').selectOption({ label: 'Renamed collection' });
+  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  const card = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Renamed collection', exact: true }) });
+  await expect(card.getByText('1 words', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Delete Renamed collection', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Renamed collection', exact: true })).toHaveCount(
+    0,
+  );
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit 水', exact: true })).toBeVisible();
+});
+test('small collections show eligibility errors and CSV import resolves duplicates explicitly', async ({
+  page,
+}) => {
+  await page.goto('/vocabulary');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  const csv = 'japanese,reading,meanings\nねこ,ねこ,"[""cat""]"';
+  await page
+    .getByLabel('Vocabulary import file')
+    .setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
+  await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit ねこ', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .getByLabel('Vocabulary import file')
+    .setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
+  await expect(page.getByText('1 duplicate', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Import action row 2')).toHaveValue('skip');
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('needs more eligible words');
+  await expect(page.locator('.question-area')).toHaveCount(0);
+});
+test('light theme and mobile navigation retain usable layout', async ({ page }) => {
+  await starter(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByLabel('Theme', { exact: true }).selectOption('light');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole('button', { name: 'Add word', exact: true }).click();
+  await expect(page.getByLabel('Japanese written form *')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});

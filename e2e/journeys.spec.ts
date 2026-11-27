@@ -1,0 +1,236 @@
+import { test, expect, type Page } from '@playwright/test';
+import path from 'node:path';
+import type { Session, Question } from '../src/domain/models';
+test.beforeEach(async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+});
+async function starter(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
+}
+async function sessions(page: Page): Promise<Session[]> {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const r = indexedDB.open('kotoba');
+        r.onsuccess = () => {
+          const db = r.result;
+          const tx = db.transaction('sessions');
+          const get = tx.objectStore('sessions').getAll();
+          get.onsuccess = () => resolve(get.result);
+          get.onerror = () => reject(get.error);
+          tx.oncomplete = () => db.close();
+        };
+        r.onerror = () => reject(r.error);
+      }),
+  );
+}
+async function configure(page: Page, ids: string[], count = 2) {
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  for (const name of [
+    'Matching pairs',
+    'Japanese → English',
+    'English → Japanese',
+    'Meaning recall',
+    'Japanese recall',
+    'Kanji reading',
+  ]) {
+    const map: Record<string, string> = {
+      'Matching pairs': 'matching',
+      'Japanese → English': 'ja-en-choice',
+      'English → Japanese': 'en-ja-choice',
+      'Meaning recall': 'ja-en-type',
+      'Japanese recall': 'en-ja-type',
+      'Kanji reading': 'reading',
+    };
+    await page
+      .locator('.config-exercise')
+      .filter({ has: page.getByRole('heading', { name, exact: true }) })
+      .getByRole('checkbox')
+      .setChecked(ids.includes(map[name]));
+  }
+  await page.getByLabel('Question count').fill(String(count));
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
+}
+async function answerQuestion(page: Page, q: Question, resolved: string[]) {
+  if (q.exercise === 'matching') {
+    const target = q.targets.find((w) => !resolved.includes(w.id))!;
+    await page.locator('.japanese-card').filter({ hasText: target.japanese }).click();
+    const index = q.choices.findIndex((c) => c.id === target.id);
+    await page.locator('.matching-board>div').nth(1).locator('button').nth(index).click();
+  } else if (q.choices.length) {
+    const idx = q.choices.findIndex((c) => c.id === q.targets[0].id);
+    await page.keyboard.press(String(idx + 1));
+  } else {
+    await page.getByRole('textbox', { name: 'Your answer' }).fill(q.expected[0]);
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  }
+  await expect(page.locator('.feedback')).toBeVisible();
+}
+async function complete(page: Page) {
+  for (let i = 0; i < 80; i++) {
+    const active = (await sessions(page)).find((s) => s.status === 'active');
+    if (!active) break;
+    const q = active.questions[active.index];
+    if (!active.feedback) await answerQuestion(page, q, active.resolved);
+    await page
+      .locator('.feedback')
+      .getByRole('button', { name: /Next question|Continue matching|See results/ })
+      .click();
+    await expect
+      .poll(async () => {
+        const s = (await sessions(page)).find((s) => s.id === active.id);
+        return s?.status !== 'active' || !s.feedback;
+      })
+      .toBeTruthy();
+  }
+  await expect(
+    page.getByRole('heading', { name: 'A little more Japanese. All yours.' }),
+  ).toBeVisible();
+}
+test('first launch offers optional curated content without fake statistics', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('0 still to discover')).toBeVisible();
+  await starter(page);
+  await expect(page.getByText('60 still to discover')).toBeVisible();
+  await expect(page.getByText('independent answers · last 100 attempts')).toBeVisible();
+});
+test('vocabulary creation, editing, pack assignment, and detail', async ({ page }) => {
+  await page.goto('/vocabulary');
+  await page.getByRole('button', { name: 'Add word', exact: true }).click();
+  await page.getByLabel('Japanese written form *').fill('空');
+  await page.getByLabel('Kana reading *').fill('そら');
+  await page.getByLabel('English meanings · one per line *').fill('sky');
+  await page.getByRole('button', { name: 'Save word', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit 空', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit 空', exact: true }).click();
+  await page.getByLabel('English meanings · one per line *').fill('sky\nthe sky');
+  await page.getByRole('button', { name: 'Save word', exact: true }).click();
+  await expect(page.getByText('sky / the sky', { exact: true })).toBeVisible();
+  await page.locator('.word-link').click();
+  await expect(page.getByRole('heading', { name: 'Performance by skill' })).toBeVisible();
+});
+test('XLSX spreadsheet preview and transactional import', async ({ page }) => {
+  await page.goto('/vocabulary');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .getByLabel('Vocabulary import file')
+    .setInputFiles(path.resolve('examples/vocabulary.xlsx'));
+  await expect(page.getByText('2 new', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Edit 水', exact: true })).toBeVisible();
+  await page.locator('.word-link').filter({ hasText: '水' }).click();
+  await expect(page.getByText('水を飲みます。', { exact: true })).toBeVisible();
+});
+test('matching records attempts per target and completes the round', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['matching'], 6);
+  await expect(page.locator('.japanese-card')).toHaveCount(6);
+  await complete(page);
+  await expect(page.getByText('6 correct / 6 total attempts')).toBeVisible();
+});
+test('both multiple-choice variants work with keyboard controls', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['ja-en-choice', 'en-ja-choice'], 4);
+  await expect(page.locator('.answer-card')).toHaveCount(4);
+  await complete(page);
+  await expect(page.getByText('4 correct / 4 total attempts')).toBeVisible();
+});
+test('typing accepts alternatives and respects Japanese IME Enter', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['en-ja-type'], 1);
+  const input = page.getByRole('textbox', { name: 'Your answer' });
+  const s = (await sessions(page)).find((s) => s.status === 'active')!;
+  await input.fill(s.questions[0].expected[0]);
+  await input.dispatchEvent('compositionstart');
+  await input.dispatchEvent('keydown', {
+    key: 'Enter',
+    code: 'Enter',
+    keyCode: 229,
+    isComposing: true,
+    bubbles: true,
+  });
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await input.dispatchEvent('compositionend');
+  await input.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'See results' }).click();
+  await expect(page.getByText('1 correct / 1 total attempts')).toBeVisible();
+});
+test('mixed session completes and reports actual results', async ({ page }) => {
+  await starter(page);
+  await configure(
+    page,
+    ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'en-ja-type', 'reading'],
+    12,
+  );
+  await complete(page);
+  await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+  const saved = (await sessions(page))[0];
+  expect(saved.status).toBe('completed');
+  expect(saved.planned).toBe(12);
+});
+test('submitted answers resume after refresh and statistics persist', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['reading'], 2);
+  let s = (await sessions(page))[0];
+  await answerQuestion(page, s.questions[0], []);
+  await page.reload();
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await complete(page);
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+  await expect(page.locator('.skill-grid').getByText('100%', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.skill-grid').getByText('100%', { exact: true })).toBeVisible();
+});
+test('export and reimport keep learning history and full Unicode values', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['ja-en-type'], 1);
+  await complete(page);
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'XLSX', exact: true }).click();
+  const download = await downloadPromise;
+  const filepath = await download.path();
+  expect(filepath).toBeTruthy();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page
+    .getByLabel('Vocabulary import file')
+    .setInputFiles({
+      name: 'reimport.xlsx',
+      buffer: await (await import('node:fs/promises')).readFile(filepath!),
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+  await expect(page.getByText('60 unchanged', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+  await expect(page.getByText('0 incorrect · 1 total attempts')).toBeVisible();
+});
+test('full backup, explicit reset, and restore recover actual progress', async ({ page }) => {
+  await starter(page);
+  await configure(page, ['ja-en-type'], 1);
+  await complete(page);
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download full backup' }).click();
+  const download = await downloadPromise;
+  const filepath = (await download.path())!;
+  const buffer = await (await import('node:fs/promises')).readFile(filepath);
+  await page.getByRole('button', { name: 'Reset all application data' }).click();
+  await page.getByLabel('Reset confirmation').fill('RESET');
+  await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
+  await expect(page.getByText('Application data reset.', { exact: true })).toBeVisible();
+  await page
+    .getByLabel('Restore backup file')
+    .setInputFiles({ name: 'backup.json', buffer, mimeType: 'application/json' });
+  await expect(
+    page.getByText('This backup contains 60 words, 1 sessions, and 1 attempts.'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Replace data & restore' }).click();
+  await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+  await expect(page.getByText('0 incorrect · 1 total attempts')).toBeVisible();
+});

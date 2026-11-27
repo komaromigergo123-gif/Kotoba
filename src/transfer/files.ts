@@ -1,0 +1,459 @@
+import Papa from 'papaparse';
+import { z } from 'zod';
+import { db } from '../db/database';
+import {
+  wordSchema,
+  packSchema,
+  exampleSchema,
+  sessionSchema,
+  attemptSchema,
+  settingsSchema,
+  now,
+  uid,
+  english,
+  japanese,
+  type Word,
+  type Example,
+} from '../domain/models';
+export const columns = [
+  'id',
+  'japanese',
+  'reading',
+  'meanings',
+  'accepted_japanese',
+  'part_of_speech',
+  'jlpt',
+  'tags',
+  'packs',
+  'notes',
+  'source',
+  'readings',
+];
+export const sentenceColumns = [
+  'id',
+  'japanese',
+  'translation',
+  'vocabulary_ids',
+  'segments',
+  'tiles',
+];
+type Row = Record<string, string>;
+export interface PreviewRow {
+  row: number;
+  word?: Word;
+  packNames: string[];
+  kind: 'new' | 'update' | 'unchanged' | 'duplicate' | 'invalid';
+  error?: string;
+  candidates: Word[];
+  action: 'new' | 'update' | 'skip';
+  targetId?: string;
+}
+export interface Preview {
+  rows: PreviewRow[];
+  examples: Example[];
+  errors: string[];
+}
+export const protectCsv = (s: string) => (/^(?:'|[\t\r\n]|\s*[=+@-])/.test(s) ? `'${s}` : s);
+export const unprotectCsv = (s: string) =>
+  s.startsWith("'") && /^(?:'|[\t\r\n]|\s*[=+@-])/.test(s.slice(1)) ? s.slice(1) : s;
+const list = (s: string) => {
+  if (!s.trim()) return [];
+  const parsed: unknown = JSON.parse(s);
+  return z.array(z.string().trim().min(1)).parse(parsed);
+};
+const same = (a: Word, b: Word) =>
+  JSON.stringify([
+    a.japanese,
+    a.reading,
+    a.readings,
+    a.meanings,
+    a.acceptedJapanese,
+    a.partOfSpeech,
+    a.jlpt,
+    a.tags,
+    a.packIds,
+    a.notes,
+    a.source,
+  ]) ===
+  JSON.stringify([
+    b.japanese,
+    b.reading,
+    b.readings,
+    b.meanings,
+    b.acceptedJapanese,
+    b.partOfSpeech,
+    b.jlpt,
+    b.tags,
+    b.packIds,
+    b.notes,
+    b.source,
+  ]);
+export async function previewRows(rows: Row[], examples: Example[] = []): Promise<Preview> {
+  if (rows.length > 10000) throw new Error('Import limit: 10,000 vocabulary rows.');
+  const [words, packs] = await Promise.all([db.words.toArray(), db.packs.toArray()]);
+  const ids = new Set<string>();
+  const signatures = new Set<string>();
+  return {
+    examples,
+    errors: [],
+    rows: rows.map((raw, i) => {
+      const r = Object.fromEntries(
+        Object.entries(raw).map(([k, v]) => [k.trim(), String(v ?? '')]),
+      );
+      try {
+        const packNames = list(r.packs ?? '');
+        const old = words.find((w) => w.id === r.id);
+        const t = now();
+        const word = wordSchema.parse({
+          id: r.id || uid(),
+          japanese: r.japanese,
+          reading: r.reading,
+          readings: list(r.readings ?? ''),
+          meanings: list(r.meanings ?? ''),
+          acceptedJapanese: list(r.accepted_japanese ?? ''),
+          partOfSpeech: r.part_of_speech ?? '',
+          jlpt: r.jlpt ?? '',
+          notes: r.notes ?? '',
+          source: r.source ?? '',
+          tags: list(r.tags ?? ''),
+          packIds: packNames.map((n) => packs.find((p) => p.name === n)?.id ?? `pending:${n}`),
+          createdAt: old?.createdAt ?? t,
+          updatedAt: t,
+          archived: old?.archived ?? false,
+        });
+        if (r.id && ids.has(r.id)) throw new Error('Duplicate ID inside this file.');
+        ids.add(word.id);
+        const signature = JSON.stringify([
+          japanese(word.japanese),
+          japanese(word.reading),
+          word.meanings.map(english).sort(),
+        ]);
+        if (!r.id && signatures.has(signature))
+          throw new Error('Duplicate vocabulary row inside this file.');
+        signatures.add(signature);
+        const candidates = words.filter(
+          (w) =>
+            japanese(w.japanese) === japanese(word.japanese) &&
+            japanese(w.reading) === japanese(word.reading),
+        );
+        const kind = old
+          ? same(old, word)
+            ? 'unchanged'
+            : 'update'
+          : candidates.length
+            ? 'duplicate'
+            : 'new';
+        return {
+          row: i + 2,
+          word,
+          packNames,
+          kind,
+          candidates,
+          action: kind === 'duplicate' || kind === 'unchanged' ? 'skip' : old ? 'update' : 'new',
+          targetId: old?.id,
+        } satisfies PreviewRow;
+      } catch (error) {
+        return {
+          row: i + 2,
+          kind: 'invalid' as const,
+          error: error instanceof Error ? error.message : 'Invalid row',
+          candidates: [],
+          packNames: [],
+          action: 'skip' as const,
+        };
+      }
+    }),
+  };
+}
+export async function readImport(file: File): Promise<Preview> {
+  if (file.size > 10 * 1024 * 1024) throw new Error('File is too large. Maximum size is 10 MB.');
+  let rows: Row[] = [];
+  let examples: Example[] = [];
+  if (file.name.toLowerCase().endsWith('.csv')) {
+    const parsed = Papa.parse<Row>(await file.text(), {
+      header: true,
+      skipEmptyLines: 'greedy',
+      transformHeader: (h) => h.replace(/^\uFEFF/, '').trim(),
+      transform: (v) => unprotectCsv(v),
+    });
+    if (parsed.errors.length)
+      throw new Error(parsed.errors.map((e) => `Row ${(e.row ?? 0) + 2}: ${e.message}`).join('; '));
+    rows = parsed.data;
+  } else if (file.name.toLowerCase().endsWith('.xlsx')) {
+    const { default: ExcelJS } = await import('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await file.arrayBuffer());
+    const sheet = book.getWorksheet('Vocabulary');
+    if (!sheet) throw new Error('Missing Vocabulary worksheet.');
+    if (sheet.rowCount > 10001) throw new Error('Import limit: 10,000 rows.');
+    const sheetRows = (name: string) => {
+      const ws = book.getWorksheet(name);
+      if (!ws) return [];
+      if (ws.rowCount > 10001) throw new Error('Worksheet exceeds 10,000 rows.');
+      const headers = (ws.getRow(1).values as unknown[]).slice(1).map(String);
+      const result: Row[] = [];
+      ws.eachRow((row, n) => {
+        if (n === 1) return;
+        const obj: Row = {};
+        headers.forEach((h, i) => {
+          const c = row.getCell(i + 1);
+          if (c.type === ExcelJS.ValueType.Formula)
+            throw new Error(`Formula cells are not accepted (${name}, row ${n}).`);
+          obj[h] = c.text;
+        });
+        if (Object.values(obj).some(Boolean)) result.push(obj);
+      });
+      return result;
+    };
+    rows = sheetRows('Vocabulary');
+    examples = sheetRows('Sentences').map((r, i) => {
+      try {
+        return exampleSchema.parse({
+          id: r.id || uid(),
+          japanese: r.japanese,
+          translation: r.translation,
+          vocabularyIds: list(r.vocabulary_ids ?? ''),
+          segments: JSON.parse(r.segments || '[]'),
+          tiles: list(r.tiles ?? ''),
+        });
+      } catch {
+        throw new Error(
+          `Invalid Sentences row ${i + 2}. Use JSON arrays for vocabulary_ids, segments and tiles.`,
+        );
+      }
+    });
+  } else throw new Error('Choose a UTF-8 .csv or .xlsx file.');
+  if (!rows.length) throw new Error('No vocabulary rows found.');
+  const preview = await previewRows(rows, examples);
+  const validIds = new Set([
+    ...(await db.words.toArray()).map((w) => w.id),
+    ...preview.rows.flatMap((r) => (r.word ? [r.word.id] : [])),
+  ]);
+  for (const e of examples)
+    if (e.vocabularyIds.some((id) => !validIds.has(id)))
+      preview.errors.push(`Sentence ${e.id} references unknown vocabulary.`);
+  return preview;
+}
+export async function commitImport(preview: Preview) {
+  if (preview.errors.length || preview.rows.some((r) => r.kind === 'invalid'))
+    throw new Error('Resolve all invalid rows before importing.');
+  await db.transaction('rw', [db.words, db.packs, db.examples], async () => {
+    const packs = await db.packs.toArray();
+    const destinations = new Set<string>();
+    for (const row of preview.rows) {
+      if (row.action === 'skip' || !row.word) continue;
+      const old =
+        row.action === 'update' ? await db.words.get(row.targetId ?? row.word.id) : undefined;
+      if (row.action === 'update' && !old) throw new Error('Choose an existing entry to update.');
+      const packIds: string[] = [];
+      for (const name of row.packNames) {
+        let p = packs.find((p) => p.name === name);
+        if (!p) {
+          p = { id: uid(), name, description: 'Imported pack', starter: false };
+          await db.packs.add(p);
+          packs.push(p);
+        }
+        packIds.push(p.id);
+      }
+      const id = old?.id ?? row.word.id;
+      if (destinations.has(id)) throw new Error('Multiple rows resolve to the same vocabulary ID.');
+      destinations.add(id);
+      if (!old && (await db.words.get(id)))
+        throw new Error('This ID now exists. Preview the file again.');
+      await db.words.put({
+        ...row.word,
+        id,
+        packIds,
+        createdAt: old?.createdAt ?? row.word.createdAt,
+        archived: old?.archived ?? false,
+        updatedAt: now(),
+      });
+    }
+    const existingIds = new Set((await db.words.toArray()).map((w) => w.id));
+    for (const example of preview.examples) {
+      if (example.vocabularyIds.some((id) => !existingIds.has(id)))
+        throw new Error('A sentence references a skipped vocabulary entry.');
+      await db.examples.put(example);
+    }
+  });
+}
+function toRows(words: Word[], packs: { id: string; name: string }[]): Row[] {
+  return words.map((w) => ({
+    id: w.id,
+    japanese: w.japanese,
+    reading: w.reading,
+    meanings: JSON.stringify(w.meanings),
+    accepted_japanese: JSON.stringify(w.acceptedJapanese),
+    part_of_speech: w.partOfSpeech,
+    jlpt: w.jlpt,
+    tags: JSON.stringify(w.tags),
+    packs: JSON.stringify(
+      w.packIds.map((id) => packs.find((p) => p.id === id)?.name).filter(Boolean),
+    ),
+    notes: w.notes,
+    source: w.source,
+    readings: JSON.stringify(w.readings),
+  }));
+}
+export function download(data: BlobPart, name: string, type: string) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+export async function exportVocabulary(format: 'csv' | 'xlsx', template = false) {
+  const [words, packs, examples] = await Promise.all([
+    db.words.toArray(),
+    db.packs.toArray(),
+    db.examples.toArray(),
+  ]);
+  const rows = template ? [] : toRows(words, packs);
+  if (format === 'csv') {
+    const safe = rows.map((r) =>
+      Object.fromEntries(Object.entries(r).map(([k, v]) => [k, protectCsv(v)])),
+    );
+    download(
+      '\uFEFF' +
+        Papa.unparse({ fields: columns, data: safe.map((r) => columns.map((c) => r[c] ?? '')) }),
+      'kotoba-vocabulary.csv',
+      'text/csv;charset=utf-8',
+    );
+    return;
+  }
+  const { default: ExcelJS } = await import('exceljs');
+  const book = new ExcelJS.Workbook();
+  const sheet = book.addWorksheet('Vocabulary');
+  sheet.columns = columns.map((key) => ({ header: key, key, width: key === 'meanings' ? 40 : 22 }));
+  rows.forEach((r) => sheet.addRow(r));
+  const sentences = book.addWorksheet('Sentences');
+  sentences.columns = sentenceColumns.map((key) => ({ header: key, key, width: 30 }));
+  if (!template)
+    examples.forEach((e) =>
+      sentences.addRow({
+        id: e.id,
+        japanese: e.japanese,
+        translation: e.translation,
+        vocabulary_ids: JSON.stringify(e.vocabularyIds),
+        segments: JSON.stringify(e.segments),
+        tiles: JSON.stringify(e.tiles ?? []),
+      }),
+    );
+  const instructions = book.addWorksheet('Instructions');
+  instructions.columns = [
+    { header: 'Column', key: 'column', width: 24 },
+    { header: 'Format / example', key: 'description', width: 100 },
+  ];
+  const descriptions: Record<string, string> = {
+    id: 'Optional stable ID. Exported IDs update the same word without changing history.',
+    japanese: 'Required written form: 食べる',
+    reading: 'Required primary kana reading: たべる',
+    meanings: 'Required JSON array: ["to eat","eat"]',
+    accepted_japanese: 'JSON array of explicitly accepted variants: []',
+    readings: 'JSON array of alternate kana readings: []',
+    part_of_speech: 'Optional: noun, verb, adjective, etc.',
+    jlpt: 'Optional N1, N2, N3, N4, or N5',
+    tags: 'JSON array: ["everyday"]',
+    packs: 'JSON array of pack names: ["Everyday"]',
+    notes: 'Optional plain text',
+    source: 'Optional plain text',
+  };
+  columns.forEach((c) => instructions.addRow({ column: c, description: descriptions[c] }));
+  instructions.addRow({
+    column: 'Sentences',
+    description:
+      'vocabulary_ids: JSON array of stable vocabulary IDs. segments: [{"text":"水","blank":true,"acceptedAnswers":["水"]}]. tiles: JSON string array. No inferred segmentation.',
+  });
+  for (const s of [sheet, sentences, instructions]) {
+    s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    s.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF6554C0' } };
+    s.views = [{ state: 'frozen', ySplit: 1 }];
+  }
+  download(
+    await book.xlsx.writeBuffer(),
+    template ? 'kotoba-template.xlsx' : 'kotoba-vocabulary.xlsx',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  );
+}
+export const backupSchema = z.object({
+  format: z.literal('kotoba'),
+  version: z.literal(1),
+  exportedAt: z.string(),
+  words: z.array(wordSchema).max(100000),
+  packs: z.array(packSchema),
+  examples: z.array(exampleSchema),
+  sessions: z.array(sessionSchema),
+  attempts: z.array(attemptSchema),
+  settings: z.array(settingsSchema),
+  metadata: z.array(z.object({ key: z.string(), value: z.string() })),
+});
+export type Backup = z.infer<typeof backupSchema>;
+export async function createBackup(): Promise<Backup> {
+  return db.transaction('r', db.tables, async () => ({
+    format: 'kotoba' as const,
+    version: 1 as const,
+    exportedAt: now(),
+    words: await db.words.toArray(),
+    packs: await db.packs.toArray(),
+    examples: await db.examples.toArray(),
+    sessions: await db.sessions.toArray(),
+    attempts: await db.attempts.toArray(),
+    settings: await db.settings.toArray(),
+    metadata: await db.metadata.toArray(),
+  }));
+}
+export function validateBackup(input: unknown) {
+  const b = backupSchema.parse(input);
+  for (const key of ['words', 'packs', 'examples', 'sessions', 'attempts', 'settings'] as const) {
+    const ids = b[key].map((r) => r.id);
+    if (new Set(ids).size !== ids.length) throw new Error(`Duplicate IDs in ${key}.`);
+  }
+  if (new Set(b.metadata.map((r) => r.key)).size !== b.metadata.length)
+    throw new Error('Duplicate metadata keys.');
+  const words = new Set(b.words.map((w) => w.id));
+  const packs = new Set(b.packs.map((p) => p.id));
+  const sessions = new Map(b.sessions.map((s) => [s.id, s]));
+  if (b.sessions.filter((s) => s.status === 'active').length > 1)
+    throw new Error('Backup contains multiple active sessions.');
+  if (b.words.some((w) => w.packIds.some((id) => !packs.has(id))))
+    throw new Error('Unknown pack reference.');
+  if (b.examples.some((e) => e.vocabularyIds.some((id) => !words.has(id))))
+    throw new Error('Unknown sentence vocabulary reference.');
+  for (const s of b.sessions) {
+    if (
+      s.index >= s.questions.length ||
+      s.questions.some((q) => q.targets.some((w) => !words.has(w.id)))
+    )
+      throw new Error('Invalid session question reference.');
+    if (s.resolved.some((id) => !s.questions[s.index].targets.some((w) => w.id === id)))
+      throw new Error('Invalid resolved target.');
+  }
+  for (const a of b.attempts) {
+    const s = sessions.get(a.sessionId);
+    if (
+      !words.has(a.vocabularyId) ||
+      !s?.questions.some(
+        (q) => q.id === a.questionId && q.targets.some((w) => w.id === a.vocabularyId),
+      )
+    )
+      throw new Error('Invalid attempt reference.');
+  }
+  for (const s of b.sessions)
+    if (s.feedback && !b.attempts.some((a) => a.id === s.feedback?.id))
+      throw new Error('Missing feedback attempt.');
+  return b;
+}
+export async function restoreBackup(input: unknown) {
+  const b = validateBackup(input);
+  await db.transaction('rw', db.tables, async () => {
+    for (const t of db.tables) await t.clear();
+    await db.words.bulkAdd(b.words);
+    await db.packs.bulkAdd(b.packs);
+    await db.examples.bulkAdd(b.examples);
+    await db.sessions.bulkAdd(b.sessions);
+    await db.attempts.bulkAdd(b.attempts);
+    await db.settings.bulkAdd(b.settings);
+    await db.metadata.bulkAdd(b.metadata);
+  });
+}

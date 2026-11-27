@@ -1,0 +1,65 @@
+# Dependencies, build output, and caches
+node_modules/
+dist/
+build/
+.npm-cache/
+.npm/
+.vite/
+*.tsbuildinfo
+
+# Generated test reports, screenshots, and browser profiles
+test-results/
+playwright-report/
+blob-report/
+coverage/
+artifacts/
+.playwright/
+playwright/.auth/
+chrome-profile/
+browser-profile/
+
+# Local credentials and secrets (safe examples may be committed)
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+.aws/
+.ssh/
+
+# Personal vocabulary exports, backups, and local data
+kotoba-backup*.json
+kotoba-vocabulary.csv
+kotoba-vocabulary.xlsx
+backups/
+exports/
+personal-data/
+local-data/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+
+# Temporary files and machine-specific editor settings
+*.log
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+~$*
+tmp/
+temp/
+.cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

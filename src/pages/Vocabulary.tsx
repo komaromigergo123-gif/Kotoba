@@ -1,0 +1,491 @@
+import { useState } from 'react';
+import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
+import { useApp } from '../app/context';
+import { Button, Dialog, Field, Empty } from '../components/ui';
+import { now, uid, wordSchema, type Word } from '../domain/models';
+import { db, saveWord, deleteWord } from '../db/database';
+import { wordMetrics, percent } from '../analytics/metrics';
+import { ImportDialog } from '../transfer/ImportDialog';
+import { exportVocabulary } from '../transfer/files';
+const lines = (s: string) =>
+  s
+    .split('\n')
+    .map((v) => v.trim())
+    .filter(Boolean);
+export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }) {
+  const { packs, run } = useApp();
+  const [selected, setSelected] = useState(word?.packIds ?? []);
+  const [error, setError] = useState('');
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = new FormData(e.currentTarget);
+        const get = (s: string) => String(f.get(s) ?? '');
+        try {
+          const t = now();
+          const next = wordSchema.parse({
+            id: word?.id ?? uid(),
+            japanese: get('japanese'),
+            reading: get('reading'),
+            readings: lines(get('readings')),
+            meanings: lines(get('meanings')),
+            acceptedJapanese: lines(get('variants')),
+            partOfSpeech: get('pos'),
+            jlpt: get('jlpt'),
+            notes: get('notes'),
+            source: get('source'),
+            tags: get('tags')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+            packIds: selected,
+            createdAt: word?.createdAt ?? t,
+            updatedAt: t,
+            archived: word?.archived ?? false,
+          });
+          void run(async () => {
+            await saveWord(next);
+            onClose();
+          });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Invalid vocabulary.');
+        }
+      }}
+      className="form-grid"
+    >
+      <Field label="Japanese written form *">
+        <input name="japanese" required defaultValue={word?.japanese} lang="ja" />
+      </Field>
+      <Field label="Kana reading *">
+        <input name="reading" required defaultValue={word?.reading} lang="ja" />
+      </Field>
+      <Field label="English meanings · one per line *">
+        <textarea name="meanings" required defaultValue={word?.meanings.join('\n')} />
+      </Field>
+      <Field label="Accepted Japanese variants · one per line">
+        <textarea name="variants" defaultValue={word?.acceptedJapanese.join('\n')} />
+      </Field>
+      <Field label="Alternate readings · one per line">
+        <textarea name="readings" defaultValue={word?.readings.join('\n')} />
+      </Field>
+      <Field label="Part of speech">
+        <input name="pos" defaultValue={word?.partOfSpeech} placeholder="noun, verb, adjective…" />
+      </Field>
+      <Field label="JLPT level">
+        <select name="jlpt" defaultValue={word?.jlpt}>
+          <option value="">Unspecified</option>
+          {['N5', 'N4', 'N3', 'N2', 'N1'].map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Tags · comma separated">
+        <input name="tags" defaultValue={word?.tags.join(', ')} />
+      </Field>
+      <Field label="Source">
+        <input name="source" defaultValue={word?.source} />
+      </Field>
+      <Field label="Notes">
+        <textarea name="notes" defaultValue={word?.notes} />
+      </Field>
+      <fieldset className="full">
+        <legend>Packs</legend>
+        <div className="checks">
+          {packs.map((p) => (
+            <label key={p.id}>
+              <input
+                type="checkbox"
+                checked={selected.includes(p.id)}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id),
+                  )
+                }
+              />
+              {p.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {error && <p className="error full">{error}</p>}
+      <div className="dialog-actions full">
+        <Button type="button" variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit">Save word</Button>
+      </div>
+    </form>
+  );
+}
+export function VocabularyPage() {
+  const { words, packs, attempts, examples, run, notify } = useApp();
+  const [search, setSearch] = useState('');
+  const [pack, setPack] = useState('');
+  const [tag, setTag] = useState('');
+  const [level, setLevel] = useState('');
+  const [pos, setPos] = useState('');
+  const [status, setStatus] = useState('');
+  const [sort, setSort] = useState('japanese');
+  const [archived, setArchived] = useState(false);
+  const [form, setForm] = useState<Word | 'new' | null>(null);
+  const [detail, setDetail] = useState<Word | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [bulkPack, setBulkPack] = useState('');
+  const metrics = new Map(
+    words.map((w) => [w.id, wordMetrics(attempts.filter((a) => a.vocabularyId === w.id))]),
+  );
+  const filtered = words
+    .filter(
+      (w) =>
+        w.archived === archived &&
+        (!pack || w.packIds.includes(pack)) &&
+        (!tag || w.tags.includes(tag)) &&
+        (!level || w.jlpt === level) &&
+        (!pos || w.partOfSpeech === pos) &&
+        (!status || metrics.get(w.id)?.status === status) &&
+        `${w.japanese} ${w.reading} ${w.meanings.join(' ')} ${w.notes}`
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+    )
+    .sort((a, b) => {
+      const ma = metrics.get(a.id)!,
+        mb = metrics.get(b.id)!;
+      return sort === 'english'
+        ? a.meanings[0].localeCompare(b.meanings[0])
+        : sort === 'accuracy'
+          ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
+          : sort === 'attempts'
+            ? mb.count - ma.count
+            : sort === 'last'
+              ? (mb.last ?? '').localeCompare(ma.last ?? '')
+              : a.japanese.localeCompare(b.japanese, 'ja');
+    });
+  return (
+    <>
+      <div className="page-heading heading-actions">
+        <div>
+          <div className="eyebrow">YOUR WORD COLLECTION</div>
+          <h1>Vocabulary</h1>
+          <p>Make room for the words that matter to you.</p>
+        </div>
+        <Button onClick={() => setForm('new')}>
+          <Plus size={17} />
+          Add word
+        </Button>
+      </div>
+      <div className="toolbar">
+        <div className="search">
+          <Search size={18} />
+          <input
+            aria-label="Search vocabulary"
+            placeholder="Search Japanese, reading, or meaning…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <Button variant="secondary" onClick={() => setImporting(true)}>
+          <Upload size={16} />
+          Import
+        </Button>
+        <Button variant="secondary" onClick={() => run(() => exportVocabulary('xlsx'))}>
+          <Download size={16} />
+          XLSX
+        </Button>
+        <Button variant="secondary" onClick={() => run(() => exportVocabulary('csv'))}>
+          CSV
+        </Button>
+      </div>
+      <div className="filters">
+        <select aria-label="Filter pack" value={pack} onChange={(e) => setPack(e.target.value)}>
+          <option value="">All packs</option>
+          {packs.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Filter tag" value={tag} onChange={(e) => setTag(e.target.value)}>
+          <option value="">All tags</option>
+          {[...new Set(words.flatMap((w) => w.tags))].sort().map((t) => (
+            <option key={t}>{t}</option>
+          ))}
+        </select>
+        <select aria-label="Filter level" value={level} onChange={(e) => setLevel(e.target.value)}>
+          <option value="">All levels</option>
+          {['N5', 'N4', 'N3', 'N2', 'N1'].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter part of speech"
+          value={pos}
+          onChange={(e) => setPos(e.target.value)}
+        >
+          <option value="">All parts of speech</option>
+          {[...new Set(words.map((w) => w.partOfSpeech))].filter(Boolean).map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          <option value="">All learning statuses</option>
+          {['Unpracticed', 'Learning', 'Struggling', 'Familiar', 'Strong'].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+        <select aria-label="Sort vocabulary" value={sort} onChange={(e) => setSort(e.target.value)}>
+          {[
+            ['japanese', 'Japanese'],
+            ['english', 'English'],
+            ['accuracy', 'Accuracy · lowest first'],
+            ['attempts', 'Most attempts'],
+            ['last', 'Last practiced'],
+          ].map(([v, t]) => (
+            <option key={v} value={v}>
+              {t}
+            </option>
+          ))}
+        </select>
+        <label>
+          <input
+            type="checkbox"
+            checked={archived}
+            onChange={(e) => setArchived(e.target.checked)}
+          />
+          Archived
+        </label>
+      </div>
+      {selected.length > 0 && (
+        <div className="bulk">
+          <span>{selected.length} selected</span>
+          <select
+            aria-label="Bulk pack"
+            value={bulkPack}
+            onChange={(e) => setBulkPack(e.target.value)}
+          >
+            <option value="">Assign to pack…</option>
+            {packs.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <Button
+            disabled={!bulkPack}
+            onClick={() =>
+              run(async () => {
+                await db.transaction('rw', db.words, async () => {
+                  for (const id of selected) {
+                    const w = await db.words.get(id);
+                    if (w)
+                      await saveWord({ ...w, packIds: [...new Set([...w.packIds, bulkPack])] });
+                  }
+                });
+                setSelected([]);
+                notify('Pack assigned.');
+              })
+            }
+          >
+            Assign
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (confirm(`Archive ${selected.length} selected words?`))
+                void run(async () => {
+                  await db.words
+                    .where('id')
+                    .anyOf(selected)
+                    .modify({ archived: true, updatedAt: now() });
+                  setSelected([]);
+                });
+            }}
+          >
+            Archive selected
+          </Button>
+          <Button variant="ghost" onClick={() => setSelected([])}>
+            Clear
+          </Button>
+        </div>
+      )}
+      <div className="panel table-panel">
+        <div className="table-caption">
+          {filtered.length} words <span>Progress belongs to each word, across all its packs.</span>
+        </div>
+        {filtered.length ? (
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>
+                    <input
+                      aria-label="Select all visible"
+                      type="checkbox"
+                      checked={filtered.every((w) => selected.includes(w.id))}
+                      onChange={(e) =>
+                        setSelected(e.target.checked ? filtered.map((w) => w.id) : [])
+                      }
+                    />
+                  </th>
+                  <th>Japanese</th>
+                  <th>Meaning</th>
+                  <th>Learning status</th>
+                  <th>Accuracy</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((w) => {
+                  const m = metrics.get(w.id)!;
+                  return (
+                    <tr key={w.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${w.japanese}`}
+                          checked={selected.includes(w.id)}
+                          onChange={(e) =>
+                            setSelected(
+                              e.target.checked
+                                ? [...selected, w.id]
+                                : selected.filter((id) => id !== w.id),
+                            )
+                          }
+                        />
+                      </td>
+                      <td>
+                        <button className="word-link" onClick={() => setDetail(w)} lang="ja">
+                          {w.japanese}
+                          <small>{w.reading}</small>
+                        </button>
+                      </td>
+                      <td>
+                        {w.meanings.join(' / ')}
+                        <small>{w.tags.join(' · ')}</small>
+                      </td>
+                      <td>
+                        <span className={`status status-${m.status.toLowerCase()}`}>
+                          {m.status}
+                        </span>
+                      </td>
+                      <td>
+                        {percent(m.accuracy)}
+                        <small>{m.count} attempts</small>
+                      </td>
+                      <td>
+                        <div className="row-actions">
+                          <button aria-label={`Edit ${w.japanese}`} onClick={() => setForm(w)}>
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            aria-label={`${w.archived ? 'Unarchive' : 'Archive'} ${w.japanese}`}
+                            onClick={() => {
+                              if (confirm(`${w.archived ? 'Unarchive' : 'Archive'} ${w.japanese}?`))
+                                void run(() => saveWord({ ...w, archived: !w.archived }));
+                            }}
+                          >
+                            <Archive size={16} />
+                          </button>
+                          <button
+                            aria-label={`Delete ${w.japanese}`}
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  `Delete ${w.japanese}? Words with practice history will be archived to preserve results.`,
+                                )
+                              )
+                                void run(() => deleteWord(w.id));
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No words here yet">
+            <p>Add a word, import a spreadsheet, or adjust your filters.</p>
+          </Empty>
+        )}
+      </div>
+      <Dialog
+        open={!!form}
+        onOpenChange={() => setForm(null)}
+        title={form === 'new' ? 'Add a word' : 'Edit word'}
+      >
+        {form && (
+          <WordForm word={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
+        )}
+      </Dialog>
+      <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="A closer look">
+        {detail && (
+          <div className="word-detail">
+            <h2 lang="ja">{detail.japanese}</h2>
+            <p>
+              {detail.reading}
+              {detail.readings.length ? ` / ${detail.readings.join(' / ')}` : ''}
+            </p>
+            <h3>{detail.meanings.join(' / ')}</h3>
+            <p>
+              {detail.partOfSpeech} {detail.jlpt}
+            </p>
+            <p>{detail.notes}</p>
+            <p className="muted">Source: {detail.source || 'Not specified'}</p>
+            <h3>Example sentences</h3>
+            {examples
+              .filter((e) => e.vocabularyIds.includes(detail.id))
+              .map((e) => (
+                <blockquote key={e.id}>
+                  <p lang="ja">{e.japanese}</p>
+                  <p>{e.translation}</p>
+                </blockquote>
+              ))}
+            {!examples.some((e) => e.vocabularyIds.includes(detail.id)) && (
+              <p className="muted">
+                No examples yet. Add explicit sentences through the spreadsheet template.
+              </p>
+            )}
+            <h3>Performance by skill</h3>
+            {Object.entries(metrics.get(detail.id)!.bySkill).map(([skill, a]) => (
+              <p key={skill}>
+                {skill}:{' '}
+                {a.length
+                  ? `${percent(wordMetrics(a).accuracy)} · ${a.length} recent attempts`
+                  : 'Unknown · no attempts'}
+              </p>
+            ))}
+            <h3>Recent attempts</h3>
+            {attempts
+              .filter((a) => a.vocabularyId === detail.id)
+              .slice(-20)
+              .reverse()
+              .map((a) => (
+                <div className="review-row" key={a.id}>
+                  <span>
+                    {a.exercise}
+                    <small>{new Date(a.timestamp).toLocaleString()}</small>
+                  </span>
+                  <span>{a.answer || '—'}</span>
+                  <span>
+                    {a.result}
+                    {a.hint ? ' · hint' : ''}
+                  </span>
+                </div>
+              ))}
+          </div>
+        )}
+      </Dialog>
+      <ImportDialog open={importing} onClose={() => setImporting(false)} />
+    </>
+  );
+}

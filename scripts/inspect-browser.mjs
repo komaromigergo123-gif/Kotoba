@@ -1,0 +1,102 @@
+import { chromium } from '@playwright/test';
+import { mkdir, writeFile } from 'node:fs/promises';
+await mkdir('artifacts', { recursive: true });
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const context = await browser.newContext({ viewport: { width: 1440, height: 1100 } });
+const page = await context.newPage();
+page.on('dialog', (dialog) => dialog.accept());
+const errors = [];
+const consoleErrors = [];
+const externalRequests = [];
+await context.route('**/*', (route) => {
+  if (new URL(route.request().url()).hostname === '127.0.0.1') return route.continue();
+  externalRequests.push(route.request().url());
+  return route.abort();
+});
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => {
+  if (m.type() === 'error') consoleErrors.push(m.text());
+});
+await page.goto('http://127.0.0.1:4173');
+await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+await page.getByText('60 still to discover', { exact: true }).waitFor();
+const layouts = [];
+for (const route of ['', 'vocabulary', 'packs', 'practice', 'statistics', 'history', 'settings']) {
+  await page.goto(`http://127.0.0.1:4173/${route}`);
+  await page.locator('h1').waitFor();
+  await page.screenshot({ path: `artifacts/${route || 'home'}-desktop.png`, fullPage: true });
+  layouts.push({
+    route,
+    width: 1440,
+    overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  });
+}
+await page.setViewportSize({ width: 390, height: 844 });
+for (const route of ['', 'vocabulary', 'practice', 'statistics', 'settings']) {
+  await page.goto(`http://127.0.0.1:4173/${route}`);
+  await page.locator('h1').waitFor();
+  await page.screenshot({ path: `artifacts/${route || 'home'}-mobile.png`, fullPage: true });
+  layouts.push({
+    route,
+    width: 390,
+    overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+  });
+}
+await page.setViewportSize({ width: 1440, height: 1100 });
+await page.goto('http://127.0.0.1:4173/practice');
+for (const label of await page.locator('.config-exercise').all()) {
+  await label
+    .getByRole('checkbox')
+    .setChecked((await label.locator('h3').textContent()) === 'Matching pairs');
+}
+await page.getByLabel('Question count').fill('6');
+await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+await page.locator('.matching-board').waitFor();
+await page.screenshot({ path: 'artifacts/matching-desktop.png', fullPage: true });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.screenshot({ path: 'artifacts/matching-mobile.png', fullPage: true });
+layouts.push({
+  route: 'practice/active-matching',
+  width: 390,
+  overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+});
+await page.locator('.japanese-card').first().click();
+await page.locator('.matching-board>div').nth(1).locator('button').first().click();
+await page.locator('.feedback').waitFor();
+await page.screenshot({ path: 'artifacts/feedback-mobile.png', fullPage: true });
+await page.getByRole('button', { name: 'Exit', exact: true }).click();
+await page.getByRole('heading', { name: 'A little more Japanese. All yours.' }).waitFor();
+await page.screenshot({ path: 'artifacts/results-mobile.png', fullPage: true });
+await page.setViewportSize({ width: 1440, height: 1100 });
+await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+await page.locator('.chart').first().waitFor();
+await page.screenshot({ path: 'artifacts/statistics-with-data.png', fullPage: true });
+await page.getByRole('link', { name: 'History', exact: true }).click();
+await page.getByRole('button', { name: 'Review', exact: true }).waitFor();
+await page.screenshot({ path: 'artifacts/history-with-data.png', fullPage: true });
+await page.getByRole('link', { name: 'Settings', exact: true }).click();
+await page.getByLabel('Theme', { exact: true }).selectOption('light');
+await page.locator('html[data-theme=light]').waitFor();
+await page.screenshot({ path: 'artifacts/settings-light.png', fullPage: true });
+await page.reload();
+await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
+await page.getByRole('link', { name: 'Home', exact: true }).click();
+await page.getByRole('button', { name: 'Quick practice', exact: true }).waitFor();
+await writeFile(
+  'artifacts/browser-checks.json',
+  JSON.stringify(
+    { errors, consoleErrors, layouts, externalRequests, externalNetworkBlocked: true },
+    null,
+    2,
+  ),
+);
+console.log(
+  JSON.stringify({
+    errors,
+    consoleErrors,
+    layouts,
+    externalRequests,
+    externalNetworkBlocked: true,
+  }),
+);
+await browser.close();

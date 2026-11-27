@@ -1,0 +1,325 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+  LineChart,
+  Line,
+} from 'recharts';
+import { useApp } from '../app/context';
+import { Button, Empty, Dialog } from '../components/ui';
+import { percent, rate, wordMetrics, summarize } from '../analytics/metrics';
+import { exercises } from '../practice/exercises';
+import { AttemptReview } from './Practice';
+import { defaultConfig, type Session } from '../domain/models';
+import { startSession } from '../practice/engine';
+export function StatisticsPage() {
+  const { words, attempts, sessions } = useApp();
+  const active = words.filter((w) => !w.archived);
+  const practiced = active.filter((w) => attempts.some((a) => a.vocabularyId === w.id)).length;
+  const summary = summarize(attempts);
+  const ranking = active
+    .map((w) => ({ w, m: wordMetrics(attempts.filter((a) => a.vocabularyId === w.id)) }))
+    .filter((v) => v.m.count > 0)
+    .sort((a, b) => (a.m.accuracy ?? 0) - (b.m.accuracy ?? 0));
+  const history = [...sessions]
+    .filter((s) => s.status === 'completed')
+    .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+    .slice(-30)
+    .map((s, i) => ({
+      name: String(i + 1),
+      accuracy: Math.round((rate(attempts.filter((a) => a.sessionId === s.id)) ?? 0) * 100),
+      date: new Date(s.startedAt).toLocaleString(),
+    }));
+  const chart = exercises
+    .map((e) => ({
+      name: e.name,
+      accuracy: Math.round((rate(attempts.filter((a) => a.exercise === e.id)) ?? 0) * 100),
+      attempts: attempts.filter((a) => a.exercise === e.id).length,
+    }))
+    .filter((e) => e.attempts);
+  return (
+    <>
+      <div className="page-heading">
+        <div className="eyebrow">THE CONNECTIONS YOU’RE MAKING</div>
+        <h1>Your learning, in perspective.</h1>
+        <p>A reflection of your practice. No countdowns, decay, or expectations.</p>
+      </div>
+      <div className="metrics-grid">
+        <div>
+          <span>Vocabulary</span>
+          <strong>{active.length}</strong>
+          <small>
+            {practiced} practiced · {active.length - practiced} unpracticed
+          </small>
+        </div>
+        <div>
+          <span>Independent answers</span>
+          <strong>{summary.correct}</strong>
+          <small>
+            {summary.incorrect} incorrect · {summary.total} total attempts
+          </small>
+        </div>
+        <div>
+          <span>Overall accuracy</span>
+          <strong>{percent(summary.accuracy)}</strong>
+          <small>
+            {summary.skipped} skipped · {summary.assisted} assisted
+          </small>
+        </div>
+      </div>
+      <div className="skill-grid">
+        {(['recognition', 'recall', 'reading'] as const).map((skill) => {
+          const a = attempts.filter((a) => a.skill === skill);
+          return (
+            <div className="panel" key={skill}>
+              <span className="eyebrow">{skill.toUpperCase()}</span>
+              <h2 className="skill-score">{percent(rate(a))}</h2>
+              <p>
+                {a.length} attempts ·{' '}
+                {skill === 'recognition'
+                  ? 'Matching & multiple choice'
+                  : skill === 'recall'
+                    ? 'Independent typing challenges'
+                    : 'Kana reading challenges'}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      {attempts.length ? (
+        <>
+          <div className="chart-grid">
+            <section className="panel">
+              <h2>Accuracy by exercise</h2>
+              <p className="muted">Independent correct / all attempts</p>
+              <div className="chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={chart} layout="vertical" margin={{ left: 10, right: 20 }}>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                    <XAxis type="number" domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+                    <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 12 }} />
+                    <Tooltip
+                      contentStyle={{
+                        background: 'var(--panel)',
+                        border: '1px solid var(--border)',
+                        color: 'var(--text)',
+                      }}
+                    />
+                    <Bar dataKey="accuracy" fill="#9480ee" radius={[0, 5, 5, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+            <section className="panel">
+              <h2>Practice over time</h2>
+              <p className="muted">Your last 30 completed sessions, in order</p>
+              {history.length ? (
+                <div className="chart">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={history} margin={{ left: -20, right: 12, top: 10 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="name" />
+                      <YAxis domain={[0, 100]} tickFormatter={(v) => `${v}%`} />
+                      <Tooltip
+                        labelFormatter={(_, payload) => payload[0]?.payload.date ?? ''}
+                        contentStyle={{
+                          background: 'var(--panel)',
+                          border: '1px solid var(--border)',
+                          color: 'var(--text)',
+                        }}
+                      />
+                      <Line dataKey="accuracy" stroke="#a28df5" strokeWidth={2} dot={{ r: 4 }} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <Empty title="Complete a session to see the story" />
+              )}
+            </section>
+          </div>
+          <div className="bottom-grid">
+            {[
+              ['Words to explore again', ranking.slice(0, 8)],
+              ['Your strongest connections', [...ranking].reverse().slice(0, 8)],
+            ].map(([title, rows]) => (
+              <section className="panel" key={String(title)}>
+                <h2>{String(title)}</h2>
+                {(rows as typeof ranking).map(({ w, m }) => (
+                  <div className="review-row" key={w.id}>
+                    <span lang="ja">
+                      {w.japanese}
+                      <small>{w.meanings[0]}</small>
+                    </span>
+                    <span>
+                      {m.status}
+                      <small>{m.count} attempts</small>
+                    </span>
+                    <strong>{percent(m.accuracy)}</strong>
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
+        </>
+      ) : (
+        <Empty title="Your story hasn’t been written yet">
+          <p>Try a practice session. Your real answers will appear here.</p>
+          <Link to="/practice">Start exploring</Link>
+        </Empty>
+      )}
+      <details className="panel methodology">
+        <summary>How learning statuses work</summary>
+        <p>
+          Each skill uses its most recent 20 attempts per word, regardless of age. Untested skills
+          are unknown. Hints, reveals, skips, and manual overrides count in the denominator but
+          never as independently correct.
+        </p>
+        <p>
+          Unpracticed: no attempts. Struggling: at least two errors and below 50% independent
+          accuracy. Familiar: at least 5 recent attempts and 75% accuracy. Strong: at least 12
+          recent attempts, 85% accuracy, evidence from at least two skills, and at least 6
+          independently correct recall answers with 85% recall accuracy. All other practiced words
+          are Learning.
+        </p>
+        <p>
+          Weak Words selects practiced words with at least two errors and under 75% recent
+          independent accuracy. These are descriptive performance categories, not probabilities of
+          remembering a word.
+        </p>
+      </details>
+    </>
+  );
+}
+export function HistoryPage() {
+  const { sessions, attempts, run } = useApp();
+  const [selected, setSelected] = useState<Session | null>(null);
+  const navigate = useNavigate();
+  const finished = sessions
+    .filter((s) => s.status !== 'active')
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  return (
+    <>
+      <div className="page-heading">
+        <div className="eyebrow">LITTLE MOMENTS, REAL CONNECTIONS</div>
+        <h1>Practice history</h1>
+        <p>Every session has a story. Take a closer look at yours.</p>
+      </div>
+      {finished.length ? (
+        <div className="panel table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Session</th>
+                <th>Configuration</th>
+                <th>Duration</th>
+                <th>Performance</th>
+                <th>Review</th>
+              </tr>
+            </thead>
+            <tbody>
+              {finished.map((s) => {
+                const a = attempts.filter((a) => a.sessionId === s.id);
+                const m = summarize(a);
+                const duration = Math.round(
+                  (Date.parse(s.endedAt ?? s.startedAt) - Date.parse(s.startedAt)) / 1000,
+                );
+                return (
+                  <tr key={s.id}>
+                    <td>
+                      {new Date(s.startedAt).toLocaleString()}
+                      <small>{s.status}</small>
+                    </td>
+                    <td>
+                      {s.config.exercises
+                        .map((id) => exercises.find((e) => e.id === id)?.name)
+                        .join(', ')}
+                      <small>
+                        {s.config.selection} ·{' '}
+                        {s.config.unlimited ? 'unlimited' : `${s.config.count} questions`} ·{' '}
+                        {s.config.packIds.length
+                          ? `${s.config.packIds.length} selected packs`
+                          : 'all packs'}
+                      </small>
+                    </td>
+                    <td>
+                      {Math.floor(duration / 60)}m {duration % 60}s
+                    </td>
+                    <td>
+                      {percent(m.accuracy)}
+                      <small>
+                        {m.correct} correct · {m.incorrect} incorrect · {a.length} attempts
+                      </small>
+                    </td>
+                    <td>
+                      <Button variant="secondary" onClick={() => setSelected(s)}>
+                        Review
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <Empty title="Your first chapter is waiting">
+          <p>Completed and abandoned sessions will appear here.</p>
+          <Link to="/practice">Start practice</Link>
+        </Empty>
+      )}
+      <Dialog open={!!selected} onOpenChange={() => setSelected(null)} title="Session review">
+        {selected && (
+          <>
+            <p>
+              {new Date(selected.startedAt).toLocaleString()} · {selected.status}
+            </p>
+            <AttemptReview attempts={attempts.filter((a) => a.sessionId === selected.id)} />
+            <div className="dialog-actions">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSelected(null);
+                  navigate(`/practice?session=${selected.id}`);
+                }}
+              >
+                Full results
+              </Button>
+              <Button
+                disabled={
+                  !attempts.some((a) => a.sessionId === selected.id && a.result === 'incorrect')
+                }
+                onClick={() =>
+                  run(async () => {
+                    const ids = [
+                      ...new Set(
+                        attempts
+                          .filter((a) => a.sessionId === selected.id && a.result === 'incorrect')
+                          .map((a) => a.vocabularyId),
+                      ),
+                    ];
+                    await startSession({
+                      ...defaultConfig,
+                      wordIds: ids,
+                      selection: 'random',
+                      exercises: ['ja-en-type'],
+                      count: Math.max(1, ids.length),
+                    });
+                    navigate('/practice');
+                  })
+                }
+              >
+                Practice missed words
+              </Button>
+            </div>
+          </>
+        )}
+      </Dialog>
+    </>
+  );
+}
