@@ -24,8 +24,8 @@ test('hint usage survives reload and manual acceptance remains assisted', async 
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await page.getByRole('button', { name: 'Accept my answer manually', exact: true }).click();
   await expect(page.getByText('Accepted by you.', { exact: true })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
+  await page.getByRole('button', { name: /See results/ }).click();
+  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
   await expect(page.locator('.result-manual')).toBeVisible();
 });
 test('unlimited practice can be finished voluntarily and navigation abandonment saves history', async ({
@@ -38,7 +38,7 @@ test('unlimited practice can be finished voluntarily and navigation abandonment 
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.getByRole('button', { name: 'Next question' }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
+  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();

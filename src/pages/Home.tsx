@@ -6,7 +6,8 @@ import { type Config } from '../domain/models';
 import { installStarter } from '../domain/starter';
 import { startSession } from '../practice/engine';
 import { exercises } from '../practice/exercises';
-import { percent, rate } from '../analytics/metrics';
+import { percent, rate, summarize } from '../analytics/metrics';
+import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 export function HomePage() {
   const { words, attempts, sessions, settings, run } = useApp();
   const navigate = useNavigate();
@@ -102,7 +103,7 @@ export function HomePage() {
           <small>{active.filter((w) => !practiced.has(w.id)).length} still to discover</small>
         </div>
         <div>
-          <span>Recent accuracy</span>
+          <span>Recent independent accuracy</span>
           <strong>
             {percent(
               rate(
@@ -114,6 +115,11 @@ export function HomePage() {
           <small>independent answers · last 100 attempts</small>
         </div>
       </div>
+      <SelfAssessmentSummary
+        attempts={[...attempts]
+          .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+          .slice(0, 100)}
+      />
       <div className="section-heading">
         <div>
           <h2>Exercise library</h2>
@@ -165,7 +171,14 @@ export function HomePage() {
                       {new Date(s.startedAt).toLocaleString()} · {a.length} attempts
                     </small>
                   </div>
-                  <strong>{percent(rate(a))}</strong>
+                  <strong>
+                    {percent(rate(a))}
+                    <small>
+                      {summarize(a).self.total
+                        ? `${percent(summarize(a).self.fullRate)} self-assessed`
+                        : `${summarize(a).objectiveTotal} eligible answers`}
+                    </small>
+                  </strong>
                 </Link>
               );
             })

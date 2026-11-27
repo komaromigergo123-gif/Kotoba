@@ -287,7 +287,12 @@ for (const [id, name, skill] of [
     render: id === 'sentence-choice' ? 'choice' : 'typing',
     eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,
     generate: (w, _pool, rng, config, _limit, examples = []) => {
-      const candidates = eligibleExamples(w, examples);
+      const candidates = eligibleExamples(w, examples).filter(
+        (e) =>
+          id === 'context-meaning' ||
+          config.contextualVariant !== 'japanese-only' ||
+          e.japaneseOnly,
+      );
       const e = candidates[Math.floor(rng() * candidates.length)];
       if (!e) throw new Error('No authored contextual sentence available.');
       const expected =
@@ -327,6 +332,8 @@ for (const [id, name, skill] of [
         choices,
         acceptKana: config.acceptKana,
         example: structuredClone(e),
+        contextualVariant:
+          id === 'context-meaning' ? undefined : (config.contextualVariant ?? 'translation'),
       };
     },
     evaluate: (q, answer) =>

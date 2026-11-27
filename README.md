@@ -1,4 +1,4 @@
-﻿# Kotoba · 言葉 · v0.2.0
+﻿# Kotoba · 言葉 · v0.2.1
 
 A local Japanese vocabulary learning application for Windows and a modern browser. Practice whenever you choose, with active retrieval, authored context and useful feedback. No accounts, AI services, telemetry, streaks, XP or spaced repetition scheduling.
 
@@ -21,17 +21,23 @@ Keep the server terminal open. Kotoba runs offline after installation at **http:
 
 ## Practice
 
-**Quick practice** uses your remembered preferences. Select Comprehension, Production or Balanced in Practice, or turn off adaptive selection and choose exercises directly. The exercise library contains matching, both choice directions, meaning recall, Japanese production, kanji reading, mental recall, meaning in context, and typed or scaffolded sentence completion.
+**Quick practice** uses your saved defaults. Use **Save as Quick Practice preferences** for intentional changes; starting an individual exercise, weak-word session, missed-word session or exam never overwrites them. Select Comprehension, Production or Balanced in Practice, or turn off adaptive selection and choose exercises directly. The exercise library contains matching, both choice directions, meaning recall, Japanese production, kanji reading, mental recall, meaning in context, and typed or scaffolded sentence completion.
 
 Adaptive practice introduces unfamiliar vocabulary with its reading, meanings and available example. “I already know this word” records self-reported familiarity; it is not objectively correct recall. Unfamiliar words can receive recognition scaffolding; familiar words favor retrieval in weak or untested dimensions. Learning objectives break ties between equally weak dimensions.
 
-Initial coverage uses a shuffled queue. Mixed order gives repeated-error words weight 3, unpracticed words weight 2 and other words weight 1, without duplicating words. Every eligible word is covered before cycling. Unlimited batches preserve coverage and weighting and finish cleanly if the selected pool becomes empty.
+Initial coverage uses a shuffled queue. Mixed order gives weak words weight 3, unpracticed words weight 2 and other words weight 1, without duplicating words. Every eligible word is covered before cycling. Unlimited batches preserve coverage and weighting and finish cleanly if the selected pool becomes empty.
 
 Filtered unlimited batches stop at the current pool size before rechecking eligibility. Tiny adaptive pools introduce each word only once per batch and avoid identical adjacent exercises whenever another eligible interaction exists.
 
 Incorrect/revealed answers may receive a delayed corrective retry. Defaults: three intervening questions and at most one corrective follow-up per word. Introduction follow-ups can also establish familiarity after that gap. Follow-ups need enough remaining questions; short sessions do not gain immediate repeats. Planned progress includes inserted follow-ups. These are configurable engineering hypotheses, not a validated memory model. No history timestamp schedules practice or reduces learning status.
 
-Mental recall needs no typing: **Space** reveals, then **1** = Did not know, **2** = Partially knew, **3** = Knew it. Self-assessment stays separate from objective correctness. Other keyboard controls: **1–4** for choice; **1–6 / A–F** for matching; **Enter** checks/continues. Japanese IME composition does not submit. Optional automatic advancement after correct answers is available in Practice.
+Mental recall needs no typing: **Enter or Space** reveals, then **1** = Did not know, **2** = Partially knew, **3** = Knew it. Selecting a rating saves and advances immediately. Introductions also advance directly: **Enter or Space / 1** studies, **2** records familiarity. **1–4** selects a choice; **Enter or Space** advances feedback. **Enter** submits typed answers; Space stays available inside text fields. Held keys and native Japanese IME composition cannot submit or advance. Focused buttons keep their own activation. Optional timed advancement applies only to immediate correct feedback.
+
+Matching needs only card selection: choose a Japanese card and its meaning, or use **1–6 / A–F**. Correct pairs stay completed with a check; incorrect cards briefly say “Try again” and stay available. No confirmation is required between pairs or at the end of a round. Attempts and progress save atomically; reload resumes completed pairs. Exams record each target once, with neutral Saved styling for deferred feedback.
+
+Reading display has three preferences: **Hidden until requested**, **Show during new-word introductions only** (default), and **Always show where appropriate**. Ordinary practice starts without readings even for migrated users who enabled the old furigana setting. **Show reading / Alt+R** reveals only the current word/question and records reading assistance. Matching and reverse-choice cards never show readings automatically. Reading recall, Japanese answer prompts and protected assessments never expose the answer. Post-answer feedback includes readings.
+
+Japanese answer fields offer a local **あ / A** toggle, enabled by default separately for production, reading and completion. [WanaKana](https://wanakana.com/docs/global.html) converts lowercase romaji to hiragana and uppercase to katakana while preserving incomplete syllables; submission finalizes a trailing n. English fields never convert. Toggle preferences survive reload. This is kana conversion only; use your system IME for required kanji. Accepted answers and kana policies remain unchanged.
 
 Finish any session whenever you like. Reload resumes saved progress and feedback. Navigating away asks before marking an active session abandoned. Results and History offer detailed answer review and practice covering every missed word.
 
@@ -47,13 +53,17 @@ Use **Sentences → Add sentence** to author an explicit target, the exact text 
 
 Optional contextual examples add three explicitly marked words and four authored sentences. They never create practice results or overwrite your entries. The original optional 60-word starter collection remains available on first launch.
 
-Japanese grammar, conjugations and blanks are never inferred. Author every valid conjugated form and kana alternative. Contextual meaning recall accepts only authored meanings. English recall uses normalized exact alternatives, not fuzzy or substring matching. For ambiguous English-to-Japanese prompts, explicitly stored words sharing that definition are accepted as equivalents; such a response does not credit independent correctness to the prompted or alternative vocabulary entry. Manual acceptance remains separate.
+Sentence completion normally includes its authored English translation to identify the intended expression; this is context, not assistance. An optional Japanese-only variant uses only sentences whose author checked “Sufficiently disambiguated for Japanese-only completion” (XLSX japanese_only = true). Contextual meaning recall withholds translations before submission. Japanese grammar, conjugations and blanks are never inferred. Author every valid conjugated form and kana alternative. Contextual meaning recall accepts only authored meanings. English recall uses normalized exact alternatives, not fuzzy or substring matching. For ambiguous English-to-Japanese prompts, explicitly stored words sharing that definition are accepted as equivalents; such a response does not credit independent correctness to the prompted or alternative vocabulary entry. Manual acceptance remains separate.
 
 ## Learning statistics
 
 Six dimensions stay separate: recognition, meaning recall, Japanese production, reading recall, contextual understanding and contextual recall. Historical typing directions map to their justified dimensions without rewriting snapshots. Untested dimensions display unknown/sample size zero.
 
-Independent correctness excludes hints, reveals, manual overrides, self-assessment, introductions, equivalent answers and corrective retries. Status uses each dimension's last 20 attempts without time decay. Strong requires at least 12 distinct successful word/skill/session observations, six independent recall successes, recall evidence in at least three sessions, two tested successful dimensions and 85% overall and recall accuracy. Recognition or repeated answers in one session cannot produce Strong. See ARCHITECTURE.md for all rules.
+Independent accuracy = unassisted initial checked successes / eligible initial checked answers, including genuine incorrect answers. Independent recall and recognition are reported separately. Hints/readings, explicit reveals, skips, overrides, self-assessment, introductions, introduction follow-ups, equivalents and corrective retries do not dilute that denominator. No eligible answers means **Not assessed**. Corrective success = unassisted checked corrective successes / unassisted checked corrective answers. Assisted checked performance has its own denominator.
+
+Mental recall reports full recall = Knew it / completed self-assessments, partial = Partially knew / completed self-assessments, and unknown = Did not know / completed self-assessments. For 15 known, 3 partial and 2 unknown, results show **75% / 15% / 10%**. Historical mental reveals are interpreted using their existing assessment metadata without rewriting history or creating objective correctness. Results, Home, History, word details and Statistics share these definitions.
+
+Partial/unknown self-assessments, skipped/revealed answers, errors and assistance remain difficulty evidence for weak-word selection and conservative status. Known self-assessments reduce unnecessary recognition scaffolding but cannot establish objective Strong status or schedule corrective repetition. Status uses each dimension's last 20 attempts without time decay. Strong requires at least 12 distinct successful word/skill/session observations, six independent recall successes, recall evidence in at least three sessions, two tested successful dimensions and 85% overall and recall accuracy. Recognition or repeated answers in one session cannot produce Strong. See ARCHITECTURE.md for all rules.
 
 Statistics shows sample sizes, assistance/retry/self-assessment counts, repeated incorrect alternative selections, and weak-dimension practice. These are conservative descriptions of observed performance, not memory probabilities.
 
@@ -65,11 +75,11 @@ Required vocabulary columns: japanese, reading, meanings. Optional: id, accepted
 
 XLSX contains Vocabulary, Sentences and Instructions sheets. Download the template from Import or Settings. Working examples are examples/vocabulary.xlsx and examples/vocabulary.csv. Sentences-only XLSX imports are supported with an empty Vocabulary sheet and existing vocabulary IDs.
 
-Sentence columns: id, japanese, translation, vocabulary_ids, segments, tiles (legacy optional), target_vocabulary_id, target_surface, context_meanings, distractors, explanation. See **examples/CONTEXT-PACK-GUIDE.md** for a complete pack-generation contract. Duplicate resolution remaps both vocabulary_ids and target_vocabulary_id transactionally. A skipped unknown target needs explicit resolution; the whole import rolls back if a reference is unresolved.
+Sentence columns: id, japanese, translation, vocabulary_ids, segments, tiles (legacy optional), target_vocabulary_id, target_surface, context_meanings, distractors, explanation, japanese_only (optional true/false author approval). See **examples/CONTEXT-PACK-GUIDE.md** for a complete pack-generation contract. Duplicate resolution remaps both vocabulary_ids and target_vocabulary_id transactionally. A skipped unknown target needs explicit resolution; the whole import rolls back if a reference is unresolved.
 
 Limits: 10 MB / 10,000 rows per worksheet. Imports validate before committing, reject XLSX formulas and render all imported content as text. CSV formula protection is reversible and preserves Unicode/multiple values.
 
-Use **Settings → Download full backup** regularly. Version 2 backups include all data; v0.1 version 1 backups remain readable. Restore validates first, asks for confirmation, and replaces data in one transaction. Database version 2 migrates in place without clearing user data or rewriting historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
+Use **Settings → Download full backup** regularly. Version 2 backups include all data; v0.1 version 1 backups remain readable. Restore validates first, asks for confirmation, and replaces data in one transaction. Database version 3 migrates in place without clearing user data or rewriting historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
 
 ## Development and verification
 

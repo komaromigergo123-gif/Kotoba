@@ -21,7 +21,9 @@ import {
   dimension,
   confusions,
   objectiveEvidence,
+  difficulty,
 } from '../analytics/metrics';
+import { SelfAssessmentSummary, ObjectiveBreakdown } from '../components/PracticeMetrics';
 import { exercises } from '../practice/exercises';
 import { AttemptReview } from './Practice';
 import {
@@ -31,7 +33,7 @@ import {
   skillLabels,
   type Session,
 } from '../domain/models';
-import { startSession } from '../practice/engine';
+import { startSession, missedPractice } from '../practice/engine';
 export function StatisticsPage() {
   const { words, attempts, sessions, metrics, attemptsBySession, run } = useApp();
   const navigate = useNavigate();
@@ -46,17 +48,25 @@ export function StatisticsPage() {
     .filter((s) => s.status === 'completed')
     .sort((a, b) => a.startedAt.localeCompare(b.startedAt))
     .slice(-30)
-    .map((s, i) => ({
-      name: String(i + 1),
-      accuracy: Math.round((rate(attemptsBySession.get(s.id) ?? []) ?? 0) * 100),
-      date: new Date(s.startedAt).toLocaleString(),
-    }));
+    .map((s, i) => {
+      const m = summarize(attemptsBySession.get(s.id) ?? []);
+      return {
+        name: String(i + 1),
+        accuracy: m.accuracy === null ? null : Math.round(m.accuracy * 100),
+        selfAssessed: m.self.fullRate === null ? null : Math.round(m.self.fullRate * 100),
+        date: new Date(s.startedAt).toLocaleString(),
+      };
+    });
   const chart = exercises
-    .map((e) => ({
-      name: e.name,
-      accuracy: Math.round((rate(attempts.filter((a) => a.exercise === e.id)) ?? 0) * 100),
-      attempts: attempts.filter((a) => a.exercise === e.id).length,
-    }))
+    .map((e) => {
+      const m = summarize(attempts.filter((a) => a.exercise === e.id));
+      return {
+        name: e.name,
+        accuracy: m.accuracy === null ? null : Math.round(m.accuracy * 100),
+        selfAssessed: m.self.fullRate === null ? null : Math.round(m.self.fullRate * 100),
+        attempts: m.total,
+      };
+    })
     .filter((e) => e.attempts);
   return (
     <>
@@ -81,13 +91,15 @@ export function StatisticsPage() {
           </small>
         </div>
         <div>
-          <span>Overall accuracy</span>
+          <span>Independent accuracy</span>
           <strong>{percent(summary.accuracy)}</strong>
           <small>
             {summary.skipped} skipped · {summary.assisted} assisted
           </small>
         </div>
       </div>
+      <SelfAssessmentSummary attempts={attempts} />
+      <ObjectiveBreakdown attempts={attempts} />
       <div className="skill-grid">
         {dimensions.map((skill) => {
           const a = attempts.filter((a) => dimension(a) === skill && a.phase !== 'introduction');
@@ -156,7 +168,10 @@ export function StatisticsPage() {
           <div className="chart-grid">
             <section className="panel">
               <h2>Accuracy by exercise</h2>
-              <p className="muted">Independent correct / all attempts</p>
+              <p className="muted">
+                Independent successes / eligible initial answers. Self-assessment shown separately;
+                missing bars mean Not assessed.
+              </p>
               <div className="chart">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={chart} layout="vertical" margin={{ left: 10, right: 20 }}>
@@ -170,7 +185,20 @@ export function StatisticsPage() {
                         color: 'var(--text)',
                       }}
                     />
-                    <Bar dataKey="accuracy" fill="#9480ee" radius={[0, 5, 5, 0]} />
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="accuracy"
+                      name="Independent accuracy"
+                      fill="#9480ee"
+                      radius={[0, 5, 5, 0]}
+                    />
+                    <Bar
+                      isAnimationActive={false}
+                      dataKey="selfAssessed"
+                      name="Self-assessed full recall"
+                      fill="#6fae9b"
+                      radius={[0, 5, 5, 0]}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -193,7 +221,22 @@ export function StatisticsPage() {
                           color: 'var(--text)',
                         }}
                       />
-                      <Line dataKey="accuracy" stroke="#a28df5" strokeWidth={2} dot={{ r: 4 }} />
+                      <Line
+                        isAnimationActive={false}
+                        dataKey="accuracy"
+                        name="Independent accuracy"
+                        stroke="#a28df5"
+                        strokeWidth={2}
+                        dot={{ r: 4 }}
+                      />
+                      <Line
+                        isAnimationActive={false}
+                        dataKey="selfAssessed"
+                        name="Self-assessed full recall"
+                        stroke="#6fae9b"
+                        strokeWidth={2}
+                        dot={{ r: 4 }}
+                      />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -236,20 +279,23 @@ export function StatisticsPage() {
         <summary>How learning statuses work</summary>
         <p>
           Each skill uses its most recent 20 attempts per word, regardless of age. Untested skills
-          are unknown. Hints, reveals, skips, and manual overrides count in the denominator but
-          never as independently correct.
+          are unknown. Only unassisted initial checked answers enter independent accuracy, including
+          incorrect answers. Skips, reveals and assistance remain difficulty evidence for status and
+          weak-word selection.
         </p>
         <p>
-          Unpracticed: no attempts. Struggling: at least two errors and below 50% independent
-          accuracy. Familiar: at least 5 recent attempts and 75% accuracy. Strong: at least 12
-          recent attempts, 85% accuracy, evidence from at least two skills, and at least 6
+          Unpracticed: no attempts. Struggling: at least two difficulties and over 50% difficulty
+          evidence. Familiar: at least 5 eligible initial checked answers and 75% accuracy, with at
+          most 25% difficulty evidence. Strong: at least 12 independent word/skill/session
+          observations, 85% accuracy, evidence from at least two skills, and at least 6
           independently correct recall answers with 85% recall accuracy across at least three
           sessions and 12 independent word/skill/session observations. Corrective retries,
           equivalents and self-assessments never qualify. All other practiced words are Learning.
         </p>
         <p>
-          Weak Words selects practiced words with at least two errors and under 75% recent
-          independent accuracy. These are descriptive performance categories, not probabilities of
+          Weak Words selects words with at least two difficulties and over 25% difficulty evidence,
+          including unknown/partial self-assessments. Strong additionally requires at most 15%
+          difficulty evidence. These are descriptive performance categories, not probabilities of
           remembering a word.
         </p>
       </details>
@@ -257,7 +303,7 @@ export function StatisticsPage() {
   );
 }
 export function HistoryPage() {
-  const { sessions, attempts, attemptsBySession, run } = useApp();
+  const { sessions, attempts, attemptsBySession, settings, run } = useApp();
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Session | null>(null);
   const navigate = useNavigate();
@@ -312,7 +358,13 @@ export function HistoryPage() {
                       {Math.floor(duration / 60)}m {duration % 60}s
                     </td>
                     <td>
-                      {percent(m.accuracy)}
+                      {percent(m.accuracy)} independent
+                      {!!m.self.total && (
+                        <small>
+                          {percent(m.self.fullRate)} self-assessed · {m.self.known} known /{' '}
+                          {m.self.total} assessed
+                        </small>
+                      )}
                       <small>
                         {m.correct} correct · {m.incorrect} incorrect · {a.length} attempts
                       </small>
@@ -354,6 +406,7 @@ export function HistoryPage() {
               {new Date(selected.startedAt).toLocaleString()} · {selected.status}
             </p>
             <AttemptReview attempts={attempts.filter((a) => a.sessionId === selected.id)} />
+            <SelfAssessmentSummary attempts={attemptsBySession.get(selected.id) ?? []} />
             <div className="dialog-actions">
               <Button
                 variant="secondary"
@@ -365,26 +418,12 @@ export function HistoryPage() {
                 Full results
               </Button>
               <Button
-                disabled={
-                  !attempts.some((a) => a.sessionId === selected.id && a.result === 'incorrect')
-                }
+                disabled={!attempts.some((a) => a.sessionId === selected.id && difficulty(a))}
                 onClick={() =>
                   run(async () => {
-                    const ids = [
-                      ...new Set(
-                        attempts
-                          .filter((a) => a.sessionId === selected.id && a.result === 'incorrect')
-                          .map((a) => a.vocabularyId),
-                      ),
-                    ];
-                    await startSession({
-                      ...defaultConfig,
-                      wordIds: ids,
-                      selection: 'random',
-                      adaptive: false,
-                      exercises: ['ja-en-type'],
-                      count: Math.max(1, ids.length),
-                    });
+                    await startSession(
+                      missedPractice(attemptsBySession.get(selected.id) ?? [], settings.config),
+                    );
                     navigate('/practice');
                   })
                 }

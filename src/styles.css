@@ -1227,6 +1227,62 @@ kbd {
   max-width: 640px;
   margin: 36px auto;
 }
+.japanese-input {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.japanese-input input {
+  width: 100%;
+}
+.japanese-input:has(.kana-toggle) input {
+  padding-right: 5.1rem;
+}
+.kana-toggle {
+  position: absolute;
+  right: 0.65rem;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  color: var(--muted);
+  background: var(--panel);
+  font-size: 0.8rem;
+}
+.kana-toggle[aria-pressed='true'] {
+  color: var(--text);
+  border-color: #9480ee;
+}
+.reading-control {
+  margin: 0.5rem 0;
+  font-size: 0.875rem;
+}
+.reading-control .button {
+  font-size: 0.8rem;
+}
+.input-note {
+  font-size: 0.8rem;
+}
+.self-assessment-summary,
+.metric-breakdown {
+  margin: 1rem 0;
+}
+.context-translation {
+  font-size: 1.05rem;
+  margin: 1rem 0;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 .answer-form input:not([type='checkbox']) {
   font-size: 20px;
   padding: 16px 20px;

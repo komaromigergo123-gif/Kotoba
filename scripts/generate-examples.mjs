@@ -64,6 +64,7 @@ sentences.columns = [
   'context_meanings',
   'distractors',
   'explanation',
+  'japanese_only',
 ].map((key) => ({ header: key, key, width: 35 }));
 sentences.addRow({
   id: 'example-sentence-water',
@@ -104,7 +105,7 @@ guide.addRow(['Multiple values', 'Use JSON string arrays, for example ["to eat",
 guide.addRow(['Stable IDs', 'Keep exported IDs to update vocabulary while preserving history.']);
 guide.addRow([
   'Sentences',
-  'Use explicit segments with text, blank, acceptedAnswers that reconstruct the complete sentence. Exactly one target blank. target_vocabulary_id must be in vocabulary_ids. target_surface is the exact expression in the sentence. context_meanings and distractors are JSON string arrays. Author every accepted conjugation/kana form. explanation is optional text. No inferred grammar.',
+  'Use explicit segments with text, blank, acceptedAnswers that reconstruct the complete sentence. Exactly one target blank. target_vocabulary_id must be in vocabulary_ids. target_surface is the exact expression in the sentence. context_meanings and distractors are JSON string arrays. Author every accepted conjugation/kana form. explanation is optional text. Completion shows translation as normal semantic context, not a hint. japanese_only is optional true/false author approval for disambiguated Japanese-only prompts; leave false for these examples. No inferred grammar.',
 ]);
 guide.columns = [{ width: 24 }, { width: 100 }];
 await book.xlsx.writeFile('examples/vocabulary.xlsx');

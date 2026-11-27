@@ -407,7 +407,7 @@ describe('authored context, transfer, migration and assessments', () => {
       await migrated.open();
       expect(await migrated.words.get(words[0].id)).toEqual(words[0]);
       expect(await migrated.attempts.get('1')).toEqual(attempt(1));
-      expect(migrated.verno).toBe(2);
+      expect(migrated.verno).toBe(3);
     } finally {
       await migrated.delete();
     }

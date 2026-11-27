@@ -4,7 +4,8 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { now, uid, wordSchema, type Word } from '../domain/models';
 import { db, saveWord, deleteWord } from '../db/database';
-import { wordMetrics, percent } from '../analytics/metrics';
+import { wordMetrics, percent, outcomeLabel, objectiveEvidence } from '../analytics/metrics';
+import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportVocabulary } from '../transfer/files';
 const lines = (s: string) =>
@@ -495,11 +496,12 @@ export function VocabularyPage() {
               </p>
             )}
             <h3>Performance by skill</h3>
+            <SelfAssessmentSummary attempts={attemptsByWord.get(detail.id) ?? []} />
             {Object.entries(metrics.get(detail.id)!.bySkill).map(([skill, a]) => (
               <p key={skill}>
                 {skill}:{' '}
                 {a.length
-                  ? `${percent(wordMetrics(a).accuracy)} · ${a.length} recent attempts`
+                  ? `${percent(wordMetrics(a).accuracy)} · ${objectiveEvidence(a).length} eligible initial answers / ${a.length} recent attempts`
                   : 'Unknown · no attempts'}
               </p>
             ))}
@@ -515,7 +517,7 @@ export function VocabularyPage() {
                   </span>
                   <span>{a.answer || '—'}</span>
                   <span>
-                    {a.result}
+                    {outcomeLabel(a)}
                     {a.hint ? ' · hint' : ''}
                   </span>
                 </div>

@@ -68,7 +68,7 @@ async function answerQuestion(page: Page, q: Question, resolved: string[]) {
     await page.getByRole('textbox', { name: 'Your answer' }).fill(q.expected[0]);
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   }
-  await expect(page.locator('.feedback')).toBeVisible();
+  if (q.exercise !== 'matching') await expect(page.locator('.feedback')).toBeVisible();
 }
 async function complete(page: Page) {
   for (let i = 0; i < 80; i++) {
@@ -76,6 +76,12 @@ async function complete(page: Page) {
     if (!active) break;
     const q = active.questions[active.index];
     if (!active.feedback) await answerQuestion(page, q, active.resolved);
+    if (q.exercise === 'matching') {
+      await expect
+        .poll(async () => (await sessions(page)).find((s) => s.id === active.id)?.revision)
+        .not.toBe(active.revision);
+      continue;
+    }
     await page
       .locator('.feedback')
       .getByRole('button', { name: /Next question|Continue matching|See results/ })
@@ -130,14 +136,14 @@ test('matching records attempts per target and completes the round', async ({ pa
   await configure(page, ['matching'], 6);
   await expect(page.locator('.japanese-card')).toHaveCount(6);
   await complete(page);
-  await expect(page.getByText('6 correct / 6 total attempts')).toBeVisible();
+  await expect(page.getByText('6 correct / 6 eligible initial answers')).toBeVisible();
 });
 test('both multiple-choice variants work with keyboard controls', async ({ page }) => {
   await starter(page);
   await configure(page, ['ja-en-choice', 'en-ja-choice'], 4);
   await expect(page.locator('.answer-card')).toHaveCount(4);
   await complete(page);
-  await expect(page.getByText('4 correct / 4 total attempts')).toBeVisible();
+  await expect(page.getByText('4 correct / 4 eligible initial answers')).toBeVisible();
 });
 test('typing accepts alternatives and respects Japanese IME Enter', async ({ page }) => {
   await starter(page);
@@ -159,7 +165,7 @@ test('typing accepts alternatives and respects Japanese IME Enter', async ({ pag
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.keyboard.press('Tab');
   await page.getByRole('button', { name: 'See results' }).click();
-  await expect(page.getByText('1 correct / 1 total attempts')).toBeVisible();
+  await expect(page.getByText('1 correct / 1 eligible initial answers')).toBeVisible();
 });
 test('mixed session completes and reports actual results', async ({ page }) => {
   await starter(page);

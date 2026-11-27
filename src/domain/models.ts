@@ -76,6 +76,7 @@ export const exampleSchema = z
     contextMeanings: strings.optional(),
     distractors: strings.optional(),
     explanation: z.string().optional(),
+    japaneseOnly: z.boolean().optional(),
   })
   .superRefine((e, ctx) => {
     const error = (message: string) => ctx.addIssue({ code: 'custom', message });
@@ -119,6 +120,10 @@ export const exampleSchema = z
     }
   });
 export type Example = z.infer<typeof exampleSchema>;
+export const readingDisplaySchema = z.enum(['hidden', 'introductions', 'always']);
+export type ReadingDisplay = z.infer<typeof readingDisplaySchema>;
+export const inputCategories = ['production', 'reading', 'completion'] as const;
+export type InputCategory = (typeof inputCategories)[number];
 export const configSchema = z.object({
   packIds: strings,
   selection: z.enum(['random', 'unpracticed', 'weak', 'mixed']),
@@ -126,6 +131,9 @@ export const configSchema = z.object({
   unlimited: z.boolean(),
   exercises: z.array(z.enum(exerciseIds)).min(1),
   furigana: z.boolean(),
+  readingDisplay: readingDisplaySchema.optional(),
+  contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
+  preferredExercises: z.record(z.string(), z.enum(exerciseIds)).optional(),
   acceptKana: z.boolean(),
   timer: z.boolean(),
   wordIds: strings.optional(),
@@ -145,7 +153,9 @@ export const defaultConfig: Config = {
   count: 12,
   unlimited: false,
   exercises: ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'en-ja-type', 'reading'],
-  furigana: true,
+  furigana: false,
+  readingDisplay: 'introductions',
+  contextualVariant: 'translation',
   acceptKana: true,
   timer: false,
   objective: 'balanced',
@@ -166,7 +176,8 @@ export const questionSchema = z.object({
   choices: z.array(z.object({ id: z.string(), label: z.string() })),
   acceptKana: z.boolean(),
   example: exampleSchema.optional(),
-  phase: z.enum(['initial', 'corrective', 'introduction']).optional(),
+  phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
+  contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   retryOf: z.string().optional(),
   equivalents: strings.optional(),
 });
@@ -182,14 +193,25 @@ export const attemptSchema = z.object({
   prompt: z.string(),
   expected: strings,
   answer: z.string(),
-  result: z.enum(['correct', 'incorrect', 'skipped', 'revealed', 'manual']),
+  targetReading: z.string().optional(),
+  result: z.enum([
+    'correct',
+    'incorrect',
+    'skipped',
+    'revealed',
+    'manual',
+    'self-assessed',
+    'studied',
+  ]),
   automaticResult: z.enum(['correct', 'incorrect']).optional(),
   hint: z.boolean(),
   reveal: z.boolean(),
   durationMs: z.number().nonnegative(),
   timestamp: z.iso.datetime(),
   distractorId: z.string().optional(),
-  phase: z.enum(['initial', 'corrective', 'introduction']).optional(),
+  phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
+  readingAssisted: z.boolean().optional(),
+  contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   assessment: z.enum(['did-not-know', 'partial', 'knew']).optional(),
   known: z.boolean().optional(),
   equivalent: z.boolean().optional(),
@@ -207,6 +229,18 @@ export const sessionSchema = z.object({
   resolved: strings,
   hintedQuestionIds: strings.default([]),
   mentalRevealedIds: strings.optional(),
+  readingRevealedKeys: strings.optional(),
+  matchingChosenIds: strings.optional(),
+  matchingResults: z
+    .record(
+      z.string(),
+      z.object({
+        choiceId: z.string().optional(),
+        result: z.enum(['correct', 'incorrect', 'skipped', 'revealed']),
+      }),
+    )
+    .optional(),
+  revision: z.number().int().nonnegative().optional(),
   feedback: attemptSchema.optional(),
   planned: z.number().int().nonnegative(),
 });
@@ -215,6 +249,14 @@ export const settingsSchema = z.object({
   id: z.literal('user'),
   theme: z.enum(['dark', 'light', 'system']),
   furigana: z.boolean(),
+  readingDisplay: readingDisplaySchema.optional(),
+  kanaInput: z
+    .object({
+      production: z.boolean(),
+      reading: z.boolean(),
+      completion: z.boolean(),
+    })
+    .optional(),
   animations: z.boolean(),
   config: configSchema,
 });
@@ -222,7 +264,9 @@ export type Settings = z.infer<typeof settingsSchema>;
 export const defaultSettings: Settings = {
   id: 'user',
   theme: 'dark',
-  furigana: true,
+  furigana: false,
+  readingDisplay: 'introductions',
+  kanaInput: { production: true, reading: true, completion: true },
   animations: true,
   config: defaultConfig,
 };
@@ -234,12 +278,17 @@ export const japanese = (value: string, kana = false) => {
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };
-export const independent = (a: Attempt) =>
-  a.result === 'correct' &&
+export const eligibleIndependent = (a: Attempt) =>
+  (a.result === 'correct' || a.result === 'incorrect') &&
   !a.hint &&
   !a.reveal &&
+  !a.readingAssisted &&
   !a.assessment &&
-  !a.known &&
+  a.known === undefined &&
   !a.equivalent &&
   a.phase !== 'corrective' &&
-  a.phase !== 'introduction';
+  a.phase !== 'followup' &&
+  a.phase !== 'introduction' &&
+  a.exercise !== 'mental' &&
+  a.exercise !== 'introduction';
+export const independent = (a: Attempt) => eligibleIndependent(a) && a.result === 'correct';

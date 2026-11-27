@@ -12,8 +12,9 @@ import {
   type Example,
   type ExerciseId,
 } from '../domain/models';
-import { groupAttempts, metricsByWord, wordMetrics, rate } from '../analytics/metrics';
+import { groupAttempts, metricsByWord, wordMetrics, rate, difficulty } from '../analytics/metrics';
 import { registry, seeded } from './exercises';
+import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 
 export function selectPool(words: Word[], attempts: Attempt[], config: Config) {
   const metrics =
@@ -33,11 +34,16 @@ export function selectPool(words: Word[], attempts: Attempt[], config: Config) {
     )
       return false;
     const m = metrics.get(w.id);
-    if (config.weakSkill && (rate(m?.bySkill[config.weakSkill] ?? []) ?? 0) >= 0.75) return false;
+    if (
+      config.weakSkill &&
+      (rate(m?.bySkill[config.weakSkill] ?? []) ?? 0) >= 0.75 &&
+      !m?.weakSkills[config.weakSkill]
+    )
+      return false;
     return config.selection === 'unpracticed'
       ? !practiced.has(w.id)
       : config.selection === 'weak'
-        ? !!m && m.errors >= 2 && (m.accuracy ?? 1) < 0.75
+        ? !!m?.weak
         : true;
   });
 }
@@ -49,8 +55,14 @@ export interface GenerationEvidence {
 }
 export function adaptiveExercise(_w: Word, ids: ExerciseId[], config: Config, attempts: Attempt[]) {
   const m = wordMetrics(attempts);
+  if (config.weakSkill) {
+    const requested = ids.find(
+      (id) => id !== 'introduction' && registry[id].skill === config.weakSkill,
+    );
+    if (requested) return requested;
+  }
   if (!attempts.length && ids.includes('introduction')) return 'introduction';
-  const known = attempts.some((a) => a.known);
+  const known = attempts.some((a) => a.known || a.assessment === 'knew');
   const recognition = attempts.some(
     (a) => a.skill === 'recognition' && a.result === 'correct' && !a.equivalent,
   );
@@ -68,6 +80,10 @@ export function adaptiveExercise(_w: Word, ids: ExerciseId[], config: Config, at
   )
     return 'ja-en-choice';
   const recall = priorities.filter((id) => ids.includes(id));
+  if (config.weakSkill) {
+    const requested = recall.find((id) => registry[id].skill === config.weakSkill);
+    if (requested) return requested;
+  }
   // Prefer weak or untested dimensions; objective order breaks equal scores.
   recall.sort(
     (a, b) => (rate(m.bySkill[registry[a].skill]) ?? 0) - (rate(m.bySkill[registry[b].skill]) ?? 0),
@@ -128,6 +144,11 @@ export function generateQuestions(
       requested.filter(
         (id) =>
           (!assessment || !['mental', 'introduction'].includes(id)) &&
+          (!['sentence-completion', 'sentence-choice'].includes(id) ||
+            config.contextualVariant !== 'japanese-only' ||
+            (examplesByWord.get(w.id) ?? []).some(
+              (e) => e.japaneseOnly && registry[id].eligible(w, pool, [e]),
+            )) &&
           registry[id].eligible(w, pool, examplesByWord.get(w.id) ?? []),
       ),
     ]),
@@ -135,7 +156,7 @@ export function generateQuestions(
   const usable = pool.filter((w) => eligible.get(w.id)!.length);
   if (!usable.length)
     throw new Error(
-      'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences.',
+      'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences. Japanese-only completion needs author-approved disambiguated sentences.',
     );
   if (
     !config.unlimited &&
@@ -163,7 +184,7 @@ export function generateQuestions(
         .filter((w) => !covered.has(w.id))
         .map((w) => {
           const m = metrics.get(w.id);
-          const weight = config.selection === 'mixed' ? (m && m.errors >= 2 ? 3 : !m ? 2 : 1) : 1;
+          const weight = config.selection === 'mixed' ? (m?.weak ? 3 : !m ? 2 : 1) : 1;
           return { w, priority: -Math.log(Math.max(Number.MIN_VALUE, rng())) / weight };
         })
         .sort((a, b) => a.priority - b.priority)
@@ -178,9 +199,17 @@ export function generateQuestions(
       throw new Error(
         'This vocabulary selection needs an even question count or another exercise to avoid a one-pair matching round.',
       );
-    let id = adaptive
-      ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [])
-      : ids[Math.floor(rng() * ids.length)];
+    const preferred = config.preferredExercises?.[w.id];
+    const fallback = preferred === 'sentence-completion' ? 'en-ja-type' : 'ja-en-type';
+    let id = preferred
+      ? ids.includes(preferred)
+        ? preferred
+        : ids.includes(fallback)
+          ? fallback
+          : ids[0]
+      : adaptive
+        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [])
+        : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
       const alternatives = ids.filter(
         (candidate) => candidate !== id && candidate !== 'introduction',
@@ -238,10 +267,17 @@ export function generateQuestions(
   }
   return questions;
 }
-export async function startSession(input: Config) {
+export async function startSession(input: Config, persistPreferences = false) {
   let config = configSchema.parse(input);
   if (config.mode === 'assessment')
-    config = { ...config, adaptive: false, unlimited: false, maxRetries: 0, furigana: false };
+    config = {
+      ...config,
+      adaptive: false,
+      unlimited: false,
+      maxRetries: 0,
+      furigana: false,
+      readingDisplay: 'hidden',
+    };
   const [words, attempts, examples] = await Promise.all([
     db.words.toArray(),
     db.attempts.toArray(),
@@ -270,10 +306,15 @@ export async function startSession(input: Config) {
     if (await db.sessions.where('status').equals('active').count())
       throw new Error('Resume or abandon the interrupted session before starting a new one.');
     await db.sessions.add(session);
-    // A targeted session must not silently restrict future Quick Practice to its IDs.
-    await db.settings.update('user', {
-      config: { ...config, wordIds: undefined, weakSkill: undefined },
-    });
+    if (
+      persistPreferences &&
+      (!config.mode || config.mode === 'practice') &&
+      !config.wordIds &&
+      !config.weakSkill
+    )
+      await db.settings.update('user', {
+        config: { ...config, preferredExercises: undefined },
+      });
   });
   return session;
 }
@@ -287,23 +328,42 @@ export async function submitAnswer(
     result?: 'skipped' | 'revealed';
     assessment?: Attempt['assessment'];
     known?: boolean;
+    questionId?: string;
+    revision?: number;
   },
 ): Promise<Attempt | undefined> {
-  return db.transaction('rw', [db.sessions, db.attempts], async () => {
+  return db.transaction('rw', [db.sessions, db.attempts, db.words, db.examples], async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || s.feedback || s.resolved.includes(targetId)) return;
     const q = s.questions[s.index];
+    if (
+      (options.questionId && options.questionId !== q.id) ||
+      (options.revision !== undefined && options.revision !== (s.revision ?? 0))
+    )
+      return;
     const target = q.targets.find((t) => t.id === targetId);
     if (!target) return;
-    const protectedAnswers =
-      s.config.mode === 'assessment' ||
-      (s.config.mode === 'exam' && s.config.feedbackMode === 'deferred');
-    if ((options.result === 'revealed' || options.hint) && protectedAnswers) return;
+    if ((options.result === 'revealed' || options.hint) && protectedAnswers(s.config)) return;
     if (options.assessment && q.exercise !== 'mental') return;
     if (q.exercise === 'mental' && (!options.assessment || !s.mentalRevealedIds?.includes(q.id)))
       return;
+    if (
+      q.exercise === 'matching' &&
+      q.choices.length &&
+      !options.result &&
+      (!q.choices.some((c) => c.id === answer) ||
+        (s.config.mode && s.config.mode !== 'practice'
+          ? s.matchingChosenIds?.includes(answer)
+          : s.resolved.includes(answer)))
+    )
+      return;
     if (options.known && q.exercise !== 'introduction') return;
     const self = q.exercise === 'mental' || q.exercise === 'introduction';
+    const readingAssisted =
+      q.exercise !== 'introduction' &&
+      canShowReading(q, s.config) &&
+      (automaticReading(q, s.config) ||
+        !!s.readingRevealedKeys?.includes(readingKey(q.id, targetId)));
     const correct = self ? false : registry[q.exercise].evaluate(q, answer, target);
     const earlier = await db.attempts
       .where('[sessionId+questionId+vocabularyId]')
@@ -324,13 +384,32 @@ export async function submitAnswer(
       prompt: q.exercise === 'matching' ? target.japanese : q.prompt,
       expected: q.exercise === 'matching' ? target.meanings : q.expected,
       answer: q.choices.find((c) => c.id === answer)?.label ?? answer,
-      result: self ? 'revealed' : (options.result ?? (correct ? 'correct' : 'incorrect')),
+      targetReading: target.reading,
+      result:
+        q.exercise === 'mental'
+          ? 'self-assessed'
+          : q.exercise === 'introduction'
+            ? 'studied'
+            : (options.result ?? (correct ? 'correct' : 'incorrect')),
       automaticResult: self || options.result ? undefined : correct ? 'correct' : 'incorrect',
       hint: options.hint || s.hintedQuestionIds.includes(q.id),
-      reveal: self || options.result === 'revealed',
+      reveal: options.result === 'revealed',
       durationMs: Math.max(0, options.durationMs),
       timestamp: now(),
-      phase: q.phase === 'introduction' ? 'introduction' : corrective ? 'corrective' : 'initial',
+      phase:
+        q.phase === 'introduction'
+          ? 'introduction'
+          : corrective
+            ? 'corrective'
+            : q.phase === 'followup'
+              ? 'followup'
+              : 'initial',
+      readingAssisted,
+      contextualVariant:
+        q.contextualVariant ??
+        (['sentence-completion', 'sentence-choice'].includes(q.exercise)
+          ? 'translation'
+          : undefined),
       assessment: options.assessment,
       known: options.known,
       equivalent,
@@ -366,7 +445,7 @@ export async function submitAnswer(
             : 'ja-en-choice';
         const followup = registry[id].generate(target, pool, seeded(s.seed + s.index), s.config, 1);
         followup.example = structuredClone(q.example);
-        followup.phase = 'corrective';
+        followup.phase = 'followup';
         followup.retryOf = q.id;
         questions = [...questions.slice(0, position), followup, ...questions.slice(position)];
       }
@@ -376,10 +455,7 @@ export async function submitAnswer(
       retryable &&
       q.exercise !== 'matching' &&
       q.exercise !== 'introduction' &&
-      (attempt.result === 'incorrect' ||
-        attempt.result === 'revealed' ||
-        attempt.assessment === 'partial' ||
-        attempt.assessment === 'did-not-know') &&
+      difficulty(attempt) &&
       (s.config.maxRetries ?? 0) > 0
     ) {
       const priorRetries = questions.filter(
@@ -389,85 +465,239 @@ export async function submitAnswer(
       const position = s.index + gap + 1;
       // Do not pad a short session with fabricated questions or immediate retries.
       if (priorRetries < (s.config.maxRetries ?? 0) && position < questions.length) {
-        const retry = {
-          ...structuredClone(q),
-          id: uid(),
-          phase: 'corrective' as const,
-          retryOf: q.id,
-        };
+        let retry = structuredClone(q);
+        if (['context-meaning', 'sentence-completion', 'sentence-choice'].includes(q.exercise)) {
+          const config = {
+            ...s.config,
+            contextualVariant: q.contextualVariant ?? s.config.contextualVariant,
+          };
+          const alternatives = (
+            await db.examples.where('vocabularyIds').equals(targetId).toArray()
+          ).filter(
+            (e) =>
+              e.id !== q.example?.id &&
+              (q.exercise === 'context-meaning' ||
+                config.contextualVariant !== 'japanese-only' ||
+                e.japaneseOnly) &&
+              registry[q.exercise].eligible(target, [target], [e]),
+          );
+          if (alternatives.length)
+            retry = registry[q.exercise].generate(
+              target,
+              [target],
+              seeded(s.seed + s.index + 1),
+              config,
+              1,
+              alternatives,
+            );
+        }
+        retry.id = uid();
+        retry.phase = 'corrective';
+        retry.retryOf = q.id;
+        // Vary choice positions while retaining the authored answers and failed skill.
+        if (retry.choices.length > 1) retry.choices = [...retry.choices.slice(1), retry.choices[0]];
         questions = [...questions.slice(0, position), retry, ...questions.slice(position)];
       }
     }
-    await db.sessions.update(s.id, {
+    const nextSession: Session = {
+      ...s,
       resolved,
       feedback: attempt,
       questions,
+      revision: (s.revision ?? 0) + 1,
+      matchingChosenIds:
+        q.exercise === 'matching' &&
+        s.config.mode &&
+        s.config.mode !== 'practice' &&
+        !options.result
+          ? [...(s.matchingChosenIds ?? []), answer]
+          : s.matchingChosenIds,
+      matchingResults:
+        q.exercise === 'matching' && resolved.includes(targetId)
+          ? {
+              ...s.matchingResults,
+              [targetId]: {
+                choiceId: options.result ? undefined : answer,
+                result: options.result ?? (correct ? 'correct' : 'incorrect'),
+              },
+            }
+          : s.matchingResults,
       planned: questions.reduce((n, x) => n + x.targets.length, 0),
-    });
+    };
+    await db.sessions.put(nextSession);
+    if (q.exercise === 'matching' || q.exercise === 'mental' || q.exercise === 'introduction')
+      await advanceSaved(nextSession);
     return attempt;
   });
 }
-export async function advance(sessionId: string) {
+export async function advance(sessionId: string, feedbackId?: string) {
   return db.transaction('rw', [db.sessions, db.words, db.attempts, db.examples], async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || !s.feedback) return;
-    const q = s.questions[s.index];
-    if (s.resolved.length < q.targets.length) {
-      await db.sessions.update(s.id, { feedback: undefined });
-      return;
-    }
-    if (s.index + 1 < s.questions.length) {
-      await db.sessions.update(s.id, { index: s.index + 1, resolved: [], feedback: undefined });
-      return;
-    }
-    if (s.config.unlimited) {
-      const [words, attempts, examples] = await Promise.all([
-        db.words.toArray(),
-        db.attempts.toArray(),
-        db.examples.toArray(),
-      ]);
-      const pool = selectPool(words, attempts, s.config);
-      if (!pool.length) {
-        await finishSession(s.id);
-        return;
-      }
-      const usableIds = new Set(pool.map((w) => w.id));
-      // Only carry the unfinished coverage cycle into the next batch.
-      const covered = new Set<string>();
-      for (const question of s.questions)
-        if (question.phase !== 'corrective')
-          for (const w of question.targets) {
-            if (!usableIds.has(w.id)) continue;
-            if (covered.size === usableIds.size) covered.clear();
-            covered.add(w.id);
-          }
-      try {
-        const next = generateQuestions(
-          pool,
-          s.config,
-          s.seed + s.questions.length,
-          q.targets.at(-1)?.id,
-          {
-            attempts,
-            examples,
-            covered: [...covered],
-            answerWords: words.filter((w) => !w.archived),
-          },
-        );
-        await db.sessions.update(s.id, {
-          questions: [...s.questions, ...next],
-          planned: s.planned + next.reduce((n, x) => n + x.targets.length, 0),
-          index: s.index + 1,
-          resolved: [],
-          feedback: undefined,
-        });
-      } catch (error) {
-        if (error instanceof Error && /eligible|matching|one-pair/i.test(error.message))
-          await finishSession(s.id);
-        else throw error;
-      }
-    } else await finishSession(s.id);
+    if (feedbackId && feedbackId !== s.feedback.id) return;
+    await advanceSaved(s);
   });
+}
+async function advanceSaved(s: Session) {
+  const q = s.questions[s.index];
+  if (s.resolved.length < q.targets.length) {
+    await db.sessions.update(s.id, { feedback: undefined });
+    return;
+  }
+  if (s.index + 1 < s.questions.length) {
+    let questions = s.questions;
+    const next = questions[s.index + 1];
+    if (
+      s.config.adaptive &&
+      (!s.config.mode || s.config.mode === 'practice') &&
+      (next.phase === 'initial' || next.phase === 'introduction' || next.phase === 'followup') &&
+      next.targets.length === 1
+    ) {
+      const target = next.targets[0];
+      const history = await db.attempts.where('vocabularyId').equals(target.id).toArray();
+      if (history.length) {
+        const pool = [
+          ...new Map(questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values(),
+        ];
+        const examples = await db.examples.where('vocabularyIds').equals(target.id).toArray();
+        const ids = [
+          ...new Set<ExerciseId>([
+            ...s.config.exercises,
+            'ja-en-choice',
+            'ja-en-type',
+            'en-ja-type',
+            'reading',
+            'context-meaning',
+            'sentence-completion',
+          ]),
+        ].filter(
+          (id) =>
+            id !== 'matching' &&
+            id !== 'introduction' &&
+            (!['sentence-completion', 'sentence-choice'].includes(id) ||
+              s.config.contextualVariant !== 'japanese-only' ||
+              examples.some((e) => e.japaneseOnly && registry[id].eligible(target, pool, [e]))) &&
+            registry[id].eligible(target, pool, examples),
+        );
+        const chosen = adaptiveExercise(target, ids, s.config, history);
+        if (chosen && chosen !== next.exercise) {
+          const words =
+            chosen === 'en-ja-type' ? (await db.words.toArray()).filter((w) => !w.archived) : pool;
+          const replacement = registry[chosen].generate(
+            target,
+            words,
+            seeded(s.seed + s.index + 1),
+            s.config,
+            1,
+            examples,
+          );
+          replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
+          replacement.retryOf = next.retryOf;
+          questions = [...questions];
+          questions[s.index + 1] = replacement;
+        }
+      }
+    }
+    await db.sessions.update(s.id, {
+      questions,
+      index: s.index + 1,
+      resolved: [],
+      matchingChosenIds: [],
+      matchingResults: {},
+      feedback: undefined,
+    });
+    return;
+  }
+  if (s.config.unlimited) {
+    const [words, attempts, examples] = await Promise.all([
+      db.words.toArray(),
+      db.attempts.toArray(),
+      db.examples.toArray(),
+    ]);
+    const pool = selectPool(words, attempts, s.config);
+    if (!pool.length) {
+      await finishSession(s.id);
+      return;
+    }
+    const usableIds = new Set(pool.map((w) => w.id));
+    // Only carry the unfinished coverage cycle into the next batch.
+    const covered = new Set<string>();
+    for (const question of s.questions)
+      if (question.phase !== 'corrective' && question.phase !== 'followup')
+        for (const w of question.targets) {
+          if (!usableIds.has(w.id)) continue;
+          if (covered.size === usableIds.size) covered.clear();
+          covered.add(w.id);
+        }
+    try {
+      const next = generateQuestions(
+        pool,
+        s.config,
+        s.seed + s.questions.length,
+        q.targets.at(-1)?.id,
+        {
+          attempts,
+          examples,
+          covered: [...covered],
+          answerWords: words.filter((w) => !w.archived),
+        },
+      );
+      await db.sessions.update(s.id, {
+        questions: [...s.questions, ...next],
+        planned: s.planned + next.reduce((n, x) => n + x.targets.length, 0),
+        index: s.index + 1,
+        resolved: [],
+        matchingChosenIds: [],
+        matchingResults: {},
+        feedback: undefined,
+      });
+    } catch (error) {
+      if (error instanceof Error && /eligible|matching|one-pair/i.test(error.message))
+        await finishSession(s.id);
+      else throw error;
+    }
+  } else await finishSession(s.id);
+}
+export async function revealReading(sessionId: string, questionId: string, targetId: string) {
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId);
+    if (!s || s.status !== 'active' || s.feedback) return;
+    const q = s.questions[s.index];
+    if (
+      q.id !== questionId ||
+      !q.targets.some((w) => w.id === targetId) ||
+      !canShowReading(q, s.config)
+    )
+      return;
+    await db.sessions.update(s.id, {
+      readingRevealedKeys: [
+        ...new Set([...(s.readingRevealedKeys ?? []), readingKey(q.id, targetId)]),
+      ],
+    });
+  });
+}
+export function missedPractice(attempts: Attempt[], base: Config): Config {
+  const missed = attempts.filter(difficulty);
+  const wordIds = [...new Set(missed.map((a) => a.vocabularyId))];
+  const preferredExercises: Record<string, ExerciseId> = {};
+  for (const a of missed)
+    preferredExercises[a.vocabularyId] = a.exercise === 'matching' ? 'ja-en-choice' : a.exercise;
+  return {
+    ...base,
+    selection: 'random',
+    packIds: [],
+    wordIds,
+    weakSkill: undefined,
+    adaptive: false,
+    mode: 'practice',
+    feedbackMode: 'immediate',
+    unlimited: false,
+    exercises: [
+      ...new Set<ExerciseId>([...Object.values(preferredExercises), 'ja-en-type', 'en-ja-type']),
+    ],
+    preferredExercises,
+    count: Math.max(1, wordIds.length),
+  };
 }
 export async function finishSession(id: string, status: 'completed' | 'abandoned' = 'completed') {
   await db.sessions.update(id, { status, endedAt: now() });

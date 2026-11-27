@@ -88,6 +88,57 @@ describe('transactional transfer and repository behavior', () => {
     await commitImport(p);
     expect((await db.words.toArray())[0].japanese).toBe('水');
   });
+  it('validates and imports explicit Japanese-only author approval from XLSX', async () => {
+    const { default: ExcelJS } = await import('exceljs');
+    const book = new ExcelJS.Workbook();
+    const vocabulary = book.addWorksheet('Vocabulary');
+    vocabulary.addRow(['id', 'japanese', 'reading', 'meanings']);
+    vocabulary.addRow(['water', '水', 'みず', '["water"]']);
+    const sentences = book.addWorksheet('Sentences');
+    sentences.addRow([
+      'id',
+      'japanese',
+      'translation',
+      'vocabulary_ids',
+      'target_vocabulary_id',
+      'target_surface',
+      'segments',
+      'japanese_only',
+    ]);
+    sentences.addRow([
+      'ice',
+      '氷が溶けると水になります。',
+      'When ice melts, it becomes water.',
+      '["water"]',
+      'water',
+      '水',
+      JSON.stringify([
+        { text: '氷が溶けると', blank: false, acceptedAnswers: [] },
+        { text: '水', blank: true, acceptedAnswers: ['水', 'みず'] },
+        { text: 'になります。', blank: false, acceptedAnswers: [] },
+      ]),
+      'true',
+    ]);
+    const buffer = await book.xlsx.writeBuffer();
+    const preview = await readImport({
+      name: 'approved.xlsx',
+      size: buffer.byteLength,
+      arrayBuffer: async () => buffer,
+    } as File);
+    expect(preview.examples[0].japaneseOnly).toBe(true);
+    await commitImport(preview);
+    expect((await db.examples.get('ice'))?.japaneseOnly).toBe(true);
+    sentences.getRow(2).getCell(8).value = 'yes';
+    const invalid = await book.xlsx.writeBuffer();
+    await expect(
+      readImport({
+        name: 'invalid.xlsx',
+        size: invalid.byteLength,
+        arrayBuffer: async () => invalid,
+      } as File),
+    ).rejects.toThrow();
+    expect(await db.words.count()).toBe(1);
+  });
   it('validates and atomically restores full backup with actual history', async () => {
     await commitImport(await previewRows([row]));
     const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });

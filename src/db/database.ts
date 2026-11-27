@@ -43,6 +43,23 @@ export class KotobaDB extends Dexie {
           });
         // Question/answer snapshots and historical outcomes remain immutable.
       });
+    this.version(3)
+      .stores({})
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((s) => {
+            s.readingDisplay ??= 'introductions';
+            s.furigana = false;
+            s.config = {
+              ...configSchema.parse(s.config),
+              furigana: false,
+              readingDisplay: s.config.readingDisplay ?? 'introductions',
+            };
+            s.kanaInput ??= { production: true, reading: true, completion: true };
+          });
+      });
   }
 }
 export const db = new KotobaDB();

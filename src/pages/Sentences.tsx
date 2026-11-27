@@ -143,6 +143,7 @@ function SentenceForm({ example, onClose }: { example?: Example; onClose: () => 
       ],
       distractors: lines(get('distractors')),
       explanation: get('explanation'),
+      japaneseOnly: f.get('japaneseOnly') === 'on',
       tiles: example?.tiles,
     });
   }
@@ -264,6 +265,18 @@ function SentenceForm({ example, onClose }: { example?: Example; onClose: () => 
       <Field label="Optional explanation">
         <textarea name="explanation" defaultValue={example?.explanation} />
       </Field>
+      <label className="check-line full">
+        <input
+          type="checkbox"
+          name="japaneseOnly"
+          defaultChecked={example?.japaneseOnly ?? false}
+        />
+        Sufficiently disambiguated for Japanese-only completion
+      </label>
+      <p className="muted full">
+        Completion normally shows your translation as context. Approve Japanese-only use only when
+        the Japanese prompt identifies the intended expression without it.
+      </p>
       {error && (
         <p className="error full" role="alert">
           {error}
@@ -293,6 +306,7 @@ function SentenceForm({ example, onClose }: { example?: Example; onClose: () => 
             <div key={q.exercise}>
               <strong>{registry[q.exercise].name}</strong>
               <p lang="ja">{q.prompt}</p>
+              {q.exercise !== 'context-meaning' && <p>{draft?.translation}</p>}
               {q.exercise === 'context-meaning' && <p>Target expression: {draft?.targetSurface}</p>}
               <p>Accepted: {q.expected.join(' / ')}</p>
               {!!q.choices.length && <p>Choices: {q.choices.map((c) => c.label).join(' / ')}</p>}

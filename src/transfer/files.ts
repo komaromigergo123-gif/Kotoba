@@ -41,6 +41,7 @@ export const sentenceColumns = [
   'context_meanings',
   'distractors',
   'explanation',
+  'japanese_only',
 ];
 type Row = Record<string, string>;
 export interface PreviewRow {
@@ -233,6 +234,9 @@ export async function readImport(file: File): Promise<Preview> {
           targetSurface: r.target_surface || undefined,
           contextMeanings: list(r.context_meanings ?? ''),
           distractors: list(r.distractors ?? ''),
+          japaneseOnly: r.japanese_only?.trim()
+            ? z.enum(['true', 'false']).parse(r.japanese_only.trim()) === 'true'
+            : undefined,
           explanation: r.explanation ?? '',
         });
       } catch {
@@ -383,6 +387,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
         context_meanings: JSON.stringify(e.contextMeanings ?? []),
         distractors: JSON.stringify(e.distractors ?? []),
         explanation: e.explanation ?? '',
+        japanese_only: e.japaneseOnly === undefined ? '' : String(e.japaneseOnly),
       }),
     );
   const instructions = book.addWorksheet('Instructions');
@@ -408,7 +413,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
   instructions.addRow({
     column: 'Sentences',
     description:
-      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers must include every accepted conjugation/kana form. No inferred grammar.',
+      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers include every accepted conjugation/kana form. Completion normally shows the translation as context. japanese_only: optional true/false author approval for sufficiently disambiguated Japanese-only prompts. No inferred grammar.',
   });
   for (const s of [sheet, sentences, instructions]) {
     s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };

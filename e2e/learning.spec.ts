@@ -46,10 +46,9 @@ test('mental recall reveals and assesses with keyboard, retaining state after re
   await page.reload();
   await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
   await page.keyboard.press('3');
-  await expect(page.getByText('Self-assessment: knew', { exact: true })).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
-  await expect(page.getByText('Self-assessed: knew', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 known / 1 self-assessments')).toBeVisible();
+  await expect(page.getByText('100% full recall', { exact: true })).toBeVisible();
+  await expect(page.getByText('Knew it', { exact: true })).toBeVisible();
 });
 test('sentence editor previews authored questions, saves and practices contextual recall', async ({
   page,
@@ -79,7 +78,7 @@ test('sentence editor previews authored questions, saves and practices contextua
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await expect(page.locator('.feedback')).toContainText(q.example!.translation);
   await page.keyboard.press('Enter');
-  await expect(page.getByText('1 correct / 1 total attempts')).toBeVisible();
+  await expect(page.getByText('1 correct / 1 eligible initial answers')).toBeVisible();
 });
 test('knowledge assessment defers feedback, samples distinct words and practices every miss', async ({
   page,
@@ -104,7 +103,7 @@ test('knowledge assessment defers feedback, samples distinct words and practices
     await page.keyboard.press('Enter');
     if (i < 2) await expect(page.locator('.feedback')).toHaveCount(0);
   }
-  await expect(page.getByText('0 correct / 3 total attempts')).toBeVisible();
+  await expect(page.getByText('0 correct / 3 eligible initial answers')).toBeVisible();
   await page.getByRole('button', { name: 'Practice missed words', exact: true }).click();
   await page.locator('.question-area').waitFor();
   s = await savedSession(page);
@@ -122,7 +121,8 @@ test('quick practice introduces words, respects preferences and can finish immed
     page.getByRole('button', { name: 'I already know this word', exact: true }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'I already know this word', exact: true }).click();
-  await expect(page.locator('.feedback')).toContainText('Self-reported familiarity');
+  await expect(page.locator('.question-area')).toBeVisible();
+  await expect(page.locator('.feedback')).toHaveCount(0);
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByText('0 correct / 1 total attempts')).toBeVisible();
+  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
 });
