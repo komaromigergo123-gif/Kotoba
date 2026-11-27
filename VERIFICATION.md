@@ -1,43 +1,80 @@
-# Verification · 2026-11-27
+﻿# Verification · Kotoba v0.2.0 · 2026-11-27
 
-Verified on Windows with Node.js 24.18.0, npm 12.0.2, and installed Google Chrome. All tests used isolated browser contexts or fake IndexedDB; normal browser data was not reset.
+Verified on Windows with Node.js 24.18.0, npm 12.0.2, and installed Google Chrome. Unit/integration tests used fake IndexedDB. Browser journeys and inspection used fresh isolated contexts; normal browser data was never reset or populated with fixtures.
 
-| Check                                                | Result                                                                                                     |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Strict TypeScript and Vite production build          | Passed                                                                                                     |
-| Vitest unit/integration tests                        | 27 passed in 4 files                                                                                       |
-| Playwright production-browser journeys               | 15 passed                                                                                                  |
-| Desktop/mobile visual review                         | Home, vocabulary, packs, practice setup, active matching, feedback, results, statistics, history, settings |
-| Responsive overflow checks                           | None at 1440px desktop and 390px mobile, including active matching                                         |
-| Browser uncaught errors                              | None                                                                                                       |
-| Browser console errors                               | None                                                                                                       |
-| External requests with non-loopback requests blocked | None                                                                                                       |
-| Dependency audit after compatible UUID override      | 0 known vulnerabilities                                                                                    |
+## Final checks
 
-## Automated behaviors
+| Check                                                 | Result                                                                                                                                                             |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Strict TypeScript and Vite production build           | Passed                                                                                                                                                             |
+| Vitest                                                | 50 passed in 6 files; separate enabled performance benchmark passed                                                                                                |
+| Production Playwright journeys                        | 20 passed                                                                                                                                                          |
+| Actual desktop/mobile browser inspection              | Home, vocabulary, packs, sentences, practice setup, matching, feedback, results, statistics, history, settings, authored sentence editor/preview, assessment setup |
+| Layout checks                                         | No horizontal overflow across 16 checked route/viewport combinations at 1440px and 390px                                                                           |
+| Uncaught browser errors / console errors              | None                                                                                                                                                               |
+| Non-loopback requests, with external requests blocked | None                                                                                                                                                               |
+| Examples                                              | CSV and contextual XLSX regenerated successfully                                                                                                                   |
+| Package and UI version                                | 0.2.0; lockfile retained                                                                                                                                           |
 
-Vitest covers English/Japanese normalization and exact alternatives, kana policy, alternate readings, reading eligibility, ambiguous distractors, matching ambiguity, deterministic generation, insufficient vocabulary, exact planned target counts, meaningful matching round boundaries, duplicate submissions, per-word matching attempts/retries, manual acceptance and snapshots, weak/unpracticed separation, unlimited continuation and reopen persistence, conservative status classification, recall/recognition separation, recent windows without age decay, import validation and row numbers, duplicate detection, Unicode CSV parsing, reversible formula protection, stable-ID updates without history loss, transactional backup/restore, pack deletion, and archival of referenced words.
+The final production bundle contains locally served assets only. ExcelJS is still dynamically imported (about 937 kB before compression). Upstream Zod annotation warnings remain harmless. Dependencies were not changed or downgraded; the existing compatible UUID override remains. No new dependency-audit result is claimed for this milestone.
 
-Playwright covers the ten requested critical journeys plus persistent hints/manual acceptance, voluntary unlimited completion, confirmed navigation abandonment, pack CRUD and assignment, explicit duplicate import handling/eligibility errors, and light-theme mobile forms. Spreadsheet tests use the real ExcelJS browser pipeline and example XLSX, export/reimport all 60 starter words, and verify preserved attempts. Backup tests download actual data, explicitly reset only the isolated test context, restore, and verify statistics.
+## Measured performance
 
-## Issues found and resolved
+The before/after benchmark used the same Windows host, Node version, 5,000 distinct synthetic words and 50,000 synthetic historical attempts. Fixtures remained in memory and were never written to normal application storage. Generation used a 12-question manual mix of Japanese-to-English choice, meaning recall and reading. Adaptive introductory cards were explicitly excluded from the comparison.
 
-- Normalized the Windows production server root before its containment check.
-- Kept the navigation blocker mounted until an asynchronous abandonment transaction finishes.
-- Added explicit form label/control associations, including selects.
-- Prevented one-pair matching rounds and explained counts incompatible with small pools.
-- Preserved literal apostrophes and formula-like CSV values through export/import.
-- Preserved vocabulary referenced by interrupted sessions even before their first answer.
-- Persisted hint usage across reloads and retained original automatic outcomes for manual overrides.
-- Replaced a vulnerable transitive UUID version with a compatible patched dependency.
-- Added the local favicon and refined matching card readability/incorrect-pair feedback.
+| Operation                    |   v0.1 before | v0.2 after |
+| ---------------------------- | ------------: | ---------: |
+| Mixed pool selection         |   2,404.41 ms |    0.51 ms |
+| All-word analytics workflow  |   2,374.01 ms |   45.09 ms |
+| Generate 12 manual questions | 150,688.82 ms |   93.28 ms |
 
-## Practical limits
+The analytics comparison measures the prior per-word full-history scans versus the new grouped workflow. Mixed selection no longer computes metrics that filtering does not need; generation computes explicit weights from grouped evidence. Generation eligibility now short-circuits instead of constructing a distractor list for every candidate word. Sentence eligibility uses examples indexed by vocabulary ID.
 
-No known blocking feature failures remain. Native IME behavior was exercised with browser composition events, not every Windows IME implementation. Persistent storage permission remains browser-controlled. Very large XLSX files may pause the UI while parsed; collection virtualization and spreadsheet workers are the recommended next performance milestone. Full restore files are limited to 50 MB.
+These are actual single-run local timings, not controlled averages or universal performance guarantees. The original benchmark harness hit its initial 120-second test timeout after completing and writing the baseline measurements; that timeout was raised for the retained reproducible harness. Final benchmark runs passed. Raw results are in artifacts/performance-before.json and artifacts/performance-after.json, excluded from Git.
 
-The build emits harmless warnings about upstream Zod comment annotations. XLSX is dynamically imported; its upstream browser bundle is roughly 937 kB before compression. No code or assets are fetched from a CDN at runtime.
+The isolated Chrome large-collection journey also loaded 5,000 synthetic words and 50,000 synthetic attempts. It verified 50 rendered vocabulary rows, exact search to one word, and the real statistics denominator. One completed production run measured **1,477 ms** from navigation through IndexedDB hydration to the visible table and **31 ms** for search. The final run's timing is retained in test-results under large-collection-timing.json. Browser timings include rendering and storage access and are not directly comparable to the memory-only measurements. No browser baseline was collected before the implementation.
 
-The execution environment required permission to download dependencies and run Vite/Chrome with normal filesystem access. These sandbox restrictions do not affect the ordinary Windows launch script.
+To reproduce memory measurements:
 
-Running `node scripts/inspect-browser.mjs` against the local production server writes machine-readable layout/console/network results to `artifacts/browser-checks.json` and screenshots to `artifacts/`. All generated artifacts and test reports are local and excluded from Git.
+```powershell
+$env:KOTOBA_BENCHMARK = 'after'
+npm.cmd test -- src/performance.test.ts
+```
+
+## Behavioral coverage
+
+Original tests continue to cover normalization, explicit English alternatives, kana policies, IME safety, reading eligibility, unambiguous choices/matching, exact planned counts, meaningful matching boundaries, duplicate submissions, matching errors/retries, manual overrides, immutable snapshots, reload persistence, import validation, Unicode CSV protection, stable-ID updates, transactional backup/restore, archival and pack deletion.
+
+New focused tests cover weighted ordering without duplicate word objects; full vocabulary coverage before cycling; coverage carried into unlimited batches; clean exhaustion of weak/unpracticed pools; usable mixed sessions with unavailable exercises; adaptive objectives; introductory familiarity without objective credit; delayed bounded corrective retries; no padded immediate retries; tiny-pool introduction/exercise behavior; separate-session Strong evidence; historical dimension mapping; confusion tracking; persistent mental reveal/self-assessment; objective unknowns for self-assessment-only entries; equivalent Japanese responses without false target credit; explicit contextual meanings/conjugations/kana; legacy sentence compatibility; malformed contextual blank rejection; duplicate-resolution sentence-reference remapping; transactional failure rollback; distinct protected assessments; deferred matching without corrective repetition; v1/v2 backup acceptance and invalid-restore preservation; and an actual Dexie v1-to-v2 migration retaining words and attempt snapshots.
+
+Chrome journeys exercise all original core flows plus mental recall by keyboard and reload, sentence creation and generated-question previews, contextual completion feedback, deferred assessment without answer/correctness leaks, complete missed-word practice, voluntary Quick Practice completion, and the large-collection fixture. Spreadsheet journeys use the real ExcelJS browser pipeline. Backup journeys reset only their isolated test context.
+
+## Correctness and UX fixes
+
+- Replaced repeated random target picks and duplicated-object weighting with unique-ID weighted coverage queues.
+- Carried coverage and mixed weights into continued unlimited batches; rechecked filtered pools promptly and completed on exhaustion.
+- Allowed available exercises to keep mixed sessions usable.
+- Accepted explicitly stored Japanese equivalents while withholding target correctness evidence.
+- Kept exposure, self-assessment, hints, reveals, overrides and corrective retries distinct.
+- Prevented same-session repetition from satisfying Strong evidence; objective dimensions remain unknown after mental-only practice.
+- Remapped both imported sentence reference fields through explicit duplicate resolution in the same transaction.
+- Grouped/memoized analytics, indexed retry lookups and bounded table rendering.
+- Preserved the result route when a Quick Practice session is finished.
+- Updated browser helpers to wait for IndexedDB-backed UI initialization and explicitly choose manual mode when testing manual exercises.
+- Preserved v0.1 sentence displays even when their old segments are not usable for contextual questions.
+
+Adaptive defaults and their rationale are documented in README.md and ARCHITECTURE.md: introduce unfamiliar entries, scaffold initial familiarity when needed, prefer weak retrieval dimensions, use objective priorities as tie breakers, and delay/bound corrective practice. These are engineering hypotheses, not a scientific memory model.
+
+## Remaining issues and practical limits
+
+No known blocking feature failures remain after these checks. The following limits are explicit:
+
+- XLSX parsing and full-backup validation remain on the main thread; unusually large files can pause the interface. Imports remain limited to 10 MB/10,000 rows per worksheet and restore files to 50 MB.
+- Very long unlimited sessions retain growing question snapshots to preserve history and resumability; they are not compacted.
+- Japanese sentence accuracy, accepted conjugations and sufficient contextual cues require author review. No arbitrary grammar or blank inference is attempted.
+- v0.1 history cannot reconstruct provenance that was never recorded. New attempts retain explicit provenance; old question/answer snapshots are not rewritten.
+- Native IME automation uses composition events, not every Windows IME implementation.
+- Browser storage persistence is browser-controlled, and data remains single-device without synchronization.
+- Performance fixtures cover representative collection size, not every possible highly ambiguous vocabulary distribution.
+
+The inspection command is node scripts/inspect-browser.mjs. It writes screenshots plus artifacts/browser-checks.json. Reviewed screenshots include mobile assessment setup, sentence editor/question preview, and populated statistics. Artifacts and test reports stay local and are excluded from Git.

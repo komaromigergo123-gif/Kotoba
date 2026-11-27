@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, useMemo, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import {
@@ -10,6 +10,7 @@ import {
   type Attempt,
   type Settings,
 } from '../domain/models';
+import { metricsByWord, groupAttempts } from '../analytics/metrics';
 interface Data {
   words: Word[];
   packs: Pack[];
@@ -17,23 +18,24 @@ interface Data {
   sessions: Session[];
   attempts: Attempt[];
   settings: Settings;
+  metrics: ReturnType<typeof metricsByWord>;
+  attemptsByWord: Map<string, Attempt[]>;
+  attemptsBySession: Map<string, Attempt[]>;
   ready: boolean;
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
   notify: (message: string) => void;
 }
 const Context = createContext<Data | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
-  const data = useLiveQuery(async () => {
-    const [words, packs, examples, sessions, attempts, settings] = await Promise.all([
-      db.words.toArray(),
-      db.packs.toArray(),
-      db.examples.toArray(),
-      db.sessions.toArray(),
-      db.attempts.toArray(),
-      db.settings.get('user'),
-    ]);
-    return { words, packs, examples, sessions, attempts, settings: settings ?? defaultSettings };
-  }, []);
+  const words = useLiveQuery(() => db.words.toArray(), []);
+  const packs = useLiveQuery(() => db.packs.toArray(), []);
+  const examples = useLiveQuery(() => db.examples.toArray(), []);
+  const sessions = useLiveQuery(() => db.sessions.toArray(), []);
+  const attempts = useLiveQuery(() => db.attempts.toArray(), []);
+  const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
+  const metrics = useMemo(() => metricsByWord(attempts ?? []), [attempts]);
+  const attemptsByWord = useMemo(() => groupAttempts(attempts ?? []), [attempts]);
+  const attemptsBySession = useMemo(() => groupAttempts(attempts ?? [], 'sessionId'), [attempts]);
   const [message, setMessage] = useState('');
   const notify = (m: string) => setMessage(m);
   async function run<T>(work: () => Promise<T>) {
@@ -47,14 +49,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <Context.Provider
       value={{
-        words: [],
-        packs: [],
-        examples: [],
-        sessions: [],
-        attempts: [],
-        settings: defaultSettings,
-        ...data,
-        ready: !!data,
+        words: words ?? [],
+        packs: packs ?? [],
+        examples: examples ?? [],
+        sessions: sessions ?? [],
+        attempts: attempts ?? [],
+        settings: settings ?? defaultSettings,
+        metrics,
+        attemptsByWord,
+        attemptsBySession,
+        ready: !!(words && packs && examples && sessions && attempts && settings),
         run,
         notify,
       }}

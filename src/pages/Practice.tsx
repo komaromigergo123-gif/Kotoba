@@ -14,7 +14,7 @@ import {
 import { useApp } from '../app/context';
 import { Button, Field, Empty } from '../components/ui';
 import { db } from '../db/database';
-import { type Config, type Session, type Attempt } from '../domain/models';
+import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
 import {
   startSession,
@@ -23,7 +23,7 @@ import {
   finishSession,
   acceptManually,
 } from '../practice/engine';
-import { percent, summarize, rate } from '../analytics/metrics';
+import { percent, summarize, rate, dimension, objectiveEvidence } from '../analytics/metrics';
 export function PracticePage() {
   const { sessions, settings, packs, attempts, run } = useApp();
   const [params, setParams] = useSearchParams();
@@ -33,6 +33,10 @@ export function PracticePage() {
     sessions.find((s) => s.id === params.get('session')) ??
     sessions.find((s) => s.status === 'active');
   const [error, setError] = useState('');
+  useEffect(() => {
+    if (session?.status === 'active' && !params.get('session'))
+      setParams({ session: session.id }, { replace: true });
+  }, [session?.id, params, setParams]);
   const activeId = session?.status === 'active' ? session.id : undefined;
   const leaving = useRef(false);
   const blocker = useBlocker(
@@ -95,6 +99,9 @@ export function PracticePage() {
           void launch({
             ...session.config,
             selection: 'random',
+            adaptive: false,
+            mode: 'practice',
+            weakSkill: undefined,
             packIds: [],
             wordIds: ids,
             exercises: ['ja-en-type'],
@@ -108,9 +115,9 @@ export function PracticePage() {
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">A SPACE TO EXPERIMENT</div>
+        <div className="eyebrow">VOLUNTARY, FOCUSED PRACTICE</div>
         <h1>Make it your practice.</h1>
-        <p>Choose a little challenge. Stay as long as you like.</p>
+        <p>Choose your objective or select exercises directly. Finish whenever you like.</p>
       </div>
       <div className="practice-config">
         <section className="panel">
@@ -118,42 +125,129 @@ export function PracticePage() {
             <h2>Your exercises</h2>
             <Button
               variant="ghost"
-              onClick={() => setConfig({ ...config, exercises: exercises.map((e) => e.id) })}
+              onClick={() =>
+                setConfig({
+                  ...config,
+                  adaptive: false,
+                  exercises: exercises.filter((e) => e.id !== 'introduction').map((e) => e.id),
+                })
+              }
             >
               <Shuffle size={16} />
               Select all
             </Button>
           </div>
           <div className="config-exercises">
-            {exercises.map((e) => (
-              <label
-                className={`config-exercise ${config.exercises.includes(e.id) ? 'chosen' : ''}`}
-                key={e.id}
-              >
-                <input
-                  type="checkbox"
-                  checked={config.exercises.includes(e.id)}
-                  onChange={(event) =>
-                    setConfig({
-                      ...config,
-                      exercises: event.target.checked
-                        ? [...config.exercises, e.id]
-                        : config.exercises.filter((id) => id !== e.id),
-                    })
-                  }
-                />
-                <span className="exercise-symbol">{e.symbol}</span>
-                <div>
-                  <h3>{e.name}</h3>
-                  <p>{e.description}</p>
-                  <small>{e.skill}</small>
-                </div>
-              </label>
-            ))}
+            {exercises
+              .filter((e) => e.id !== 'introduction')
+              .map((e) => (
+                <label
+                  className={`config-exercise ${config.exercises.includes(e.id) ? 'chosen' : ''}`}
+                  key={e.id}
+                >
+                  <input
+                    type="checkbox"
+                    checked={config.exercises.includes(e.id)}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        adaptive: false,
+                        exercises: event.target.checked
+                          ? [...config.exercises, e.id]
+                          : config.exercises.filter((id) => id !== e.id),
+                      })
+                    }
+                  />
+                  <span className="exercise-symbol">{e.symbol}</span>
+                  <div>
+                    <h3>{e.name}</h3>
+                    <p>{e.description}</p>
+                    <small>{e.skill}</small>
+                  </div>
+                </label>
+              ))}
           </div>
         </section>
         <section className="panel config-options">
-          <h2>Set the mood</h2>
+          <h2>Practice preferences</h2>
+          <Field label="Session type">
+            <select
+              value={config.mode ?? 'practice'}
+              onChange={(e) =>
+                setConfig({ ...config, mode: e.target.value as Config['mode'], unlimited: false })
+              }
+            >
+              <option value="practice">Practice</option>
+              <option value="exam">Custom exam</option>
+              <option value="assessment">Knowledge assessment</option>
+            </select>
+          </Field>
+          <Field label="Learning objective">
+            <select
+              value={config.objective ?? 'balanced'}
+              onChange={(e) =>
+                setConfig({ ...config, objective: e.target.value as Config['objective'] })
+              }
+            >
+              <option value="balanced">Balanced</option>
+              <option value="comprehension">Comprehension</option>
+              <option value="production">Production</option>
+            </select>
+          </Field>
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={!!config.adaptive}
+              disabled={config.mode === 'assessment'}
+              onChange={(e) => setConfig({ ...config, adaptive: e.target.checked })}
+            />
+            Choose exercises adaptively
+          </label>
+          <p className="muted">
+            Adaptive practice introduces unfamiliar words, then targets weak skills. Manual
+            checkboxes give direct control. These are configurable engineering heuristics.
+          </p>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setConfig({
+                ...config,
+                mode: 'assessment',
+                adaptive: false,
+                unlimited: false,
+                exercises:
+                  config.objective === 'production'
+                    ? ['en-ja-type']
+                    : config.objective === 'comprehension'
+                      ? ['ja-en-type', 'reading']
+                      : ['ja-en-type', 'en-ja-type', 'reading'],
+                maxRetries: 0,
+                furigana: false,
+                feedbackMode: 'deferred',
+              })
+            }
+          >
+            Recall assessment preset
+          </Button>
+          {config.mode !== 'practice' && (
+            <>
+              <Field label="Feedback timing">
+                <select
+                  value={config.feedbackMode ?? 'immediate'}
+                  onChange={(e) =>
+                    setConfig({ ...config, feedbackMode: e.target.value as Config['feedbackMode'] })
+                  }
+                >
+                  <option value="immediate">Immediate feedback</option>
+                  <option value="deferred">After finishing</option>
+                </select>
+              </Field>
+              <p className="muted">
+                Assessments sample distinct words and disable hints, reveals, retries and furigana.
+                The selected exercises define the measured skills.
+              </p>
+            </>
+          )}
           <Field label="Word selection">
             <select
               value={config.selection}
@@ -207,6 +301,7 @@ export function PracticePage() {
             <input
               type="checkbox"
               checked={config.unlimited}
+              disabled={config.mode === 'assessment'}
               onChange={(e) => setConfig({ ...config, unlimited: e.target.checked })}
             />
             Unlimited · finish whenever you like
@@ -215,6 +310,7 @@ export function PracticePage() {
             <input
               type="checkbox"
               checked={config.furigana}
+              disabled={config.mode === 'assessment'}
               onChange={(e) => setConfig({ ...config, furigana: e.target.checked })}
             />
             Show furigana where applicable
@@ -235,6 +331,45 @@ export function PracticePage() {
             />
             Show elapsed timer
           </label>
+          <Field label="Automatic advance after correct answers">
+            <select
+              value={config.autoAdvanceMs ?? 0}
+              onChange={(e) => setConfig({ ...config, autoAdvanceMs: Number(e.target.value) })}
+            >
+              <option value={0}>Off · Enter to continue</option>
+              <option value={1000}>After 1 second</option>
+              <option value={2000}>After 2 seconds</option>
+              <option value={4000}>After 4 seconds</option>
+            </select>
+          </Field>
+          <Field label="Intervening questions before a retry">
+            <input
+              type="number"
+              min={2}
+              max={20}
+              value={config.retryGap ?? 3}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  retryGap: Math.max(2, Math.min(20, Number(e.target.value) || 3)),
+                })
+              }
+            />
+          </Field>
+          <Field label="Maximum corrective retries per word">
+            <input
+              type="number"
+              min={0}
+              max={3}
+              value={config.maxRetries ?? 1}
+              onChange={(e) =>
+                setConfig({
+                  ...config,
+                  maxRetries: Math.max(0, Math.min(3, Number(e.target.value) || 0)),
+                })
+              }
+            />
+          </Field>
           {error && (
             <p className="error" role="alert">
               {error}
@@ -270,6 +405,10 @@ function ActiveSession({ session: s }: { session: Session }) {
   const [elapsed, setElapsed] = useState(0);
   const lock = useRef(false);
   const feedback = s.feedback;
+  const deferred =
+    s.config.mode !== 'practice' && !!s.config.mode && s.config.feedbackMode === 'deferred';
+  const assessment = s.config.mode === 'assessment';
+  const mentalRevealed = !!s.mentalRevealedIds?.includes(q.id);
   const completed =
     s.questions.slice(0, s.index).reduce((n, q) => n + q.targets.length, 0) + s.resolved.length;
   const target = q.targets[0];
@@ -288,7 +427,13 @@ function ActiveSession({ session: s }: { session: Session }) {
     );
     return () => clearInterval(timer);
   }, [s.config.timer, s.startedAt]);
-  async function submit(value: string, id = target.id, result?: 'skipped' | 'revealed') {
+  async function submit(
+    value: string,
+    id = target.id,
+    result?: 'skipped' | 'revealed',
+    selfAssessment?: Attempt['assessment'],
+    known?: boolean,
+  ) {
     if (lock.current || feedback) return;
     lock.current = true;
     setBusy(true);
@@ -297,6 +442,8 @@ function ActiveSession({ session: s }: { session: Session }) {
         hint,
         durationMs: performance.now() - started.current,
         result,
+        assessment: selfAssessment,
+        known,
       }),
     );
     setBusy(false);
@@ -312,6 +459,12 @@ function ActiveSession({ session: s }: { session: Session }) {
     lock.current = false;
     input.current?.focus();
   }
+  useEffect(() => {
+    if (!feedback || feedback.result !== 'correct' || feedback.hint || !s.config.autoAdvanceMs)
+      return;
+    const timer = setTimeout(() => void next(), s.config.autoAdvanceMs);
+    return () => clearTimeout(timer);
+  }, [feedback?.id, s.config.autoAdvanceMs]);
   useEffect(() => {
     function keys(e: KeyboardEvent) {
       if (
@@ -331,6 +484,27 @@ function ActiveSession({ session: s }: { session: Session }) {
       }
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       if (feedback || busy) return;
+      if (exercise.render === 'introduction' && (e.key === '1' || e.key === '2')) {
+        e.preventDefault();
+        void submit('', target.id, undefined, undefined, e.key === '2');
+      }
+      if (exercise.render === 'mental') {
+        if (e.code === 'Space' && !mentalRevealed) {
+          e.preventDefault();
+          void run(() =>
+            db.sessions.update(s.id, { mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id] }),
+          );
+        }
+        if (mentalRevealed && /^[1-3]$/.test(e.key)) {
+          e.preventDefault();
+          void submit(
+            '',
+            target.id,
+            undefined,
+            (['did-not-know', 'partial', 'knew'] as const)[Number(e.key) - 1],
+          );
+        }
+      }
       if (exercise.render === 'choice' && /^[1-4]$/.test(e.key)) {
         const c = q.choices[Number(e.key) - 1];
         if (c) {
@@ -354,6 +528,10 @@ function ActiveSession({ session: s }: { session: Session }) {
     return () => window.removeEventListener('keydown', keys);
   });
   function leave(completed = false) {
+    if (completed) {
+      void run(() => finishSession(s.id));
+      return;
+    }
     if (
       confirm(
         completed
@@ -368,7 +546,7 @@ function ActiveSession({ session: s }: { session: Session }) {
     <div className="practice-active">
       <div className="practice-top">
         <div>
-          <span className="eyebrow">{exercise.skill.toUpperCase()} PRACTICE</span>
+          <span className="eyebrow">{skillLabels[exercise.skill].toUpperCase()} PRACTICE</span>
           <h2>{exercise.name}</h2>
         </div>
         <div className="inline">
@@ -382,11 +560,11 @@ function ActiveSession({ session: s }: { session: Session }) {
             <LogOut size={17} />
             Exit
           </Button>
-          {s.config.unlimited && (
+          {
             <Button variant="secondary" onClick={() => leave(true)}>
               Finish session
             </Button>
-          )}
+          }
         </div>
       </div>
       <div className="progress-caption">
@@ -412,7 +590,39 @@ function ActiveSession({ session: s }: { session: Session }) {
                 ? 'CHOOSE THE CORRECT ANSWER'
                 : 'BRING THE ANSWER TO MIND'}
         </div>
-        {exercise.render === 'matching' ? (
+        {q.phase === 'corrective' && (
+          <p className="muted">Corrective retry · counted separately from initial recall</p>
+        )}
+        {exercise.render === 'introduction' ? (
+          <div className="word-detail">
+            <h1 lang="ja">{target.japanese}</h1>
+            <p lang="ja">{target.reading}</p>
+            <h2>{target.meanings.join(' / ')}</h2>
+            {q.example && (
+              <blockquote>
+                <p lang="ja">{q.example.japanese}</p>
+                <p>{q.example.translation}</p>
+              </blockquote>
+            )}
+            {!feedback && (
+              <div className="inline">
+                <Button
+                  disabled={busy}
+                  onClick={() => submit('', target.id, undefined, undefined, false)}
+                >
+                  Study this word
+                </Button>
+                <Button
+                  disabled={busy}
+                  variant="secondary"
+                  onClick={() => submit('', target.id, undefined, undefined, true)}
+                >
+                  I already know this word
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : exercise.render === 'matching' ? (
           <>
             <h1 className="matching-title">A perfect pair.</h1>
             <p className="muted">Select a Japanese word, then its English meaning.</p>
@@ -421,7 +631,7 @@ function ActiveSession({ session: s }: { session: Session }) {
                 {q.targets.map((w, i) => (
                   <button
                     key={w.id}
-                    className={`match-card japanese-card ${left === w.id ? 'selected' : ''} ${s.resolved.includes(w.id) ? 'matched' : ''} ${feedback?.result === 'incorrect' && feedback.vocabularyId === w.id ? 'incorrect-choice' : ''}`}
+                    className={`match-card japanese-card ${left === w.id ? 'selected' : ''} ${s.resolved.includes(w.id) ? 'matched' : ''} ${!deferred && feedback?.result === 'incorrect' && feedback.vocabularyId === w.id ? 'incorrect-choice' : ''}`}
                     disabled={busy || !!feedback || s.resolved.includes(w.id)}
                     onClick={() => setLeft(left === w.id ? '' : w.id)}
                   >
@@ -438,13 +648,15 @@ function ActiveSession({ session: s }: { session: Session }) {
                 {q.choices.map((c, i) => (
                   <button
                     key={c.id}
-                    className={`match-card ${s.resolved.includes(c.id) ? 'matched' : ''} ${feedback?.result === 'incorrect' && feedback.distractorId === c.id ? 'incorrect-choice' : ''}`}
-                    disabled={busy || !!feedback || !left || s.resolved.includes(c.id)}
+                    className={`match-card ${!deferred && s.resolved.includes(c.id) ? 'matched' : ''} ${!deferred && feedback?.result === 'incorrect' && feedback.distractorId === c.id ? 'incorrect-choice' : ''}`}
+                    disabled={
+                      busy || !!feedback || !left || (!deferred && s.resolved.includes(c.id))
+                    }
                     onClick={() => submit(c.id, left)}
                   >
                     <kbd>{'ABCDEF'[i]}</kbd>
                     {c.label}
-                    {s.resolved.includes(c.id) && <Check size={18} />}
+                    {!deferred && s.resolved.includes(c.id) && <Check size={18} />}
                   </button>
                 ))}
               </div>
@@ -456,7 +668,10 @@ function ActiveSession({ session: s }: { session: Session }) {
               className={`question-prompt ${q.exercise.startsWith('en-') ? 'english-prompt' : ''}`}
               lang={q.exercise.startsWith('en-') ? 'en' : 'ja'}
             >
-              {s.config.furigana && q.exercise !== 'reading' && !q.exercise.startsWith('en-') ? (
+              {s.config.furigana &&
+              !q.example?.targetVocabularyId &&
+              q.exercise !== 'reading' &&
+              !q.exercise.startsWith('en-') ? (
                 <ruby>
                   {q.prompt}
                   <rt>{target.reading}</rt>
@@ -465,6 +680,11 @@ function ActiveSession({ session: s }: { session: Session }) {
                 q.prompt
               )}
             </div>
+            {q.exercise === 'context-meaning' && (
+              <p className="muted">
+                Target expression: <strong lang="ja">{q.example?.targetSurface}</strong>
+              </p>
+            )}
             <p className="muted">
               {q.exercise === 'en-ja-type'
                 ? s.config.acceptKana
@@ -476,12 +696,47 @@ function ActiveSession({ session: s }: { session: Session }) {
                     ? 'Hiragana and katakana readings are accepted.'
                     : 'Choose one answer below.'}
             </p>
-            {exercise.render === 'choice' ? (
+            {exercise.render === 'mental' ? (
+              <div className="panel">
+                <p>Recall the meaning mentally or aloud before revealing.</p>
+                {!mentalRevealed ? (
+                  <Button
+                    disabled={busy || !!feedback}
+                    onClick={() =>
+                      run(() =>
+                        db.sessions.update(s.id, {
+                          mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id],
+                        }),
+                      )
+                    }
+                  >
+                    Reveal for self-assessment <kbd>Space</kbd>
+                  </Button>
+                ) : (
+                  <>
+                    <h2>{q.expected.join(' / ')}</h2>
+                    <div className="inline">
+                      {(['did-not-know', 'partial', 'knew'] as const).map((value, i) => (
+                        <Button
+                          key={value}
+                          variant="secondary"
+                          disabled={busy || !!feedback}
+                          onClick={() => submit('', target.id, undefined, value)}
+                        >
+                          <kbd>{i + 1}</kbd>
+                          {['Did not know', 'Partially knew', 'Knew it'][i]}
+                        </Button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : exercise.render === 'choice' ? (
               <div className="answer-options">
                 {q.choices.map((c, i) => (
                   <button
                     key={c.id}
-                    className={`answer-card ${feedback && c.id === target.id ? 'correct-choice' : ''} ${feedback?.distractorId === c.id ? 'incorrect-choice' : ''}`}
+                    className={`answer-card ${!deferred && feedback && c.id === target.id ? 'correct-choice' : ''} ${!deferred && feedback?.distractorId === c.id ? 'incorrect-choice' : ''}`}
                     disabled={busy || !!feedback}
                     onClick={() => submit(c.id)}
                   >
@@ -537,6 +792,9 @@ function ActiveSession({ session: s }: { session: Session }) {
         {hint && !feedback && (
           <p className="hint">
             Hint:{' '}
+            {q.example?.targetVocabularyId && q.exercise !== 'en-ja-type'
+              ? q.example.translation
+              : ''}
             {exercise.render === 'matching'
               ? 'Start with a word you recognize.'
               : q.exercise === 'ja-en-type'
@@ -549,47 +807,74 @@ function ActiveSession({ session: s }: { session: Session }) {
           </p>
         )}
         {feedback ? (
-          <div className={`feedback feedback-${feedback.result}`} role="status">
-            <div>
-              <strong>
-                {feedback.result === 'correct'
-                  ? feedback.hint
-                    ? 'Correct with a hint'
-                    : 'Nicely done.'
-                  : feedback.result === 'incorrect'
-                    ? 'A word to come back to.'
-                    : feedback.result === 'manual'
-                      ? 'Accepted by you.'
-                      : feedback.result === 'skipped'
-                        ? 'Skipped. Keep exploring.'
-                        : 'Answer revealed.'}
-              </strong>
-              <p>
-                {feedback.result !== 'correct' && `Answer: ${feedback.expected.join(' / ')}`}
-                {feedback.result === 'correct' &&
-                  `${feedback.prompt} · ${feedback.expected.join(' / ')}`}
-              </p>
-              {feedback.result === 'incorrect' && q.exercise === 'ja-en-type' && (
-                <div className="inline">
-                  <Button variant="ghost" onClick={() => run(() => acceptManually(s.id))}>
-                    Accept my answer manually
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Add “${feedback.answer}” as an accepted English meaning? This attempt will remain marked as a manual override.`,
+          <div
+            className={`feedback feedback-${deferred ? 'saved' : feedback.result}`}
+            role="status"
+          >
+            {deferred ? (
+              <p>Answer saved. Feedback will appear in your results.</p>
+            ) : (
+              <div>
+                <strong>
+                  {feedback.assessment
+                    ? `Self-assessment: ${feedback.assessment}`
+                    : feedback.known !== undefined
+                      ? 'Word studied. Self-reported familiarity is not an objectively correct answer.'
+                      : feedback.result === 'correct'
+                        ? feedback.hint
+                          ? 'Correct with a hint'
+                          : 'Nicely done.'
+                        : feedback.result === 'incorrect'
+                          ? 'A word to come back to.'
+                          : feedback.result === 'manual'
+                            ? 'Accepted by you.'
+                            : feedback.result === 'skipped'
+                              ? 'Skipped. Keep exploring.'
+                              : 'Answer revealed.'}
+                </strong>
+                <p>
+                  {feedback.result !== 'correct' && `Answer: ${feedback.expected.join(' / ')}`}
+                  {feedback.result === 'correct' &&
+                    `${feedback.prompt} · ${feedback.expected.join(' / ')}`}
+                </p>
+                <p lang="ja">
+                  {(q.targets.find((w) => w.id === feedback.vocabularyId) ?? target).japanese} ·{' '}
+                  {(q.targets.find((w) => w.id === feedback.vocabularyId) ?? target).reading}
+                </p>
+                {q.example && (
+                  <p>
+                    <span lang="ja">{q.example.japanese}</span> · {q.example.translation}
+                    {q.example.explanation && <> · {q.example.explanation}</>}
+                  </p>
+                )}
+                {feedback.equivalent && (
+                  <p>
+                    A valid equivalent answer. No independent success is credited to the target
+                    word.
+                  </p>
+                )}
+                {feedback.result === 'incorrect' && q.exercise === 'ja-en-type' && (
+                  <div className="inline">
+                    <Button variant="ghost" onClick={() => run(() => acceptManually(s.id))}>
+                      Accept my answer manually
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Add “${feedback.answer}” as an accepted English meaning? This attempt will remain marked as a manual override.`,
+                          )
                         )
-                      )
-                        void run(() => acceptManually(s.id, feedback.answer));
-                    }}
-                  >
-                    Accept & add alternative meaning
-                  </Button>
-                </div>
-              )}
-            </div>
+                          void run(() => acceptManually(s.id, feedback.answer));
+                      }}
+                    >
+                      Accept & add alternative meaning
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
             <Button disabled={busy} onClick={() => next()}>
               {s.index === s.questions.length - 1 &&
               s.resolved.length === q.targets.length &&
@@ -601,7 +886,7 @@ function ActiveSession({ session: s }: { session: Session }) {
               <span className="key-hint">Enter</span>
             </Button>
           </div>
-        ) : (
+        ) : exercise.render === 'introduction' || exercise.render === 'mental' ? null : (
           <div className="question-actions">
             <Button
               variant="ghost"
@@ -613,7 +898,7 @@ function ActiveSession({ session: s }: { session: Session }) {
                   }),
                 );
               }}
-              disabled={busy || hint}
+              disabled={busy || hint || assessment || deferred}
             >
               <Lightbulb size={16} />
               Hint
@@ -630,6 +915,7 @@ function ActiveSession({ session: s }: { session: Session }) {
               variant="ghost"
               disabled={busy || !nextTarget}
               onClick={() => submit('', nextTarget?.id, 'revealed')}
+              hidden={assessment || deferred}
             >
               <Eye size={16} />
               Reveal answer
@@ -705,6 +991,36 @@ function Results({
         Accuracy counts independently correct answers over all attempts, including retries, hints,
         skips, reveals, and manual overrides.
       </p>
+      <div className="skill-grid">
+        {(
+          [
+            'recognition',
+            'meaning',
+            'production',
+            'reading',
+            'understanding',
+            'contextual',
+          ] as const
+        ).map((skill) => {
+          const sample = attempts.filter(
+            (a) => dimension(a) === skill && a.phase !== 'introduction',
+          );
+          return (
+            <div className="panel" key={skill}>
+              <strong>{skillLabels[skill]}</strong>
+              <p>
+                {percent(rate(objectiveEvidence(sample)))} · {objectiveEvidence(sample).length}{' '}
+                checked attempts · {sample.filter((a) => a.assessment).length} self-assessed
+              </p>
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted">
+        {m.initial} initial attempts · {m.corrective} corrective retries · {m.selfAssessed}{' '}
+        self-assessments · {m.overrides} manual overrides. Recognition and recall are reported
+        separately. Results describe this session, not long-term memory.
+      </p>
       <div className="results-actions">
         <Button onClick={onRepeat}>
           <RotateCcw size={16} />
@@ -741,6 +1057,8 @@ function Results({
   );
 }
 export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
+  const [page, setPage] = useState(0);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(attempts.length / 50) - 1));
   return attempts.length ? (
     <div className="table-scroll">
       <table>
@@ -753,7 +1071,7 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
           </tr>
         </thead>
         <tbody>
-          {attempts.map((a) => (
+          {attempts.slice(currentPage * 50, (currentPage + 1) * 50).map((a) => (
             <tr key={a.id}>
               <td>
                 {a.prompt}
@@ -765,12 +1083,31 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                 <span className={`result-${a.result}`}>{a.result}</span>
                 {a.hint && <small>Hint used</small>}
                 {a.reveal && <small>Answer revealed</small>}
+                {a.assessment && <small>Self-assessed: {a.assessment}</small>}
+                {a.phase === 'corrective' && <small>Corrective retry</small>}
+                {a.equivalent && <small>Equivalent · target untested</small>}
                 <small>{(a.durationMs / 1000).toFixed(1)}s</small>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
+      {attempts.length > 50 && (
+        <div className="pagination">
+          <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>
+            Previous answers
+          </Button>
+          <span>
+            {currentPage + 1} / {Math.ceil(attempts.length / 50)}
+          </span>
+          <Button
+            disabled={(currentPage + 1) * 50 >= attempts.length}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            Next answers
+          </Button>
+        </div>
+      )}
     </div>
   ) : (
     <Empty title="No answers recorded" />

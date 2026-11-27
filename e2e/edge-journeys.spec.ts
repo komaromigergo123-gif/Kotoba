@@ -76,7 +76,7 @@ test('packs can be created, edited, assigned, and deleted without deleting words
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit 水', exact: true })).toBeVisible();
 });
-test('small collections show eligibility errors and CSV import resolves duplicates explicitly', async ({
+test('small collections keep mixed practice usable and CSV import resolves duplicates explicitly', async ({
   page,
 }) => {
   await page.goto('/vocabulary');
@@ -96,8 +96,8 @@ test('small collections show eligibility errors and CSV import resolves duplicat
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('needs more eligible words');
-  await expect(page.locator('.question-area')).toHaveCount(0);
+  await expect(page.locator('.question-area')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Study this word', exact: true })).toBeVisible();
 });
 test('light theme and mobile navigation retain usable layout', async ({ page }) => {
   await starter(page);

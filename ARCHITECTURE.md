@@ -1,75 +1,112 @@
-# Architecture
+﻿# Architecture · v0.2.0
 
-Kotoba is a browser-only React/strict TypeScript application built with Vite. A small Node static-file launcher serves the compiled files on Windows. There is no backend API. The production server is implemented using Node standard modules, with fixed loopback binding, SPA route fallback, a restrictive content policy, and no runtime dependency downloads.
+Kotoba is a browser-only React/strict TypeScript application built with Vite, served by a small Node static-file launcher. There is no backend API or remote runtime dependency. Binding is fixed to http://127.0.0.1:4173 with strict port handling, SPA fallback and a restrictive content policy.
 
 ## Boundaries
 
-| Directory        | Responsibility                                                        |
-| ---------------- | --------------------------------------------------------------------- |
-| `src/app`        | Navigation, reactive database context, error notifications, themes    |
-| `src/components` | Locally owned shadcn-style Button/Dialog primitives and shared UI     |
-| `src/domain`     | Zod contracts, normalization, starter content                         |
-| `src/db`         | Dexie schema and repository mutations                                 |
-| `src/practice`   | Exercise registry, deterministic generation, persistent controller    |
-| `src/analytics`  | Pure attempt-based metrics and classification rules                   |
-| `src/transfer`   | Spreadsheet parsing/preview/commit, export, backup validation/restore |
-| `src/pages`      | Feature screens; no centralized global state library                  |
-| `e2e`            | Isolated production-browser journeys                                  |
+| Directory      | Responsibility                                                                                                  |
+| -------------- | --------------------------------------------------------------------------------------------------------------- |
+| src/app        | Navigation, per-table reactive Dexie queries, memoized grouped metrics, themes and notifications                |
+| src/components | Locally owned Button/Dialog/Field primitives                                                                    |
+| src/domain     | Version-compatible Zod contracts, normalization, optional curated content                                       |
+| src/db         | Versioned Dexie schema and repository mutations                                                                 |
+| src/practice   | Exercise registry, weighted coverage selection, adaptive heuristics, shared persistent practice/exam controller |
+| src/analytics  | Attempt-based dimensions, provenance, confusion tracking and conservative classification                        |
+| src/transfer   | CSV/XLSX preview/duplicate resolution/commit, export and validated backup restore                               |
+| src/pages      | Feature screens, sentence authoring, paginated vocabulary/history/results                                       |
+| e2e            | Isolated production Chrome journeys, including synthetic large-collection inspection                            |
 
-React context distributes reactive Dexie queries and local preferences. Dexie remains the source of persisted state. Recharts supplies real charts; Papa Parse handles CSV; ExcelJS is loaded dynamically for XLSX. Source assets use system fonts, CSS, SVG, and Lucide, with no remote resources.
+React state/context remains sufficient. Dexie is persisted truth. Context subscribes to tables independently so session-only updates do not reload vocabulary/history. Attempts are grouped once by word and session; word metrics are memoized by attempt-array identity. Vocabulary sorting/filtering is memoized and renders 50 rows per page. Session history and answer review render 50 rows; sentence management renders 25.
 
-## Schema version 1
+## Database and compatibility
 
-`KotobaDB` declares Dexie version 1. Future changes must add a new `version(n).stores(...).upgrade(...)` step; never delete or replace the existing database to migrate it.
+Version 1 tables remain: words, packs, examples, sessions, attempts, settings, metadata. Version 2 adds [vocabularyId+sessionId] and [sessionId+questionId+vocabularyId] attempt indexes and validates stored configurations in place. Matching retry detection uses the latter index instead of scanning a whole session. Migration never clears tables or changes IDs, timestamps, question snapshots or historical attempt outcomes.
 
-- **words**: stable ID; written form; primary/alternate readings; accepted meanings and Japanese variants; part of speech, JLPT, notes, source, tags, pack IDs, archive state, creation and modification timestamps.
-- **packs**: stable ID, name, description, explicit starter flag. Membership lives on words. Pack deletion removes membership but keeps words and attempts.
-- **examples**: ID, Japanese sentence, translation, vocabulary references, explicit segments (`text`, `blank`, `acceptedAnswers`), optional tiles. No grammar or segmentation inference.
-- **sessions**: configuration, seed, immutable question snapshots, cursor, resolved matching targets, hint usage, persisted feedback, planned target count, status, start/end timestamps.
-- **attempts**: unique ID, session/question/word references, exercise/variant/skill, prompt and expected snapshots, answer, normalized result, original automatic outcome when available, hint/reveal flags, response time, timestamp, selected distractor ID.
-- **settings**: theme, furigana, animations, latest session configuration.
-- **metadata**: schema-independent application metadata such as first initialization and starter installation.
+New fields are optional in Zod so v0.1 words, sentences, settings, sessions, questions and attempts remain valid. Missing provenance is not retrospectively invented. Historical skill mapping happens when calculating metrics rather than rewriting history.
 
-One word can belong to many packs while keeping one attempt history. Updates preserve IDs and creation timestamps. Word deletion archives any word referenced by attempts, sentences, or session snapshots. Attempts preserve what was asked at the time, even if vocabulary subsequently changes. Manual overrides are labeled `manual`, retain the original automatic outcome, and do not become independent correctness evidence.
+Words have stable IDs, primary/alternate readings, multiple accepted meanings/Japanese variants, part of speech, JLPT, tags, notes, source, archive flag, timestamps and many-to-many pack membership. Deleting a pack removes membership only. Deleting a referenced word archives it, retaining attempts, sentence references and interrupted-session snapshots.
 
-## Exercises and sessions
+Examples retain legacy id/japanese/translation/vocabularyIds/segments/tiles. New contextual fields are targetVocabularyId, targetSurface, contextMeanings, distractors and explanation. An authored target must be a referenced word and its surface must occur in the sentence. Segments must reconstruct the complete sentence exactly. Completion requires one target blank with explicit nonempty accepted answers. Authored distractors must be distinct under kana folding and cannot overlap accepted blank answers. No segmentation, conjugation, target selection or grammar is inferred.
 
-Each exercise registry entry defines ID, display name, description, skill, eligibility, generation, evaluation, and a rendering strategy. The shared view implements `matching`, `choice`, and `typing` renderers. Add an exercise using an existing strategy by adding a registry entry and extending the Zod identifier enum. A genuinely new interaction requires a renderer, while retaining the same session persistence and analytics contracts. Future contextual exercises can use the reserved `context` skill and existing example model.
+Questions clone target words, expected answers, choices and available authored example. They add phase (initial/corrective/introduction), retryOf and equivalents when applicable. Attempts retain the original prompt/expected/answer/outcome, original automatic result, hint/reveal, duration, timestamp and selected incorrect alternative. New attempts also record phase, optional self-assessment, self-reported familiarity and equivalent-answer provenance. Session mental-reveal state persists independently from submission.
 
-Questions contain cloned vocabulary and accepted-answer snapshots. English answers use NFKC, case folding, trim, and whitespace collapse; no fuzzy or substring acceptance. Japanese answers preserve meaningful characters, with kana folding only for reading or when the configured Japanese recall policy allows it. Reading never shows furigana. IME composition prevents Enter submission.
+## Exercises and answers
 
-Multiple-choice distractors exclude all normalized overlapping accepted meanings. Reverse choices also exclude identical written forms. Matching rounds exclude both types of ambiguity and normally contain six targets, with smaller valid rounds when necessary. A matching round never has fewer than two pairs; incompatible question counts are explained. Target counts define session length. Matching errors add attempts and allow retry; selecting/deselecting cards adds no attempts.
+Registry entries define ID, labels, skill, eligibility, generation, evaluation and a renderer: matching, choice, typing, mental or introduction. New context exercises use the same engine and persistence path. There is no separate exam engine.
 
-The controller persists the submitted attempt, feedback, and resolved progress in a single transaction. A transaction rejects submissions while feedback already exists, preventing duplicate answer records. Advancing is transactional. Hints persist independently of the current React state. Refresh restores feedback and the current round. Leaving through navigation asks for confirmation and marks a session abandoned; browser reload keeps it resumable. Unlimited sessions generate more seeded batches and can be finished voluntarily.
+| Exercise                                              | Dimension                |
+| ----------------------------------------------------- | ------------------------ |
+| matching, ja-en-choice, en-ja-choice, sentence-choice | recognition              |
+| ja-en-type, mental                                    | meaning recall           |
+| en-ja-type                                            | Japanese production      |
+| reading                                               | reading recall           |
+| context-meaning                                       | contextual understanding |
+| sentence-completion                                   | contextual recall        |
 
-Random selection uses a seeded PRNG; IDs remain unique UUIDs. Consecutive target selection avoids the last target when alternatives exist. Mixed selection weights repeated-error words 3×, unpracticed words 2×, and other words 1×. Weak selection contains only practiced words with at least two recent errors and below 75% independent accuracy. Archived entries are excluded from new sessions.
+Mental recall reveals before an explicit three-level self-assessment; it never sets automatic correctness. Introduction shows the complete entry and optional example, then records study/familiarity without objective credit. Both are omitted from protected deferred-exam interactions.
 
-## Analytics
+English comparison is NFKC/case/whitespace normalization against explicit accepted definitions. There is no fuzzy or substring acceptance. Japanese normalization preserves meaningful characters; kana folding is configured, and reading always folds kana. Kana readings are accepted for Japanese production only when configured. IME composition, keyCode 229 and native isComposing all suppress Enter submission.
 
-Raw attempts are authoritative. No stored mastery caches, elapsed-time decay, due dates, review queues, or streaks exist. Overall independent accuracy is independently correct answers divided by **all** attempts, including retries, skips, reveals, hints, and overrides. Those outcomes are also reported separately; their counters can overlap when a hint precedes an incorrect answer.
+Reverse production snapshots include Japanese variants from explicitly stored entries sharing the prompted normalized definition. Responses exclusive to another equivalent entry are accepted but flagged equivalent and are not independent target evidence. No additional attempt is written for the alternative entry. Target-specific accepted forms take precedence if their normalized spelling also appears on an equivalent entry.
 
-Classification uses the most recent **20 attempts per word and skill**, sorted by historical timestamps, without an age cutoff. Rules are centralized in `src/analytics/metrics.ts`:
+Choice/matching exclude normalized overlapping meanings and ambiguous written forms. Distractors always come from actual vocabulary or authored sentence choices. Matching targets count individually toward planned progress; a round never contains fewer than two pairs.
 
-| Category    | Rule                                                                                                                                               |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unpracticed | No attempts                                                                                                                                        |
-| Struggling  | At least two incorrect attempts and independent accuracy below 50%                                                                                 |
-| Strong      | At least 12 recent attempts, overall accuracy ≥85%, at least two tested skills, at least six independent recall successes and recall accuracy ≥85% |
-| Familiar    | At least five recent attempts and overall accuracy ≥75%, unless Strong                                                                             |
-| Learning    | All other practiced words                                                                                                                          |
+## Selection and adaptive heuristics
 
-Untested skills remain unknown. Matching and both choice directions test recognition; both typing directions test recall; kanji reading tests reading. Recognition alone cannot produce Strong. These statuses describe observed performance, not a scientifically validated memory probability.
+The eligible vocabulary pool honors archives, explicit IDs, packs, selection mode and optional weak dimension. Unpracticed means no history. Weak means at least two recent errors and independent accuracy below 75%. Untested weak dimensions are eligible; dimensions at or above 75% are excluded.
 
-## Import, export, and backup
+A seeded weighted shuffle forms a queue of unique IDs, using -log(U)/weight priority. Mixed weights are 3 for repeated-error entries, 2 for unpracticed entries and 1 otherwise. Random uses uniform weight. Weights influence order, not duplicate frequency within a coverage cycle. Generation consumes coverage before reshuffling; subsequent unlimited batches reconstruct the unfinished cycle from persisted questions. Eligibility uses short-circuit comparisons instead of building every distractor pool for every word. Unavailable exercises are skipped when another selected exercise is usable; entirely unusable selections receive an eligibility error.
 
-Vocabulary columns: `id`, `japanese`, `reading`, `meanings`, `accepted_japanese`, `part_of_speech`, `jlpt`, `tags`, `packs`, `notes`, `source`, plus optional `readings` for alternate kana readings. Lists use JSON string arrays; packs use names. Zod validates domain objects before storage. The preview distinguishes new, changed, unchanged, potentially duplicate, and invalid rows with spreadsheet row numbers. IDs are authoritative; matching written form and reading only produces a duplicate suggestion, never an automatic merge. Users choose skip, create separately, or the exact existing entry to update.
+Adaptive selection considers the target's recorded evidence. No evidence starts with introduction. A learner's familiarity indication permits retrieval; otherwise recognition can establish familiarity. Familiar targets prefer weak/untested retrieval dimensions. Objective-specific tie order is:
 
-All rows validate before commit. One transaction covers pack creation, vocabulary updates, and optional examples. A failure rolls back the entire import. Exported/reimported IDs retain attempts. Reversible CSV apostrophe escaping protects formula-like values, whitespace-prefixed formulas, and literal leading apostrophes. XLSX imports reject formula cells. Nothing is rendered as HTML.
+- Comprehension: meaning, context meaning, reading, contextual completion, production.
+- Production: production, contextual completion, reading, meaning, context meaning.
+- Balanced: meaning, production, reading, context meaning, contextual completion.
 
-Sentence columns: `id`, `japanese`, `translation`, `vocabulary_ids`, `segments`, `tiles`. The last three are JSON arrays. An example segment is `{"text":"水","blank":true,"acceptedAnswers":["水","みず"]}`. Vocabulary references are explicit stable IDs.
+Adaptive mode supplies its supported exercise set; manual mode honors selected exercises. Success in a strong dimension lowers its priority relative to weaker dimensions. Defaults are transparent engineering hypotheses, not a validated memory model.
 
-Backups have `format: "kotoba"`, `version: 1`, export timestamp, and all seven tables. Validation checks all entities, uniqueness, and vocabulary/pack/session/question/attempt references before the confirmation dialog. Restore clears and writes all tables in one transaction. Unsupported versions are rejected rather than guessed.
+Introduction follow-ups may occur after the configured gap using recognition or retrieval if the learner reported familiarity. Incorrect/revealed answers and low self-assessments may insert a corrective retry after the gap, bounded by the per-word retry budget. Defaults: three intervening questions, one corrective follow-up. Retries require room before the end of the planned batch, preventing padding with immediate identical repeats. Inserted questions increase planned progress. Corrective success does not become independent evidence. Matching errors are retried within the round in practice and their repeated attempts are explicitly corrective; exams resolve each target after one submission.
 
-## Dependency notes
+The controller saves attempt, feedback, question insertions and resolved progress in one transaction. A submission is rejected if feedback exists or the target is already resolved, preventing duplicates. Advancing is transactional. Persisted hints and mental reveals survive reload. Unlimited sessions finish if weak/unpracticed filtering exhausts the pool; those batches cap at the eligible pool size before rechecking selection. New batches use the same weights and coverage rules. Tiny adaptive pools do not repeat introduction cards within a batch and vary adjacent exercises when alternatives are eligible. Finishing is voluntary and immediate. Navigation abandonment retains history; browser reload resumes.
 
-The lockfile pins compatible stable packages. ExcelJS 4.4 uses UUID only for `v4()` in conditional formatting. Its transitive UUID dependency is overridden to the compatible CommonJS-capable 11.x release to remove the older buffer-bounds advisory. The browser ExcelJS bundle is shipped upstream; this app does not invoke UUID buffer APIs or conditional-format rule creation. CSV/XLSX browser round trips are covered in Playwright.
+## Exams and assessment
+
+Configurations add objective, adaptive/manual choice, practice/exam/assessment mode, immediate/deferred feedback, auto-advance interval, retry gap/budget and optional weak dimension. Old configurations remain valid.
+
+Custom exams use selected packs/IDs, exercises, counts, objectives and furigana policy. They do not insert corrective retries. Deferred rendering hides feedback, correctness coloring, solutions and matching answer-link resolution; hints/reveals are unavailable. Assessment additionally forces distinct vocabulary, finite length, no furigana and no pre-submission assistance. Requested counts cap at the eligible distinct pool. The recall preset selects objective-appropriate typing/reading exercises; recognition can be explicitly selected and remains separately reported.
+
+Results show independent correctness over all attempts, dimension sample sizes, initial/retry/self-assessment/override counts and immutable answer review. Missed-word practice explicitly selects every missed ID, resets assessment restrictions, and uses meaning recall with a full coverage count.
+
+## Analytics rules
+
+Attempt history is authoritative. No due dates, stored mastery caches, time decay, daily queues or progression systems exist. Historical recall maps only ja-en-type to meaning and en-ja-type to production; unresolved legacy context remains legacy/unknown rather than claiming a new tested dimension.
+
+Independent objectively correct means result correct with no hint/reveal/self-assessment/familiarity/equivalent flag and no corrective/introduction phase. Overall independent accuracy divides independent successes by all attempts; dimension metrics omit introduction exposures. Other outcomes remain counted and separately visible.
+
+Each word/dimension uses its most recent 20 attempts sorted by timestamp, without an age cutoff. Untested dimensions have no accuracy. Learning status is centralized:
+
+| Status      | Rule                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unpracticed | No recorded attempts/exposures                                                                                                                                                                                                               |
+| Struggling  | At least two recent incorrect answers and below 50% independent accuracy                                                                                                                                                                     |
+| Strong      | At least 12 distinct independent skill/session successes, six independent meaning/production/contextual recall successes, recall success in at least three sessions, two successful dimensions, and at least 85% overall and recall accuracy |
+| Familiar    | At least five recent non-introduction attempts and 75% independent accuracy, unless Strong                                                                                                                                                   |
+| Learning    | Other practiced entries                                                                                                                                                                                                                      |
+
+Within one word, each skill/session pair contributes at most one observation toward the 12 required for Strong. Recognition, self-assessment and immediate corrective retries cannot establish Strong. Reading stays separate from meaning/production recall. These statuses describe observed evidence, not scientifically validated probabilities. Confusion tracking groups repeated incorrect selected alternatives by target/alternative ID and reports pairs with at least two occurrences.
+
+## Transactional transfer and backup
+
+Vocabulary columns and CSV protection remain compatible with v0.1. XLSX adds optional contextual sentence columns; existing workbooks remain readable. The template and examples/CONTEXT-PACK-GUIDE.md document the exact contract. Sentences-only XLSX permits an empty Vocabulary sheet. Files are limited to 10 MB/10,000 rows per worksheet and formulas are rejected. Imported content is always text.
+
+Preview indexes existing IDs and written-form/reading signatures; signature matches only suggest duplicate candidates. Explicit update resolution constructs an incoming-to-retained ID map. Commit remaps both sentence reference fields, validates schemas/reference closure and duplicate destinations/IDs, creates packs, writes words and sentences in one transaction. Unknown skipped references or any invalid sentence roll back all changes. Word IDs and attempt history remain stable.
+
+Full backups now export format kotoba/version 2 and accept version 1 or 2. Validation checks entities, uniqueness and pack/word/session/question/attempt references before confirmation; restore replaces all tables atomically. Unsupported versions are rejected. Immutable question/answer snapshots remain intact. Restore UI caps files at 50 MB.
+
+## Performance and limits
+
+The reproducible synthetic benchmark in src/performance.test.ts uses 5,000 words and 50,000 attempts in memory, never normal browser storage. It measures pool selection, the grouped-analytics workflow and a 12-question manual generation mix. The large-collection Playwright journey loads explicitly synthetic fixture data in an isolated context and checks bounded rendering, search and statistics. Actual results and measurement limitations are in VERIFICATION.md.
+
+Parsing XLSX and validating backups remain on the main thread. Unlimited session snapshots grow with session length and are not compacted, preserving interrupted sessions/history. No workers or alternate state infrastructure were introduced without evidence. Native IME behavior is covered through composition-event automation, not every Windows IME implementation.
+
+ExcelJS is dynamically imported and bundled locally. Its compatible UUID override remains in place; no breaking dependency downgrade was used. No CDN fonts/assets, network telemetry or runtime downloads are present.

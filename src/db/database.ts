@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import {
   defaultSettings,
   now,
+  configSchema,
   type Word,
   type Pack,
   type Example,
@@ -28,6 +29,20 @@ export class KotobaDB extends Dexie {
       settings: 'id',
       metadata: 'key',
     });
+    this.version(2)
+      .stores({
+        attempts:
+          'id,sessionId,vocabularyId,timestamp,[vocabularyId+sessionId],[sessionId+questionId+vocabularyId]',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((s) => {
+            s.config = configSchema.parse(s.config);
+          });
+        // Question/answer snapshots and historical outcomes remain immutable.
+      });
   }
 }
 export const db = new KotobaDB();

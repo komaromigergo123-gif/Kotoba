@@ -1,6 +1,6 @@
-import { beforeEach, describe, it, expect } from 'vitest';
+﻿import { beforeEach, describe, it, expect } from 'vitest';
 import { db } from '../db/database';
-import { defaultConfig, defaultSettings } from '../domain/models';
+import { defaultConfig as adaptiveDefaults, defaultSettings } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import {
   generateQuestions,
@@ -10,6 +10,7 @@ import {
   selectPool,
   acceptManually,
 } from './engine';
+const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 const words = starterWords();
 beforeEach(async () => {
   await db.delete();

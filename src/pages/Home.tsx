@@ -2,7 +2,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Play, Shuffle, BookOpen, Target, Sparkles } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Empty } from '../components/ui';
-import { defaultConfig, type Config } from '../domain/models';
+import { type Config } from '../domain/models';
 import { installStarter } from '../domain/starter';
 import { startSession } from '../practice/engine';
 import { exercises } from '../practice/exercises';
@@ -20,16 +20,22 @@ export function HomePage() {
   async function quick(config: Partial<Config> = {}) {
     await run(async () => {
       if (!interrupted)
-        await startSession({ ...defaultConfig, furigana: settings.furigana, ...config });
+        await startSession({
+          ...settings.config,
+          wordIds: undefined,
+          weakSkill: undefined,
+          mode: 'practice',
+          ...config,
+        });
       navigate('/practice');
     });
   }
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">ようこそ · WELCOME TO YOUR PLAYGROUND</div>
+        <div className="eyebrow">ようこそ · FOCUSED VOCABULARY PRACTICE</div>
         <h1>A few words. A little wonder.</h1>
-        <p>Make yourself at home in Japanese. Play, explore, and find your flow.</p>
+        <p>Build durable Japanese vocabulary through retrieval and useful feedback.</p>
       </div>
       {!active.length && (
         <div className="starter-banner">
@@ -55,9 +61,9 @@ export function HomePage() {
           </div>
           <h2>Find your flow.</h2>
           <p>
-            A playful mix of matching, meanings, and recall.
+            Practice tailored to your learning objective.
             <br />
-            Twelve questions. As much curiosity as you like.
+            Your preferences are remembered. Finish whenever you like.
           </p>
           <Button onClick={() => quick()} disabled={!active.length}>
             <Play size={17} fill="currentColor" />
@@ -75,7 +81,7 @@ export function HomePage() {
               学<span>まなぶ</span>
             </div>
           </div>
-          <span className="art-caption">A new way to play with words.</span>
+          <span className="art-caption">Make the words your own.</span>
         </div>
       </div>
       <div className="metrics-grid">
@@ -110,28 +116,30 @@ export function HomePage() {
       </div>
       <div className="section-heading">
         <div>
-          <h2>Choose your way to play</h2>
+          <h2>Exercise library</h2>
           <p>A different angle on the words you’re learning.</p>
         </div>
         <Link to="/practice">Customize practice</Link>
       </div>
       <div className="exercise-grid">
-        {exercises.map((e, i) => (
-          <button
-            className="exercise-card"
-            key={e.id}
-            disabled={!active.length}
-            onClick={() => quick({ exercises: [e.id] })}
-          >
-            <div className={`exercise-symbol tone-${i % 3}`}>{e.symbol}</div>
-            <span className="exercise-skill">{e.skill}</span>
-            <h3>{e.name}</h3>
-            <p>{e.description}</p>
-            <span className="card-action">
-              Play exercise <Play size={13} />
-            </span>
-          </button>
-        ))}
+        {exercises
+          .filter((e) => e.id !== 'introduction')
+          .map((e, i) => (
+            <button
+              className="exercise-card"
+              key={e.id}
+              disabled={!active.length}
+              onClick={() => quick({ exercises: [e.id], adaptive: false })}
+            >
+              <div className={`exercise-symbol tone-${i % 3}`}>{e.symbol}</div>
+              <span className="exercise-skill">{e.skill}</span>
+              <h3>{e.name}</h3>
+              <p>{e.description}</p>
+              <span className="card-action">
+                Practice exercise <Play size={13} />
+              </span>
+            </button>
+          ))}
       </div>
       <div className="bottom-grid">
         <div className="panel">

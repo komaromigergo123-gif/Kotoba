@@ -135,7 +135,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
             Invalid rows must be corrected in the source file.
           </p>
           <Button
-            disabled={busy || invalid || !preview.rows.some((r) => r.action !== 'skip')}
+            disabled={
+              busy ||
+              invalid ||
+              (!preview.examples.length && !preview.rows.some((r) => r.action !== 'skip'))
+            }
             onClick={async () => {
               setBusy(true);
               try {

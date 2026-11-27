@@ -36,6 +36,11 @@ export const sentenceColumns = [
   'vocabulary_ids',
   'segments',
   'tiles',
+  'target_vocabulary_id',
+  'target_surface',
+  'context_meanings',
+  'distractors',
+  'explanation',
 ];
 type Row = Record<string, string>;
 export interface PreviewRow {
@@ -93,6 +98,12 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
   const [words, packs] = await Promise.all([db.words.toArray(), db.packs.toArray()]);
   const ids = new Set<string>();
   const signatures = new Set<string>();
+  const byId = new Map(words.map((w) => [w.id, w]));
+  const bySignature = new Map<string, Word[]>();
+  for (const w of words) {
+    const key = JSON.stringify([japanese(w.japanese), japanese(w.reading)]);
+    bySignature.set(key, [...(bySignature.get(key) ?? []), w]);
+  }
   return {
     examples,
     errors: [],
@@ -102,7 +113,7 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
       );
       try {
         const packNames = list(r.packs ?? '');
-        const old = words.find((w) => w.id === r.id);
+        const old = byId.get(r.id);
         const t = now();
         const word = wordSchema.parse({
           id: r.id || uid(),
@@ -131,11 +142,8 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
         if (!r.id && signatures.has(signature))
           throw new Error('Duplicate vocabulary row inside this file.');
         signatures.add(signature);
-        const candidates = words.filter(
-          (w) =>
-            japanese(w.japanese) === japanese(word.japanese) &&
-            japanese(w.reading) === japanese(word.reading),
-        );
+        const candidates =
+          bySignature.get(JSON.stringify([japanese(word.japanese), japanese(word.reading)])) ?? [];
         const kind = old
           ? same(old, word)
             ? 'unchanged'
@@ -190,6 +198,12 @@ export async function readImport(file: File): Promise<Preview> {
       const ws = book.getWorksheet(name);
       if (!ws) return [];
       if (ws.rowCount > 10001) throw new Error('Worksheet exceeds 10,000 rows.');
+      ws.eachRow((row, n) =>
+        row.eachCell((cell) => {
+          if (cell.type === ExcelJS.ValueType.Formula)
+            throw new Error(`Formula cells are not accepted (${name}, row ${n}).`);
+        }),
+      );
       const headers = (ws.getRow(1).values as unknown[]).slice(1).map(String);
       const result: Row[] = [];
       ws.eachRow((row, n) => {
@@ -215,6 +229,11 @@ export async function readImport(file: File): Promise<Preview> {
           vocabularyIds: list(r.vocabulary_ids ?? ''),
           segments: JSON.parse(r.segments || '[]'),
           tiles: list(r.tiles ?? ''),
+          targetVocabularyId: r.target_vocabulary_id || undefined,
+          targetSurface: r.target_surface || undefined,
+          contextMeanings: list(r.context_meanings ?? ''),
+          distractors: list(r.distractors ?? ''),
+          explanation: r.explanation ?? '',
         });
       } catch {
         throw new Error(
@@ -223,7 +242,7 @@ export async function readImport(file: File): Promise<Preview> {
       }
     });
   } else throw new Error('Choose a UTF-8 .csv or .xlsx file.');
-  if (!rows.length) throw new Error('No vocabulary rows found.');
+  if (!rows.length && !examples.length) throw new Error('No vocabulary or sentence rows found.');
   const preview = await previewRows(rows, examples);
   const validIds = new Set([
     ...(await db.words.toArray()).map((w) => w.id),
@@ -240,6 +259,15 @@ export async function commitImport(preview: Preview) {
   await db.transaction('rw', [db.words, db.packs, db.examples], async () => {
     const packs = await db.packs.toArray();
     const destinations = new Set<string>();
+    const remap = new Map<string, string>();
+    for (const row of preview.rows)
+      if (row.word) {
+        if (row.action === 'update') remap.set(row.word.id, row.targetId ?? row.word.id);
+        else if (row.action === 'new' || (await db.words.get(row.word.id)))
+          remap.set(row.word.id, row.word.id);
+        else if (row.action === 'skip' && row.targetId && (await db.words.get(row.targetId)))
+          remap.set(row.word.id, row.targetId);
+      }
     for (const row of preview.rows) {
       if (row.action === 'skip' || !row.word) continue;
       const old =
@@ -260,17 +288,29 @@ export async function commitImport(preview: Preview) {
       destinations.add(id);
       if (!old && (await db.words.get(id)))
         throw new Error('This ID now exists. Preview the file again.');
-      await db.words.put({
-        ...row.word,
-        id,
-        packIds,
-        createdAt: old?.createdAt ?? row.word.createdAt,
-        archived: old?.archived ?? false,
-        updatedAt: now(),
-      });
+      await db.words.put(
+        wordSchema.parse({
+          ...row.word,
+          id,
+          packIds,
+          createdAt: old?.createdAt ?? row.word.createdAt,
+          archived: old?.archived ?? false,
+          updatedAt: now(),
+        }),
+      );
     }
     const existingIds = new Set((await db.words.toArray()).map((w) => w.id));
-    for (const example of preview.examples) {
+    const sentenceIds = new Set<string>();
+    for (const input of preview.examples) {
+      const example = exampleSchema.parse({
+        ...input,
+        vocabularyIds: [...new Set(input.vocabularyIds.map((id) => remap.get(id) ?? id))],
+        targetVocabularyId: input.targetVocabularyId
+          ? (remap.get(input.targetVocabularyId) ?? input.targetVocabularyId)
+          : undefined,
+      });
+      if (sentenceIds.has(example.id)) throw new Error('Duplicate sentence ID inside this file.');
+      sentenceIds.add(example.id);
       if (example.vocabularyIds.some((id) => !existingIds.has(id)))
         throw new Error('A sentence references a skipped vocabulary entry.');
       await db.examples.put(example);
@@ -338,6 +378,11 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
         vocabulary_ids: JSON.stringify(e.vocabularyIds),
         segments: JSON.stringify(e.segments),
         tiles: JSON.stringify(e.tiles ?? []),
+        target_vocabulary_id: e.targetVocabularyId ?? '',
+        target_surface: e.targetSurface ?? '',
+        context_meanings: JSON.stringify(e.contextMeanings ?? []),
+        distractors: JSON.stringify(e.distractors ?? []),
+        explanation: e.explanation ?? '',
       }),
     );
   const instructions = book.addWorksheet('Instructions');
@@ -363,7 +408,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
   instructions.addRow({
     column: 'Sentences',
     description:
-      'vocabulary_ids: JSON array of stable vocabulary IDs. segments: [{"text":"水","blank":true,"acceptedAnswers":["水"]}]. tiles: JSON string array. No inferred segmentation.',
+      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers must include every accepted conjugation/kana form. No inferred grammar.',
   });
   for (const s of [sheet, sentences, instructions]) {
     s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
@@ -378,7 +423,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
 }
 export const backupSchema = z.object({
   format: z.literal('kotoba'),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
@@ -392,7 +437,7 @@ export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
   return db.transaction('r', db.tables, async () => ({
     format: 'kotoba' as const,
-    version: 1 as const,
+    version: 2 as const,
     exportedAt: now(),
     words: await db.words.toArray(),
     packs: await db.packs.toArray(),

@@ -52,9 +52,19 @@ const ws = book.addWorksheet('Vocabulary');
 ws.columns = columns.map((key) => ({ header: key, key, width: 24 }));
 words.forEach((w) => ws.addRow(w));
 const sentences = book.addWorksheet('Sentences');
-sentences.columns = ['id', 'japanese', 'translation', 'vocabulary_ids', 'segments', 'tiles'].map(
-  (key) => ({ header: key, key, width: 35 }),
-);
+sentences.columns = [
+  'id',
+  'japanese',
+  'translation',
+  'vocabulary_ids',
+  'segments',
+  'tiles',
+  'target_vocabulary_id',
+  'target_surface',
+  'context_meanings',
+  'distractors',
+  'explanation',
+].map((key) => ({ header: key, key, width: 35 }));
 sentences.addRow({
   id: 'example-sentence-water',
   japanese: '水を飲みます。',
@@ -65,6 +75,28 @@ sentences.addRow({
     { text: 'を飲みます。', blank: false, acceptedAnswers: [] },
   ]),
   tiles: '["水","を","飲みます","。"]',
+  target_vocabulary_id: 'example-water',
+  target_surface: '水',
+  context_meanings: '["water"]',
+  distractors: '["本","猫"]',
+  explanation: '水 is the object of 飲みます (drink).',
+});
+sentences.addRow({
+  id: 'example-sentence-eat',
+  japanese: '毎朝、パンを食べます。',
+  translation: 'I eat bread every morning.',
+  vocabulary_ids: '["example-eat"]',
+  target_vocabulary_id: 'example-eat',
+  target_surface: '食べます',
+  context_meanings: '["eat","to eat"]',
+  segments: JSON.stringify([
+    { text: '毎朝、パンを', blank: false, acceptedAnswers: [] },
+    { text: '食べます', blank: true, acceptedAnswers: ['食べます', 'たべます'] },
+    { text: '。', blank: false, acceptedAnswers: [] },
+  ]),
+  tiles: '[]',
+  distractors: '["飲みます","読みます"]',
+  explanation: '食べます is the polite form of 食べる.',
 });
 const guide = book.addWorksheet('Instructions');
 guide.addRow(['Required', 'japanese, reading, meanings']);
@@ -72,7 +104,7 @@ guide.addRow(['Multiple values', 'Use JSON string arrays, for example ["to eat",
 guide.addRow(['Stable IDs', 'Keep exported IDs to update vocabulary while preserving history.']);
 guide.addRow([
   'Sentences',
-  'Use explicit segments with text, blank, acceptedAnswers. Vocabulary references use stable IDs.',
+  'Use explicit segments with text, blank, acceptedAnswers that reconstruct the complete sentence. Exactly one target blank. target_vocabulary_id must be in vocabulary_ids. target_surface is the exact expression in the sentence. context_meanings and distractors are JSON string arrays. Author every accepted conjugation/kana form. explanation is optional text. No inferred grammar.',
 ]);
 guide.columns = [{ width: 24 }, { width: 100 }];
 await book.xlsx.writeFile('examples/vocabulary.xlsx');

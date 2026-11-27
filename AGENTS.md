@@ -1,9 +1,12 @@
 # Kotoba engineering requirements
 
-Kotoba is a local-first, single-user Japanese vocabulary playground. Preserve these requirements in every future change.
+Kotoba is a local-first, single-user Japanese vocabulary learning application. Optimize durable vocabulary acquisition per minute of voluntary practice, with a comfortable, satisfying interface. Preserve these requirements in every future change.
 
 ## Product invariants
 
+- Prioritize active retrieval, useful corrective feedback, authored context, weak-skill practice and minimal interaction overhead. Kotoba is not a minigame collection or gamification platform.
+- No XP, currencies, achievements, survival modes, speed challenges, leaderboards or artificial progression. No sentence-building puzzles, scrambles or odd-one-out games.
+- Within-session repetition and performance-based selection are permitted. Use transparent configurable heuristics, clearly identified as engineering hypotheses, never claims of a validated memory model.
 - No spaced repetition (including FSRS/SM-2), due dates, overdue vocabulary, daily queues, required daily tasks, streaks, inactivity penalties, or time-based mastery decay.
 - Practice is voluntary and immediately accessible. Historical timestamps support history and analytics only.
 - No mandatory accounts, authentication, external AI APIs, local LLMs, paid/cloud services, synchronization, telemetry, or unnecessary network requests.
@@ -18,10 +21,13 @@ Kotoba is a local-first, single-user Japanese vocabulary playground. Preserve th
 - Preserve stable IDs and history. Pack membership is many-to-many on words. Never merge distinct vocabulary by written form alone.
 - Use versioned Dexie migrations and versioned validated full backups. Never clear normal user data during tests or migrations.
 - Preserve immutable question and expected-answer snapshots. Attempts are the source of analytics truth. Distinguish automatic correctness, incorrectness, manual overrides, hints, skips, and reveals.
-- Recognition (matching and both choice directions), recall (typing), reading, and future context remain independent skills. Untested skills are unknown. Strong status requires ample independent recall evidence. Centralize classification rules and test changes thoroughly.
+- Recognition, meaning recall, Japanese production, reading recall, contextual understanding and contextual recall remain independent dimensions. Untested dimensions are unknown. Strong status requires ample initial independent recall across separate sessions. Self-assessment, equivalently accepted answers, corrective retries and manual overrides never become independent target correctness. Centralize classification rules and test changes thoroughly.
+- Cover eligible selected vocabulary before cycling. Use explicit weights rather than duplicate word objects. Carry coverage and weighting into unlimited batches; finish cleanly when filtered eligibility is exhausted. Unavailable exercises must not block usable mixed sessions.
+- Assessments use the shared session engine, distinct vocabulary, no corrective repetition, and no hints or reveals before submission. Deferred feedback must not leak answers or correctness through rendering.
 - No fuzzy/substring English acceptance. Japanese kana folding is policy-controlled. Preserve IME composition safety. Distractors and matching pairs must be unambiguous.
 - Submitted attempts and session progress must save atomically. Prevent duplicate submissions and preserve interrupted sessions. A matching target counts as one planned question; retries count as attempts. Never emit a one-pair matching round.
 - Sentence segmentation, blanks, accepted answers, and tiles must be explicit, never inferred using unreliable Japanese heuristics.
+- Sentence targets, surface forms, context meanings, blank answers and optional distractors are authored. Resolve every imported sentence reference through duplicate-resolution ID mappings transactionally. Keep v0.1 backups readable.
 - Confirm destructive actions. Archive referenced words. Deleting packs never deletes words. Validate imports/backups before mutation and use transactions to prevent partial changes.
 - Treat imported content as text. Reject XLSX formula cells and keep CSV protection reversible. Preserve Unicode and multi-value round trips.
 
@@ -34,5 +40,6 @@ Kotoba is a local-first, single-user Japanese vocabulary playground. Preserve th
 - Playwright uses installed Chrome. Screenshots/console/layout inspection are available through `scripts/inspect-browser.mjs`. Keep `README.md`, `ARCHITECTURE.md`, and verification notes aligned with actual behavior.
 - Use npm and retain `package-lock.json`. Do not force breaking dependency downgrades to satisfy audit output; inspect compatibility and test.
 - Use conventional readable formatting. Do not put the full application in one file or add broad abstractions speculatively.
+- Support at least 5,000 words and 50,000 attempts using grouped/memoized analytics, indexed lookups and bounded table rendering. Measure representative changes using clearly labeled synthetic fixtures kept out of normal user storage; never invent benchmark results.
 
 See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learning status rules.

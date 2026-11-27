@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
@@ -119,7 +119,8 @@ export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }
   );
 }
 export function VocabularyPage() {
-  const { words, packs, attempts, examples, run, notify } = useApp();
+  const { words, packs, attemptsByWord, metrics: savedMetrics, examples, run, notify } = useApp();
+  const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [pack, setPack] = useState('');
   const [tag, setTag] = useState('');
@@ -133,35 +134,48 @@ export function VocabularyPage() {
   const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkPack, setBulkPack] = useState('');
-  const metrics = new Map(
-    words.map((w) => [w.id, wordMetrics(attempts.filter((a) => a.vocabularyId === w.id))]),
+  const metrics = useMemo(
+    () => new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? wordMetrics([])])),
+    [words, savedMetrics],
   );
-  const filtered = words
-    .filter(
-      (w) =>
-        w.archived === archived &&
-        (!pack || w.packIds.includes(pack)) &&
-        (!tag || w.tags.includes(tag)) &&
-        (!level || w.jlpt === level) &&
-        (!pos || w.partOfSpeech === pos) &&
-        (!status || metrics.get(w.id)?.status === status) &&
-        `${w.japanese} ${w.reading} ${w.meanings.join(' ')} ${w.notes}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
-    )
-    .sort((a, b) => {
-      const ma = metrics.get(a.id)!,
-        mb = metrics.get(b.id)!;
-      return sort === 'english'
-        ? a.meanings[0].localeCompare(b.meanings[0])
-        : sort === 'accuracy'
-          ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
-          : sort === 'attempts'
-            ? mb.count - ma.count
-            : sort === 'last'
-              ? (mb.last ?? '').localeCompare(ma.last ?? '')
-              : a.japanese.localeCompare(b.japanese, 'ja');
-    });
+  const filtered = useMemo(
+    () =>
+      words
+        .filter(
+          (w) =>
+            w.archived === archived &&
+            (!pack || w.packIds.includes(pack)) &&
+            (!tag || w.tags.includes(tag)) &&
+            (!level || w.jlpt === level) &&
+            (!pos || w.partOfSpeech === pos) &&
+            (!status || metrics.get(w.id)?.status === status) &&
+            `${w.japanese} ${w.reading} ${w.meanings.join(' ')} ${w.notes}`
+              .toLowerCase()
+              .includes(search.toLowerCase()),
+        )
+        .sort((a, b) => {
+          const ma = metrics.get(a.id)!,
+            mb = metrics.get(b.id)!;
+          return sort === 'english'
+            ? a.meanings[0].localeCompare(b.meanings[0])
+            : sort === 'accuracy'
+              ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
+              : sort === 'attempts'
+                ? mb.count - ma.count
+                : sort === 'last'
+                  ? (mb.last ?? '').localeCompare(ma.last ?? '')
+                  : a.japanese.localeCompare(b.japanese, 'ja');
+        }),
+    [words, archived, pack, tag, level, pos, status, search, sort, metrics],
+  );
+  const pageKey = `${search}|${pack}|${tag}|${level}|${pos}|${status}|${sort}|${archived}`;
+  const [lastPageKey, setLastPageKey] = useState(pageKey);
+  if (lastPageKey !== pageKey) {
+    setLastPageKey(pageKey);
+    setPage(0);
+  }
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
+  const visible = filtered.slice(currentPage * 50, (currentPage + 1) * 50);
   return (
     <>
       <div className="page-heading heading-actions">
@@ -326,9 +340,13 @@ export function VocabularyPage() {
                     <input
                       aria-label="Select all visible"
                       type="checkbox"
-                      checked={filtered.every((w) => selected.includes(w.id))}
+                      checked={visible.every((w) => selected.includes(w.id))}
                       onChange={(e) =>
-                        setSelected(e.target.checked ? filtered.map((w) => w.id) : [])
+                        setSelected(
+                          e.target.checked
+                            ? [...new Set([...selected, ...visible.map((w) => w.id)])]
+                            : selected.filter((id) => !visible.some((w) => w.id === id)),
+                        )
                       }
                     />
                   </th>
@@ -340,7 +358,7 @@ export function VocabularyPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((w) => {
+                {visible.map((w) => {
                   const m = metrics.get(w.id)!;
                   return (
                     <tr key={w.id}>
@@ -418,6 +436,27 @@ export function VocabularyPage() {
           </Empty>
         )}
       </div>
+      {filtered.length > 50 && (
+        <div className="pagination">
+          <Button
+            variant="secondary"
+            disabled={!currentPage}
+            onClick={() => setPage(currentPage - 1)}
+          >
+            Previous words
+          </Button>
+          <span>
+            Page {currentPage + 1} / {Math.ceil(filtered.length / 50)} · 50 per page
+          </span>
+          <Button
+            variant="secondary"
+            disabled={(currentPage + 1) * 50 >= filtered.length}
+            onClick={() => setPage(currentPage + 1)}
+          >
+            Next words
+          </Button>
+        </div>
+      )}
       <Dialog
         open={!!form}
         onOpenChange={() => setForm(null)}
@@ -452,7 +491,7 @@ export function VocabularyPage() {
               ))}
             {!examples.some((e) => e.vocabularyIds.includes(detail.id)) && (
               <p className="muted">
-                No examples yet. Add explicit sentences through the spreadsheet template.
+                No examples yet. Add a sentence on the Sentences page or import a workbook.
               </p>
             )}
             <h3>Performance by skill</h3>
@@ -465,8 +504,7 @@ export function VocabularyPage() {
               </p>
             ))}
             <h3>Recent attempts</h3>
-            {attempts
-              .filter((a) => a.vocabularyId === detail.id)
+            {(attemptsByWord.get(detail.id) ?? [])
               .slice(-20)
               .reverse()
               .map((a) => (

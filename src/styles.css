@@ -2224,3 +2224,29 @@ td small {
     font-size: 13px;
   }
 }
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin: 1.25rem 0;
+  color: var(--muted);
+}
+.sentence-card {
+  margin: 1rem 0;
+}
+.sentence-card h2 {
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+  line-height: 1.8;
+}
+.skill-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+}
+.feedback-saved {
+  border-color: var(--border);
+}
+.config-options small,
+.config-options p {
+  line-height: 1.6;
+}

@@ -18,10 +18,12 @@ import { VocabularyPage } from '../pages/Vocabulary';
 import { PacksPage } from '../pages/Packs';
 import { StatisticsPage, HistoryPage } from '../pages/Analytics';
 import { SettingsPage } from '../pages/Settings';
+import { SentencesPage } from '../pages/Sentences';
 const links = [
   ['/', 'Home', Home],
   ['/practice', 'Practice', Gamepad2],
   ['/vocabulary', 'Vocabulary', BookOpen],
+  ['/sentences', 'Sentences', BookOpen],
   ['/packs', 'Packs', Layers3],
   ['/statistics', 'Statistics', ChartNoAxesCombined],
   ['/history', 'History', History],
@@ -50,7 +52,7 @@ export default function App() {
         <NavLink to="/" className="brand">
           <div className="brand-mark">言</div>
           <div>
-            Kotoba<span>言葉 · vocabulary playground</span>
+            Kotoba<span>言葉 · vocabulary practice</span>
           </div>
         </NavLink>
         <div className="nav-label">YOUR SPACE</div>
@@ -69,7 +71,7 @@ export default function App() {
             <br />A world of possibilities.
           </p>
           <div>
-            <ShieldCheck size={13} /> Local by design · v0.1.0
+            <ShieldCheck size={13} /> Local by design · v0.2.0
           </div>
         </div>
       </aside>
@@ -83,6 +85,7 @@ export default function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/practice" element={<PracticePage />} />
             <Route path="/vocabulary" element={<VocabularyPage />} />
+            <Route path="/sentences" element={<SentencesPage />} />
             <Route path="/packs" element={<PacksPage />} />
             <Route path="/statistics" element={<StatisticsPage />} />
             <Route path="/history" element={<HistoryPage />} />

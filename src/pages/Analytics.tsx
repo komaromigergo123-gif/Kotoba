@@ -13,18 +13,33 @@ import {
 } from 'recharts';
 import { useApp } from '../app/context';
 import { Button, Empty, Dialog } from '../components/ui';
-import { percent, rate, wordMetrics, summarize } from '../analytics/metrics';
+import {
+  percent,
+  rate,
+  wordMetrics,
+  summarize,
+  dimension,
+  confusions,
+  objectiveEvidence,
+} from '../analytics/metrics';
 import { exercises } from '../practice/exercises';
 import { AttemptReview } from './Practice';
-import { defaultConfig, type Session } from '../domain/models';
+import {
+  defaultConfig,
+  dimensions,
+  independent,
+  skillLabels,
+  type Session,
+} from '../domain/models';
 import { startSession } from '../practice/engine';
 export function StatisticsPage() {
-  const { words, attempts, sessions } = useApp();
+  const { words, attempts, sessions, metrics, attemptsBySession, run } = useApp();
+  const navigate = useNavigate();
   const active = words.filter((w) => !w.archived);
-  const practiced = active.filter((w) => attempts.some((a) => a.vocabularyId === w.id)).length;
+  const practiced = active.filter((w) => metrics.has(w.id)).length;
   const summary = summarize(attempts);
   const ranking = active
-    .map((w) => ({ w, m: wordMetrics(attempts.filter((a) => a.vocabularyId === w.id)) }))
+    .map((w) => ({ w, m: metrics.get(w.id) ?? wordMetrics([]) }))
     .filter((v) => v.m.count > 0)
     .sort((a, b) => (a.m.accuracy ?? 0) - (b.m.accuracy ?? 0));
   const history = [...sessions]
@@ -33,7 +48,7 @@ export function StatisticsPage() {
     .slice(-30)
     .map((s, i) => ({
       name: String(i + 1),
-      accuracy: Math.round((rate(attempts.filter((a) => a.sessionId === s.id)) ?? 0) * 100),
+      accuracy: Math.round((rate(attemptsBySession.get(s.id) ?? []) ?? 0) * 100),
       date: new Date(s.startedAt).toLocaleString(),
     }));
   const chart = exercises
@@ -74,24 +89,68 @@ export function StatisticsPage() {
         </div>
       </div>
       <div className="skill-grid">
-        {(['recognition', 'recall', 'reading'] as const).map((skill) => {
-          const a = attempts.filter((a) => a.skill === skill);
+        {dimensions.map((skill) => {
+          const a = attempts.filter((a) => dimension(a) === skill && a.phase !== 'introduction');
           return (
             <div className="panel" key={skill}>
-              <span className="eyebrow">{skill.toUpperCase()}</span>
-              <h2 className="skill-score">{percent(rate(a))}</h2>
+              <span className="eyebrow">{skillLabels[skill].toUpperCase()}</span>
+              <h2 className="skill-score">{percent(rate(objectiveEvidence(a)))}</h2>
               <p>
-                {a.length} attempts ·{' '}
-                {skill === 'recognition'
-                  ? 'Matching & multiple choice'
-                  : skill === 'recall'
-                    ? 'Independent typing challenges'
-                    : 'Kana reading challenges'}
+                {objectiveEvidence(a).length} checked attempts ·{' '}
+                {a.filter((x) => x.assessment).length} self-assessed ·{' '}
+                {new Set(a.filter(independent).map((x) => x.sessionId)).size} successful sessions
               </p>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  run(async () => {
+                    await startSession({
+                      ...defaultConfig,
+                      weakSkill: skill,
+                      selection: 'mixed',
+                      adaptive: false,
+                      exercises:
+                        skill === 'recognition'
+                          ? ['ja-en-choice']
+                          : skill === 'meaning'
+                            ? ['ja-en-type']
+                            : skill === 'production'
+                              ? ['en-ja-type']
+                              : skill === 'reading'
+                                ? ['reading']
+                                : skill === 'understanding'
+                                  ? ['context-meaning']
+                                  : ['sentence-completion'],
+                    });
+                    navigate('/practice');
+                  })
+                }
+              >
+                Practice this dimension
+              </Button>
             </div>
           );
         })}
       </div>
+      <p className="muted">
+        {summary.initial} initial attempts · {summary.corrective} corrective retries ·{' '}
+        {summary.selfAssessed} self-assessments · {summary.overrides} manual overrides. Untested
+        dimensions are unknown.
+      </p>
+      {!!confusions(attempts).length && (
+        <section className="panel">
+          <h2>Repeated confusions</h2>
+          {confusions(attempts)
+            .slice(0, 10)
+            .map((p) => (
+              <p key={`${p.vocabularyId}:${p.distractorId}`}>
+                {words.find((w) => w.id === p.vocabularyId)?.japanese ?? p.vocabularyId} →{' '}
+                {words.find((w) => w.id === p.distractorId)?.japanese ?? p.distractorId} · {p.count}{' '}
+                incorrect selections
+              </p>
+            ))}
+        </section>
+      )}
       {attempts.length ? (
         <>
           <div className="chart-grid">
@@ -184,8 +243,9 @@ export function StatisticsPage() {
           Unpracticed: no attempts. Struggling: at least two errors and below 50% independent
           accuracy. Familiar: at least 5 recent attempts and 75% accuracy. Strong: at least 12
           recent attempts, 85% accuracy, evidence from at least two skills, and at least 6
-          independently correct recall answers with 85% recall accuracy. All other practiced words
-          are Learning.
+          independently correct recall answers with 85% recall accuracy across at least three
+          sessions and 12 independent word/skill/session observations. Corrective retries,
+          equivalents and self-assessments never qualify. All other practiced words are Learning.
         </p>
         <p>
           Weak Words selects practiced words with at least two errors and under 75% recent
@@ -197,7 +257,8 @@ export function StatisticsPage() {
   );
 }
 export function HistoryPage() {
-  const { sessions, attempts, run } = useApp();
+  const { sessions, attempts, attemptsBySession, run } = useApp();
+  const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<Session | null>(null);
   const navigate = useNavigate();
   const finished = sessions
@@ -223,8 +284,8 @@ export function HistoryPage() {
               </tr>
             </thead>
             <tbody>
-              {finished.map((s) => {
-                const a = attempts.filter((a) => a.sessionId === s.id);
+              {finished.slice(page * 50, (page + 1) * 50).map((s) => {
+                const a = attemptsBySession.get(s.id) ?? [];
                 const m = summarize(a);
                 const duration = Math.round(
                   (Date.parse(s.endedAt ?? s.startedAt) - Date.parse(s.startedAt)) / 1000,
@@ -273,6 +334,19 @@ export function HistoryPage() {
           <Link to="/practice">Start practice</Link>
         </Empty>
       )}
+      {finished.length > 50 && (
+        <div className="pagination">
+          <Button disabled={!page} onClick={() => setPage(page - 1)}>
+            Previous sessions
+          </Button>
+          <span>
+            {page + 1} / {Math.ceil(finished.length / 50)}
+          </span>
+          <Button disabled={(page + 1) * 50 >= finished.length} onClick={() => setPage(page + 1)}>
+            Next sessions
+          </Button>
+        </div>
+      )}
       <Dialog open={!!selected} onOpenChange={() => setSelected(null)} title="Session review">
         {selected && (
           <>
@@ -307,6 +381,7 @@ export function HistoryPage() {
                       ...defaultConfig,
                       wordIds: ids,
                       selection: 'random',
+                      adaptive: false,
                       exercises: ['ja-en-type'],
                       count: Math.max(1, ids.length),
                     });

@@ -1,7 +1,7 @@
-import { beforeEach, describe, it, expect } from 'vitest';
+﻿import { beforeEach, describe, it, expect } from 'vitest';
 import { db, deletePack, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
-import { defaultConfig, defaultSettings } from '../domain/models';
+import { defaultConfig as adaptiveDefaults, defaultSettings } from '../domain/models';
 import { startSession, submitAnswer } from '../practice/engine';
 import {
   previewRows,
@@ -13,6 +13,7 @@ import {
   protectCsv,
   unprotectCsv,
 } from './files';
+const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 beforeEach(async () => {
   await db.delete();
   await db.open();

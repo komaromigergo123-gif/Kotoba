@@ -50,6 +50,7 @@ async function configure(page: Page, ids: string[], count = 2) {
       .getByRole('checkbox')
       .setChecked(ids.includes(map[name]));
   }
+  await page.getByLabel('Choose exercises adaptively').uncheck();
   await page.getByLabel('Question count').fill(String(count));
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
@@ -197,13 +198,11 @@ test('export and reimport keep learning history and full Unicode values', async 
   const filepath = await download.path();
   expect(filepath).toBeTruthy();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .getByLabel('Vocabulary import file')
-    .setInputFiles({
-      name: 'reimport.xlsx',
-      buffer: await (await import('node:fs/promises')).readFile(filepath!),
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
+  await page.getByLabel('Vocabulary import file').setInputFiles({
+    name: 'reimport.xlsx',
+    buffer: await (await import('node:fs/promises')).readFile(filepath!),
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
   await expect(page.getByText('60 unchanged', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();

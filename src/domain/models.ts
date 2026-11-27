@@ -6,10 +6,34 @@ export const exerciseIds = [
   'ja-en-type',
   'en-ja-type',
   'reading',
+  'mental',
+  'context-meaning',
+  'sentence-completion',
+  'sentence-choice',
+  'introduction',
 ] as const;
 export type ExerciseId = (typeof exerciseIds)[number];
-export const skillSchema = z.enum(['recognition', 'recall', 'reading', 'context']);
+export const dimensions = [
+  'recognition',
+  'meaning',
+  'production',
+  'reading',
+  'understanding',
+  'contextual',
+] as const;
+// Legacy skills remain valid in immutable v0.1 snapshots.
+export const skillSchema = z.enum([...dimensions, 'recall', 'context']);
 export type Skill = z.infer<typeof skillSchema>;
+export const skillLabels: Record<Skill, string> = {
+  recognition: 'Recognition',
+  meaning: 'Meaning recall',
+  production: 'Japanese production',
+  reading: 'Reading recall',
+  understanding: 'Contextual understanding',
+  contextual: 'Contextual recall',
+  recall: 'Legacy recall',
+  context: 'Legacy context',
+};
 const strings = z.array(z.string());
 export const wordSchema = z.object({
   id: z.string().min(1),
@@ -39,25 +63,80 @@ export const packSchema = z.object({
   starter: z.boolean().default(false),
 });
 export type Pack = z.infer<typeof packSchema>;
-export const exampleSchema = z.object({
-  id: z.string(),
-  japanese: z.string(),
-  translation: z.string(),
-  vocabularyIds: strings,
-  segments: z.array(z.object({ text: z.string(), blank: z.boolean(), acceptedAnswers: strings })),
-  tiles: strings.optional(),
-});
+export const exampleSchema = z
+  .object({
+    id: z.string(),
+    japanese: z.string(),
+    translation: z.string(),
+    vocabularyIds: strings,
+    segments: z.array(z.object({ text: z.string(), blank: z.boolean(), acceptedAnswers: strings })),
+    tiles: strings.optional(),
+    targetVocabularyId: z.string().optional(),
+    targetSurface: z.string().optional(),
+    contextMeanings: strings.optional(),
+    distractors: strings.optional(),
+    explanation: z.string().optional(),
+  })
+  .superRefine((e, ctx) => {
+    const error = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (e.targetVocabularyId && !e.vocabularyIds.includes(e.targetVocabularyId))
+      error('Target must be in vocabulary references.');
+    if (e.targetVocabularyId && (!e.targetSurface?.trim() || !e.japanese.includes(e.targetSurface)))
+      error('Target surface must occur in the sentence.');
+    if (
+      e.targetVocabularyId &&
+      e.segments.length &&
+      e.segments.map((s) => s.text).join('') !== e.japanese
+    )
+      error('Segments must exactly reconstruct the Japanese sentence.');
+    if (
+      e.targetVocabularyId &&
+      e.segments.some(
+        (s) =>
+          s.blank &&
+          (!s.text.trim() || !s.acceptedAnswers.length || s.acceptedAnswers.some((a) => !a.trim())),
+      )
+    )
+      error('Every blank needs text and explicit accepted answers.');
+    if (
+      e.targetVocabularyId &&
+      e.segments.some((s) => s.blank) &&
+      (e.segments.filter((s) => s.blank).length !== 1 ||
+        e.segments.find((s) => s.blank)?.text !== e.targetSurface)
+    )
+      error('Contextual completion requires one blank matching the target surface.');
+    if (e.distractors?.some((d) => !d.trim())) error('Distractors must contain text.');
+    if (e.targetVocabularyId && e.distractors?.length) {
+      const fold = (s: string) =>
+        s
+          .normalize('NFKC')
+          .trim()
+          .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+      const choices = e.distractors.map(fold);
+      const answers = e.segments.flatMap((s) => (s.blank ? s.acceptedAnswers.map(fold) : []));
+      if (new Set(choices).size !== choices.length || choices.some((c) => answers.includes(c)))
+        error('Distractors must be distinct and cannot overlap accepted blank answers.');
+    }
+  });
 export type Example = z.infer<typeof exampleSchema>;
 export const configSchema = z.object({
   packIds: strings,
   selection: z.enum(['random', 'unpracticed', 'weak', 'mixed']),
-  count: z.number().int().min(1).max(500),
+  count: z.number().int().min(1).max(10000),
   unlimited: z.boolean(),
   exercises: z.array(z.enum(exerciseIds)).min(1),
   furigana: z.boolean(),
   acceptKana: z.boolean(),
   timer: z.boolean(),
   wordIds: strings.optional(),
+  objective: z.enum(['comprehension', 'production', 'balanced']).optional(),
+  adaptive: z.boolean().optional(),
+  mode: z.enum(['practice', 'exam', 'assessment']).optional(),
+  feedbackMode: z.enum(['immediate', 'deferred']).optional(),
+  autoAdvanceMs: z.number().int().min(0).max(10000).optional(),
+  retryGap: z.number().int().min(2).max(20).optional(),
+  maxRetries: z.number().int().min(0).max(3).optional(),
+  weakSkill: z.enum(dimensions).optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
@@ -65,10 +144,17 @@ export const defaultConfig: Config = {
   selection: 'mixed',
   count: 12,
   unlimited: false,
-  exercises: [...exerciseIds],
+  exercises: ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'en-ja-type', 'reading'],
   furigana: true,
   acceptKana: true,
   timer: false,
+  objective: 'balanced',
+  adaptive: true,
+  mode: 'practice',
+  feedbackMode: 'immediate',
+  autoAdvanceMs: 0,
+  retryGap: 3,
+  maxRetries: 1,
 };
 export const questionSchema = z.object({
   id: z.string(),
@@ -79,6 +165,10 @@ export const questionSchema = z.object({
   expected: strings,
   choices: z.array(z.object({ id: z.string(), label: z.string() })),
   acceptKana: z.boolean(),
+  example: exampleSchema.optional(),
+  phase: z.enum(['initial', 'corrective', 'introduction']).optional(),
+  retryOf: z.string().optional(),
+  equivalents: strings.optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
 export const attemptSchema = z.object({
@@ -99,6 +189,10 @@ export const attemptSchema = z.object({
   durationMs: z.number().nonnegative(),
   timestamp: z.iso.datetime(),
   distractorId: z.string().optional(),
+  phase: z.enum(['initial', 'corrective', 'introduction']).optional(),
+  assessment: z.enum(['did-not-know', 'partial', 'knew']).optional(),
+  known: z.boolean().optional(),
+  equivalent: z.boolean().optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
 export const sessionSchema = z.object({
@@ -112,6 +206,7 @@ export const sessionSchema = z.object({
   index: z.number().int().nonnegative(),
   resolved: strings,
   hintedQuestionIds: strings.default([]),
+  mentalRevealedIds: strings.optional(),
   feedback: attemptSchema.optional(),
   planned: z.number().int().nonnegative(),
 });
@@ -139,4 +234,12 @@ export const japanese = (value: string, kana = false) => {
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };
-export const independent = (a: Attempt) => a.result === 'correct' && !a.hint && !a.reveal;
+export const independent = (a: Attempt) =>
+  a.result === 'correct' &&
+  !a.hint &&
+  !a.reveal &&
+  !a.assessment &&
+  !a.known &&
+  !a.equivalent &&
+  a.phase !== 'corrective' &&
+  a.phase !== 'introduction';

@@ -7,6 +7,7 @@ import {
   type ExerciseId,
   type Skill,
   type Config,
+  type Example,
 } from '../domain/models';
 export type Random = () => number;
 export function seeded(seed: number): Random {
@@ -26,7 +27,7 @@ export function shuffle<T>(items: T[], rng: Random) {
   }
   return a;
 }
-const overlaps = (a: Word, b: Word) =>
+export const overlaps = (a: Word, b: Word) =>
   a.meanings.some((m) => b.meanings.some((n) => english(m) === english(n)));
 export function distractors(target: Word, words: Word[], reverse = false) {
   return words
@@ -48,10 +49,17 @@ export interface Exercise {
   description: string;
   skill: Skill;
   symbol: string;
-  eligible: (w: Word, pool: Word[]) => boolean;
-  generate: (w: Word, pool: Word[], rng: Random, config: Config, limit: number) => Question;
+  eligible: (w: Word, pool: Word[], examples?: Example[]) => boolean;
+  generate: (
+    w: Word,
+    pool: Word[],
+    rng: Random,
+    config: Config,
+    limit: number,
+    examples?: Example[],
+  ) => Question;
   evaluate: (q: Question, answer: string, target?: Word) => boolean;
-  render: 'matching' | 'choice' | 'typing';
+  render: 'matching' | 'choice' | 'typing' | 'mental' | 'introduction';
 }
 function create(
   id: ExerciseId,
@@ -73,9 +81,15 @@ function create(
         ? /\p{Script=Han}/u.test(w.japanese) &&
           japanese(w.japanese, true) !== japanese(w.reading, true)
         : render === 'matching' || render === 'choice'
-          ? distractors(w, pool, id === 'en-ja-choice' || id === 'matching').length > 0
+          ? pool.some(
+              (other) =>
+                other.id !== w.id &&
+                !overlaps(w, other) &&
+                ((id !== 'en-ja-choice' && id !== 'matching') ||
+                  japanese(w.japanese) !== japanese(other.japanese)),
+            )
           : true,
-    generate: (w, pool, rng, config, limit) => {
+    generate: (w, pool, rng, config, limit, examples = []) => {
       let targets = [w];
       let choices: Question['choices'] = [];
       let prompt = w.japanese;
@@ -129,6 +143,38 @@ function create(
           ...w.acceptedJapanese,
           ...(config.acceptKana ? [w.reading, ...w.readings] : []),
         ];
+        // Same authored definition may legitimately name another entry. Accept it,
+        // but record equivalent responses separately from evidence for this target.
+        const equivalents = pool
+          .filter(
+            (other) =>
+              other.id !== w.id && other.meanings.some((m) => english(m) === english(prompt)),
+          )
+          .flatMap((other) => [
+            other.japanese,
+            ...other.acceptedJapanese,
+            ...(config.acceptKana ? [other.reading, ...other.readings] : []),
+          ]);
+        const example = examples.find(
+          (e) => e.targetVocabularyId === w.id && e.contextMeanings?.length,
+        );
+        return {
+          id: uid(),
+          exercise: id,
+          skill,
+          targets: [structuredClone(w)],
+          choices,
+          prompt,
+          expected: [...new Set([...expected, ...equivalents])],
+          acceptKana: config.acceptKana,
+          equivalents: equivalents.filter(
+            (e) =>
+              !expected.some(
+                (a) => japanese(a, config.acceptKana) === japanese(e, config.acceptKana),
+              ),
+          ),
+          example: example ? structuredClone(example) : undefined,
+        };
       }
       if (id === 'reading') expected = [w.reading, ...w.readings];
       return {
@@ -183,7 +229,7 @@ export const exercises: Exercise[] = [
     'ja-en-type',
     'Meaning recall',
     'Put the meaning into your own words.',
-    'recall',
+    'meaning',
     '思',
     'typing',
   ),
@@ -191,12 +237,108 @@ export const exercises: Exercise[] = [
     'en-ja-type',
     'Japanese recall',
     'Bring the Japanese word to mind.',
-    'recall',
+    'production',
     '書',
     'typing',
   ),
   create('reading', 'Kanji reading', 'Read the kanji. Type its kana.', 'reading', '読', 'typing'),
+  create(
+    'mental',
+    'Mental recall',
+    'Recall mentally or aloud, reveal, then assess yourself.',
+    'meaning',
+    '想',
+    'mental',
+  ),
+  create(
+    'introduction',
+    'Meet a word',
+    'Study its written form, reading, meaning and example.',
+    'recognition',
+    '新',
+    'introduction',
+  ),
 ];
+for (const [id, name, skill] of [
+  ['context-meaning', 'Meaning in context', 'understanding'],
+  ['sentence-completion', 'Sentence completion', 'contextual'],
+  ['sentence-choice', 'Scaffolded completion', 'recognition'],
+] as const) {
+  const eligibleExamples = (w: Word, examples: Example[]) =>
+    examples.filter(
+      (e) =>
+        e.targetVocabularyId === w.id &&
+        e.targetSurface &&
+        (id === 'context-meaning'
+          ? e.contextMeanings?.length
+          : e.segments.filter((s) => s.blank).length === 1 &&
+            e.segments.some((s) => s.blank && s.acceptedAnswers.length) &&
+            (id !== 'sentence-choice' || !!e.distractors?.length)),
+    );
+  exercises.push({
+    id,
+    name,
+    skill,
+    description:
+      id === 'context-meaning'
+        ? 'Recall the target expression’s authored meaning.'
+        : 'Complete an explicitly authored sentence blank.',
+    symbol: '文',
+    render: id === 'sentence-choice' ? 'choice' : 'typing',
+    eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,
+    generate: (w, _pool, rng, config, _limit, examples = []) => {
+      const candidates = eligibleExamples(w, examples);
+      const e = candidates[Math.floor(rng() * candidates.length)];
+      if (!e) throw new Error('No authored contextual sentence available.');
+      const expected =
+        id === 'context-meaning'
+          ? e.contextMeanings!
+          : e.segments.find((s) => s.blank)!.acceptedAnswers;
+      const choices =
+        id === 'sentence-choice'
+          ? shuffle(
+              [
+                { id: w.id, label: expected[0] },
+                ...[...new Set(e.distractors)]
+                  .filter(
+                    (d) =>
+                      !expected.some(
+                        (a) => japanese(a, config.acceptKana) === japanese(d, config.acceptKana),
+                      ),
+                  )
+                  .slice(0, 3)
+                  .map((label, i) => ({ id: `distractor:${e.id}:${i}`, label })),
+              ],
+              rng,
+            )
+          : [];
+      if (id === 'sentence-choice' && choices.length < 2)
+        throw new Error('Scaffolding needs a distinct authored distractor.');
+      return {
+        id: uid(),
+        exercise: id,
+        skill,
+        targets: [structuredClone(w)],
+        prompt:
+          id === 'context-meaning'
+            ? e.japanese
+            : e.segments.map((s) => (s.blank ? '＿＿＿' : s.text)).join(''),
+        expected: [...expected],
+        choices,
+        acceptKana: config.acceptKana,
+        example: structuredClone(e),
+      };
+    },
+    evaluate: (q, answer) =>
+      id === 'sentence-choice'
+        ? answer === q.targets[0].id
+        : q.expected.some((e) =>
+            id === 'context-meaning'
+              ? english(e) === english(answer)
+              : japanese(e, q.acceptKana) === japanese(answer, q.acceptKana),
+          ),
+  });
+}
 export const registry = Object.fromEntries(exercises.map((e) => [e.id, e])) as Record<
   ExerciseId,
   Exercise

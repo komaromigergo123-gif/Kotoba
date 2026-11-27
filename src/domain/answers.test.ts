@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
-import { english, japanese, defaultConfig } from './models';
+﻿import { describe, it, expect } from 'vitest';
+import { english, japanese, defaultConfig as adaptiveDefaults } from './models';
 import { starterWords } from './starter';
 import { registry, seeded, distractors } from '../practice/exercises';
+const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 const words = starterWords();
 describe('answer policies', () => {
   it('normalizes English Unicode, whitespace and case without fuzzy acceptance', () => {

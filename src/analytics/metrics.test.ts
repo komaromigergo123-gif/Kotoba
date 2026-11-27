@@ -36,7 +36,7 @@ describe('conservative performance categories', () => {
   });
   it('requires sufficient independent recall and skill coverage', () => {
     const data = Array.from({ length: 12 }, (_, i) =>
-      attempt(i, { skill: i < 6 ? 'recall' : 'recognition' }),
+      attempt(i, { sessionId: `session-${i}`, skill: i < 6 ? 'recall' : 'recognition' }),
     );
     expect(wordMetrics(data).status).toBe('Strong');
     expect(wordMetrics(data.map((a) => ({ ...a, hint: true }))).status).toBe('Learning');

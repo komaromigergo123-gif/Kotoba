@@ -21,7 +21,16 @@ await page.goto('http://127.0.0.1:4173');
 await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
 await page.getByText('60 still to discover', { exact: true }).waitFor();
 const layouts = [];
-for (const route of ['', 'vocabulary', 'packs', 'practice', 'statistics', 'history', 'settings']) {
+for (const route of [
+  '',
+  'vocabulary',
+  'packs',
+  'sentences',
+  'practice',
+  'statistics',
+  'history',
+  'settings',
+]) {
   await page.goto(`http://127.0.0.1:4173/${route}`);
   await page.locator('h1').waitFor();
   await page.screenshot({ path: `artifacts/${route || 'home'}-desktop.png`, fullPage: true });
@@ -32,7 +41,7 @@ for (const route of ['', 'vocabulary', 'packs', 'practice', 'statistics', 'histo
   });
 }
 await page.setViewportSize({ width: 390, height: 844 });
-for (const route of ['', 'vocabulary', 'practice', 'statistics', 'settings']) {
+for (const route of ['', 'vocabulary', 'sentences', 'practice', 'statistics', 'settings']) {
   await page.goto(`http://127.0.0.1:4173/${route}`);
   await page.locator('h1').waitFor();
   await page.screenshot({ path: `artifacts/${route || 'home'}-mobile.png`, fullPage: true });
@@ -44,14 +53,25 @@ for (const route of ['', 'vocabulary', 'practice', 'statistics', 'settings']) {
 }
 await page.setViewportSize({ width: 1440, height: 1100 });
 await page.goto('http://127.0.0.1:4173/practice');
+await page.locator('.config-exercise').first().waitFor();
 for (const label of await page.locator('.config-exercise').all()) {
   await label
     .getByRole('checkbox')
     .setChecked((await label.locator('h3').textContent()) === 'Matching pairs');
 }
 await page.getByLabel('Question count').fill('6');
+await page.getByLabel('Choose exercises adaptively').uncheck();
 await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-await page.locator('.matching-board').waitFor();
+await page
+  .locator('.matching-board')
+  .waitFor({ timeout: 5000 })
+  .catch(async (error) => {
+    await page.screenshot({ path: 'artifacts/inspection-blocked.png', fullPage: true });
+    console.log(
+      JSON.stringify({ errors, consoleErrors, text: await page.locator('main').innerText() }),
+    );
+    throw error;
+  });
 await page.screenshot({ path: 'artifacts/matching-desktop.png', fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
 await page.screenshot({ path: 'artifacts/matching-mobile.png', fullPage: true });
@@ -82,6 +102,29 @@ await page.reload();
 await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
 await page.getByRole('link', { name: 'Home', exact: true }).click();
 await page.getByRole('button', { name: 'Quick practice', exact: true }).waitFor();
+await page.getByRole('link', { name: 'Sentences', exact: true }).click();
+await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
+await page.locator('.sentence-card').first().waitFor();
+await page.screenshot({ path: 'artifacts/sentences-authored-desktop.png', fullPage: true });
+await page
+  .locator('.sentence-card')
+  .first()
+  .getByRole('button', { name: 'Edit sentence', exact: true })
+  .click();
+await page.getByRole('button', { name: 'Preview questions', exact: true }).click();
+await page.getByRole('heading', { name: 'Generated question preview' }).waitFor();
+await page.screenshot({ path: 'artifacts/sentence-editor-preview.png', fullPage: true });
+await page.getByRole('button', { name: 'Close', exact: true }).click();
+await page.getByRole('link', { name: 'Practice', exact: true }).click();
+await page.getByRole('button', { name: 'Recall assessment preset' }).click();
+await page.screenshot({ path: 'artifacts/assessment-setup-desktop.png', fullPage: true });
+await page.setViewportSize({ width: 390, height: 844 });
+await page.screenshot({ path: 'artifacts/assessment-setup-mobile.png', fullPage: true });
+layouts.push({
+  route: 'assessment/setup',
+  width: 390,
+  overflow: await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+});
 await writeFile(
   'artifacts/browser-checks.json',
   JSON.stringify(
