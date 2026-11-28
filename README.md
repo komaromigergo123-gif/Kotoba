@@ -1,4 +1,4 @@
-# Kotoba · 言葉 · v0.3.1
+# Kotoba · 言葉 · v0.3.2
 
 A local Japanese vocabulary learning application for Windows and a modern browser. Practice whenever you choose, with active retrieval, authored context and useful feedback. No accounts, AI services, telemetry, streaks, XP or spaced repetition scheduling.
 
@@ -23,7 +23,7 @@ Keep the server terminal open. Kotoba runs offline after installation at **http:
 
 Open **Packs → Start learning** to learn a collection in small, stable groups. The default group contains 10 words; **Learning settings** offers 5/10/15, Comprehension/Production/Balanced, mental/typed/mixed recall and optional earlier vocabulary. These settings are separate from Quick Practice. Group size changes affect future groups.
 
-First, see a Japanese word with its meaning and reading hidden. Recall if possible, then **Enter / Space** reveals readings, meanings, notes and an authored example when available. **1 New to me / 2 Partially knew / 3 Already knew** saves familiarity and advances immediately. This is post-answer self-report, not a checked retrieval attempt. Useful existing familiarity, previous introductions or recall evidence can skip redundant discovery; **Review words in this group** offers voluntary review outside the recall check.
+First, see a Japanese word with its meaning and reading hidden. Recall if possible, then **Enter / Space** reveals readings, meanings and an authored example when available. **1 New to me / 2 Partially knew / 3 Already knew** saves familiarity and advances immediately. This is post-answer self-report, not a checked retrieval attempt. Useful existing familiarity, previous introductions or recall evidence can skip redundant discovery; **Review words in this group** offers voluntary review outside the recall check.
 
 Practice begins automatically using the shared session engine. Each current word receives recall; unfamiliar words receive another opportunity, with recognition scaffolding where helpful. A typical unfamiliar 10-word group has about 16 questions, or 20 with earlier review, before bounded corrective retries. Earlier vocabulary contributes about 20% when available, favoring difficulty and limited practice while rotating coverage. All targets, distractors and equivalent answers stay within introduced active members of this pack. Counts and weights are adjustable engineering defaults, not a validated learning model.
 
@@ -32,6 +32,20 @@ A short check covers distinct current-group words with objective-appropriate mea
 Pack cards show introduction coverage, completed practice workflow and remaining introductions. **Resume learning** returns to the active group. A completed collection offers **Practice this pack**; added words offer **Learn new words**. **Custom practice** always opens ordinary configuration with the pack selected. Vocabulary shared between packs keeps one history. Imported row order is retained for future groups; older data uses creation order and stable ID ties. Archived, removed and deleted entries leave the active pool while historical snapshots remain intact. Restored entries can participate again.
 
 Every rating, reveal, answer and feedback state persists locally. Refresh, navigation and browser restart resume the journey. Guided sessions and one ordinary active practice session coexist independently; leaving a guided screen saves progress. Full backups include the journey. Coverage means working through the collection, not long-term mastery or a retention probability.
+
+## Japanese pronunciation
+
+Compact speaker buttons play words, authored sentences and answer reviews. **Alt+P** replays the current question's word, or the selected Japanese matching card. Native IME composition is respected. Words use the entry's primary authored reading; alternative readings can be played separately in Vocabulary details. Sentences are spoken intact. Japanese choice options use saved authored readings in newly generated questions; older question snapshots fall back to their displayed Japanese text.
+
+**Settings → Pronunciation** offers an enable switch, available local Japanese voices, speed (0.6–1.3×), a sample, and separate optional word/sentence autoplay after reveal. Defaults: enabled, automatic local Japanese voice, 1.0×, autoplay off. If both autoplay options are on, the sentence follows a completed word; replay or navigation cancels that sequence. Matching cards and library tables never autoplay. Turning audio off hides speaker controls. Missing voices do not prevent practice; see the setup guidance in Settings.
+
+Playback uses the browser's built-in Web Speech API. Kotoba accepts only Japanese voices reported as local by the browser, handles voices loading later, and falls back to another local Japanese voice if a saved voice disappears. No external audio requests, speech server, recording, speech recognition or additional engine is involved. One utterance plays at a time; replay replaces it, and question/session changes or navigation cancel it.
+
+Pre-answer playback in ordinary meaning/recognition/context practice records audio assistance only when synthesis starts. Correct assisted answers stay correct and are reported separately from independent checks. Post-answer playback and discovery do not add retrieval assistance. Reading recall, hidden Japanese production and concealed sentence completion cannot play their answers beforehand. Protected checks disable pre-answer playback; deferred assessments/exams keep all audio disabled until results. Buttons, shortcuts and autoplay share these restrictions.
+
+On Windows 11, open **Settings → Time & language → Language & region → Add a language → Japanese**. Select **Text-to-speech** and install; for an existing Japanese language, open its language options and download the speech feature. Restart Chrome, then use **Test voice**. This initial Windows download requires the internet; subsequent Kotoba playback uses local voices. Browser voice availability can differ from Narrator. These steps were checked against [Microsoft's installation instructions](https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud). Synthetic pronunciation and pitch accent can be wrong; this is a listening aid, not authoritative native-speaker audio.
+
+Existing spreadsheets need no changes or reimport. Preferences and interrupted audio-assistance state are included in full backups using optional validated fields; database version 4 and backup format 4 remain. Older backups remain readable, with default pronunciation preferences and unchanged historical evidence. Use v0.3.2 or newer when restoring new backups to preserve audio preferences and assistance classification.
 
 ## Practice
 
@@ -105,7 +119,7 @@ Sentence columns: id, japanese, translation, vocabulary_ids, segments, tiles (le
 
 Limits: 10 MB / 10,000 rows per worksheet. Imports validate before committing, reject XLSX formulas and render all imported content as text. Standard ExcelJS and openpyxl workbook layouts are covered, including inline strings, absolute worksheet relationships and namespace-prefixed SpreadsheetML. A local XML compatibility adapter handles ExcelJS's literal tag-name limitation without editing cell text. Unreadable/encrypted workbooks receive an actionable error. CSV formula protection is reversible and preserves Unicode/multiple values.
 
-Use **Settings → Download full backup** regularly. Version 4 backups include guided progress and interrupted sessions alongside vocabulary, familiarity, attempts, authored examples, settings and deleted-history declarations. Restore these with v0.3.1 or newer. Versions 1 (v0.1), 2 and 3 remain readable with empty guided state when absent. Validation precedes the confirmed replacement transaction. Dexie version 4 adds only the packLearning table; it does not clear existing data or rewrite historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
+Use **Settings → Download full backup** regularly. Version 4 backups include guided progress and interrupted sessions alongside vocabulary, familiarity, attempts, authored examples, settings and deleted-history declarations. Restore new backups with v0.3.2 or newer to preserve audio evidence. Versions 1 (v0.1), 2 and 3 remain readable with empty guided state when absent. Validation precedes the confirmed replacement transaction. Dexie version 4 adds only the packLearning table; it does not clear existing data or rewrite historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
 
 ## Development and verification
 

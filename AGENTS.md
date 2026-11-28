@@ -40,6 +40,11 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 
 ## Interface and verification
 
+- Every visible sentence must serve a practical purpose. Use concise functional titles and actions; no marketing copy, slogans, poetic headings, decorative welcome text or repeated explanations of obvious controls. Do not introduce new fluff.
+- Japanese vocabulary and meaning are primary. Use readable, contrasting typography and clear spacing; minimize nested cards, banners, decorative containers and competing actions. Keep essential instructions, accessibility labels, errors, import guidance and data protection warnings. Put advanced explanations and evidence methodology in optional details or help.
+- Centralize Japanese pronunciation through browser SpeechSynthesis and reusable compact Lucide speaker controls. Use only actually available Japanese voices with localService=true, handle voiceschanged and saved-voice fallback, and never silently use remote or non-Japanese voices. Prefer authored primary readings for isolated words; speak authored sentences intact. No speech service, remote audio, mandatory dependency or launch change.
+- Centralize audio eligibility for buttons, shortcuts and autoplay. Protect reading recall, hidden Japanese production, concealed completion and protected/deferred assessments. Record pre-answer audio assistance only on successful utterance start, preserve correct assisted answers, and keep post-answer playback and discovery outside independent evidence. Never invent old audio metadata. Persist preferences in full backups. Cancel stale audio on question/session/navigation changes; Alt+P respects IME composition.
+
 - Calm dark-first gaming companion style with restrained violet accents, good Japanese system-font fallbacks, generous spacing, responsive sidebar/navigation, accessible labels/focus, keyboard controls, and reduced-motion support.
 - No placeholder actions or nonfunctional pages. Show honest empty states and clear denominator/sample-size information.
 - Install with `npm.cmd ci` on Windows. Build with `npm.cmd run build`. Normal launch is `Launch Kotoba.cmd` or `npm.cmd start` after building.

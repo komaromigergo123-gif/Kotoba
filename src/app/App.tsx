@@ -1,3 +1,4 @@
+import { speech } from '../pronunciation/speech';
 import { useEffect } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import {
@@ -8,8 +9,6 @@ import {
   ChartNoAxesCombined,
   History,
   Settings,
-  Leaf,
-  ShieldCheck,
 } from 'lucide-react';
 import { useApp } from './context';
 import { HomePage } from '../pages/Home';
@@ -45,8 +44,12 @@ export default function App() {
     return () => media.removeEventListener('change', apply);
   }, [settings]);
   useEffect(() => {
+    speech.cancel();
     window.scrollTo(0, 0);
-  }, [location.pathname]);
+  }, [location.pathname, location.search]);
+  useEffect(() => {
+    if (settings.pronunciation?.enabled === false) speech.cancel();
+  }, [settings.pronunciation?.enabled]);
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -56,7 +59,7 @@ export default function App() {
             Kotoba<span>言葉 · vocabulary practice</span>
           </div>
         </NavLink>
-        <div className="nav-label">YOUR SPACE</div>
+
         <nav aria-label="Main navigation">
           {links.map(([to, label, Icon]) => (
             <NavLink key={to} to={to} end={to === '/'}>
@@ -65,22 +68,9 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">
-          <Leaf size={20} />
-          <p>
-            A little practice.
-            <br />A world of possibilities.
-          </p>
-          <div>
-            <ShieldCheck size={13} /> Local by design · v0.3.1
-          </div>
-        </div>
+        <div className="sidebar-bottom">v0.3.2</div>
       </aside>
       <main className="main">
-        <div className="topbar">
-          <span>YOUR JAPANESE, AT YOUR PACE</span>
-          <span className="local-indicator">Saved on this device</span>
-        </div>
         {ready ? (
           <Routes>
             <Route path="/" element={<HomePage />} />
@@ -97,7 +87,6 @@ export default function App() {
         ) : (
           <p>Opening your vocabulary…</p>
         )}
-        <footer>Made for curiosity. No schedules, no pressure.</footer>
       </main>
     </div>
   );

@@ -96,14 +96,14 @@ async function complete(page: Page) {
       .toBeTruthy();
   }
   await expect(
-    page.getByRole('heading', { name: 'A little more Japanese. All yours.' }),
+    page.getByRole('heading', { name: 'Session results' }),
   ).toBeVisible();
 }
 test('first launch offers optional curated content without fake statistics', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('0 still to discover')).toBeVisible();
+  await expect(page.getByText('0 unpracticed')).toBeVisible();
   await starter(page);
-  await expect(page.getByText('60 still to discover')).toBeVisible();
+  await expect(page.getByText('60 unpracticed')).toBeVisible();
   await expect(page.getByText('independent answers · last 100 attempts')).toBeVisible();
 });
 test('vocabulary creation, editing, pack assignment, and detail', async ({ page }) => {

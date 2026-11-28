@@ -2363,3 +2363,237 @@ td small {
 .config-options p {
   line-height: 1.6;
 }
+
+/* Vocabulary is the focus; metadata stays secondary. */
+.main {
+  padding-top: 32px;
+}
+.page-heading {
+  margin-bottom: 24px;
+}
+.page-heading h1,
+.results-heading h1 {
+  font-size: clamp(26px, 3vw, 32px);
+}
+.page-heading h1 {
+  letter-spacing: -0.5px;
+}
+.home-actions {
+  margin-bottom: 20px;
+}
+.exercise-grid {
+  gap: 12px;
+}
+.exercise-card {
+  min-height: 150px;
+  padding: 20px;
+}
+.exercise-card p {
+  min-height: 0;
+}
+.exercise-card .exercise-skill {
+  position: static;
+  display: block;
+  margin-bottom: 8px;
+}
+.question-area {
+  padding-top: 24px;
+  min-height: 0;
+}
+.question-prompt,
+.learning-word,
+.word-detail > h1 {
+  font-size: clamp(40px, 5vw, 68px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  margin: 20px 0 12px;
+}
+.english-prompt {
+  font-size: clamp(30px, 4vw, 48px);
+}
+.question-prompt:has(mark),
+.question-prompt:has(.pronunciation-button[aria-label='Pronounce sentence']) {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.8;
+}
+.question-prompt.contextual-prompt {
+  font-size: clamp(26px, 3vw, 38px);
+  line-height: 1.8;
+}
+.recall-answer {
+  max-width: 780px;
+  margin: 0 auto;
+}
+.recall-answer > .inline {
+  justify-content: center;
+  margin-top: 12px;
+}
+.recall-answer .learning-reading,
+.revealed-reading,
+.word-detail > p:first-of-type {
+  font-size: clamp(24px, 3vw, 30px);
+  color: var(--text);
+}
+.recall-answer .learning-meaning,
+.word-detail > h2 {
+  font-size: clamp(24px, 3vw, 32px);
+  color: var(--text);
+  font-weight: 600;
+}
+.recall-answer .learning-sentence,
+.feedback .learning-sentence,
+.word-detail blockquote p[lang='ja'] {
+  display: block;
+  font-size: clamp(20px, 2.5vw, 26px);
+  line-height: 1.8;
+  color: var(--text);
+}
+.recall-answer .sentence-translation,
+.feedback .sentence-translation {
+  display: block;
+  font-size: 17px;
+  color: var(--text);
+  line-height: 1.7;
+  margin-top: 4px;
+}
+.recall-answer blockquote {
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.pronunciation-button {
+  display: inline-flex;
+  vertical-align: middle;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin-left: 8px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+}
+.pronunciation-button:hover,
+.pronunciation-button.playing {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.pronunciation-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.pronunciation-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.pronunciation-button svg {
+  display: block;
+}
+.question-prompt rt {
+  font-size: 24px;
+  color: var(--text);
+  letter-spacing: 1px;
+}
+.empty {
+  padding: 28px 16px;
+}
+.toast {
+  pointer-events: none;
+}
+.toast button {
+  pointer-events: auto;
+}
+.match-item,
+.choice-item {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.match-item .match-card,
+.choice-item .answer-card {
+  flex: 1;
+  min-width: 0;
+}
+.match-item .pronunciation-button,
+.choice-item .pronunciation-button {
+  margin-left: 2px;
+}
+.japanese-card > span {
+  font-size: clamp(23px, 2.5vw, 30px);
+  overflow-wrap: anywhere;
+}
+.japanese-card small {
+  font-size: 16px;
+}
+.answer-options .choice-item {
+  align-self: stretch;
+}
+.choice-item .answer-card {
+  height: 100%;
+}
+.feedback p[lang='ja'] {
+  font-size: 24px;
+  color: var(--text);
+}
+.feedback > div > p:first-of-type {
+  font-size: 20px;
+  color: var(--text);
+}
+.results-heading {
+  text-align: left;
+  margin-bottom: 20px;
+}
+.results-heading .eyebrow {
+  justify-content: flex-start;
+}
+.pack-card p {
+  min-height: 0;
+}
+.metric-breakdown {
+  margin: 12px 0;
+}
+details > summary {
+  padding: 8px 0;
+}
+@media (max-width: 560px) {
+  html {
+    scroll-padding-bottom: 150px;
+  }
+  .main button,
+  .main input,
+  .main select {
+    scroll-margin-block: 150px;
+  }
+  .main {
+    padding-top: 22px;
+    padding-bottom: 150px;
+  }
+  .exercise-card {
+    min-height: 150px;
+  }
+  .question-prompt {
+    margin-top: 14px;
+  }
+  .matching-board {
+    gap: 8px;
+  }
+  .match-card {
+    gap: 6px;
+    padding: 10px 7px;
+  }
+  .match-item .pronunciation-button {
+    width: 28px;
+    margin-left: 0;
+  }
+  .japanese-card > span {
+    font-size: 22px;
+  }
+  .feedback p[lang='ja'] {
+    font-size: 23px;
+  }
+}

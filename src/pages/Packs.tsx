@@ -6,7 +6,6 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { db, deletePack } from '../db/database';
 import { uid, type Pack } from '../domain/models';
-import { percent, rate, objectiveEvidence } from '../analytics/metrics';
 import { startSession } from '../practice/engine';
 import { LearningPreferences } from '../guided/GuidedLearning';
 import { learningAction, orderedMembers } from '../guided/policy';
@@ -21,9 +20,7 @@ export function PacksPage() {
     <>
       <div className="page-heading heading-actions">
         <div>
-          <div className="eyebrow">COLLECTIONS WITH A LITTLE CHARACTER</div>
           <h1>Vocabulary packs</h1>
-          <p>Organize your interests. A word can feel at home in more than one pack.</p>
         </div>
         <Button onClick={() => setEdit('new')}>
           <Plus size={17} />
@@ -42,7 +39,7 @@ export function PacksPage() {
             const activeSession =
               group &&
               sessions.find((s) => s.status === 'active' && s.guided?.groupId === group.id);
-            const a = attempts.filter((a) => ids.has(a.vocabularyId));
+
             return (
               <section className="panel pack-card" key={p.id}>
                 <div className="pack-top">
@@ -68,18 +65,10 @@ export function PacksPage() {
                 </div>
                 {p.starter && <span className="eyebrow">STARTER COLLECTION</span>}
                 <h2>{p.name}</h2>
-                <p>{p.description || 'A collection of words worth knowing.'}</p>
-                <div className="pack-words" lang="ja">
-                  {members.slice(0, 4).map((w) => (
-                    <span key={w.id}>{w.japanese}</span>
-                  ))}
-                </div>
+                {p.description && <p>{p.description}</p>}
+
                 <div className="pack-stats">
                   <span>{members.length} words</span>
-                  <span>
-                    {percent(rate(a))} · {objectiveEvidence(a).length} eligible checks / {a.length}{' '}
-                    attempts
-                  </span>
                 </div>
                 <div className="stack pack-learning-progress">
                   <span>
@@ -100,15 +89,14 @@ export function PacksPage() {
                     />
                   </div>
                   <span className="muted">
-                    {progress.completed} completed the practice workflow · {progress.remaining} to
-                    introduce
+                    {progress.completed} finished practice · {progress.remaining} to introduce
                   </span>
                   {learning?.groups.length ? (
                     <span className="muted">
                       {learning.groups.filter((g) => g.phase === 'complete').length} groups
                       completed ·{' '}
                       {learning.groups.at(-1)?.phase === 'complete'
-                        ? 'Ready for your next step'
+                        ? 'Group complete'
                         : `Currently learning group ${learning.groups.length}`}
                     </span>
                   ) : null}
@@ -161,8 +149,8 @@ export function PacksPage() {
           })}
         </div>
       ) : (
-        <Empty title="Make your first collection">
-          <p>Create a pack for a game, a project, or wherever your curiosity goes.</p>
+        <Empty title="No vocabulary packs">
+          <p>Create a pack, then add words from Vocabulary.</p>
         </Empty>
       )}
       <Dialog

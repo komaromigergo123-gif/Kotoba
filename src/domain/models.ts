@@ -189,7 +189,7 @@ export const questionSchema = z.object({
   targets: z.array(wordSchema).min(1),
   prompt: z.string(),
   expected: strings,
-  choices: z.array(z.object({ id: z.string(), label: z.string() })),
+  choices: z.array(z.object({ id: z.string(), label: z.string(), reading: z.string().optional() })),
   acceptKana: z.boolean(),
   example: exampleSchema.optional(),
   phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
@@ -228,6 +228,7 @@ export const attemptSchema = z.object({
   distractorId: z.string().optional(),
   phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
   readingAssisted: z.boolean().optional(),
+  audioAssisted: z.boolean().optional(),
   contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   assessment: z.enum(['did-not-know', 'partial', 'knew']).optional(),
   known: z.boolean().optional(),
@@ -257,6 +258,7 @@ export const sessionSchema = z.object({
   hintedQuestionIds: strings.default([]),
   mentalRevealedIds: strings.optional(),
   readingRevealedKeys: strings.optional(),
+  audioAssistedKeys: strings.optional(),
   matchingChosenIds: strings.optional(),
   matchingResults: z
     .record(
@@ -272,6 +274,15 @@ export const sessionSchema = z.object({
   planned: z.number().int().nonnegative(),
 });
 export type Session = z.infer<typeof sessionSchema>;
+export const pronunciationSchema = z.object({
+  enabled: z.boolean().default(true),
+  voiceURI: z.string().default(''),
+  rate: z.number().min(0.6).max(1.3).default(1),
+  autoWord: z.boolean().default(false),
+  autoSentence: z.boolean().default(false),
+});
+export type PronunciationPreferences = z.infer<typeof pronunciationSchema>;
+export const defaultPronunciation = pronunciationSchema.parse({});
 export const settingsSchema = z.object({
   id: z.literal('user'),
   theme: z.enum(['dark', 'light', 'system']),
@@ -285,6 +296,7 @@ export const settingsSchema = z.object({
     })
     .optional(),
   animations: z.boolean(),
+  pronunciation: pronunciationSchema.optional(),
   config: configSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;
@@ -310,6 +322,7 @@ export const eligibleIndependent = (a: Attempt) =>
   !a.hint &&
   !a.reveal &&
   !a.readingAssisted &&
+  !a.audioAssisted &&
   !a.assessment &&
   a.known === undefined &&
   !a.equivalent &&

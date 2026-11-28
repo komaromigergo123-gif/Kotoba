@@ -72,9 +72,7 @@ export function StatisticsPage() {
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">THE CONNECTIONS YOU’RE MAKING</div>
-        <h1>Your learning, in perspective.</h1>
-        <p>A reflection of your practice. No countdowns, decay, or expectations.</p>
+        <h1>Statistics</h1>
       </div>
       <div className="metrics-grid">
         <div>
@@ -85,8 +83,8 @@ export function StatisticsPage() {
           </small>
         </div>
         <div>
-          <span>Independent answers</span>
-          <strong>{summary.correct}</strong>
+          <span>Correct answers</span>
+          <strong>{attempts.filter((attempt) => attempt.result === 'correct').length}</strong>
           <small>
             {summary.incorrect} incorrect · {summary.total} total attempts
           </small>
@@ -95,66 +93,77 @@ export function StatisticsPage() {
           <span>Independent accuracy</span>
           <strong>{percent(summary.accuracy)}</strong>
           <small>
-            {summary.skipped} skipped · {summary.assisted} assisted
+            {summary.correct} correct / {summary.objectiveTotal} independent checks
           </small>
         </div>
       </div>
       <SelfAssessmentSummary attempts={attempts} />
-      <KnowledgeOverview />
-      <p className="muted">
-        Attempt statistics include retained history for archived and permanently deleted vocabulary.
-        Vocabulary counts and practice use the current active library.
-      </p>
+      <details>
+        <summary>Vocabulary knowledge</summary>
+        <KnowledgeOverview />
+      </details>
+      <details>
+        <summary>Historical vocabulary</summary>
+        <p>
+          Attempt statistics include retained history for archived and permanently deleted
+          vocabulary. Vocabulary counts and practice use the current active library.
+        </p>
+      </details>
       <ObjectiveBreakdown attempts={attempts} />
       <div className="skill-grid">
-        {dimensions.map((skill) => {
-          const a = attempts.filter((a) => dimension(a) === skill && a.phase !== 'introduction');
-          return (
-            <div className="panel" key={skill}>
-              <span className="eyebrow">{skillLabels[skill].toUpperCase()}</span>
-              <h2 className="skill-score">{percent(rate(objectiveEvidence(a)))}</h2>
-              <p>
-                {objectiveEvidence(a).length} checked attempts ·{' '}
-                {a.filter((x) => x.assessment).length} self-assessed ·{' '}
-                {new Set(a.filter(independent).map((x) => x.sessionId)).size} successful sessions
-              </p>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  run(async () => {
-                    await startSession({
-                      ...defaultConfig,
-                      weakSkill: skill,
-                      selection: 'mixed',
-                      adaptive: false,
-                      exercises:
-                        skill === 'recognition'
-                          ? ['ja-en-choice']
-                          : skill === 'meaning'
-                            ? ['ja-en-type']
-                            : skill === 'production'
-                              ? ['en-ja-type']
-                              : skill === 'reading'
-                                ? ['reading']
-                                : skill === 'understanding'
-                                  ? ['context-meaning']
-                                  : ['sentence-completion'],
-                    });
-                    navigate('/practice');
-                  })
-                }
-              >
-                Practice this dimension
-              </Button>
-            </div>
-          );
-        })}
+        {dimensions
+          .filter((skill) => attempts.some((a) => dimension(a) === skill))
+          .map((skill) => {
+            const a = attempts.filter((a) => dimension(a) === skill && a.phase !== 'introduction');
+            return (
+              <div className="panel" key={skill}>
+                <span className="eyebrow">{skillLabels[skill].toUpperCase()}</span>
+                <h2 className="skill-score">{percent(rate(objectiveEvidence(a)))}</h2>
+                <p>
+                  {objectiveEvidence(a).length} checked attempts ·{' '}
+                  {a.filter((x) => x.assessment).length} self-assessed ·{' '}
+                  {new Set(a.filter(independent).map((x) => x.sessionId)).size} successful sessions
+                </p>
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    run(async () => {
+                      await startSession({
+                        ...defaultConfig,
+                        weakSkill: skill,
+                        selection: 'mixed',
+                        adaptive: false,
+                        exercises:
+                          skill === 'recognition'
+                            ? ['ja-en-choice']
+                            : skill === 'meaning'
+                              ? ['ja-en-type']
+                              : skill === 'production'
+                                ? ['en-ja-type']
+                                : skill === 'reading'
+                                  ? ['reading']
+                                  : skill === 'understanding'
+                                    ? ['context-meaning']
+                                    : ['sentence-completion'],
+                      });
+                      navigate('/practice');
+                    })
+                  }
+                >
+                  Practice this skill
+                </Button>
+              </div>
+            );
+          })}
       </div>
-      <p className="muted">
-        {summary.initial} initial attempts · {summary.corrective} corrective retries ·{' '}
-        {summary.selfAssessed} self-assessments · {summary.overrides} manual overrides. Untested
-        dimensions are unknown.
-      </p>
+      <details>
+        <summary>Attempt details</summary>
+        <p>
+          {summary.initial} initial attempts · {summary.corrective} corrective retries ·{' '}
+          {summary.selfAssessed} self-assessments · {summary.overrides} manual overrides. Untested
+          dimensions are unknown.
+        </p>
+      </details>
       {!!confusions(attempts).length && (
         <section className="panel">
           <h2>Repeated confusions</h2>
@@ -247,15 +256,15 @@ export function StatisticsPage() {
                   </ResponsiveContainer>
                 </div>
               ) : (
-                <Empty title="Complete a session to see the story" />
+                <Empty title="No completed sessions" />
               )}
             </section>
           </div>
           <div className="bottom-grid">
             {[
-              ['Words to explore again', ranking.slice(0, 8)],
+              ['Difficult words', ranking.slice(0, 8)],
               [
-                'Your strongest connections',
+                'Familiar words',
                 [...ranking]
                   .reverse()
                   .filter(({ m }) => m.status === 'Familiar' || m.status === 'Strong')
@@ -285,9 +294,9 @@ export function StatisticsPage() {
           </div>
         </>
       ) : (
-        <Empty title="Your story hasn’t been written yet">
+        <Empty title="No practice history">
           <p>Try a practice session. Your real answers will appear here.</p>
-          <Link to="/practice">Start exploring</Link>
+          <Link to="/practice">Start practice</Link>
         </Empty>
       )}
       <details className="panel methodology">
@@ -328,9 +337,7 @@ export function HistoryPage() {
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">LITTLE MOMENTS, REAL CONNECTIONS</div>
         <h1>Practice history</h1>
-        <p>Every session has a story. Take a closer look at yours.</p>
       </div>
       {finished.length ? (
         <div className="panel table-scroll">
@@ -396,7 +403,7 @@ export function HistoryPage() {
           </table>
         </div>
       ) : (
-        <Empty title="Your first chapter is waiting">
+        <Empty title="No practice history">
           <p>Completed and abandoned sessions will appear here.</p>
           <Link to="/practice">Start practice</Link>
         </Empty>

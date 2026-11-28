@@ -1,3 +1,5 @@
+import { vocabularySpeech } from '../pronunciation/policy';
+import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useState, useMemo } from 'react';
 import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -243,9 +245,7 @@ export function VocabularyPage() {
     <>
       <div className="page-heading heading-actions">
         <div>
-          <div className="eyebrow">YOUR WORD COLLECTION</div>
           <h1>Vocabulary</h1>
-          <p>Make room for the words that matter to you.</p>
         </div>
         <Button onClick={() => setForm('new')}>
           <Plus size={17} />
@@ -555,6 +555,7 @@ export function VocabularyPage() {
                           {w.japanese}
                           <small>{w.reading}</small>
                         </button>
+                        <PronunciationButton text={vocabularySpeech(w)} />
                       </td>
                       <td>
                         {w.meanings.join(' / ')}
@@ -646,13 +647,22 @@ export function VocabularyPage() {
           <WordForm word={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
         )}
       </Dialog>
-      <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="A closer look">
+      <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="Vocabulary details">
         {detail && (
           <div className="word-detail">
-            <h2 lang="ja">{detail.japanese}</h2>
+            <h2 lang="ja">
+              {detail.japanese}
+              <PronunciationButton text={vocabularySpeech(detail)} />
+            </h2>
             <p>
               {detail.reading}
-              {detail.readings.length ? ` / ${detail.readings.join(' / ')}` : ''}
+              {detail.readings.map((reading) => (
+                <span key={reading}>
+                  {' '}
+                  / {reading}
+                  <PronunciationButton text={reading} label={`Pronounce ${reading}`} />
+                </span>
+              ))}
             </p>
             <h3>{detail.meanings.join(' / ')}</h3>
             <p>
@@ -665,7 +675,10 @@ export function VocabularyPage() {
               .filter((e) => e.vocabularyIds.includes(detail.id))
               .map((e) => (
                 <blockquote key={e.id}>
-                  <p lang="ja">{e.japanese}</p>
+                  <p className="learning-sentence" lang="ja">
+                    {e.japanese}
+                    <PronunciationButton text={e.japanese} label="Pronounce sentence" />
+                  </p>
                   <p>{e.translation}</p>
                 </blockquote>
               ))}

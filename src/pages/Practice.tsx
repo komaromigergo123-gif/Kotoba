@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { PronunciationButton } from '../pronunciation/Pronunciation';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { Navigate, useNavigate, useSearchParams, useBlocker } from 'react-router-dom';
 import { Play, Shuffle, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -109,9 +110,7 @@ export function PracticePage() {
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">VOLUNTARY, FOCUSED PRACTICE</div>
-        <h1>Make it your practice.</h1>
-        <p>Choose your objective or select exercises directly. Finish whenever you like.</p>
+        <h1>Practice</h1>
       </div>
       <div className="practice-config">
         <section className="panel config-options">
@@ -305,7 +304,7 @@ export function PracticePage() {
                   setConfig({ ...config, selection: e.target.value as Config['selection'] })
                 }
               >
-                <option value="mixed">Mixed · explore & strengthen</option>
+                <option value="mixed">Mixed</option>
                 <option value="random">Random</option>
                 <option value="unpracticed">Unpracticed words</option>
                 <option value="weak">Weak words · repeated difficulties</option>
@@ -535,17 +534,15 @@ function Results({
   return (
     <>
       <div className="results-heading">
-        <div className="results-seal">葉</div>
         <div className="eyebrow">
           {session.status === 'abandoned' ? 'SESSION SAVED' : 'PRACTICE COMPLETE'}
         </div>
-        <h1>A little more Japanese. All yours.</h1>
-        <p>Every connection starts somewhere. Thanks for showing up for your curiosity.</p>
+        <h1>Session results</h1>
       </div>
       <div className="metrics-grid results-metrics">
         <div>
           <span>
-            {!m.objectiveTotal && m.self.total ? 'Self-assessed accuracy' : 'Independent accuracy'}
+            {!m.objectiveTotal && m.self.total ? 'Self-assessed recall' : 'Independent accuracy'}
           </span>
           <strong>
             {percent(!m.objectiveTotal && m.self.total ? m.self.fullRate : m.accuracy)}
@@ -559,7 +556,7 @@ function Results({
           </small>
         </div>
         <div>
-          <span>Words explored</span>
+          <span>Words practiced</span>
           <strong>{new Set(attempts.map((a) => a.vocabularyId)).size}</strong>
           <small>
             {m.incorrect} incorrect · {m.skipped} skipped · {m.assisted} assisted
@@ -573,46 +570,6 @@ function Results({
           <small>Wall-clock duration, including interruptions</small>
         </div>
       </div>
-      <SelfAssessmentSummary attempts={attempts} />
-      <ObjectiveBreakdown attempts={attempts} />
-      {session.config.mode === 'assessment' && (
-        <AssessmentComparison session={session} attempts={attempts} />
-      )}
-      <p className="muted">
-        Independent accuracy = unassisted initial checked successes / eligible initial checked
-        answers, including genuine incorrect answers. Retries, assistance and self-assessment are
-        reported separately.
-      </p>
-      <div className="skill-grid">
-        {(
-          [
-            'recognition',
-            'meaning',
-            'production',
-            'reading',
-            'understanding',
-            'contextual',
-          ] as const
-        ).map((skill) => {
-          const sample = attempts.filter(
-            (a) => dimension(a) === skill && a.phase !== 'introduction',
-          );
-          return (
-            <div className="panel" key={skill}>
-              <strong>{skillLabels[skill]}</strong>
-              <p>
-                {percent(rate(objectiveEvidence(sample)))} · {objectiveEvidence(sample).length}{' '}
-                checked attempts · {sample.filter((a) => a.assessment).length} self-assessed
-              </p>
-            </div>
-          );
-        })}
-      </div>
-      <p className="muted">
-        {m.initial} initial attempts · {m.corrective} corrective retries · {m.selfAssessed}{' '}
-        self-assessments · {m.overrides} manual overrides. Recognition and recall are reported
-        separately. Results describe this session, not long-term memory.
-      </p>
       <div className="results-actions">
         <Button onClick={onRepeat}>
           <RotateCcw size={16} />
@@ -628,6 +585,54 @@ function Results({
           Return home
         </Button>
       </div>
+      <SelfAssessmentSummary attempts={attempts} />
+      <ObjectiveBreakdown attempts={attempts} />
+      {session.config.mode === 'assessment' && (
+        <AssessmentComparison session={session} attempts={attempts} />
+      )}
+      <details>
+        <summary>How accuracy is calculated</summary>
+        <p>
+          Independent accuracy = unassisted initial checked successes / eligible initial checked
+          answers, including genuine incorrect answers. Retries, assistance and self-assessment are
+          reported separately.
+        </p>
+      </details>
+      <div className="skill-grid">
+        {(
+          [
+            'recognition',
+            'meaning',
+            'production',
+            'reading',
+            'understanding',
+            'contextual',
+          ] as const
+        )
+          .filter((skill) => attempts.some((a) => dimension(a) === skill))
+          .map((skill) => {
+            const sample = attempts.filter(
+              (a) => dimension(a) === skill && a.phase !== 'introduction',
+            );
+            return (
+              <div className="panel" key={skill}>
+                <strong>{skillLabels[skill]}</strong>
+                <p>
+                  {percent(rate(objectiveEvidence(sample)))} · {objectiveEvidence(sample).length}{' '}
+                  checked attempts · {sample.filter((a) => a.assessment).length} self-assessed
+                </p>
+              </div>
+            );
+          })}
+      </div>
+      <details>
+        <summary>Attempt details</summary>
+        <p>
+          {m.initial} initial attempts · {m.corrective} corrective retries · {m.selfAssessed}{' '}
+          self-assessments · {m.overrides} manual overrides. Recognition and recall are reported
+          separately. Results describe this session, not long-term memory.
+        </p>
+      </details>
       <div className="panel">
         <h2>By exercise</h2>
         {exercises
@@ -653,6 +658,11 @@ function Results({
   );
 }
 export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
+  const { sessions } = useApp();
+  const questionSnapshots = useMemo(
+    () => new Map(sessions.flatMap((s) => s.questions.map((q) => [q.id, q] as const))),
+    [sessions],
+  );
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(attempts.length / 50) - 1));
   return attempts.length ? (
@@ -667,33 +677,53 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
           </tr>
         </thead>
         <tbody>
-          {attempts.slice(currentPage * 50, (currentPage + 1) * 50).map((a) => (
-            <tr key={a.id}>
-              <td>
-                {a.prompt}
-                <small>{registry[a.exercise].name}</small>
-                {a.targetReading && <small lang="ja">{a.targetReading}</small>}
-              </td>
-              <td>{a.answer || '—'}</td>
-              <td>{a.expected.join(' / ')}</td>
-              <td>
-                <span className={`result-${a.assessment ? 'self-assessed' : a.result}`}>
-                  {outcomeLabel(a)}
-                </span>
-                {a.hint && <small>Hint used</small>}
-                {a.reveal && !a.assessment && a.phase !== 'introduction' && (
-                  <small>Answer revealed</small>
-                )}
-                {a.assessment && <small>Self-assessed recall</small>}
-                {a.readingAssisted && <small>Reading assistance</small>}
-                {a.contextualVariant && <small>Context: {a.contextualVariant}</small>}
-                {a.phase === 'followup' && <small>Introduction follow-up</small>}
-                {a.phase === 'corrective' && <small>Corrective retry</small>}
-                {a.equivalent && <small>Equivalent · target untested</small>}
-                <small>{(a.durationMs / 1000).toFixed(1)}s</small>
-              </td>
-            </tr>
-          ))}
+          {attempts.slice(currentPage * 50, (currentPage + 1) * 50).map((a) => {
+            const snapshot = questionSnapshots.get(a.questionId);
+            const reading =
+              a.targetReading ??
+              snapshot?.targets.find((word) => word.id === a.vocabularyId)?.reading;
+            return (
+              <tr key={a.id}>
+                <td>
+                  {a.prompt}
+                  <small>{registry[a.exercise].name}</small>
+                  {reading && (
+                    <small lang="ja">
+                      {reading}
+                      <PronunciationButton text={reading} />
+                    </small>
+                  )}
+                </td>
+                <td>{a.answer || '—'}</td>
+                <td>
+                  {a.expected.join(' / ')}
+                  {snapshot?.example && (
+                    <PronunciationButton
+                      text={snapshot.example.japanese}
+                      label="Pronounce sentence"
+                    />
+                  )}
+                </td>
+                <td>
+                  <span className={`result-${a.assessment ? 'self-assessed' : a.result}`}>
+                    {outcomeLabel(a)}
+                  </span>
+                  {a.hint && <small>Hint used</small>}
+                  {a.reveal && !a.assessment && a.phase !== 'introduction' && (
+                    <small>Answer revealed</small>
+                  )}
+                  {a.assessment && <small>Self-assessed recall</small>}
+                  {a.readingAssisted && <small>Reading assistance</small>}
+                  {a.audioAssisted && <small>Audio assistance</small>}
+                  {a.contextualVariant && <small>Context: {a.contextualVariant}</small>}
+                  {a.phase === 'followup' && <small>Introduction follow-up</small>}
+                  {a.phase === 'corrective' && <small>Corrective retry</small>}
+                  {a.equivalent && <small>Equivalent · target untested</small>}
+                  <small>{(a.durationMs / 1000).toFixed(1)}s</small>
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
       {attempts.length > 50 && (

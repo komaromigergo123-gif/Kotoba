@@ -1,3 +1,6 @@
+import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
+import { PronunciationButton } from '../pronunciation/Pronunciation';
+import { vocabularySpeech } from '../pronunciation/policy';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -104,6 +107,12 @@ export function GuidedLearningPage() {
   const [reviewId, setReviewId] = useState<string>();
   const review = members.find((w) => w.id === reviewId);
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
+  const discoveryExample = examples.find((e) => e.vocabularyIds.includes(discovery?.id ?? ''));
+  const discoveryAudio = useIntroductionAudio(
+    group?.phase === 'discover' && !active && !review ? discovery : undefined,
+    revealed,
+    discoveryExample,
+  );
   async function work(action: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -196,11 +205,9 @@ export function GuidedLearningPage() {
     <div className="guided-learning stack">
       <div className="page-heading heading-actions">
         <div>
-          <div className="eyebrow">GUIDED PACK LEARNING</div>
           <h1>{pack.name}</h1>
           <p>
-            {progress.introduced} / {members.length} words introduced · {progress.completed}{' '}
-            completed the practice workflow
+            {progress.introduced} / {members.length} introduced
           </p>
         </div>
         <Button variant="ghost" onClick={() => navigate('/packs')}>
@@ -219,13 +226,9 @@ export function GuidedLearningPage() {
           style={{ width: `${members.length ? (progress.introduced / members.length) * 100 : 0}%` }}
         />
       </div>
-      <p className="muted">
-        Collection coverage, not mastery or a prediction of retention. {progress.remaining} words
-        remain to be introduced.
-      </p>
       {!group ? (
         <section className="panel stack">
-          <h2>Learn a few words at a time</h2>
+          <h2>Start learning</h2>
           <p>
             Discover a small group, practice, then try a short recall check. Continue or stop
             whenever you choose.
@@ -239,59 +242,65 @@ export function GuidedLearningPage() {
         </section>
       ) : (
         <>
-          <div className="inline">
-            <h2>
-              Group {learning!.groups.length} ·{' '}
-              {group.phase === 'complete'
-                ? 'Group results'
-                : group.phase === 'discover'
-                  ? 'Discover vocabulary'
+          {group.phase !== 'discover' && (
+            <div className="inline">
+              <h2>
+                Group {learning!.groups.length} ·{' '}
+                {group.phase === 'complete'
+                  ? 'Group results'
                   : group.phase === 'practice'
                     ? 'Guided practice'
                     : 'Recall check'}
-            </h2>
-            <span>
-              {current.length} active words ·{' '}
-              {Object.keys(group.introduced).filter((id) => memberIds.has(id)).length} introduced
-            </span>
-          </div>
+              </h2>
+              <span>
+                {current.length} active words ·{' '}
+                {Object.keys(group.introduced).filter((id) => memberIds.has(id)).length} introduced
+              </span>
+            </div>
+          )}
           {group.phase !== 'complete' && (
-            <div className="inline">
-              <Button variant="ghost" disabled={busy} onClick={() => navigate('/packs')}>
-                Save & finish for now
-              </Button>
-              <Button
-                variant="ghost"
-                disabled={busy}
-                onClick={() => work(() => finishGroup(packId))}
-              >
-                Finish group early
-              </Button>
-              {group.phase === 'check' && (
+            <details className="group-options">
+              <summary>Group actions</summary>
+              <div className="inline">
+                <Button variant="ghost" disabled={busy} onClick={() => navigate('/packs')}>
+                  Save & finish for now
+                </Button>
                 <Button
                   variant="ghost"
                   disabled={busy}
-                  onClick={() => work(() => finishGroup(packId, true))}
+                  onClick={() => work(() => finishGroup(packId))}
                 >
-                  Skip recall check
+                  Finish group early
                 </Button>
-              )}
-            </div>
+              </div>
+            </details>
+          )}
+          {group.phase === 'check' && (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => work(() => finishGroup(packId, true))}
+            >
+              Skip recall check
+            </Button>
           )}
           {active ? (
             <ActiveSession key={active.id} session={active} onPause={() => navigate('/packs')} />
           ) : group.phase === 'discover' && discovery ? (
             <section className="question-area">
               <p className="eyebrow">
-                DISCOVER · {Object.keys(group.introduced).length + 1} / {current.length}
+                Group {learning!.groups.length} · Discover ·{' '}
+                {Object.keys(group.introduced).length + 1} / {current.length}
               </p>
               <h2 className="question-prompt" lang="ja">
                 {discovery.japanese}
+                {discoveryAudio(vocabularySpeech(discovery), 'word')}
               </h2>
               <RecallCard
                 discovery
                 word={discovery}
-                example={examples.find((e) => e.vocabularyIds.includes(discovery.id))}
+                example={discoveryExample}
+                audio={discoveryAudio}
                 revealed={revealed}
                 busy={busy}
                 onReveal={reveal}
@@ -341,10 +350,7 @@ export function GuidedLearningPage() {
                   ))}
                 </div>
               )}
-              <p className="muted">
-                Working through a group is not proof of long-term mastery. There is no passing
-                score.
-              </p>
+
               <div className="inline">
                 {remaining > 0 && (
                   <Button disabled={busy} onClick={() => work(() => startLearning(packId, true))}>
@@ -405,15 +411,19 @@ export function GuidedLearningPage() {
           <div className="stack">
             <h2 lang="ja">
               {review.japanese} · {review.reading}
+              <PronunciationButton text={vocabularySpeech(review)} />
             </h2>
             <p>{review.meanings.join(' / ')}</p>
-            <p>{review.notes}</p>
+
             {examples
               .filter((e) => e.vocabularyIds.includes(review.id))
               .slice(0, 3)
               .map((e) => (
                 <blockquote key={e.id}>
-                  <p lang="ja">{e.japanese}</p>
+                  <p className="learning-sentence" lang="ja">
+                    {e.japanese}
+                    <PronunciationButton text={e.japanese} label="Pronounce sentence" />
+                  </p>
                   <p>{e.translation}</p>
                 </blockquote>
               ))}

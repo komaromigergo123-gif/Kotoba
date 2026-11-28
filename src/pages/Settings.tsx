@@ -1,3 +1,4 @@
+import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
 import { useEffect, useState } from 'react';
 import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -25,11 +26,11 @@ export function SettingsPage() {
   return (
     <>
       <div className="page-heading">
-        <div className="eyebrow">MAKE YOURSELF AT HOME</div>
         <h1>Settings</h1>
-        <p>Your playground, your preferences. Your data stays with you.</p>
       </div>
+      <p className="muted">Kotoba v0.3.2</p>
       <div className="settings-grid">
+        <PronunciationSettings />
         <section className="panel stack">
           <h2>Look & feel</h2>
           <Field label="Theme">
@@ -112,27 +113,33 @@ export function SettingsPage() {
             Subtle animations
           </label>
           <p className="muted">Your system’s reduced motion preference is always respected.</p>
-          <h3>Keyboard controls</h3>
-          <p>
-            <kbd>1</kbd>–<kbd>4</kbd> Select multiple-choice answers.
-          </p>
-          <p>
-            <kbd>1</kbd>–<kbd>6</kbd> Select a Japanese matching card. <kbd>A</kbd>–<kbd>F</kbd>{' '}
-            Select its meaning.
-          </p>
-          <p>
-            <kbd>Enter</kbd> submits typing. <kbd>Enter</kbd> or <kbd>Space</kbd> reveals mental
-            recall, studies introductions or continues after feedback. Japanese IME composition is
-            respected.
-          </p>
-          <p>
-            Mental recall: <kbd>1</kbd> Did not know · <kbd>2</kbd> Partially knew · <kbd>3</kbd>{' '}
-            Knew it. Self-assessments and introductions advance immediately. Matching pairs save and
-            advance automatically.
-          </p>
-          <p>
-            <kbd>Tab</kbd> Navigate controls. <kbd>Space</kbd> Activate buttons.
-          </p>
+          <details>
+            <summary>Keyboard controls</summary>
+            <p>
+              <kbd>Alt+P</kbd> Play the current Japanese word. <kbd>Alt+R</kbd> Show its reading
+              when allowed.
+            </p>
+            <p>
+              <kbd>1</kbd>–<kbd>4</kbd> Select multiple-choice answers.
+            </p>
+            <p>
+              <kbd>1</kbd>–<kbd>6</kbd> Select a Japanese matching card. <kbd>A</kbd>–<kbd>F</kbd>{' '}
+              Select its meaning.
+            </p>
+            <p>
+              <kbd>Enter</kbd> submits typing. <kbd>Enter</kbd> or <kbd>Space</kbd> reveals mental
+              recall, studies introductions or continues after feedback. Japanese IME composition is
+              respected.
+            </p>
+            <p>
+              Mental recall: <kbd>1</kbd> Did not know · <kbd>2</kbd> Partially knew · <kbd>3</kbd>{' '}
+              Knew it. Self-assessments and introductions advance immediately. Matching pairs save
+              and advance automatically.
+            </p>
+            <p>
+              <kbd>Tab</kbd> Navigate controls. <kbd>Space</kbd> Activate buttons.
+            </p>
+          </details>
         </section>
         <section className="panel stack">
           <h2>

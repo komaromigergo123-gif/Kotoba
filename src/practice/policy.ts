@@ -94,6 +94,7 @@ export function chooseAdaptive(
       (a) =>
         a.assessment &&
         a.readingAssisted === false &&
+        !a.audioAssisted &&
         !a.hint &&
         a.phase !== 'corrective' &&
         a.phase !== 'followup',

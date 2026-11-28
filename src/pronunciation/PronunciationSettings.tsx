@@ -1,0 +1,121 @@
+import { useEffect } from 'react';
+import { useApp } from '../app/context';
+import { Button, Field } from '../components/ui';
+import { db } from '../db/database';
+import { defaultPronunciation, type PronunciationPreferences } from '../domain/models';
+import { useSpeech } from './Pronunciation';
+import { speech } from './speech';
+
+export function PronunciationSettings() {
+  const { settings, run } = useApp();
+  const value = settings.pronunciation ?? defaultPronunciation;
+  const state = useSpeech();
+  useEffect(() => {
+    speech.refresh();
+  }, []);
+  function save(change: Partial<PronunciationPreferences>) {
+    speech.cancel();
+    void run(() =>
+      db.transaction('rw', db.settings, async () => {
+        const current = await db.settings.get('user');
+        await db.settings.update('user', {
+          pronunciation: { ...(current?.pronunciation ?? defaultPronunciation), ...change },
+        });
+      }),
+    );
+  }
+  return (
+    <section className="panel stack">
+      <h2>Pronunciation</h2>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={value.enabled}
+          onChange={(e) => save({ enabled: e.target.checked })}
+        />
+        Enable pronunciation controls
+      </label>
+      {!state.supported ? (
+        <p>Speech synthesis is unavailable in this browser. Practice remains available.</p>
+      ) : !state.voices.length ? (
+        <p>
+          No local Japanese voice found. Install Japanese text-to-speech in Windows, then restart
+          Chrome.
+        </p>
+      ) : null}
+      <Field label="Japanese voice">
+        <select
+          value={state.voices.some((v) => v.voiceURI === value.voiceURI) ? value.voiceURI : ''}
+          disabled={!value.enabled || !state.voices.length}
+          onChange={(e) => save({ voiceURI: e.target.value })}
+        >
+          <option value="">Automatic (local Japanese)</option>
+          {state.voices.map((voice) => (
+            <option key={voice.voiceURI} value={voice.voiceURI}>
+              {voice.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={`Playback speed · ${value.rate.toFixed(1)}×`}>
+        <input
+          type="range"
+          min="0.6"
+          max="1.3"
+          step="0.1"
+          value={value.rate}
+          disabled={!value.enabled}
+          onChange={(e) => save({ rate: Number(e.target.value) })}
+        />
+      </Field>
+      <Button
+        variant="secondary"
+        disabled={!value.enabled || !state.voices.length}
+        onClick={() => speech.play('日本語を勉強しています。', 'test', value)}
+      >
+        Test voice
+      </Button>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={value.autoWord}
+          disabled={!value.enabled}
+          onChange={(e) => save({ autoWord: e.target.checked })}
+        />
+        Automatically pronounce words after reveal
+      </label>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={value.autoSentence}
+          disabled={!value.enabled}
+          onChange={(e) => save({ autoSentence: e.target.checked })}
+        />
+        Automatically pronounce example sentences
+      </label>
+      {state.error && <p role="status">{state.error}</p>}
+      <p className="muted">
+        Alt+P replays the current word. Synthetic speech may mispronounce words or pitch accent.
+      </p>
+      <details open={!state.voices.length}>
+        <summary>Install a Japanese voice on Windows</summary>
+        <p>
+          Windows Settings → Time & language → Language & region → Add a language → Japanese. Select
+          Text-to-speech and install. For an existing Japanese language, open Language options to
+          download speech support. Restart Chrome afterward.
+        </p>
+        <p>
+          The initial Windows download needs an internet connection. Kotoba uses only local Japanese
+          voices exposed by your browser.
+        </p>
+        <a
+          href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Microsoft voice installation instructions
+        </a>
+      </details>
+    </section>
+  );
+}

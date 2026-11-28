@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 async function starter(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await expect(page.getByText('60 still to discover')).toBeVisible();
+  await expect(page.getByText('60 unpracticed')).toBeVisible();
 }
 async function typing(page: Page, count = 1) {
   await page.getByRole('link', { name: 'Practice', exact: true }).click();

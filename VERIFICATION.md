@@ -1,90 +1,86 @@
-﻿# Verification · Kotoba v0.3.1 · 2026-11-28
+# Verification · Kotoba v0.3.2 · 2026-11-28
 
-Verified on Windows with Node.js 24.18.0, npm 12.0.2 and installed Google Chrome. Vitest uses fake IndexedDB. Browser journeys, screenshots and inspection use fresh isolated contexts; the restart test uses its own persistent profile under ignored test-results/. The user's normal browser profile and vocabulary database were never read, reset or modified. All seeded histories are explicitly synthetic, never claimed learning outcomes.
+Verified on Windows, Node.js 24.18.0, npm 12.0.2 and installed Google Chrome. Vitest uses fake IndexedDB; browser journeys and visual inspection use fresh isolated Chrome contexts. The restart journey uses its own ignored profile. The user's normal browser profile, vocabulary and database were never reset or modified. Synthetic fixtures are verification data, not learning outcomes.
 
-## Final verification
+## Final checks
 
-| Check                                                                  | Actual result                                                     |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Complete automated suite: `npm.cmd test -- --maxWorkers=2`             | 125 tests passed in 12 files; 8.12 seconds                        |
-| `npm.cmd run build`                                                    | Strict TypeScript and Vite passed; final Vite build 9.22 seconds  |
-| Standalone strict TypeScript check of `e2e/guided.spec.ts` and imports | Passed                                                            |
-| Complete `npm.cmd run test:e2e` against final production assets        | 46 installed-Chrome journeys passed; 1.9 minutes                  |
-| Additional fixed-origin static-server restart                          | Revealed introduction resumed unchanged at http://127.0.0.1:4173  |
-| `node scripts/inspect-browser.mjs`                                     | 18 desktop/mobile route and interaction checks passed             |
-| Inspection uncaught errors / console errors / external requests        | None; external network traffic blocked                            |
-| Inspection horizontal overflow                                         | None in all 18 checks; guided mobile journeys also check overflow |
-| Package, lockfile and visible version                                  | 0.3.1                                                             |
-| `git diff --check`                                                     | Passed before publication                                         |
+| Check                                                                                 | Actual result                                                |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `npm.cmd test`                                                                        | 142 tests passed in 13 files; 4.27 seconds                   |
+| `npm.cmd run build`                                                                   | Strict TypeScript and Vite passed; Vite build 9.16 seconds   |
+| Standalone strict TypeScript check of all five changed E2E specifications and imports | Passed                                                       |
+| Complete `npm.cmd run test:e2e` against finished production assets                    | 55 installed-Chrome journeys passed; 1.9 minutes             |
+| `node scripts/inspect-browser.mjs`                                                    | 67 route/state/viewport checks; no horizontal page overflow  |
+| Inspection page errors / console errors / external requests                           | 0 / 0 / 0; external requests blocked                         |
+| Real local Japanese voices                                                            | Four available; real sample synthesis completed successfully |
+| Runtime speech network requests in the real browser test                              | None                                                         |
+| Version in package, lockfile, Settings and sidebar                                    | 0.3.2                                                        |
+| `git diff --check`                                                                    | Passed before publication                                    |
 
-The unrestricted `npm.cmd test` command passed 124 tests earlier in development. Later unrestricted runs under variable machine load hit the existing five-second cold ExcelJS import timeout in files.test.ts. The final complete 125-test suite passed with two workers; no assertion or timeout was weakened. An initial guided 220-word completion test also exceeded the default five seconds, so that explicit 22-group integration journey has a 30-second budget. The final browser pass includes all existing 39 journeys plus seven guided journeys.
+No dependency was added, replaced or downgraded. The lockfile changes only the application version. Existing upstream Zod annotation warnings remain in the build. Main JavaScript is 1,284.64 kB (391.67 kB gzip); ExcelJS remains a separate 936.82 kB chunk and the ZIP/XML adapter 126.32 kB. No new dependency-audit result is claimed.
 
-No dependency was added, replaced or downgraded. package-lock.json changes only the application version. The production build retains existing upstream Zod annotation warnings. Main JavaScript is 1,277.65 kB (390.16 kB gzip); ExcelJS remains a separate 936.82 kB chunk and the ZIP/XML adapter 126.32 kB. No new audit result is claimed.
+Intermediate checks exposed stale wording assertions, the need for a browser-compatible synthetic utterance mock, a learning-text CSS specificity conflict, and a mobile table action covered by bottom navigation/notification overlays. Those issues were corrected; checks were not weakened to bypass them. The final complete browser pass ran after the finished build, without concurrent Playwright runners or asset replacement.
 
-## Guided workflow coverage
+## Interface and visual review
 
-`src/guided/guided.test.ts` contains 12 focused integration tests covering stable source/legacy ordering, group generation and size changes, shared evidence, before/after-reveal persistence, duplicate ratings/group starts, independent ordinary sessions, safe question pools, phase transitions, distinct checks, difficult-word direction, earlier review, early finishes, concurrent preference updates, membership changes, archive/restore, permanent deletion, pack deletion, backup validation and migrations.
+Reviewed Home, Vocabulary and details, vocabulary packs/progress, Sentences and authoring preview, Practice configuration, Statistics with actual test-attempt data, History, Settings including pronunciation, import preview, guided discovery before/after reveal, mental recall, matching, contextual prompts/feedback and session results. Screenshots/layout checks cover 2560×1440, 1920×1080 and 390×844; additional screenshots cover Japanese input, assessment setup and light theme. Screenshots and raw checks stay in ignored artifacts/.
 
-Full service-level journeys complete collections of 1, 5, 13 and 220 words, including all 22 groups of the latter. Failed/partial checks do not block the next group. Early finishes prioritize unassigned vocabulary and leave missing practice uncredited. New vocabulary added after collection completion changes the entry action to Learn new words. Group-size changes preserve the active IDs; settings merge against fresh transactional state so rapid edits do not overwrite each other.
+Home leads with guided continuation/start and ordinary practice actions. Promotional artwork, slogans, permanent saved-device indicators, decorative page eyebrows and repeated introductions were removed. The home self-assessment panel is gone; checked/self-assessed results remain distinct in Statistics and session review. Source metadata remains in Vocabulary details. Untested skill cards are omitted; methodology and assistance breakdowns expand on demand. Destructive confirmations, import/duplicate warnings, kana/kanji requirements, optional starter identification and useful question-count/keyboard guidance remain.
 
-Discovery reuses the mental answer card, hides readings/meanings before reveal, and writes familiarity rather than attempts. Known/shared vocabulary avoids redundant discovery. The first current-group pass covers every word before cycling; unfamiliar entries then receive independent recall. All targets/distractors/equivalents are constrained to introduced active members of this pack. Quick Practice exercise choices cannot produce a matching-only guided session. Meaning, production and reading remain separate evidence dimensions; no classification thresholds were changed.
+Browser-computed guided answer sizes:
 
-Guided practice and checks use generateQuestions, submitAnswer, advance and the existing transaction/controller. Existing delayed correction limits and gaps remain intact. Checks sample distinct current words with no corrective repetition or pre-answer hints/readings; mental results are explicitly self-assessed. Voluntary answer review is unavailable during active exercise questions so it cannot create unrecorded assistance. Group results distinguish checked success, partial/full/unknown self-report, skipped/missing evidence, actual vocabulary coverage and words needing attention. There is no passing score or mastery percentage.
+| Viewport  | Reading | Meaning | Japanese example | English translation |
+| --------- | ------: | ------: | ---------------: | ------------------: |
+| 2560×1440 |   30 px |   32 px |            26 px |               17 px |
+| 1920×1080 |   30 px |   32 px |            26 px |               17 px |
+| 390×844   |   24 px |   24 px |            20 px |               17 px |
 
-## Actual Chrome journeys
+Primary Japanese vocabulary uses a responsive 40–68 px scale; contextual sentence prompts use 26–38 px. The inspection script asserts minimum sizes for revealed readings, meanings and examples. Speaker buttons reserve their space, remain separate from matching/choice buttons and preserve focus states. Mobile scroll clearance and non-intercepting notification bodies keep table actions accessible; notification dismissal remains clickable.
 
-The isolated 50-word fixture uses bundled authored vocabulary with explicitly synthetic familiarity and checked history, a shared-pack word and an authored water sentence. The complete journey:
+## Pronunciation verification
 
-1. Starts discovery instead of matching and assigns exactly the first ten source-ordered IDs.
-2. Skips redundant introductions for two words with useful existing evidence; introduces the other eight.
-3. Uses keyboard reveal/rating, displays the authored example after reveal, and survives reload both before and after reveal.
-4. Launches guided practice automatically and verifies every presented target and choice belongs to an introduced group.
-5. Completes mixed typed/mental checks with honest partial/checked results, reloads group results, practices the difficult skill and returns to completion.
-6. Completes all five groups, verifies a small earlier-word share in later practice, and reloads a partially answered recall check without duplicating targets.
-7. Changes the completed pack action to Practice this pack, then adds a word and verifies Learn new words with only that new ID.
-8. Preserves Quick Practice preferences and the two original shared-word attempts without copies; records no uncaught page errors or external requests.
+The 17 focused service/policy/data tests cover local Japanese detection, asynchronous voiceschanged, missing/unsupported synthesis, saved-voice disappearance/fallback, authored primary readings (including distinct 生物 readings), intact sentences, voice/rate preferences, cancellation/replay, stale events, word/sentence sequencing, errors, hidden-answer protection, successful-start assistance, post-answer neutrality, self-report classification and backup round trips. An atomic-save regression preserves an in-memory successful start with the answer if its intermediate assistance write failed.
 
-Separate mobile journeys exercise 1-, 5-, 13- and 220-word packs at 390px, reveal/rating, mental retrieval, voluntary check skipping and stable short groups. The 220-word browser journey verifies progression past an entirely unfinished group into the next unassigned vocabulary. The 220-word pack is fully completed in the service test; the browser test deliberately covers the first groups and interruption/progression rather than claiming all 22 browser groups were completed.
+Nine Chrome journeys verify:
 
-A dedicated test closes and reopens installed Chrome using an isolated persistent profile, preserving the exact revealed introduction and later saved incorrect feedback. Another test navigates from guided practice into Vocabulary without abandonment, archives/restores a target, edits membership, reconciles the active phase, permanently deletes a practiced word, downloads/restores a full backup through Settings, and verifies unchanged attempt history and future eligibility.
+- Replay and Alt+P, native composition safety, successful pre-answer assistance and post-answer neutrality.
+- Matching speakers do not select cards or submit attempts; Alt+P uses the selected word.
+- Reading, production and completion stay silent before answering, then expose manual word/sentence controls and optional autoplay. A completed word starts its example once; playback never delays advancement.
+- Deferred assessment buttons, keyboard and autoplay remain silent after submission; results allow playback.
+- Japanese choice speakers use each option's authored reading uniformly without selecting an answer.
+- Missing voices, unsupported synthesis and thrown playback errors leave practice usable and do not manufacture assistance.
+- Disabled controls persist after reload; rate/voice preference validation and backup persistence are also covered at service/data level.
+- Actual native voice availability and user-initiated synthesis completion, with no external page requests.
 
-An additional disposable check stopped and restarted only its own static server while a fresh Chrome context retained a revealed guided introduction. Reload at the fixed origin recovered identical journey state. It then ran the standard inspection. Records are in ignored artifacts/guided-server-restart.json and artifacts/browser-checks.json.
+Chrome exposed Microsoft Ayumi, Haruka, Ichiro and Sayaka, all ja-JP and localService=true. The Settings sample completed through the native speech engine. This verifies availability and the completion event, not audible quality, accent, pitch or native-speaker accuracy; the execution environment cannot listen to or evaluate pronunciation. Remote and non-Japanese voices are excluded at playback time. Windows setup guidance was checked against the linked official Microsoft documentation in README, ARCHITECTURE and Settings.
 
-Desktop group results and mobile discovery screenshots were visually reviewed. Mobile spacing was reduced to keep the reveal control accessible above the bottom navigation. The existing regression journeys still cover Japanese IME composition/caret/paste/spaces, kana conversion preferences, matching without confirmations, reading protection, all exercise renderers, deferred assessments, sentence authoring, Unicode CSV/XLSX transfers, contextual ID remapping, archives/deletion, backup restoration, light theme and large-library pagination/search.
+## Evidence, data and learning compatibility
 
-## Compatibility and persistence
+Optional Settings.pronunciation, Session.audioAssistedKeys, Attempt.audioAssisted and Question.choices[].reading fields require no destructive migration. Dexie remains version 4 and backups write format 4; formats 1–4 remain readable. Old audio metadata stays absent. Use v0.3.2 or newer to retain the new preferences/assistance fields when restoring new backups. Existing spreadsheets require no change or reimport.
 
-Dexie version 4 only adds the packLearning table. v1/v2 migration regressions still pass; a new v3 migration test preserves vocabulary, attempts and settings byte-for-byte. Existing session/answer snapshots are not rewritten. Optional Pack.wordOrder records resolved import IDs in source order; ordering is accumulated and written once per affected pack within the existing import transaction.
+Audio assistance enters the central evidence rules only after an utterance starts. Assisted success remains correct; independent eligibility excludes it, assisted performance retains it, and successful assisted meaning identifies written-recognition difficulty rather than an incorrect meaning answer. Assisted positive self-report cannot create Strong or skip discovery as independent recall. Introductions/post-answer playback add no assistance. Attempts/progress remain atomic; interrupted assistance and preferences survive full backup restoration.
 
-Full backups write format 4 and retain guided preferences, groups, individual discovery/reveal state, session references, interrupted feedback, familiarity, attempts and historical deletion declarations. Formats 1/2/3 remain readable with empty guided state when absent. Restore validates relationships/conflicting sessions before replacement. New backups require v0.3.1 or newer to preserve guided state.
+The complete regression suite retains guided 1/5/13/220-word journeys and a complete mixed-evidence 50-word browser collection; source ordering, introduced-only pools, checks, earlier vocabulary, difficult-word practice, early finishing and reload/browser-restart recovery remain intact. Archive/restore, membership changes, permanent deletion with immutable history, backup replacement, custom practice defaults, IME/caret/paste/English spaces, all exercise families, input conversion, neutral deferred feedback, imports and duplicate sentence-ID remapping continue to pass. No learning weights or knowledge thresholds changed beyond necessary audio-assistance exclusions.
 
-Pack progression is independent while word identity and evidence remain global. Removing pack membership does not remove history. Deleting a pack retains historical journey declarations and vocabulary and ends its guided session. Permanent deletion retains immutable questions/attempts and declares deleted IDs. Affected guided phases are reconciled using actual saved attempts; checks do not repeat already answered targets. Ordinary sessions remain independent and History links still show recorded guided sessions or resume their journey.
+## Representative performance
 
-## Measured performance
+Explicitly synthetic, memory-only 5,000 words / 50,000 attempts, never inserted into normal user storage. `$env:KOTOBA_BENCHMARK = 'v032'; npm.cmd test -- src/performance.test.ts` passed and wrote ignored artifacts/performance-v032.json:
 
-Memory-only synthetic fixture: 5,000 words / 50,000 attempts, never inserted into normal user storage. A local observation recorded:
+| Operation                             | Observed time |
+| ------------------------------------- | ------------: |
+| Pool selection                        |       0.73 ms |
+| Grouped analytics                     |     177.83 ms |
+| 12 manual questions                   |     124.75 ms |
+| 12 adaptive questions with history    |     261.42 ms |
+| Guided group with 4,990 earlier words |      69.25 ms |
 
-| Operation                             |        Time |
-| ------------------------------------- | ----------: |
-| Pool selection                        |     0.66 ms |
-| Grouped analytics                     |   622.56 ms |
-| 12 manual questions                   |   599.42 ms |
-| 12 adaptive questions with history    | 1,154.44 ms |
-| Guided group with 4,990 earlier words |   476.19 ms |
+The final isolated Chrome large-collection journey rendered its initial 50 vocabulary rows in 1,553 ms and exact search in 33 ms. These are individual observations under variable machine load, not controlled averages, improvement claims or learning-effectiveness measurements. Bounded library/review rendering and grouped analytics remain in use.
 
-Raw output: ignored artifacts/performance-v031.json. Guided planning bounds distractor/eligibility work to the current group and selected earlier targets, filters generation evidence to that pool, and still checks equivalents across introduced vocabulary. Pack coverage reuses context's grouped session attempts. Reproduce with `$env:KOTOBA_BENCHMARK = 'v031'; npm.cmd test -- src/performance.test.ts`.
+## Limits and publication
 
-The final fresh-Chrome 5,000-word / 50,000-attempt journey rendered its initial 50 library rows in 1,567 ms and exact search in 33 ms. Raw output is in test-results/large-collection-*/large-collection-timing.json. These are individual observations under variable concurrent machine load, not controlled averages or claims of improvement/learning efficiency.
+- Browser/Windows voice availability varies. Kotoba installs no extra speech engine and never uses a remote fallback. Synthetic speech can mispronounce text and pitch accent.
+- New Japanese choice snapshots preserve authored option readings. Older snapshots without those readings use displayed Japanese text; historical content is not rewritten.
+- Physical touch hardware and every Windows IME were not manually tested; installed-Chrome viewport/composition journeys cover supported interactions.
+- Existing limits remain: browser-profile storage needs separate backups; large XLSX/full-backup operations run on the main thread; unlimited sessions retain growing snapshots. No unrelated persistence rewrite or learning algorithm change was introduced.
 
-## Known limits
-
-- Guided practice/check planning focuses on core meaning, reading and Japanese recall. Authored examples appear during discovery and feedback; contextual exercise families remain available in ordinary practice.
-- Counts, familiarity heuristics and review weights are engineering defaults, not a validated memory/retention model. Workflow completion never establishes mastery. Mental ratings remain self-report.
-- Review word lists are available during discovery/results, not during active exercise questions. Library familiarity remains editable separately.
-- XLSX and full-backup validation remain on the main thread; unusually large files can pause the interface. Full restore files remain capped at 50 MB. Browser-controlled local storage still needs separate backups.
-- Very long ordinary unlimited sessions retain growing question snapshots. No unrelated persistence rewrite was added.
-- Physical touch devices and every Windows IME were not manually tested; Chrome viewport/composition automation verifies the supported controls. Authored ambiguity/conjugations remain the author's responsibility.
-
-## Publication
-
-Review source/tests/documentation and Git status/diff, run git diff --check, commit on the existing main branch with `v0.3.1 — Introduce guided vocabulary pack learning`, push to the configured origin and verify the remote commit. The completion report provides the actual hash and verified push result. Generated builds, screenshots, profiles, benchmark records, disposable verification helpers, dependencies and personal/user data are excluded from the commit.
+Publication uses existing main/origin, subject `v0.3.2 — Simplify interface and add Japanese pronunciation`, a detailed body, diff/status review, diff --check, ordinary push and remote-hash verification. The completion report supplies the actual commit hash and push result. Builds, screenshots, profiles, benchmarks, temporary commit text, dependencies, credentials and personal data are excluded.

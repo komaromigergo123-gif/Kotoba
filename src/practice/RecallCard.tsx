@@ -1,5 +1,7 @@
 import { Button } from '../components/ui';
 import type { Example, RecallDirection, Word } from '../domain/models';
+import type { ReactNode } from 'react';
+import { vocabularySpeech } from '../pronunciation/policy';
 
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
@@ -13,6 +15,7 @@ export function RecallCard({
   expected,
   equivalents,
   direction = 'meaning',
+  audio,
 }: {
   word: Word;
   example?: Example;
@@ -24,43 +27,38 @@ export function RecallCard({
   expected?: string[];
   equivalents?: string[];
   direction?: RecallDirection;
+  audio?: (text: string, kind: 'word' | 'sentence') => ReactNode;
 }) {
   return (
-    <div className="panel stack">
-      <p>
-        {discovery
-          ? 'Recall the meaning if you can, then reveal the answer.'
-          : `Recall ${direction === 'production' ? 'the Japanese word' : direction === 'reading' ? 'the reading' : 'the meaning'} mentally or aloud before revealing. Your response is self-assessed.`}
-      </p>
+    <div className="recall-answer stack">
       {!revealed ? (
         <Button disabled={busy} onClick={onReveal}>
           {discovery ? 'Reveal word' : 'Reveal for self-assessment'} <kbd>Enter / Space</kbd>
         </Button>
       ) : (
         <>
-          {expected && <h2>{expected.join(' / ')}</h2>}
-          <p lang="ja">
-            {word.japanese} · {word.reading}
-            {word.readings.length ? ` / ${word.readings.join(' / ')}` : ''}
-          </p>
-          <p>{word.meanings.join(' / ')}</p>
-          {!!equivalents?.length && (
-            <p>
-              Other entries with this meaning are also reasonable: {equivalents.join(' / ')}. Rate
-              your own retrieval honestly.
-            </p>
+          {!discovery && direction === 'production' && (
+            <h2 className="learning-word" lang="ja">
+              {word.japanese}
+              {audio?.(vocabularySpeech(word), 'word')}
+            </h2>
           )}
+          <p className="learning-reading" lang="ja">
+            {word.reading}
+          </p>
+          {!!word.readings.length && <p lang="ja">{word.readings.join(' / ')}</p>}
+          <p className="learning-meaning">
+            {direction === 'meaning' && expected ? expected.join(' / ') : word.meanings.join(' / ')}
+          </p>
+          {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
           {example && (
             <blockquote>
-              <p lang="ja">{example.japanese}</p>
-              <p>{example.translation}</p>
+              <p className="learning-sentence" lang="ja">
+                {example.japanese}
+                {audio?.(example.japanese, 'sentence')}
+              </p>
+              <p className="sentence-translation">{example.translation}</p>
             </blockquote>
-          )}
-          {word.notes && <p className="muted">{word.notes}</p>}
-          {discovery && (
-            <p className="muted">
-              Familiarity after seeing the answer is self-report, not a checked recall result.
-            </p>
           )}
           <div className="inline">
             {(discovery

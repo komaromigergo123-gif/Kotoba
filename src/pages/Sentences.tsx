@@ -1,4 +1,5 @@
-﻿import { useState } from 'react';
+import { PronunciationButton } from '../pronunciation/Pronunciation';
+import { useState } from 'react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { exampleSchema, uid, defaultConfig, type Example } from '../domain/models';
@@ -23,9 +24,7 @@ export function SentencesPage() {
     <>
       <div className="page-heading heading-actions">
         <div>
-          <div className="eyebrow">AUTHORED CONTEXT</div>
           <h1>Example sentences</h1>
-          <p>Explicit targets and accepted answers make contextual practice dependable.</p>
         </div>
         <Button onClick={() => setEditing('new')} disabled={!words.some((w) => !w.archived)}>
           Add sentence
@@ -56,7 +55,10 @@ export function SentencesPage() {
       ) : (
         filtered.slice(currentPage * 25, (currentPage + 1) * 25).map((e) => (
           <section className="panel sentence-card" key={e.id}>
-            <h2 lang="ja">{e.japanese}</h2>
+            <h2 lang="ja">
+              {e.japanese}
+              <PronunciationButton text={e.japanese} label="Pronounce sentence" />
+            </h2>
             <p>{e.translation}</p>
             <p className="muted">
               Target: {e.targetSurface || 'No exercise target authored'} ·{' '}

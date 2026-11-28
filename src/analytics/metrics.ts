@@ -68,9 +68,10 @@ export const assisted = (a: Attempt) =>
   !a.assessment &&
   a.phase !== 'introduction' &&
   a.exercise !== 'introduction' &&
-  !!(a.hint || a.readingAssisted);
+  !!(a.hint || a.readingAssisted || a.audioAssisted);
 export function difficulty(a: Attempt) {
-  if (a.assessment) return a.assessment !== 'knew' || !!(a.readingAssisted || a.hint);
+  if (a.assessment)
+    return a.assessment !== 'knew' || !!(a.readingAssisted || a.audioAssisted || a.hint);
   if (
     a.phase === 'introduction' ||
     a.exercise === 'introduction' ||
@@ -86,10 +87,10 @@ export function difficulty(a: Attempt) {
 // difficulty; it is not an incorrect meaning response.
 export function skillDifficulty(a: Attempt, skill: Skill) {
   if (!difficulty(a)) return false;
-  if (skill === 'recognition' && a.readingAssisted) return true;
+  if (skill === 'recognition' && (a.readingAssisted || a.audioAssisted)) return true;
   return (
     dimension(a) === skill &&
-    !(a.readingAssisted && (a.result === 'correct' || a.assessment === 'knew'))
+    !((a.readingAssisted || a.audioAssisted) && (a.result === 'correct' || a.assessment === 'knew'))
   );
 }
 export function selfAssessment(attempts: Attempt[]) {
@@ -110,11 +111,15 @@ export function selfAssessment(attempts: Attempt[]) {
 export function selfAssessmentEvidence(attempts: Attempt[]) {
   const assessed = attempts.filter((a) => a.assessment);
   return {
-    unassisted: selfAssessment(assessed.filter((a) => a.readingAssisted === false && !a.hint)),
+    unassisted: selfAssessment(
+      assessed.filter((a) => a.readingAssisted === false && !a.audioAssisted && !a.hint),
+    ),
     readingAssisted: selfAssessment(assessed.filter((a) => a.readingAssisted)),
-    otherAssisted: selfAssessment(assessed.filter((a) => !a.readingAssisted && a.hint)),
+    otherAssisted: selfAssessment(
+      assessed.filter((a) => !a.readingAssisted && (a.hint || a.audioAssisted)),
+    ),
     unknownAssistance: selfAssessment(
-      assessed.filter((a) => a.readingAssisted === undefined && !a.hint),
+      assessed.filter((a) => a.readingAssisted === undefined && !a.audioAssisted && !a.hint),
     ),
   };
 }
@@ -222,7 +227,8 @@ export function wordMetrics(attempts: Attempt[]) {
     Object.keys(bySkill).map((skill) => {
       const sample = learning.filter(
         (a) =>
-          (dimension(a) === skill || (skill === 'recognition' && a.readingAssisted)) &&
+          (dimension(a) === skill ||
+            (skill === 'recognition' && (a.readingAssisted || a.audioAssisted))) &&
           (eligibleIndependent(a) || a.assessment || difficulty(a)),
       );
       const errors = sample.filter((a) => skillDifficulty(a, skill as Skill)).length;
@@ -241,7 +247,9 @@ export function wordMetrics(attempts: Attempt[]) {
       skill,
       knowledgeProfile(
         learning.filter(
-          (a) => dimension(a) === skill || (skill === 'recognition' && a.readingAssisted),
+          (a) =>
+            dimension(a) === skill ||
+            (skill === 'recognition' && (a.readingAssisted || a.audioAssisted)),
         ),
         skill as Skill,
       ),
@@ -299,6 +307,7 @@ export function summarize(attempts: Attempt[]) {
       !a.hint &&
       !a.reveal &&
       !a.readingAssisted &&
+      !a.audioAssisted &&
       (a.result === 'correct' || a.result === 'incorrect'),
   );
   const assistance = attempts.filter(assisted);

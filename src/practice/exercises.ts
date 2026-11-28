@@ -130,6 +130,7 @@ function create(
         choices = shuffle(options, rng).map((t) => ({
           id: t.id,
           label: reverse ? t.japanese : t.meanings[0],
+          ...(reverse ? { reading: t.reading } : {}),
         }));
         if (reverse) {
           prompt = w.meanings[0];
@@ -208,7 +209,7 @@ export const exercises: Exercise[] = [
   create(
     'matching',
     'Matching pairs',
-    'Find the connections. Match words and meanings.',
+    'Match Japanese words with their meanings.',
     'recognition',
     '結',
     'matching',
@@ -216,7 +217,7 @@ export const exercises: Exercise[] = [
   create(
     'ja-en-choice',
     'Japanese → English',
-    'See the word. Find its meaning.',
+    'Choose the English meaning.',
     'recognition',
     '訳',
     'choice',
@@ -224,39 +225,18 @@ export const exercises: Exercise[] = [
   create(
     'en-ja-choice',
     'English → Japanese',
-    'Find the Japanese word that fits.',
+    'Choose the Japanese word.',
     'recognition',
     '選',
     'choice',
   ),
-  create(
-    'ja-en-type',
-    'Meaning recall',
-    'Put the meaning into your own words.',
-    'meaning',
-    '思',
-    'typing',
-  ),
-  create(
-    'en-ja-type',
-    'Japanese recall',
-    'Bring the Japanese word to mind.',
-    'production',
-    '書',
-    'typing',
-  ),
-  create('reading', 'Kanji reading', 'Read the kanji. Type its kana.', 'reading', '読', 'typing'),
-  create(
-    'mental',
-    'Mental recall',
-    'Recall mentally or aloud, reveal, then assess yourself.',
-    'meaning',
-    '想',
-    'mental',
-  ),
+  create('ja-en-type', 'Meaning recall', 'Type an English meaning.', 'meaning', '思', 'typing'),
+  create('en-ja-type', 'Japanese recall', 'Type the Japanese word.', 'production', '書', 'typing'),
+  create('reading', 'Kanji reading', 'Type the kana reading.', 'reading', '読', 'typing'),
+  create('mental', 'Mental recall', 'Recall, reveal, then rate.', 'meaning', '想', 'mental'),
   create(
     'introduction',
-    'Meet a word',
+    'Vocabulary introduction',
     'Study its written form, reading, meaning and example.',
     'recognition',
     '新',
@@ -285,8 +265,8 @@ for (const [id, name, skill] of [
     skill,
     description:
       id === 'context-meaning'
-        ? 'Recall the target expression’s authored meaning.'
-        : 'Complete an explicitly authored sentence blank.',
+        ? 'Recall the highlighted expression’s meaning.'
+        : 'Complete the missing Japanese expression.',
     symbol: '文',
     render: id === 'sentence-choice' ? 'choice' : 'typing',
     eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,

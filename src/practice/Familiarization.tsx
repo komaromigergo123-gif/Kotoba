@@ -1,3 +1,5 @@
+import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
+import { vocabularySpeech } from '../pronunciation/policy';
 import { useEffect, useRef, useState } from 'react';
 import { Button, Dialog } from '../components/ui';
 import { setFamiliarity } from '../db/database';
@@ -10,6 +12,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
   const [revealed, setRevealed] = useState(false);
   const lock = useRef(false);
   const word = words[index];
+  const audio = useIntroductionAudio(word, revealed);
   async function mark(familiarity: Word['familiarity']) {
     if (!word || !revealed || lock.current) return;
     lock.current = true;
@@ -60,21 +63,22 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
         Optional library placement · {Math.min(index + 1, words.length)} / {words.length} selected
         words
       </p>
-      <p className="muted">
-        These markings are self-reported familiarity after seeing the answer, never checked
-        retrieval or mastery. For recall evidence, use Mental recall in Practice.
-      </p>
+      <details>
+        <summary>About familiarity</summary>
+        <p>Familiarity is self-report after reveal, separate from checked recall.</p>
+      </details>
       {word ? (
         <div className="stack">
           <h2 className="question-prompt" lang="ja">
             {word.japanese}
+            {audio(vocabularySpeech(word), 'word')}
           </h2>
           {revealed ? (
             <>
-              <p lang="ja">
+              <p className="learning-reading" lang="ja">
                 {word.reading} {word.readings.join(' / ')}
               </p>
-              <p>{word.meanings.join(' / ')}</p>
+              <p className="learning-meaning">{word.meanings.join(' / ')}</p>
               <div className="inline">
                 {(['unfamiliar', 'partial', 'familiar'] as const).map((value, i) => (
                   <Button key={value} onClick={() => mark(value)}>

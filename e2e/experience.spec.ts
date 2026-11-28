@@ -198,6 +198,7 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
     vocabularyId: q.targets[0].id,
     distractorId: q.targets[1].id,
   });
+  await page.getByText('Checked answer details', { exact: true }).click();
   await expect(
     page.getByText('Corrective success: 100% · 1 unassisted checked retries'),
   ).toBeVisible();
@@ -249,7 +250,8 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   await expect(
     page.getByText('1 known · 1 partially known · 1 unknown · 3 completed self-assessments'),
   ).toBeVisible();
-  await expect(page.locator('.results-metrics')).toContainText('Self-assessed accuracy');
+  await expect(page.locator('.results-metrics')).toContainText('Self-assessed recall');
+  await page.getByText('Checked answer details', { exact: true }).click();
   await expect(
     page.getByText('Independent recall: Not assessed · 0 eligible initial answers'),
   ).toBeVisible();

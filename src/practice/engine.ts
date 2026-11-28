@@ -17,6 +17,7 @@ import { groupAttempts, metricsByWord, wordMetrics, rate, difficulty } from '../
 import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
 import { registry, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
+import { audioEligibility } from '../pronunciation/policy';
 
 export function selectPool(
   words: Word[],
@@ -358,6 +359,7 @@ export async function submitAnswer(
   answer: string,
   options: {
     hint: boolean;
+    audioAssisted?: boolean;
     durationMs: number;
     result?: 'skipped' | 'revealed';
     assessment?: Attempt['assessment'];
@@ -440,6 +442,13 @@ export async function submitAnswer(
               ? 'followup'
               : 'initial',
       readingAssisted,
+      audioAssisted:
+        !!s.audioAssistedKeys?.includes(readingKey(q.id, targetId)) ||
+        (!protectedAnswers(s.config) &&
+          !!options.audioAssisted &&
+          (['word', 'sentence', 'option'] as const).some((kind) =>
+            audioEligibility(s, q, targetId, kind),
+          )),
       contextualVariant:
         q.contextualVariant ??
         (['sentence-completion', 'sentence-choice'].includes(q.exercise)

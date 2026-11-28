@@ -1,0 +1,34 @@
+import type { Question, Session, Word } from '../domain/models';
+import { protectedAnswers } from '../practice/readings';
+
+export type AudioKind = 'word' | 'sentence' | 'option';
+export const vocabularySpeech = (word: Pick<Word, 'reading' | 'japanese'>) =>
+  word.reading.trim() || word.japanese;
+
+/** All playback paths, including shortcuts and autoplay, use this policy. */
+export function audioEligibility(s: Session, q: Question, targetId: string, kind: AudioKind) {
+  if (!q.targets.some((word) => word.id === targetId)) return false;
+  if (s.status !== 'active' || s.questions[s.index]?.id !== q.id) return false;
+  // Deferred exams stay neutral even after a particular answer is submitted.
+  if (s.config.mode && s.config.mode !== 'practice' && s.config.feedbackMode === 'deferred')
+    return false;
+  const answered =
+    !!s.feedback || !!s.mentalRevealedIds?.includes(q.id) || s.resolved.includes(targetId);
+  if (answered) return true;
+  if (protectedAnswers(s.config)) return false;
+  if (q.exercise === 'introduction') return kind !== 'option';
+  if (kind === 'option') return q.exercise === 'en-ja-choice';
+  if (kind === 'sentence') return q.exercise === 'context-meaning';
+  return (
+    ['matching', 'ja-en-choice', 'ja-en-type', 'context-meaning'].includes(q.exercise) ||
+    (q.exercise === 'mental' && (!q.recallDirection || q.recallDirection === 'meaning'))
+  );
+}
+export function audioIsAssistance(s: Session, q: Question, targetId: string) {
+  return (
+    q.exercise !== 'introduction' &&
+    !s.feedback &&
+    !s.mentalRevealedIds?.includes(q.id) &&
+    !s.resolved.includes(targetId)
+  );
+}

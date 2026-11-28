@@ -170,7 +170,7 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Synthetic 50-word pack', exact: true }) });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Discover vocabulary/ })).toBeVisible();
+  await expect(page.getByText(/Group 1 · Discover/)).toBeVisible();
   expect((await journey(page)).groups[0].wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
   // Before reveal and after reveal must both survive a full reload.
   await page.reload();
@@ -259,6 +259,7 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Learn next group', exact: true }).click();
       expect((await journey(page)).groups[1].wordIds).toHaveLength(Math.min(10, size - 10));
       if (size === 220) {
+        await page.getByText('Group actions', { exact: true }).click();
         await page.getByRole('button', { name: 'Finish group early', exact: true }).click();
         await page.getByRole('button', { name: 'Learn next group', exact: true }).click();
         expect((await journey(page)).groups[2].wordIds).toEqual(
@@ -272,9 +273,7 @@ for (const size of [1, 5, 13, 220])
       await card.getByRole('button', { name: 'Practice this pack', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
       await card.getByRole('button', { name: 'Custom practice', exact: true }).click();
-      await expect(
-        page.getByRole('heading', { name: 'Make it your practice.', exact: true }),
-      ).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
       await expect(
         page.getByRole('checkbox', { name: `Synthetic ${size}-word pack`, exact: true }),
       ).toBeChecked();

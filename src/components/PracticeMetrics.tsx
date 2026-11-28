@@ -17,28 +17,40 @@ export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
         {self.known} known · {self.partial} partially known · {self.unknown} unknown · {self.total}{' '}
         completed self-assessments
       </p>
-      <small>
-        Self-assessed full recall = Knew it / completed self-assessments. Separate from objectively
-        checked recall.
-      </small>
-      {(['meaning', 'production', 'reading'] as const).map((skill) => {
-        const evidence = selfAssessmentEvidence(attempts.filter((a) => dimension(a) === skill));
-        return (
-          <p key={skill}>
-            {skillLabels[skill]}: {evidence.unassisted.known}/{evidence.unassisted.total} unassisted
-            full recall · {evidence.readingAssisted.known}/{evidence.readingAssisted.total}{' '}
-            reading-assisted full recall · {evidence.otherAssisted.total} other assisted ·{' '}
-            {evidence.unknownAssistance.total} assistance unknown (historical)
-          </p>
-        );
-      })}
+      <details>
+        <summary>Recall details</summary>
+        <small>
+          Self-assessed full recall = Knew it / completed self-assessments. Separate from
+          objectively checked recall.
+        </small>
+        {(['meaning', 'production', 'reading'] as const).map((skill) => {
+          const evidence = selfAssessmentEvidence(attempts.filter((a) => dimension(a) === skill));
+          if (
+            !evidence.unassisted.total &&
+            !evidence.readingAssisted.total &&
+            !evidence.otherAssisted.total &&
+            !evidence.unknownAssistance.total
+          )
+            return null;
+          return (
+            <p key={skill}>
+              {skillLabels[skill]}: {evidence.unassisted.known}/{evidence.unassisted.total}{' '}
+              unassisted full recall · {evidence.readingAssisted.known}/
+              {evidence.readingAssisted.total} reading-assisted full recall ·{' '}
+              {evidence.otherAssisted.total} other assisted · {evidence.unknownAssistance.total}{' '}
+              assistance unknown (historical)
+            </p>
+          );
+        })}
+      </details>
     </div>
   );
 }
 export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
   const m = summarize(attempts);
   return (
-    <div className="panel metric-breakdown">
+    <details className="panel metric-breakdown">
+      <summary>Checked answer details</summary>
       <p>
         Independent recall: {percent(m.recallAccuracy)} · {m.recallTotal} eligible initial answers
       </p>
@@ -58,6 +70,6 @@ export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
         {m.introductions} introductions · {m.overrides} overrides · {m.equivalents} valid
         equivalents
       </small>
-    </div>
+    </details>
   );
 }

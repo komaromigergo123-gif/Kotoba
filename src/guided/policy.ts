@@ -34,7 +34,7 @@ export function encountered(word: Word, attempts: Attempt[], sharedIntroductions
       (a) =>
         a.result === 'studied' ||
         a.known ||
-        (a.assessment === 'knew' && a.readingAssisted === false && !a.hint),
+        (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
     ) ||
     attempts.filter(
       (a) => eligibleIndependent(a) && a.result === 'correct' && dimension(a) !== 'recognition',
@@ -119,7 +119,8 @@ export function planGuidedQuestions(
       w.familiarity !== 'familiar' &&
       !(history.get(w.id) ?? []).some(
         (a) =>
-          independent(a) || (a.assessment === 'knew' && a.readingAssisted === false && !a.hint),
+          independent(a) ||
+          (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
       ),
   );
   const scaffold = check
