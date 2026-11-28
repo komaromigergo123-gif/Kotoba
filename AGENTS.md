@@ -46,4 +46,23 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 - Use conventional readable formatting. Do not put the full application in one file or add broad abstractions speculatively.
 - Support at least 5,000 words and 50,000 attempts using grouped/memoized analytics, indexed lookups and bounded table rendering. Measure representative changes using clearly labeled synthetic fixtures kept out of normal user storage; never invent benchmark results.
 
+## Mandatory Git workflow
+
+Follow these rules for this and all future implementation tasks. After completing an implementation:
+
+1. Review Git status and the diff.
+2. Include all relevant source code, tests, documentation and dependency lockfiles.
+3. Exclude generated artifacts, temporary files, credentials, personal vocabulary and user data.
+4. Commit the completed changes with a descriptive commit message.
+5. Push the commit to the configured GitHub repository.
+6. Verify that the remote branch contains the new commit.
+
+Do not leave completed work uncommitted or unpushed. The user should not need to manually commit, push or synchronize completed development work.
+
+Use a concise commit subject describing the actual changes, rather than only a version number. Follow it with a detailed body summarizing new functionality, bug fixes, important architectural or behavioral changes, and verification results.
+
+Use the existing branch and remote configuration. Never force-push, discard unrelated user changes or commit sensitive information. Reconcile conflicting remote changes safely. If authentication or permissions prevent pushing, request the necessary approval and clearly report the blocker.
+
+Include the commit hash, commit message, branch and push status in the final completion report.
+
 See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learning status rules.
