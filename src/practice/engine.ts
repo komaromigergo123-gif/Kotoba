@@ -64,6 +64,7 @@ export function selectPool(
   });
 }
 export interface GenerationEvidence {
+  targetIds?: string[];
   attempts?: Attempt[];
   examples?: Example[];
   answerWords?: Word[];
@@ -139,7 +140,10 @@ export function generateQuestions(
       ),
     ]),
   );
-  const usable = pool.filter((w) => eligible.get(w.id)!.length);
+  const targetIds = evidence.targetIds ? new Set(evidence.targetIds) : undefined;
+  const usable = pool.filter(
+    (w) => (!targetIds || targetIds.has(w.id)) && eligible.get(w.id)!.length,
+  );
   if (!usable.length)
     throw new Error(
       'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences. Japanese-only completion needs author-approved disambiguated sentences.',
@@ -327,7 +331,13 @@ export async function startSession(input: Config, persistPreferences = false) {
     planned: questions.reduce((n, q) => n + q.targets.length, 0),
   };
   await db.transaction('rw', [db.sessions, db.settings], async () => {
-    if (await db.sessions.where('status').equals('active').count())
+    if (
+      await db.sessions
+        .where('status')
+        .equals('active')
+        .filter((s) => !s.guided)
+        .count()
+    )
       throw new Error('Resume or abandon the interrupted session before starting a new one.');
     await db.sessions.add(session);
     if (

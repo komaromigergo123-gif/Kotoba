@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import type { PackLearning } from '../guided/models';
 import {
   defaultSettings,
   now,
@@ -18,6 +19,7 @@ export class KotobaDB extends Dexie {
   attempts!: Table<Attempt, string>;
   settings!: Table<Settings, string>;
   metadata!: Table<{ key: string; value: string }, string>;
+  packLearning!: Table<PackLearning, string>;
   constructor(name = 'kotoba') {
     super(name);
     this.version(1).stores({
@@ -60,6 +62,7 @@ export class KotobaDB extends Dexie {
             s.kanaInput ??= { production: true, reading: true, completion: true };
           });
       });
+    this.version(4).stores({ packLearning: 'packId' });
   }
 }
 export const db = new KotobaDB();
@@ -85,7 +88,7 @@ export async function archiveWords(ids: string[], archived = true) {
   await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
 }
 export async function deleteWords(ids: string[]) {
-  await db.transaction('rw', [db.words, db.sessions, db.examples], async () => {
+  await db.transaction('rw', [db.words, db.sessions, db.examples, db.packLearning], async () => {
     const deleted = new Set((await db.words.bulkGet(ids)).flatMap((w) => (w ? [w.id] : [])));
     if (!deleted.size) return;
     for (const example of await db.examples.toArray()) {
@@ -114,12 +117,29 @@ export async function deleteWords(ids: string[]) {
       });
     }
     // Attempts and immutable question/example snapshots remain historical evidence.
+    for (const learning of await db.packLearning.toArray()) {
+      const removed = learning.groups.flatMap((g) => g.wordIds).filter((id) => deleted.has(id));
+      if (removed.length)
+        await db.packLearning.update(learning.packId, {
+          deletedVocabularyIds: [...new Set([...learning.deletedVocabularyIds, ...removed])],
+        });
+    }
     await db.words.bulkDelete([...deleted]);
   });
 }
 export async function deletePack(id: string) {
-  await db.transaction('rw', [db.packs, db.words], async () => {
+  await db.transaction('rw', [db.packs, db.words, db.sessions, db.packLearning], async () => {
     await db.packs.delete(id);
+    await db.packLearning.update(id, { packDeleted: true });
+    await db.sessions
+      .where('status')
+      .equals('active')
+      .filter((s) => s.guided?.packId === id)
+      .modify((s) => {
+        s.status = 'abandoned';
+        s.endedAt = now();
+        s.revision = (s.revision ?? 0) + 1;
+      });
     const words = await db.words.where('packIds').equals(id).toArray();
     await db.words.bulkPut(
       words.map((w) => ({ ...w, packIds: w.packIds.filter((p) => p !== id), updatedAt: now() })),

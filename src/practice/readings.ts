@@ -1,7 +1,9 @@
 import type { Config, Question } from '../domain/models';
 
 export const protectedAnswers = (config: Config) =>
-  config.mode === 'assessment' || (config.mode === 'exam' && config.feedbackMode === 'deferred');
+  config.guidedCheck ||
+  config.mode === 'assessment' ||
+  (config.mode === 'exam' && config.feedbackMode === 'deferred');
 
 // Never expose a Japanese answer or the reading being tested.
 export function canShowReading(q: Question, config: Config) {

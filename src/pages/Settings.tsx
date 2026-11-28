@@ -140,8 +140,8 @@ export function SettingsPage() {
             Your local data
           </h2>
           <p>
-            Backups include vocabulary, packs, examples, sessions, answers, and preferences. Store a
-            copy somewhere safe.
+            Backups include vocabulary, packs, guided learning progress, examples, sessions,
+            answers, and preferences. Store a copy somewhere safe.
           </p>
           <Button
             onClick={() =>

@@ -5,6 +5,9 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 ## Product invariants
 
 - Prioritize active retrieval, useful corrective feedback, authored context, weak-skill practice and minimal interaction overhead. Kotoba is not a minigame collection or gamification platform.
+- Guided pack learning is the primary acquisition workflow: stable small groups (default 10; optional 5/15), hidden-answer discovery, retrieval practice, a short optional recall check and honest group results. Continue voluntarily without a passing score; ordinary custom practice always remains available.
+- Keep guided progress pack-specific and resumable while vocabulary identities, familiarity and attempts remain globally shared. Use existing evidence to avoid redundant discovery. Never target or use distractors/equivalents from unintroduced future groups. A small evidence-based share of earlier vocabulary is optional, never scheduled.
+- Discovery ratings after revealing are editable familiarity, not retrieval attempts. Collection coverage and workflow completion never imply mastery or retention. Preserve active group ordering when preferences or pack membership change; reconcile archive/restore/removal/deletion without losing historical evidence. Full backups must retain interrupted guided journeys.
 - No XP, currencies, achievements, survival modes, speed challenges, leaderboards or artificial progression. No sentence-building puzzles, scrambles or odd-one-out games.
 - Within-session repetition and performance-based selection are permitted. Use transparent configurable heuristics, clearly identified as engineering hypotheses, never claims of a validated memory model.
 - No spaced repetition (including FSRS/SM-2), due dates, overdue vocabulary, daily queues, required daily tasks, streaks, inactivity penalties, or time-based mastery decay.

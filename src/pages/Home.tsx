@@ -17,7 +17,7 @@ export function HomePage() {
     .filter((s) => s.status === 'completed')
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
     .slice(0, 3);
-  const interrupted = sessions.find((s) => s.status === 'active');
+  const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   async function quick(config: Partial<Config> = {}) {
     await run(async () => {
       if (!interrupted)
@@ -47,6 +47,12 @@ export function HomePage() {
           </div>
           <Button onClick={() => run(installStarter)}>Add starter collection</Button>
           <Link to="/vocabulary">Bring my own</Link>
+        </div>
+      )}
+      {!!active.length && (
+        <div className="notice">
+          Learning a new collection? <Link to="/packs">Start or resume guided pack learning</Link>{' '}
+          to discover and practice a few words at a time.
         </div>
       )}
       {interrupted && (

@@ -9,7 +9,8 @@ import { registry } from './exercises';
 import { submitAnswer, advance, finishSession, acceptManually, revealReading } from './engine';
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { assessmentLabels } from '../analytics/metrics';
-export function ActiveSession({ session: s }: { session: Session }) {
+import { RecallCard } from './RecallCard';
+export function ActiveSession({ session: s, onPause }: { session: Session; onPause?: () => void }) {
   const { run, settings } = useApp();
   const q = s.questions[s.index];
   const exercise = registry[q.exercise];
@@ -27,7 +28,7 @@ export function ActiveSession({ session: s }: { session: Session }) {
   const feedback = s.feedback;
   const deferred =
     s.config.mode !== 'practice' && !!s.config.mode && s.config.feedbackMode === 'deferred';
-  const assessment = s.config.mode === 'assessment';
+  const assessment = s.config.mode === 'assessment' || s.config.guidedCheck;
   const exam = !!s.config.mode && s.config.mode !== 'practice';
   function matchingStyle(resolved: boolean, result?: string) {
     if (!resolved) return '';
@@ -244,6 +245,10 @@ export function ActiveSession({ session: s }: { session: Session }) {
     return () => window.removeEventListener('keydown', keys);
   });
   function leave(completed = false) {
+    if (!completed && onPause) {
+      onPause();
+      return;
+    }
     if (completed) {
       void run(() => finishSession(s.id));
       return;
@@ -277,7 +282,7 @@ export function ActiveSession({ session: s }: { session: Session }) {
           )}
           <Button variant="ghost" onClick={() => leave(false)}>
             <LogOut size={17} />
-            Exit
+            {onPause ? 'Finish for now' : 'Exit'}
           </Button>
           {
             <Button variant="secondary" onClick={() => leave(true)}>
@@ -494,63 +499,30 @@ export function ActiveSession({ session: s }: { session: Session }) {
               </p>
             )}
             {exercise.render === 'mental' ? (
-              <div className="panel">
-                <p>
-                  Recall{' '}
-                  {q.recallDirection === 'production'
-                    ? 'the Japanese word'
-                    : q.recallDirection === 'reading'
-                      ? 'the reading'
-                      : 'the meaning'}{' '}
-                  mentally or aloud before revealing. Your response is self-assessed.
-                </p>
-                {!mentalRevealed ? (
-                  <Button
-                    disabled={busy || !!feedback}
-                    onClick={() =>
-                      run(() =>
-                        db.sessions.update(s.id, {
-                          mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id],
-                        }),
-                      )
-                    }
-                  >
-                    Reveal for self-assessment <kbd>Enter / Space</kbd>
-                  </Button>
-                ) : (
-                  <>
-                    <h2>{q.expected.join(' / ')}</h2>
-                    <p lang="ja">
-                      {target.japanese} · {target.reading}
-                    </p>
-                    <p>{target.meanings.join(' / ')}</p>
-                    {q.equivalents?.length ? (
-                      <p>
-                        Other entries with this meaning are also reasonable:{' '}
-                        {q.equivalents.join(' / ')}. Rate your own retrieval honestly.
-                      </p>
-                    ) : null}
-                    {q.example && (
-                      <p>
-                        <span lang="ja">{q.example.japanese}</span> · {q.example.translation}
-                      </p>
-                    )}
-                    <div className="inline">
-                      {(['did-not-know', 'partial', 'knew'] as const).map((value, i) => (
-                        <Button
-                          key={value}
-                          variant="secondary"
-                          disabled={busy || !!feedback}
-                          onClick={() => submit('', target.id, undefined, value)}
-                        >
-                          <kbd>{i + 1}</kbd>
-                          {['Did not know', 'Partially knew', 'Knew it'][i]}
-                        </Button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
+              <RecallCard
+                word={target}
+                direction={q.recallDirection}
+                example={q.example}
+                expected={q.expected}
+                equivalents={q.equivalents}
+                revealed={mentalRevealed}
+                busy={busy || !!feedback}
+                onReveal={() =>
+                  void run(() =>
+                    db.sessions.update(s.id, {
+                      mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id],
+                    }),
+                  )
+                }
+                onRate={(i) =>
+                  void submit(
+                    '',
+                    target.id,
+                    undefined,
+                    (['did-not-know', 'partial', 'knew'] as const)[i],
+                  )
+                }
+              />
             ) : exercise.render === 'choice' ? (
               <div className="answer-options">
                 {q.choices.map((c, i) => (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { Layers3, Plus, Pencil, Trash2, Play } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
@@ -7,11 +8,13 @@ import { db, deletePack } from '../db/database';
 import { uid, type Pack } from '../domain/models';
 import { percent, rate, objectiveEvidence } from '../analytics/metrics';
 import { startSession } from '../practice/engine';
-import { Familiarization } from '../practice/Familiarization';
-import type { Word } from '../domain/models';
+import { LearningPreferences } from '../guided/GuidedLearning';
+import { learningAction, orderedMembers } from '../guided/policy';
+import { learningProgress, startLearning } from '../guided/service';
 export function PacksPage() {
-  const { packs, words, attempts, settings, run } = useApp();
-  const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
+  const { packs, words, attempts, attemptsBySession, sessions, settings, run } = useApp();
+  const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
+  const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
   const navigate = useNavigate();
   return (
@@ -30,8 +33,15 @@ export function PacksPage() {
       {packs.length ? (
         <div className="packs-grid">
           {packs.map((p) => {
-            const members = words.filter((w) => w.packIds.includes(p.id) && !w.archived);
+            const members = orderedMembers(words, p.id, p.wordOrder);
+            const learning = journeys.find((l) => l.packId === p.id);
+            const progress = learningProgress(learning, members, attempts, attemptsBySession);
+            const action = learningAction(learning, members, attempts, attemptsBySession);
             const ids = new Set(members.map((w) => w.id));
+            const group = learning?.groups.at(-1);
+            const activeSession =
+              group &&
+              sessions.find((s) => s.status === 'active' && s.guided?.groupId === group.id);
             const a = attempts.filter((a) => ids.has(a.vocabularyId));
             return (
               <section className="panel pack-card" key={p.id}>
@@ -71,31 +81,81 @@ export function PacksPage() {
                     attempts
                   </span>
                 </div>
+                <div className="stack pack-learning-progress">
+                  <span>
+                    {progress.introduced} / {members.length} words introduced
+                  </span>
+                  <div
+                    className="progress-track"
+                    role="progressbar"
+                    aria-label={`${p.name} introduction coverage`}
+                    aria-valuenow={progress.introduced}
+                    aria-valuemin={0}
+                    aria-valuemax={Math.max(1, members.length)}
+                  >
+                    <div
+                      style={{
+                        width: `${members.length ? (progress.introduced / members.length) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <span className="muted">
+                    {progress.completed} completed the practice workflow · {progress.remaining} to
+                    introduce
+                  </span>
+                  {learning?.groups.length ? (
+                    <span className="muted">
+                      {learning.groups.filter((g) => g.phase === 'complete').length} groups
+                      completed ·{' '}
+                      {learning.groups.at(-1)?.phase === 'complete'
+                        ? 'Ready for your next step'
+                        : `Currently learning group ${learning.groups.length}`}
+                    </span>
+                  ) : null}
+                  {group && group.phase !== 'complete' && (
+                    <span className="muted">
+                      {activeSession
+                        ? `${group.phase === 'check' ? 'Recall check' : 'Practice'} · ${activeSession.questions.slice(0, activeSession.index).reduce((n, q) => n + q.targets.length, 0) + activeSession.resolved.length} / ${activeSession.planned} questions`
+                        : `Discovery · ${Object.keys(group.introduced).filter((id) => ids.has(id)).length} / ${group.wordIds.filter((id) => ids.has(id)).length} words`}
+                    </span>
+                  )}
+                </div>
                 <Button
-                  variant="secondary"
-                  disabled={!members.length}
-                  onClick={() =>
-                    run(async () => {
-                      await startSession({
-                        ...settings.config,
-                        packIds: [p.id],
-                        wordIds: undefined,
-                        weakSkill: undefined,
-                      });
-                      navigate('/practice');
-                    })
-                  }
+                  disabled={!members.length || busyPack === p.id}
+                  onClick={() => {
+                    setBusyPack(p.id);
+                    void run(async () => {
+                      if (action === 'Practice this pack') {
+                        await startSession({
+                          ...settings.config,
+                          packIds: [p.id],
+                          wordIds: undefined,
+                          weakSkill: undefined,
+                        });
+                        navigate('/practice');
+                      } else {
+                        await startLearning(p.id, learning?.groups.at(-1)?.phase === 'complete');
+                        navigate(`/packs/${p.id}/learn`);
+                      }
+                    }).finally(() => setBusyPack(undefined));
+                  }}
                 >
-                  <Play size={15} />
-                  Practice this pack
+                  {action}
                 </Button>
                 <Button
                   variant="ghost"
-                  disabled={!members.length}
-                  onClick={() => setFamiliarizing(members)}
+                  disabled={!members.length || busyPack === p.id}
+                  onClick={() => navigate(`/practice?pack=${encodeURIComponent(p.id)}`)}
                 >
-                  Quick familiarization
+                  <Play size={15} />
+                  Custom practice
                 </Button>
+                {learning?.groups.length ? (
+                  <Button variant="ghost" onClick={() => navigate(`/packs/${p.id}/learn`)}>
+                    Learning overview
+                  </Button>
+                ) : null}
+                <LearningPreferences packId={p.id} preferences={learning?.preferences} />
               </section>
             );
           })}
@@ -104,9 +164,6 @@ export function PacksPage() {
         <Empty title="Make your first collection">
           <p>Create a pack for a game, a project, or wherever your curiosity goes.</p>
         </Empty>
-      )}
-      {familiarizing && (
-        <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}
       <Dialog
         open={!!edit}
@@ -121,6 +178,7 @@ export function PacksPage() {
               const f = new FormData(e.currentTarget);
               void run(async () => {
                 await db.packs.put({
+                  ...(edit === 'new' ? {} : edit),
                   id: edit === 'new' ? uid() : edit.id,
                   name: String(f.get('name')).trim(),
                   description: String(f.get('description')),

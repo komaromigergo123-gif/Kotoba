@@ -2,6 +2,7 @@ import Papa from 'papaparse';
 import { z } from 'zod';
 import { db } from '../db/database';
 import { unresolvedDuplicate } from './duplicates';
+import { packLearningSchema } from '../guided/models';
 import {
   wordSchema,
   packSchema,
@@ -275,6 +276,7 @@ export async function commitImport(preview: Preview) {
     );
   await db.transaction('rw', [db.words, db.packs, db.examples], async () => {
     const packs = await db.packs.toArray();
+    const sourceOrders = new Map<string, { ids: string[]; seen: Set<string> }>();
     const destinations = new Set<string>();
     const remap = new Map<string, string>();
     for (const row of preview.rows)
@@ -320,7 +322,22 @@ export async function commitImport(preview: Preview) {
           updatedAt: now(),
         }),
       );
+      for (const packId of packIds) {
+        const pack = packs.find((p) => p.id === packId)!;
+        // Preserve intentional row order, including when an overwrite joins another pack.
+        let order = sourceOrders.get(packId);
+        if (!order) {
+          order = { ids: [...(pack.wordOrder ?? [])], seen: new Set(pack.wordOrder) };
+          sourceOrders.set(packId, order);
+        }
+        if (!order.seen.has(id)) {
+          order.ids.push(id);
+          order.seen.add(id);
+        }
+      }
     }
+    for (const [packId, order] of sourceOrders)
+      await db.packs.update(packId, { wordOrder: order.ids });
     const existingIds = new Set((await db.words.toArray()).map((w) => w.id));
     const sentenceIds = new Set<string>();
     for (const input of preview.examples) {
@@ -446,7 +463,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
 }
 export const backupSchema = z.object({
   format: z.literal('kotoba'),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
@@ -455,12 +472,13 @@ export const backupSchema = z.object({
   attempts: z.array(attemptSchema),
   settings: z.array(settingsSchema),
   metadata: z.array(z.object({ key: z.string(), value: z.string() })),
+  packLearning: z.array(packLearningSchema).default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
   return db.transaction('r', db.tables, async () => ({
     format: 'kotoba' as const,
-    version: 3 as const,
+    version: 4 as const,
     exportedAt: now(),
     words: await db.words.toArray(),
     packs: await db.packs.toArray(),
@@ -469,6 +487,7 @@ export async function createBackup(): Promise<Backup> {
     attempts: await db.attempts.toArray(),
     settings: await db.settings.toArray(),
     metadata: await db.metadata.toArray(),
+    packLearning: await db.packLearning.toArray(),
   }));
 }
 export function validateBackup(input: unknown) {
@@ -482,8 +501,58 @@ export function validateBackup(input: unknown) {
   const words = new Set(b.words.map((w) => w.id));
   const packs = new Set(b.packs.map((p) => p.id));
   const sessions = new Map(b.sessions.map((s) => [s.id, s]));
-  if (b.sessions.filter((s) => s.status === 'active').length > 1)
+  if (b.sessions.filter((s) => s.status === 'active' && !s.guided).length > 1)
     throw new Error('Backup contains multiple active sessions.');
+  const activeGuided = b.sessions.filter((s) => s.status === 'active' && s.guided);
+  if (new Set(activeGuided.map((s) => s.guided!.packId)).size !== activeGuided.length)
+    throw new Error('Backup contains conflicting guided sessions.');
+  if (b.version < 4 && (b.packLearning.length || b.sessions.some((s) => s.guided)))
+    throw new Error('Guided learning requires backup version 4.');
+  if (new Set(b.packLearning.map((p) => p.packId)).size !== b.packLearning.length)
+    throw new Error('Duplicate pack learning state.');
+  for (const learning of b.packLearning) {
+    if (!packs.has(learning.packId) && !learning.packDeleted)
+      throw new Error('Unknown learning pack.');
+    const groups = new Set<string>();
+    const references = new Set<string>();
+    const historicalIds = new Set(learning.groups.flatMap((g) => g.wordIds));
+    if (learning.deletedVocabularyIds.some((id) => !historicalIds.has(id)))
+      throw new Error('Invalid deleted learning reference.');
+    for (const [index, group] of learning.groups.entries()) {
+      if (
+        groups.has(group.id) ||
+        new Set(group.wordIds).size !== group.wordIds.length ||
+        (index < learning.groups.length - 1 && group.phase !== 'complete') ||
+        group.wordIds.some((id) => !words.has(id) && !learning.deletedVocabularyIds.includes(id)) ||
+        Object.keys(group.introduced).some((id) => !group.wordIds.includes(id)) ||
+        (group.revealedWordId &&
+          (!group.wordIds.includes(group.revealedWordId) || group.introduced[group.revealedWordId]))
+      )
+        throw new Error('Invalid learning group.');
+      groups.add(group.id);
+      for (const id of group.sessionIds) {
+        const session = sessions.get(id);
+        if (
+          references.has(id) ||
+          session?.guided?.packId !== learning.packId ||
+          session.guided.groupId !== group.id
+        )
+          throw new Error('Invalid guided session reference.');
+        references.add(id);
+      }
+    }
+  }
+  for (const session of activeGuided)
+    if (
+      !b.packLearning.some(
+        (p) =>
+          p.packId === session.guided!.packId &&
+          !p.packDeleted &&
+          p.groups.at(-1)?.id === session.guided!.groupId &&
+          p.groups.at(-1)?.sessionIds.includes(session.id),
+      )
+    )
+      throw new Error('Missing active learning journey.');
   if (b.words.some((w) => w.packIds.some((id) => !packs.has(id))))
     throw new Error('Unknown pack reference.');
   if (b.examples.some((e) => e.vocabularyIds.some((id) => !words.has(id))))
@@ -541,5 +610,6 @@ export async function restoreBackup(input: unknown) {
     await db.attempts.bulkAdd(b.attempts);
     await db.settings.bulkAdd(b.settings);
     await db.metadata.bulkAdd(b.metadata);
+    await db.packLearning.bulkAdd(b.packLearning);
   });
 }

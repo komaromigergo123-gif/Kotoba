@@ -5,6 +5,8 @@ import { starterWords } from './domain/starter';
 import { defaultConfig, type Attempt } from './domain/models';
 import { selectPool, generateQuestions } from './practice/engine';
 import { metricsByWord } from './analytics/metrics';
+import { guidedPreferencesSchema } from './guided/models';
+import { guidedConfig, planGuidedQuestions } from './guided/policy';
 
 // Explicit synthetic fixtures, never written to the application database.
 it('measures 5,000 words and 50,000 attempts', () => {
@@ -53,6 +55,22 @@ it('measures 5,000 words and 50,000 attempts', () => {
     adaptiveGeneration12Ms: measure(() =>
       generateQuestions(words, defaultConfig, 42, undefined, { attempts }),
     ),
+    guidedGroupWith4990EarlierWordsMs: measure(() => {
+      const preferences = guidedPreferencesSchema.parse({});
+      planGuidedQuestions(
+        words.slice(0, 10),
+        words.slice(10),
+        attempts,
+        [],
+        preferences,
+        guidedConfig(
+          preferences,
+          'synthetic-pack',
+          words.map((w) => w.id),
+        ),
+        42,
+      );
+    }),
   };
   mkdirSync('artifacts', { recursive: true });
   writeFileSync(

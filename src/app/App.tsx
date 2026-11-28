@@ -19,6 +19,7 @@ import { PacksPage } from '../pages/Packs';
 import { StatisticsPage, HistoryPage } from '../pages/Analytics';
 import { SettingsPage } from '../pages/Settings';
 import { SentencesPage } from '../pages/Sentences';
+import { GuidedLearningPage } from '../guided/GuidedLearning';
 const links = [
   ['/', 'Home', Home],
   ['/practice', 'Practice', Gamepad2],
@@ -71,7 +72,7 @@ export default function App() {
             <br />A world of possibilities.
           </p>
           <div>
-            <ShieldCheck size={13} /> Local by design · v0.3.0
+            <ShieldCheck size={13} /> Local by design · v0.3.1
           </div>
         </div>
       </aside>
@@ -87,6 +88,7 @@ export default function App() {
             <Route path="/vocabulary" element={<VocabularyPage />} />
             <Route path="/sentences" element={<SentencesPage />} />
             <Route path="/packs" element={<PacksPage />} />
+            <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
             <Route path="/statistics" element={<StatisticsPage />} />
             <Route path="/history" element={<HistoryPage />} />
             <Route path="/settings" element={<SettingsPage />} />

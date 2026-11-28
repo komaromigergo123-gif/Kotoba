@@ -67,6 +67,7 @@ export const packSchema = z.object({
   name: z.string().trim().min(1),
   description: z.string(),
   starter: z.boolean().default(false),
+  wordOrder: strings.optional(),
 });
 export type Pack = z.infer<typeof packSchema>;
 export const exampleSchema = z
@@ -156,6 +157,7 @@ export const configSchema = z.object({
   mentalDirection: z.enum(recallDirections).optional(),
   mixedNew: z.enum(['less', 'balanced', 'more']).optional(),
   assessmentKind: z.enum(['objective', 'self-assessed']).optional(),
+  guidedCheck: z.boolean().optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
@@ -235,6 +237,13 @@ export const attemptSchema = z.object({
 export type Attempt = z.infer<typeof attemptSchema>;
 export const sessionSchema = z.object({
   id: z.string(),
+  guided: z
+    .object({
+      packId: z.string(),
+      groupId: z.string(),
+      phase: z.enum(['practice', 'check', 'difficult']),
+    })
+    .optional(),
   config: configSchema,
   seed: z.number(),
   startedAt: z.iso.datetime(),

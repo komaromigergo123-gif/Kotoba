@@ -1,0 +1,389 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import Dexie from 'dexie';
+import { archiveWords, db, deletePack, deleteWord, KotobaDB } from '../db/database';
+import { eligibleIndependent, type Session } from '../domain/models';
+import { advance, startSession, submitAnswer } from '../practice/engine';
+import {
+  commitImport,
+  createBackup,
+  previewRows,
+  restoreBackup,
+  validateBackup,
+} from '../transfer/files';
+import { guidedFixture } from './fixture';
+import { guidedPreferencesSchema } from './models';
+import { completedIds, learningAction, orderedMembers } from './policy';
+import {
+  finishGroup,
+  practiceDifficult,
+  rateIntroduction,
+  revealIntroduction,
+  saveGuidedPreferences,
+  startLearning,
+  syncLearning,
+} from './service';
+
+const packId = 'guided-pack';
+const options = { hint: false, durationMs: 100 };
+async function seed(size = 50, evidence = true) {
+  const f = guidedFixture(size, evidence);
+  await db.words.bulkPut(f.words);
+  await db.packs.bulkPut(f.packs);
+  await db.sessions.bulkPut(f.sessions);
+  await db.attempts.bulkPut(f.attempts);
+  await db.examples.bulkPut(f.examples);
+  await db.settings.put(f.settings);
+  return f;
+}
+const state = async () => (await db.packLearning.get(packId))!;
+const active = async () =>
+  (await db.sessions.toArray()).find((s) => s.status === 'active' && s.guided?.packId === packId);
+async function discover() {
+  while ((await state()).groups.at(-1)?.phase === 'discover') {
+    const g = (await state()).groups.at(-1)!;
+    const id = g.wordIds.find((id) => !g.introduced[id])!;
+    await revealIntroduction(packId, g.id, id);
+    await rateIntroduction(packId, g.id, id, 'unfamiliar');
+  }
+}
+async function answerSession(s: Session, fail = false) {
+  for (let i = 0; i < 100; i++) {
+    const current = (await db.sessions.get(s.id))!;
+    if (current.status !== 'active') return;
+    const q = current.questions[current.index];
+    const assessment =
+      q.exercise === 'mental' ? (fail ? ('partial' as const) : ('knew' as const)) : undefined;
+    if (assessment)
+      await db.sessions.update(s.id, {
+        mentalRevealedIds: [...(current.mentalRevealedIds ?? []), q.id],
+      });
+    await submitAnswer(
+      s.id,
+      q.targets[0].id,
+      fail ? 'wrong synthetic answer' : q.choices.length ? q.targets[0].id : q.expected[0],
+      { ...options, assessment, questionId: q.id, revision: current.revision ?? 0 },
+    );
+    await advance(s.id);
+  }
+  throw new Error('Session did not finish');
+}
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+});
+
+describe('guided pack acquisition', () => {
+  it('uses source order, shared evidence and durable hidden/revealed discovery without creating attempts', async () => {
+    const f = await seed();
+    expect(learningAction(undefined, f.words)).toBe('Start learning');
+    await Promise.all([startLearning(packId), startLearning(packId)]);
+    let l = await state(),
+      g = l.groups[0];
+    expect(l.groups).toHaveLength(1);
+    expect(g.wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
+    expect(Object.keys(g.introduced)).toEqual([f.words[1].id, f.words[2].id]);
+    expect(g.revealedWordId).toBeUndefined();
+    const id = f.words[0].id;
+    await rateIntroduction(packId, g.id, id, 'familiar');
+    expect((await state()).groups[0].introduced[id]).toBeUndefined();
+    await revealIntroduction(packId, g.id, id);
+    const backup = await createBackup();
+    await restoreBackup(backup);
+    expect((await state()).groups[0].revealedWordId).toBe(id);
+    await Promise.all([
+      rateIntroduction(packId, g.id, id, 'partial'),
+      rateIntroduction(packId, g.id, id, 'familiar'),
+    ]);
+    l = await state();
+    g = l.groups[0];
+    expect(g.introduced[id].familiarity).toBe('partial');
+    expect(g.revealedWordId).toBeUndefined();
+    expect(await db.attempts.count()).toBe(2);
+    expect((await db.words.get(id))?.familiarity).toBe('partial');
+    expect(learningAction(l, f.words)).toBe('Resume learning');
+  });
+
+  it('transitions automatically, protects future words/equivalents and preserves Quick Practice and an ordinary session', async () => {
+    const f = await seed();
+    const ordinary = await startSession({
+      ...f.settings.config,
+      exercises: ['ja-en-type'],
+      wordIds: [f.words[20].id],
+      count: 1,
+    });
+    await startLearning(packId);
+    await discover();
+    const s = (await active())!;
+    expect(s.guided?.phase).toBe('practice');
+    const ids = new Set((await state()).groups[0].wordIds);
+    expect(s.questions.length).toBeGreaterThanOrEqual(10);
+    expect(s.questions.length).toBeLessThanOrEqual(20);
+    expect(new Set(s.questions.flatMap((q) => q.targets.map((w) => w.id)))).toEqual(ids);
+    for (const q of s.questions) {
+      expect(q.exercise).not.toBe('introduction');
+      expect(q.exercise).not.toBe('matching');
+      expect(q.targets.every((w) => ids.has(w.id))).toBe(true);
+      expect(q.choices.every((c) => ids.has(c.id))).toBe(true);
+      if ([f.words[1].id, f.words[2].id].includes(q.targets[0].id))
+        expect(q.choices).toHaveLength(0);
+    }
+    await answerSession(s);
+    await syncLearning(packId);
+    const check = (await active())!;
+    expect(check.guided?.phase).toBe('check');
+    expect(check.questions).toHaveLength(10);
+    expect(new Set(check.questions.map((q) => q.targets[0].id)).size).toBe(10);
+    expect(check.questions.every((q) => !q.choices.length)).toBe(true);
+    expect(await db.settings.get('user')).toEqual(f.settings);
+    expect((await db.sessions.get(ordinary.id))?.status).toBe('active');
+    expect(
+      validateBackup(await createBackup()).sessions.filter((s) => s.status === 'active'),
+    ).toHaveLength(2);
+    await answerSession(check, true);
+    await syncLearning(packId);
+    expect((await state()).groups[0].phase).toBe('complete');
+    expect(learningAction(await state(), f.words, await db.attempts.toArray())).toBe(
+      'Continue learning',
+    );
+    const before = await db.attempts.toArray();
+    const checkAttempts = before.filter((a) => a.sessionId === check.id);
+    expect(checkAttempts.filter(eligibleIndependent).every((a) => a.result === 'incorrect')).toBe(
+      true,
+    );
+    await practiceDifficult(packId, [f.words[0].id], checkAttempts);
+    const retry = (await active())!;
+    expect(retry.guided?.phase).toBe('difficult');
+    expect(retry.questions[0].skill).toBe(
+      check.questions.find((q) => q.targets[0].id === f.words[0].id)?.skill,
+    );
+    await answerSession(retry);
+    await syncLearning(packId);
+    expect((await state()).groups[0].phase).toBe('complete');
+    await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
+    expect((await state()).groups).toHaveLength(2);
+    await discover();
+    const second = (await active())!;
+    const earlier = second.questions.filter((q) => ids.has(q.targets[0].id));
+    expect(earlier.length).toBeGreaterThan(0);
+    expect(earlier.length / second.questions.length).toBeLessThanOrEqual(0.26);
+    expect(second.questions.every((q) => q.targets.every((w) => Number(w.id.slice(-4)) < 20))).toBe(
+      true,
+    );
+  });
+
+  for (const size of [1, 5, 13, 220])
+    it(`completes a ${size}-word collection with stable groups and no score gate`, async () => {
+      const f = await seed(size, false);
+      await saveGuidedPreferences(
+        packId,
+        guidedPreferencesSchema.parse({ retrieval: 'mental', objective: 'production' }),
+      );
+      await startLearning(packId);
+      for (let n = 0; n < Math.ceil(size / 10); n++) {
+        await discover();
+        const practice = (await active())!;
+        expect(
+          practice.questions.every(
+            (q) => q.exercise === 'mental' && q.recallDirection === 'production',
+          ),
+        ).toBe(true);
+        await answerSession(practice);
+        await syncLearning(packId);
+        const check = (await active())!;
+        expect(check.questions.every((q) => q.recallDirection === 'production')).toBe(true);
+        await answerSession(check, true);
+        await syncLearning(packId);
+        if (n < Math.ceil(size / 10) - 1) await startLearning(packId, true);
+      }
+      const l = await state();
+      expect(l.groups.map((g) => g.wordIds.length)).toEqual(
+        Array.from({ length: Math.ceil(size / 10) }, (_, i) => Math.min(10, size - i * 10)),
+      );
+      expect(completedIds(l, await db.attempts.toArray()).size).toBe(size);
+      expect(learningAction(l, f.words, await db.attempts.toArray())).toBe('Practice this pack');
+      expect(l.completedCollection).toBe(true);
+      const added = { ...guidedFixture(1, false).words[0], id: 'added-later' };
+      await db.words.add(added);
+      expect(learningAction(l, [...f.words, added], await db.attempts.toArray())).toBe(
+        'Learn new words',
+      );
+      await startLearning(packId, true);
+      expect((await state()).groups.at(-1)?.wordIds).toEqual([added.id]);
+    }, 30000);
+
+  it('honors future group sizes, explicit import row ordering and deterministic legacy fallback', async () => {
+    await seed(13, false);
+    await startLearning(packId);
+    const ids = (await state()).groups[0].wordIds;
+    await saveGuidedPreferences(packId, guidedPreferencesSchema.parse({ groupSize: 5 }));
+    await Promise.all([
+      saveGuidedPreferences(packId, { objective: 'production' }),
+      saveGuidedPreferences(packId, { retrieval: 'mental' }),
+    ]);
+    expect((await state()).preferences).toMatchObject({
+      groupSize: 5,
+      objective: 'production',
+      retrieval: 'mental',
+    });
+    expect((await state()).groups[0].wordIds).toEqual(ids);
+    await discover();
+    await answerSession((await active())!);
+    await syncLearning(packId);
+    await finishGroup(packId, true);
+    await startLearning(packId, true);
+    expect((await state()).groups[1].wordIds).toHaveLength(3);
+    await commitImport(
+      await previewRows([
+        {
+          id: 'z-first',
+          japanese: '空',
+          reading: 'そら',
+          meanings: '["sky"]',
+          packs: '["Ordered"]',
+        },
+        {
+          id: 'a-second',
+          japanese: '花',
+          reading: 'はな',
+          meanings: '["flower"]',
+          packs: '["Ordered"]',
+        },
+      ]),
+    );
+    const p = (await db.packs.toArray()).find((p) => p.name === 'Ordered')!;
+    expect(p.wordOrder).toEqual(['z-first', 'a-second']);
+    expect(orderedMembers(await db.words.toArray(), p.id, p.wordOrder).map((w) => w.id)).toEqual(
+      p.wordOrder,
+    );
+    const sameDate = (await db.words.toArray()).map((w) => ({
+      ...w,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }));
+    expect(orderedMembers(sameDate, p.id).map((w) => w.id)).toEqual(['a-second', 'z-first']);
+  });
+
+  it('preserves feedback and check progress through backups, reconciles membership and retains deleted history', async () => {
+    const f = await seed(13, false);
+    await startLearning(packId);
+    await discover();
+    let s = (await active())!;
+    // Force a checked response so feedback is persisted before advancement.
+    const index = s.questions.findIndex((q) => q.exercise !== 'mental');
+    await db.sessions.update(s.id, { index });
+    s = (await active())!;
+    const q = s.questions[s.index];
+    await submitAnswer(s.id, q.targets[0].id, 'wrong', {
+      ...options,
+      questionId: q.id,
+      revision: 0,
+    });
+    const saved = await db.sessions.get(s.id);
+    await restoreBackup(await createBackup());
+    expect(await db.sessions.get(s.id)).toEqual(saved);
+    const immutable = (await db.sessions.get(s.id))!.questions;
+    await archiveWords([f.words[4].id]);
+    await db.words.update(f.words[5].id, { packIds: [] });
+    await syncLearning(packId);
+    expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+    expect((await db.sessions.get(s.id))?.questions).toEqual(immutable);
+    expect(
+      (await active())?.questions.every((q) =>
+        q.targets.every((w) => ![f.words[4].id, f.words[5].id].includes(w.id)),
+      ),
+    ).toBe(true);
+    await deleteWord(q.targets[0].id);
+    const b = await createBackup();
+    expect(b.packLearning[0].deletedVocabularyIds).toContain(q.targets[0].id);
+    await restoreBackup(b);
+    expect(await db.attempts.count()).toBe(1);
+    await syncLearning(packId);
+    await archiveWords([f.words[4].id], false);
+    await syncLearning(packId);
+    await deletePack(packId);
+    expect((await state()).packDeleted).toBe(true);
+    expect(await db.words.count()).toBe(12);
+    expect(validateBackup(await createBackup()).packLearning).toHaveLength(1);
+  });
+
+  it('leaves unintroduced/unpracticed early finishes available and shares encounters across packs without attempts', async () => {
+    const f = await seed(5, false);
+    await startLearning(packId);
+    const g = (await state()).groups[0];
+    await revealIntroduction(packId, g.id, f.words[0].id);
+    await rateIntroduction(packId, g.id, f.words[0].id, 'unfamiliar');
+    await finishGroup(packId);
+    expect(completedIds(await state(), []).size).toBe(0);
+    expect(learningAction(await state(), f.words)).toBe('Continue learning');
+    await startLearning(packId, true);
+    expect((await state()).groups[1].introduced[f.words[0].id].source).toBe('shared');
+    await db.words.update(f.words[0].id, { packIds: [packId, 'shared-pack'] });
+    await startLearning('shared-pack');
+    const shared = (await db.packLearning.get('shared-pack'))!;
+    expect(shared.groups[0].introduced[f.words[0].id].source).toBe('shared');
+    expect(await db.attempts.count()).toBe(0);
+  });
+
+  it('rejects corrupt guided backups before mutation and retains v0.1–v0.3 backups', async () => {
+    await seed(5);
+    await startLearning(packId);
+    const b = await createBackup();
+    await expect(
+      restoreBackup({
+        ...b,
+        packLearning: [
+          {
+            ...b.packLearning[0],
+            groups: [{ ...b.packLearning[0].groups[0], sessionIds: ['missing'] }],
+          },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(await db.words.count()).toBe(5);
+    for (const version of [1, 2, 3]) {
+      const { packLearning: _, ...old } = b;
+      expect(validateBackup({ ...old, version }).packLearning).toEqual([]);
+    }
+  });
+
+  it('allows moving to unassigned vocabulary after an early finish without awarding missing practice', async () => {
+    const f = await seed(20, false);
+    await startLearning(packId);
+    await finishGroup(packId);
+    await startLearning(packId, true);
+    const learning = await state();
+    expect(learning.groups[1].wordIds).toEqual(f.words.slice(10, 20).map((w) => w.id));
+    expect(completedIds(learning, [])).toEqual(new Set());
+    expect(await db.attempts.count()).toBe(0);
+  });
+
+  it('adds the v4 table to v3 data without changing vocabulary, attempts or settings', async () => {
+    const f = guidedFixture(5);
+    const name = `guided-migration-${crypto.randomUUID()}`;
+    const old = new Dexie(name);
+    old.version(3).stores({
+      words: 'id',
+      packs: 'id',
+      sessions: 'id,status,startedAt',
+      attempts: 'id',
+      examples: 'id',
+      settings: 'id',
+      metadata: 'key',
+    });
+    await old.open();
+    await old.table('words').bulkPut(f.words);
+    await old.table('attempts').bulkPut(f.attempts);
+    await old.table('settings').put(f.settings);
+    old.close();
+    const migrated = new KotobaDB(name);
+    try {
+      await migrated.open();
+      expect(migrated.verno).toBe(4);
+      expect(await migrated.words.toArray()).toEqual(f.words);
+      expect(await migrated.attempts.toArray()).toEqual(f.attempts);
+      expect(await migrated.settings.get('user')).toEqual(f.settings);
+      expect(await migrated.packLearning.count()).toBe(0);
+    } finally {
+      await migrated.delete();
+    }
+  });
+});

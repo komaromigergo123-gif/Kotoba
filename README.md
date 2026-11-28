@@ -1,4 +1,4 @@
-# Kotoba · 言葉 · v0.3.0
+# Kotoba · 言葉 · v0.3.1
 
 A local Japanese vocabulary learning application for Windows and a modern browser. Practice whenever you choose, with active retrieval, authored context and useful feedback. No accounts, AI services, telemetry, streaks, XP or spaced repetition scheduling.
 
@@ -18,6 +18,20 @@ npm.cmd start
 ```
 
 Keep the server terminal open. Kotoba runs offline after installation at **http://127.0.0.1:4173**. The server binds only to loopback and fails if the port is occupied. Use the same origin and browser profile to access your IndexedDB data. Fonts and runtime assets stay local.
+
+## Guided pack learning
+
+Open **Packs → Start learning** to learn a collection in small, stable groups. The default group contains 10 words; **Learning settings** offers 5/10/15, Comprehension/Production/Balanced, mental/typed/mixed recall and optional earlier vocabulary. These settings are separate from Quick Practice. Group size changes affect future groups.
+
+First, see a Japanese word with its meaning and reading hidden. Recall if possible, then **Enter / Space** reveals readings, meanings, notes and an authored example when available. **1 New to me / 2 Partially knew / 3 Already knew** saves familiarity and advances immediately. This is post-answer self-report, not a checked retrieval attempt. Useful existing familiarity, previous introductions or recall evidence can skip redundant discovery; **Review words in this group** offers voluntary review outside the recall check.
+
+Practice begins automatically using the shared session engine. Each current word receives recall; unfamiliar words receive another opportunity, with recognition scaffolding where helpful. A typical unfamiliar 10-word group has about 16 questions, or 20 with earlier review, before bounded corrective retries. Earlier vocabulary contributes about 20% when available, favoring difficulty and limited practice while rotating coverage. All targets, distractors and equivalent answers stay within introduced active members of this pack. Counts and weights are adjustable engineering defaults, not a validated learning model.
+
+A short check covers distinct current-group words with objective-appropriate meaning/reading/Japanese retrieval and your mental/typed preference. Readings, hints and answer review stay protected until submission; mental recall inherently reveals for an explicitly self-assessed rating. No corrective repetitions occur inside checks. Results separate checked success, full/partial/unknown self-report and missing evidence. **Learn next group**, **Practice difficult words again** and **Finish for now** never depend on a passing score. Skip the check or finish early; unpracticed entries remain available for a future group.
+
+Pack cards show introduction coverage, completed practice workflow and remaining introductions. **Resume learning** returns to the active group. A completed collection offers **Practice this pack**; added words offer **Learn new words**. **Custom practice** always opens ordinary configuration with the pack selected. Vocabulary shared between packs keeps one history. Imported row order is retained for future groups; older data uses creation order and stable ID ties. Archived, removed and deleted entries leave the active pool while historical snapshots remain intact. Restored entries can participate again.
+
+Every rating, reveal, answer and feedback state persists locally. Refresh, navigation and browser restart resume the journey. Guided sessions and one ordinary active practice session coexist independently; leaving a guided screen saves progress. Full backups include the journey. Coverage means working through the collection, not long-term mastery or a retention probability.
 
 ## Practice
 
@@ -77,7 +91,7 @@ Results include distinct vocabulary practiced, initial independent retrieval/che
 
 Library filters include objective-specific knowledge, weak/unpracticed/familiarity evidence and authored-context availability. Search matches Japanese, English and explicit readings, including WanaKana romaji-to-kana reading lookup. Select the visible page, all matching entries or the entire library (including archived entries) explicitly; the selection count shows entries outside the current filter. Practice selected vocabulary directly.
 
-**Quick familiarization** is optional from a pack, selected words or filtered vocabulary. See the written form, reveal reading/meaning, then mark Unfamiliar / Partially familiar / Already familiar with 1/2/3. These are editable/clearable self-reports after seeing answers, not retrieval evidence or objective mastery. They reduce redundant introductions; checked history remains unchanged. Markings survive word edits, import overwrites and full backups. Vocabulary-only spreadsheets do not export learning metadata.
+Optional **Familiarize selected / filtered vocabulary** remains in Vocabulary. Pack cards now lead with guided learning. Familiarity markings are editable/clearable self-reports after seeing answers, not retrieval evidence or objective mastery. They reduce redundant introductions; checked history remains unchanged. Markings survive word edits, import overwrites and full backups. Vocabulary-only spreadsheets do not export learning metadata.
 
 Search/filter/sort vocabulary, edit words and assign multiple packs. Archive hides entries from new practice; Restore makes them active again. Both are available individually and in bulk. **Permanently delete** removes selected library entries, including archived/practiced words, after confirmation. It removes sentences targeting those words (or left without vocabulary) and detaches other sentence references. Recorded attempts and immutable historical snapshots remain in History, overall statistics and full backups; historical vocabulary text is retained. Affected active sessions end as abandoned with saved progress intact. Active library counts, pack membership counts and practice eligibility exclude deleted entries. Deleting a pack never deletes its words. Vocabulary, history and answer review use pagination; analytics groups attempts once instead of rescanning history per word.
 
@@ -91,7 +105,7 @@ Sentence columns: id, japanese, translation, vocabulary_ids, segments, tiles (le
 
 Limits: 10 MB / 10,000 rows per worksheet. Imports validate before committing, reject XLSX formulas and render all imported content as text. Standard ExcelJS and openpyxl workbook layouts are covered, including inline strings, absolute worksheet relationships and namespace-prefixed SpreadsheetML. A local XML compatibility adapter handles ExcelJS's literal tag-name limitation without editing cell text. Unreadable/encrypted workbooks receive an actionable error. CSV formula protection is reversible and preserves Unicode/multiple values.
 
-Use **Settings → Download full backup** regularly. Version 3 backups include all data and explicit historical references for permanently deleted vocabulary; restore these with v0.2.2 or newer. Version 1 (v0.1) and version 2 backups remain readable. Restore validates first, asks for confirmation, and replaces data in one transaction. Database version 3 is unchanged; optional familiarity/direction/configuration fields need no table or index migration, data clearing or historical snapshot rewrite. Use v0.3.0 to preserve the new metadata when restoring new backups; older v1/v2/v3 backups remain readable. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
+Use **Settings → Download full backup** regularly. Version 4 backups include guided progress and interrupted sessions alongside vocabulary, familiarity, attempts, authored examples, settings and deleted-history declarations. Restore these with v0.3.1 or newer. Versions 1 (v0.1), 2 and 3 remain readable with empty guided state when absent. Validation precedes the confirmed replacement transaction. Dexie version 4 adds only the packLearning table; it does not clear existing data or rewrite historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
 
 ## Development and verification
 

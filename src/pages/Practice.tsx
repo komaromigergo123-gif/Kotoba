@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams, useBlocker } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams, useBlocker } from 'react-router-dom';
 import { Play, Shuffle, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty } from '../components/ui';
@@ -23,17 +23,26 @@ import { PracticePoolSummary } from '../components/PracticePoolSummary';
 export function PracticePage() {
   const { sessions, settings, packs, attempts, run, notify } = useApp();
   const [params, setParams] = useSearchParams();
-  const [config, setConfig] = useState<Config>(settings.config);
+  const [config, setConfig] = useState<Config>(() =>
+    params.get('pack')
+      ? {
+          ...settings.config,
+          packIds: [params.get('pack')!],
+          wordIds: undefined,
+          weakSkill: undefined,
+        }
+      : settings.config,
+  );
   const [busy, setBusy] = useState(false);
   const session =
     sessions.find((s) => s.id === params.get('session')) ??
-    sessions.find((s) => s.status === 'active');
+    sessions.find((s) => s.status === 'active' && !s.guided);
   const [error, setError] = useState('');
   useEffect(() => {
     if (session?.status === 'active' && !params.get('session'))
       setParams({ session: session.id }, { replace: true });
   }, [session?.id, params, setParams]);
-  const activeId = session?.status === 'active' ? session.id : undefined;
+  const activeId = session?.status === 'active' && !session.guided ? session.id : undefined;
   const leaving = useRef(false);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -77,6 +86,8 @@ export function PracticePage() {
       setBusy(false);
     }
   }
+  if (session?.status === 'active' && session.guided)
+    return <Navigate to={`/packs/${session.guided.packId}/learn`} replace />;
   if (session?.status === 'active') return <ActiveSession key={session.id} session={session} />;
   if (session)
     return (
