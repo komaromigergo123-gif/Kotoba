@@ -71,7 +71,7 @@ export default function App() {
             <br />A world of possibilities.
           </p>
           <div>
-            <ShieldCheck size={13} /> Local by design · v0.2.1
+            <ShieldCheck size={13} /> Local by design · v0.2.2
           </div>
         </div>
       </aside>

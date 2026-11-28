@@ -224,6 +224,8 @@ export const sessionSchema = z.object({
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime().optional(),
   status: z.enum(['active', 'completed', 'abandoned']),
+  // Explicit historical references to entries permanently removed from the library.
+  deletedVocabularyIds: strings.optional(),
   questions: z.array(questionSchema),
   index: z.number().int().nonnegative(),
   resolved: strings,

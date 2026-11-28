@@ -74,15 +74,42 @@ export async function saveWord(word: Word) {
   await db.words.put({ ...word, updatedAt: now() });
 }
 export async function deleteWord(id: string) {
-  await db.transaction('rw', [db.words, db.attempts, db.sessions, db.examples], async () => {
-    const referenced =
-      (await db.attempts.where('vocabularyId').equals(id).count()) ||
-      (await db.sessions.toArray()).some((s) =>
-        s.questions.some((q) => q.targets.some((w) => w.id === id)),
-      ) ||
-      (await db.examples.where('vocabularyIds').equals(id).count());
-    if (referenced) await db.words.update(id, { archived: true, updatedAt: now() });
-    else await db.words.delete(id);
+  await deleteWords([id]);
+}
+export async function archiveWords(ids: string[], archived = true) {
+  await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
+}
+export async function deleteWords(ids: string[]) {
+  await db.transaction('rw', [db.words, db.sessions, db.examples], async () => {
+    const deleted = new Set((await db.words.bulkGet(ids)).flatMap((w) => (w ? [w.id] : [])));
+    if (!deleted.size) return;
+    for (const example of await db.examples.toArray()) {
+      if (example.targetVocabularyId && deleted.has(example.targetVocabularyId)) {
+        await db.examples.delete(example.id);
+      } else if (example.vocabularyIds.some((id) => deleted.has(id))) {
+        const vocabularyIds = example.vocabularyIds.filter((id) => !deleted.has(id));
+        if (!vocabularyIds.length) await db.examples.delete(example.id);
+        else await db.examples.update(example.id, { vocabularyIds });
+      }
+    }
+    for (const session of await db.sessions.toArray()) {
+      const historicalIds = session.questions.flatMap((q) => [
+        ...q.targets.map((w) => w.id),
+        ...q.choices.map((c) => c.id),
+        ...(q.example?.vocabularyIds ?? []),
+      ]);
+      const removed = [...new Set(historicalIds.filter((id) => deleted.has(id)))];
+      const affected = removed.length || session.config.wordIds?.some((id) => deleted.has(id));
+      if (!affected) continue;
+      await db.sessions.update(session.id, {
+        deletedVocabularyIds: [...new Set([...(session.deletedVocabularyIds ?? []), ...removed])],
+        ...(session.status === 'active'
+          ? { status: 'abandoned' as const, endedAt: now(), revision: (session.revision ?? 0) + 1 }
+          : {}),
+      });
+    }
+    // Attempts and immutable question/example snapshots remain historical evidence.
+    await db.words.bulkDelete([...deleted]);
   });
 }
 export async function deletePack(id: string) {

@@ -43,11 +43,13 @@ describe('transactional transfer and repository behavior', () => {
     ])
       expect(unprotectCsv(protectCsv(value))).toBe(value);
   });
-  it('preserves words referenced by an interrupted session before its first answer', async () => {
+  it('ends an affected interrupted session and preserves its snapshots on permanent deletion', async () => {
     await commitImport(await previewRows([row]));
     const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
     await deleteWord(s.questions[0].targets[0].id);
-    expect((await db.words.toArray())[0].archived).toBe(true);
+    expect(await db.words.count()).toBe(0);
+    expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+    expect((await db.sessions.get(s.id))?.questions).toEqual(s.questions);
     const backup = await createBackup();
     expect(validateBackup(backup)).toEqual(backup);
   });
@@ -154,16 +156,17 @@ describe('transactional transfer and repository behavior', () => {
     await expect(restoreBackup(bad)).rejects.toThrow();
     expect(await db.attempts.count()).toBe(1);
   });
-  it('archives practiced words on deletion and removes packs without deleting vocabulary', async () => {
+  it('removes packs without deleting vocabulary and permanently deletes practiced words', async () => {
     await commitImport(await previewRows([row]));
     const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
     const id = s.questions[0].targets[0].id;
     await submitAnswer(s.id, id, 'water', { hint: false, durationMs: 1 });
-    await deleteWord(id);
-    expect((await db.words.get(id))?.archived).toBe(true);
     const pack = (await db.packs.toArray())[0];
     await deletePack(pack.id);
     expect(await db.words.count()).toBe(1);
     expect((await db.words.get(id))?.packIds).toEqual([]);
+    await deleteWord(id);
+    expect(await db.words.count()).toBe(0);
+    expect(await db.attempts.count()).toBe(1);
   });
 });

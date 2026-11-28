@@ -1,6 +1,7 @@
 import Papa from 'papaparse';
 import { z } from 'zod';
 import { db } from '../db/database';
+import { unresolvedDuplicate } from './duplicates';
 import {
   wordSchema,
   packSchema,
@@ -58,6 +59,7 @@ export interface Preview {
   rows: PreviewRow[];
   examples: Example[];
   errors: string[];
+  keepOverwrittenArchived?: boolean;
 }
 export const protectCsv = (s: string) => (/^(?:'|[\t\r\n]|\s*[=+@-])/.test(s) ? `'${s}` : s);
 export const unprotectCsv = (s: string) =>
@@ -157,9 +159,9 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
           word,
           packNames,
           kind,
-          candidates,
+          candidates: old ? [old] : candidates,
           action: kind === 'duplicate' || kind === 'unchanged' ? 'skip' : old ? 'update' : 'new',
-          targetId: old?.id,
+          targetId: old?.id ?? (candidates.length === 1 ? candidates[0].id : undefined),
         } satisfies PreviewRow;
       } catch (error) {
         return {
@@ -191,7 +193,14 @@ export async function readImport(file: File): Promise<Preview> {
   } else if (file.name.toLowerCase().endsWith('.xlsx')) {
     const { default: ExcelJS } = await import('exceljs');
     const book = new ExcelJS.Workbook();
-    await book.xlsx.load(await file.arrayBuffer());
+    try {
+      const { compatibleWorkbook } = await import('./xlsx');
+      await book.xlsx.load(await compatibleWorkbook(await file.arrayBuffer()));
+    } catch {
+      throw new Error(
+        'Could not read this Excel workbook. Choose a valid, unencrypted .xlsx file exported by your spreadsheet application. CSV is also supported.',
+      );
+    }
     const sheet = book.getWorksheet('Vocabulary');
     if (!sheet) throw new Error('Missing Vocabulary worksheet.');
     if (sheet.rowCount > 10001) throw new Error('Import limit: 10,000 rows.');
@@ -260,17 +269,25 @@ export async function readImport(file: File): Promise<Preview> {
 export async function commitImport(preview: Preview) {
   if (preview.errors.length || preview.rows.some((r) => r.kind === 'invalid'))
     throw new Error('Resolve all invalid rows before importing.');
+  if (preview.rows.some(unresolvedDuplicate))
+    throw new Error(
+      'Choose an existing candidate or create a separate entry for every unresolved duplicate.',
+    );
   await db.transaction('rw', [db.words, db.packs, db.examples], async () => {
     const packs = await db.packs.toArray();
     const destinations = new Set<string>();
     const remap = new Map<string, string>();
     for (const row of preview.rows)
       if (row.word) {
-        if (row.action === 'update') remap.set(row.word.id, row.targetId ?? row.word.id);
-        else if (row.action === 'new' || (await db.words.get(row.word.id)))
-          remap.set(row.word.id, row.word.id);
-        else if (row.action === 'skip' && row.targetId && (await db.words.get(row.targetId)))
+        if (remap.has(row.word.id)) throw new Error('Duplicate vocabulary ID inside this file.');
+        if (row.action === 'new') remap.set(row.word.id, row.kind === 'new' ? row.word.id : uid());
+        else if (row.targetId) {
+          if (!(await db.words.get(row.targetId)))
+            throw new Error(
+              'A selected vocabulary entry no longer exists. Preview the file again.',
+            );
           remap.set(row.word.id, row.targetId);
+        }
       }
     for (const row of preview.rows) {
       if (row.action === 'skip' || !row.word) continue;
@@ -287,7 +304,7 @@ export async function commitImport(preview: Preview) {
         }
         packIds.push(p.id);
       }
-      const id = old?.id ?? row.word.id;
+      const id = old?.id ?? remap.get(row.word.id)!;
       if (destinations.has(id)) throw new Error('Multiple rows resolve to the same vocabulary ID.');
       destinations.add(id);
       if (!old && (await db.words.get(id)))
@@ -296,9 +313,9 @@ export async function commitImport(preview: Preview) {
         wordSchema.parse({
           ...row.word,
           id,
-          packIds,
+          packIds: [...new Set([...(old?.packIds ?? []), ...packIds])],
           createdAt: old?.createdAt ?? row.word.createdAt,
-          archived: old?.archived ?? false,
+          archived: preview.keepOverwrittenArchived ? (old?.archived ?? false) : false,
           updatedAt: now(),
         }),
       );
@@ -428,7 +445,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
 }
 export const backupSchema = z.object({
   format: z.literal('kotoba'),
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
@@ -442,7 +459,7 @@ export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
   return db.transaction('r', db.tables, async () => ({
     format: 'kotoba' as const,
-    version: 2 as const,
+    version: 3 as const,
     exportedAt: now(),
     words: await db.words.toArray(),
     packs: await db.packs.toArray(),
@@ -471,9 +488,26 @@ export function validateBackup(input: unknown) {
   if (b.examples.some((e) => e.vocabularyIds.some((id) => !words.has(id))))
     throw new Error('Unknown sentence vocabulary reference.');
   for (const s of b.sessions) {
+    const deleted = new Set(b.version >= 3 ? s.deletedVocabularyIds : []);
+    const snapshotIds = new Set(
+      s.questions.flatMap((q) => [
+        ...q.targets.map((w) => w.id),
+        ...q.choices.map((c) => c.id),
+        ...(q.example?.vocabularyIds ?? []),
+      ]),
+    );
+    if (
+      [...deleted].some((id) => !snapshotIds.has(id)) ||
+      (s.status === 'active' && [...deleted].some((id) => !words.has(id)))
+    )
+      throw new Error('Invalid deleted vocabulary history reference.');
     if (
       s.index >= s.questions.length ||
-      s.questions.some((q) => q.targets.some((w) => !words.has(w.id)))
+      s.questions.some(
+        (q) =>
+          q.targets.some((w) => !words.has(w.id) && !deleted.has(w.id)) ||
+          q.example?.vocabularyIds.some((id) => !words.has(id) && !deleted.has(id)),
+      )
     )
       throw new Error('Invalid session question reference.');
     if (s.resolved.some((id) => !s.questions[s.index].targets.some((w) => w.id === id)))
@@ -482,7 +516,8 @@ export function validateBackup(input: unknown) {
   for (const a of b.attempts) {
     const s = sessions.get(a.sessionId);
     if (
-      !words.has(a.vocabularyId) ||
+      (!words.has(a.vocabularyId) &&
+        !(b.version >= 3 && s?.deletedVocabularyIds?.includes(a.vocabularyId))) ||
       !s?.questions.some(
         (q) => q.id === a.questionId && q.targets.some((w) => w.id === a.vocabularyId),
       )

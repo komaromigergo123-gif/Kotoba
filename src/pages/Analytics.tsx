@@ -99,6 +99,10 @@ export function StatisticsPage() {
         </div>
       </div>
       <SelfAssessmentSummary attempts={attempts} />
+      <p className="muted">
+        Attempt statistics include retained history for archived and permanently deleted vocabulary.
+        Vocabulary counts and practice use the current active library.
+      </p>
       <ObjectiveBreakdown attempts={attempts} />
       <div className="skill-grid">
         {dimensions.map((skill) => {

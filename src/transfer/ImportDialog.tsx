@@ -1,20 +1,41 @@
 import { useState } from 'react';
-import { Button, Dialog } from '../components/ui';
+import { Button, Dialog, Field } from '../components/ui';
 import { useApp } from '../app/context';
-import { readImport, commitImport, exportVocabulary, type Preview } from './files';
+import { readImport, commitImport, exportVocabulary, type Preview, type PreviewRow } from './files';
+import { importSummary, isDuplicate, resolveDuplicates, unresolvedDuplicate } from './duplicates';
+
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { run, notify } = useApp();
   const [preview, setPreview] = useState<Preview | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const invalid = preview?.rows.some((r) => r.kind === 'invalid') || !!preview?.errors.length;
+  const [filter, setFilter] = useState('all');
+  const [page, setPage] = useState(0);
+  const summary = preview ? importSummary(preview) : null;
+  const filtered =
+    preview?.rows.filter(
+      (r) =>
+        filter === 'all' || (filter === 'duplicates' ? isDuplicate(r) : unresolvedDuplicate(r)),
+    ) ?? [];
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
+  const changeRow = (row: PreviewRow, changes: Partial<PreviewRow>) => {
+    if (preview)
+      setPreview({
+        ...preview,
+        rows: preview.rows.map((r) => (r.row === row.row ? { ...r, ...changes } : r)),
+      });
+  };
   return (
-    <Dialog open={open} onOpenChange={onClose} title="Import your vocabulary">
+    <Dialog open={open} onOpenChange={busy ? () => {} : onClose} title="Import your vocabulary">
       <p className="muted">
         UTF-8 CSV or XLSX · up to 10 MB / 10,000 rows. Multiple values use JSON arrays, for example
         ["eat","to eat"]. Stable IDs preserve your practice history.
       </p>
-      <Button variant="secondary" onClick={() => run(() => exportVocabulary('xlsx', true))}>
+      <Button
+        variant="secondary"
+        disabled={busy}
+        onClick={() => run(() => exportVocabulary('xlsx', true))}
+      >
         Download Excel template
       </Button>
       <label className="upload-zone">
@@ -29,10 +50,12 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
             if (!file) return;
             setBusy(true);
             setError('');
+            setPreview(null);
+            setFilter('all');
+            setPage(0);
             try {
               setPreview(await readImport(file));
             } catch (e) {
-              setPreview(null);
               setError(e instanceof Error ? e.message : 'Import failed');
             } finally {
               setBusy(false);
@@ -40,13 +63,13 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
           }}
         />
       </label>
-      {busy && <p>Reading spreadsheet…</p>}
+      {busy && <p role="status">Processing spreadsheet…</p>}
       {error && (
         <p className="error" role="alert">
           {error}
         </p>
       )}
-      {preview && (
+      {preview && summary && (
         <>
           <div className="import-counts">
             {['new', 'update', 'unchanged', 'duplicate', 'invalid'].map((k) => (
@@ -55,6 +78,64 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
               </span>
             ))}
           </div>
+          <p role="status">
+            Planned: {summary.new} create · {summary.overwrite} overwrite · {summary.skip} skip ·{' '}
+            {summary.invalid} invalid. {summary.unresolved} unresolved duplicates remaining.
+          </p>
+          <div className="toolbar import-actions">
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPreview(resolveDuplicates(preview, 'update'))}
+            >
+              Overwrite all duplicates
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPreview(resolveDuplicates(preview, 'skip'))}
+            >
+              Skip all duplicates
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setPreview(resolveDuplicates(preview, 'new'))}
+            >
+              Create separate entries for all duplicates
+            </Button>
+          </div>
+          <p className="muted">
+            A single candidate is linked automatically; vocabulary content changes only when you
+            choose overwrite. Multiple candidates require an individual selection, including for
+            skipped contextual references.
+          </p>
+          <label className="check-line">
+            <input
+              type="checkbox"
+              disabled={busy}
+              checked={preview.keepOverwrittenArchived ?? false}
+              onChange={(e) =>
+                setPreview({ ...preview, keepOverwrittenArchived: e.target.checked })
+              }
+            />
+            Keep overwritten entries archived if already archived
+          </label>
+          <Field label="Preview rows">
+            <select
+              aria-label="Filter import rows"
+              value={filter}
+              disabled={busy}
+              onChange={(e) => {
+                setFilter(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="all">All rows</option>
+              <option value="duplicates">Duplicates only</option>
+              <option value="unresolved">Unresolved only</option>
+            </select>
+          </Field>
           {preview.errors.map((e) => (
             <p className="error" key={e}>
               {e}
@@ -71,65 +152,92 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                 </tr>
               </thead>
               <tbody>
-                {preview.rows.map((r, i) => (
-                  <tr key={r.row}>
-                    <td>{r.row}</td>
-                    <td>{r.word?.japanese ?? 'Invalid'}</td>
-                    <td>
-                      {r.kind}
-                      {r.error && <small className="error">{r.error}</small>}
-                    </td>
-                    <td>
-                      {r.kind !== 'invalid' && (
-                        <>
-                          <select
-                            aria-label={`Import action row ${r.row}`}
-                            value={r.action}
-                            onChange={(e) => {
-                              const rows = [...preview.rows];
-                              rows[i] = {
-                                ...r,
-                                action: e.target.value as typeof r.action,
-                                targetId: r.targetId ?? r.candidates[0]?.id,
-                              };
-                              setPreview({ ...preview, rows });
-                            }}
-                          >
-                            <option value="skip">Skip</option>
-                            {r.kind !== 'update' && r.kind !== 'unchanged' && (
-                              <option value="new">Create separate entry</option>
-                            )}
-                            {(r.kind === 'update' ||
-                              r.kind === 'unchanged' ||
-                              r.candidates.length > 0) && (
-                              <option value="update">Update existing entry</option>
-                            )}
-                          </select>
-                          {r.kind === 'duplicate' && r.action === 'update' && (
+                {filtered.slice(currentPage * 50, (currentPage + 1) * 50).map((r) => {
+                  const candidate = r.candidates.find((w) => w.id === r.targetId);
+                  return (
+                    <tr key={r.row}>
+                      <td>{r.row}</td>
+                      <td>{r.word?.japanese ?? 'Invalid'}</td>
+                      <td>
+                        {r.kind}
+                        {r.error && <small className="error">{r.error}</small>}
+                        {unresolvedDuplicate(r) && (
+                          <small className="error">Choose a candidate</small>
+                        )}
+                      </td>
+                      <td>
+                        {r.kind !== 'invalid' && (
+                          <>
                             <select
-                              aria-label={`Resolve duplicate row ${r.row}`}
-                              value={r.targetId ?? r.candidates[0]?.id}
-                              onChange={(e) => {
-                                const rows = [...preview.rows];
-                                rows[i] = { ...r, targetId: e.target.value };
-                                setPreview({ ...preview, rows });
-                              }}
+                              aria-label={`Import action row ${r.row}`}
+                              disabled={busy}
+                              value={r.action}
+                              onChange={(e) =>
+                                changeRow(r, { action: e.target.value as PreviewRow['action'] })
+                              }
                             >
-                              {r.candidates.map((w) => (
-                                <option key={w.id} value={w.id}>
-                                  {w.japanese} · {w.meanings.join(', ')}
-                                </option>
-                              ))}
+                              <option value="skip">Skip</option>
+                              <option value="new">Create separate entry</option>
+                              {isDuplicate(r) && (
+                                <option value="update">Overwrite existing entry</option>
+                              )}
                             </select>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                            {isDuplicate(r) && r.action !== 'new' && (
+                              <select
+                                aria-label={`Resolve duplicate row ${r.row}`}
+                                disabled={busy}
+                                value={r.targetId ?? ''}
+                                onChange={(e) =>
+                                  changeRow(r, { targetId: e.target.value || undefined })
+                                }
+                              >
+                                <option value="">Choose existing entry…</option>
+                                {r.candidates.map((w) => (
+                                  <option key={w.id} value={w.id}>
+                                    {w.japanese} · {w.meanings.join(', ')} ·{' '}
+                                    {w.archived ? 'Archived' : 'Active'} · {w.id}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                            {candidate?.archived && r.action !== 'new' && (
+                              <small>
+                                {r.action === 'update' && !preview.keepOverwrittenArchived
+                                  ? 'Overwrite will restore this entry to active vocabulary.'
+                                  : 'Entry stays archived. Imported contextual exercises remain unavailable until it is restored.'}
+                              </small>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
+          {!filtered.length && <p className="muted">No matching preview rows.</p>}
+          {filtered.length > 50 && (
+            <div className="pagination">
+              <Button
+                variant="secondary"
+                disabled={busy || !currentPage}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                Previous import rows
+              </Button>
+              <span>
+                Page {currentPage + 1} / {Math.ceil(filtered.length / 50)} · {filtered.length} rows
+              </span>
+              <Button
+                variant="secondary"
+                disabled={busy || (currentPage + 1) * 50 >= filtered.length}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Next import rows
+              </Button>
+            </div>
+          )}
           <p className="muted">
             {preview.examples.length} example sentences. No changes are saved until you confirm.
             Invalid rows must be corrected in the source file.
@@ -137,11 +245,14 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
           <Button
             disabled={
               busy ||
-              invalid ||
-              (!preview.examples.length && !preview.rows.some((r) => r.action !== 'skip'))
+              !!preview.errors.length ||
+              !!summary.invalid ||
+              !!summary.unresolved ||
+              (!preview.examples.length && !summary.new && !summary.overwrite)
             }
             onClick={async () => {
               setBusy(true);
+              setError('');
               try {
                 await commitImport(preview);
                 notify('Vocabulary imported. Existing answer history preserved.');

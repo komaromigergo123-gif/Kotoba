@@ -1,95 +1,87 @@
-# Verification · Kotoba v0.2.1 · 2026-11-27
+# Verification · Kotoba v0.2.2 · 2026-11-28
 
-Verified on Windows with Node.js 24.18.0, npm 12.0.2 and installed Google Chrome. Unit/integration tests use fake IndexedDB. All Chrome journeys and inspection use fresh isolated contexts. Normal browser storage was never reset or populated with fixtures.
+Verified on Windows with Node.js 24.18.0, npm 12.0.2 and installed Google Chrome. Unit/integration tests use fake IndexedDB. Playwright and the inspection script use fresh isolated browser contexts. Normal user storage was never reset, read into fixtures or modified.
 
-## Completed checks
+## Final comprehensive pass
 
-| Check                                               | Result                                                                                   |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Clean Windows install, `npm.cmd ci`                 | Passed; lockfile retained; npm reported 0 vulnerabilities                                |
-| `npm.cmd test`                                      | 69 passed in 7 files                                                                     |
-| Strict TypeScript and Vite production build         | Passed                                                                                   |
-| `npm.cmd run test:e2e`                              | 28 passed, production app in installed Chrome                                            |
-| Focused Chrome rerun after final refinements        | 12 passed across experience and learning journeys                                        |
-| `node scripts/inspect-browser.mjs`                  | Passed; 18 route/viewport layout checks at 1440px and 390px                              |
-| Uncaught browser / console errors during inspection | None                                                                                     |
-| Horizontal document overflow                        | None in the 18 checked layouts; wide answer tables retain intentional internal scrolling |
-| Non-loopback requests with external traffic blocked | None                                                                                     |
-| Example CSV/XLSX generation                         | Passed; workbook includes optional Japanese-only author approval column                  |
-| Package, lockfile and visible app version           | 0.2.1                                                                                    |
-| `git diff --check`                                  | Passed                                                                                   |
+| Check | Result |
+| --- | --- |
+| Windows install, `npm.cmd ci --cache .npm-cache --no-audit --no-fund` | Passed; lockfile retained |
+| `npm.cmd test` | 84 passed in 9 files |
+| `npm.cmd run build` | Passed: strict TypeScript and Vite production build |
+| `npm.cmd run test:e2e` | 31 passed in 45.3 seconds, production app in installed Chrome |
+| `node scripts/inspect-browser.mjs` | Passed: 18 route/viewport layout checks at 1440px and 390px |
+| Uncaught browser / console errors during inspection | None |
+| Horizontal document overflow | None in the 18 inspected layouts or the new mobile import preview |
+| Non-loopback requests with external traffic blocked | None |
+| Package, lockfile and visible app version | 0.2.2 |
+| `git diff --check` | Passed |
 
-The complete browser pass preceded small visual refinements: disabling chart animation and suppressing practice-only retry wording on completed exam pairs. Matching attempt timing also resets between pairs. Contextual retries were then refined to use a different eligible authored sentence when available, with another focused snapshot/skill regression. Reading hints now use a meaning cue instead of the first kana, which could expose a one-kana answer. The final 69-test unit suite covers the controller changes, and the final production build includes all changes. Focused browser reruns cover the affected learning and interaction journeys; the broad browser suite was not repeatedly run after minor changes.
+Focused transfer regressions and three new Chrome journeys were run during implementation. One initial browser test used an exact button label that omitted its keyboard-help text; that selector was corrected. The final complete unit/build/browser pass includes every functional/layout refinement. No practice engine behavior was expanded.
 
-Build warnings are the existing upstream Zod annotation warnings. The dynamically imported ExcelJS bundle remains about 937 kB before compression; the main bundle is about 1,218 kB. WanaKana 5.3.1 is locally bundled and adds no runtime network dependency. npm reported an esbuild postinstall script blocked by its installation policy; the installed platform binary successfully completed all builds/tests. No breaking dependency downgrade was introduced.
+Build output retains the existing upstream Zod annotation warnings. The locally loaded ExcelJS bundle is 936.82 kB before compression; the additional ZIP/XML compatibility chunk is 126.32 kB (38.61 kB gzip); the main bundle is 1,224.95 kB. JSZip and Saxes were already ExcelJS dependencies and are now declared directly at the existing compatible versions. No spreadsheet-library replacement, breaking downgrade or remote runtime dependency was introduced. npm reported esbuild's postinstall script blocked by its installation policy; the installed platform binary completed builds/tests. This install omitted an audit request; no new audit result is claimed.
 
-## Statistics root causes and regression coverage
+## Vocabulary lifecycle and backup regressions
 
-The old `rate()` divided independent successes by every attempt, even when a retry, introduction, assisted answer or self-assessment was ineligible for its numerator. Mental recall additionally stored its required reveal as `result: revealed`/`reveal: true`; successful known ratings were therefore displayed as reveal failures. Retry scheduling also matched that reveal before considering the known assessment. `startSession()` persisted every temporary configuration into the ordinary defaults. Matching required a persistent feedback screen and manual advancement after each pair. Contextual meaning typing used Japanese-oriented instructions/input, and completion translations were only accessible as hints.
+Permanent deletion now removes the vocabulary library entry rather than repeatedly archiving it. Archive and Restore remain separate operations, including bulk controls. Confirmation explains sentence removal/detachment, retained attempts and historical vocabulary text, and termination of affected active sessions.
 
-Centralized revised definitions are covered by regression tests:
+Regression tests verify:
 
-- Independent accuracy = eligible unassisted initial checked successes / eligible unassisted initial checked answers, including incorrect answers. No eligible answers means **Not assessed**.
-- Recognition and the mapped recall dimensions use separate samples. Manual overrides, valid equivalents, introductions/follow-ups, self-assessments and corrective retries do not enter independent accuracy.
-- Corrective success = unassisted, non-equivalent checked corrective successes / corresponding checked corrective answers. Ten initial successes plus five corrective successes produce 100% independent accuracy and 100% corrective success.
-- Assisted checked performance has its own denominator. Skips, explicit reveals, introductions, overrides and equivalents are separate counts.
-- Mental full/partial/unknown rates divide each actual assessment outcome by completed self-assessments. The historical 15 known / 3 partial / 2 unknown fixture reports 75% / 15% / 10%, with no objective credit and no rewriting of historical records.
-- Difficulty evidence retains incorrect answers, skips/reveals, assistance and partial/unknown self-assessments. Weak selection and conservative status use that evidence separately, preventing improved accuracy denominators from promoting avoidance to Strong.
+- Deletion of an archived word with a real submitted answer; other vocabulary, sessions and attempts stay intact.
+- Removal of sentences targeting the deleted word, removal of orphaned legacy sentences, and detachment from shared sentence references without deleting another target's sentence.
+- Preserved question/answer/example snapshots and saved progress; affected active sessions become abandoned and reject subsequent submissions.
+- An interrupted matching round retains its whole immutable snapshot and other targets, without being rewritten into a one-pair round.
+- Full backup/restore after deletion, with retained attempts and no resurrected library entry. Missing historical declarations, older-format missing references, and active sessions with deleted targets are rejected.
+- Version 1 and 2 backups still validate and restore; version 3 explicitly represents deleted historical vocabulary. The Dexie schema remains version 3 with an optional session metadata field, requiring no destructive migration.
 
-Results, Home, History, vocabulary details, Statistics, charts and mistake review use the same classification/metric functions. Known mental recall avoids corrective repetition and recognition scaffolding without becoming objective mastery. Unknown/partial ratings can schedule delayed bounded retrieval. Missed practice covers the selected IDs and prefers the failed exercise/skill, with typing fallback if authored context or recognition is unavailable.
+Overall attempt statistics retain historical evidence, including archived/deleted words. Current active vocabulary, pack counts, rankings and practice eligibility use the surviving library. This behavior is documented in the interface and README.
 
-## Practice interaction verification
+## Import regressions and actual large-workbook journeys
 
-The eight new Chrome journeys verify:
+Unit/integration coverage verifies bulk overwrite/skip/separate creation; new and invalid rows remain unaffected by bulk duplicate actions. A single candidate is automatically linked; ambiguous candidates remain unresolved until individually selected or imported separately. Planned counts follow chosen actions, and unresolved rows block confirmation.
 
-- Introduction readings visible by default; ordinary readings hidden, current-question reveal by Alt+R, persistence over reload, reset at the next question, and reading-assistance metadata.
-- WanaKana live hiragana/uppercase katakana, pending n finalized before validation, doubled consonants, cursor position, middle edits, Backspace/Delete, selected replacement, real clipboard paste, toggle persistence and separate input categories. English and contextual meaning answers keep normal spaces and do not convert.
-- Native composition events do not transliterate, submit or advance; repeated Enter does not submit. Existing accepted-answer and kanji policies remain intact.
-- Matching completes exclusively by selecting cards, including an incorrect attempt and correction, with no confirmation screen. Counts, distractor attribution, retry provenance and completed pairs survive reload.
-- Immediate matching exam mistakes retain incorrect styling and never become green merely because the target was resolved. Deferred matching uses neutral submitted cards and identical automatic progression for right/wrong answers; used English cards are tracked independently from the correct answer links.
-- Mental reveal via both Enter and Space, direct advancement after ratings, meaningful self-assessed results, and matching presentation on Home, History and Statistics. Missed practice includes partial/unknown words.
-- Protected reading assessments have no reading assistance, hidden solutions, neutral saved feedback and no correctness-dependent auto-advance timer.
-- Normal completion translations are context rather than hints. Japanese-only generation rejects sentences without explicit author approval; an authored approved sentence can be completed, and the variant is saved with the attempt.
-- Explicit Quick Practice preference saves persist, while individual exercise launches and exams leave them intact.
-- Every existing exercise renderer is exercised in the real production app, including contextual meaning and scaffolded completion. Choice uses number keys, typing uses Enter, and Enter/Space advance feedback.
+Overwrite preserves stable ID, creation date, immutable history and existing pack memberships, adds incoming pack memberships, and restores archived entries by default. The explicit keep-archived option is tested. Skip changes none of the existing vocabulary content, memberships or archive state. Incoming sentence references remap transactionally for overwrite, linked skip and separate creation. Unresolved/invalid references roll back words, packs and sentences together.
 
-The retained original journeys also pass: vocabulary/pack CRUD, Unicode CSV/XLSX import/export, backup/reset/restore in isolated contexts, interrupted sessions, manual overrides, navigation abandonment, voluntary finish, distinct deferred assessments, and bounded 5,000-word/50,000-attempt rendering/search.
+The new Chrome journeys use explicitly synthetic data and real file upload/import controls:
 
-Unit/integration coverage additionally verifies Dexie v1/v2-to-v3 migration preserving word IDs, active session snapshots and historical mental attempts; v1/v2 full-backup compatibility; formula rejection and transactional transfer; explicit Japanese-only spreadsheet boolean validation; duplicate-resolution reference remapping; weak-dimension selection; duplicate/stale submission rejection; automatic matching completion; alternate authored-sentence retries preserving original snapshots and the failed skill; and separate introduction follow-up provenance.
+1. Import existing vocabulary, submit an actual practice answer and archive its word. Import a 220-word/220-sentence contextual workbook with ten duplicate rows, including an archived entry and a two-candidate ambiguity. Bulk overwrite, filter unresolved rows, explicitly choose the ambiguous candidate, and override one row to Skip. Verify 210 new entries, nine overwrites, one skip, preserved history/packs, restored archive state, and all ten remapped contextual targets. Verify the imported pack's actual 219 active memberships. Permanently delete the practiced archived word, then download and restore its full backup while retaining its attempts and snapshots.
+2. Bulk skip two archived duplicates during another 220-row contextual import. Verify unchanged existing words, all 220 imported sentences and mapped targets, then bulk restore and permanently delete the two selected words. Restore the resulting backup and verify 218 surviving words/sentences and the active Statistics count.
+3. Resolve an ambiguous row by creating a separate entry and verify that its sentence points to the new vocabulary ID.
 
-## Visual inspection
+Desktop/mobile import screenshots and deletion statistics screenshots were reviewed. Bulk controls wrap, the archive option and filter use separate labeled rows, and wide preview tables scroll internally. Preview renders at most 50 rows at a time. The retained 28 existing journeys also pass, including interrupted practice, input/IME behavior, protected assessments, sentence authoring, CSV/XLSX round trips, backups, and the isolated 5,000-word/50,000-attempt collection.
 
-Reviewed screenshots include matching with a completed pair, mobile kana input, reading feedback, mobile mental results, desktop/mobile Statistics, settings, sentence authoring/preview and assessment setup. The screenshot inspection checks 18 route/viewport combinations. Charts now render immediately, including under reduced-motion preferences.
+## Excel compatibility investigation
 
-Reproduce with `node scripts/inspect-browser.mjs` while the production app is served on http://127.0.0.1:4173. It writes screenshots and `artifacts/browser-checks.json`, with empty errors/consoleErrors/externalRequests arrays in this run. Journeys also write screenshots under `test-results` when captured; Playwright clears that directory for each run. The final reading-hint/input journey passed separately after the 12-journey rerun. All artifacts/reports remain local and excluded from Git. The port remains fixed; launching a second server correctly failed rather than changing the origin or stopping the existing server.
+ExcelJS 4.4's workbook transform compares literal `workbook`/`sheets` names and constructs its model on the literal closing `workbook` tag. A valid namespace-prefixed workbook does not construct that model; the next access throws the reported `Cannot read properties of undefined (reading 'sheets')`. Prefixing worksheets can fail earlier at `sheetNo`. This is reproduced against unadapted ExcelJS in the regression suite, then the same file successfully imports through the adapter. See the [upstream namespace report](https://github.com/exceljs/exceljs/issues/1437).
 
-## Measured performance
+The adapter parses actual namespace URIs and canonicalizes recognized XML names before ExcelJS loads the workbook. Literal cell text, Unicode, entities, foreign namespace scopes and relationship-prefix collisions are preserved; DTDs and formula cells remain rejected. Corrupt/unreadable/encrypted workbook parsing receives an actionable .xlsx/CSV message, while missing-sheet and row/formula errors retain specific messages.
 
-The v0.2.1 benchmark used 5,000 explicitly synthetic words and 50,000 historical attempts, kept entirely in memory. The manual 12-question mix excludes introductory cards. This run measured:
+Compatibility tests include:
 
-| Operation                    |   v0.2.1 |
-| ---------------------------- | -------: |
-| Mixed pool selection         |  0.67 ms |
-| Grouped all-word analytics   | 69.46 ms |
-| Generate 12 manual questions | 93.48 ms |
+- ExcelJS-generated workbooks, with a separate regression for formula rejection in prefixed sheets.
+- The untouched upstream openpyxl 3.1 workbook from [ExcelJS issue 2663](https://github.com/exceljs/exceljs/issues/2663), verifying its original sheet names, inline-string cell and absolute worksheet relationships. Fixture provenance and SHA-256 are in `src/transfer/fixtures/README.md`.
+- A 220-word contextual derivative populated with JavaScript ZIP/XML edits while retaining that openpyxl-produced container, styles, inline-string representation and relationships; it is never resaved through ExcelJS. Both ordinary and namespace-prefixed derivatives are imported in Chrome. No Python is executed or added to the application.
 
-Raw output is `artifacts/performance-v021.json`. These are single local measurements, not controlled averages or general performance guarantees. The production Chrome large-collection journey also passed bounded rendering, exact search and the real 50,000-attempt denominator; no new browser latency comparison is claimed.
+The user's original failed workbook was not attached, so its exact internal cause cannot be independently confirmed. The reported exception is reproduced with a valid namespace variation and fixed, and standard openpyxl layout compatibility is independently covered. This is not a claim that every third-party Excel feature is supported.
 
-Historical measurements from the previous milestone remain useful context: v0.1 selection/analytics/generation measured 2,404.41 / 2,374.01 / 150,688.82 ms; v0.2.0 measured 0.51 / 45.09 / 93.28 ms. The new analytics include the additional difficulty and self-assessment breakdowns. These historical timings are not fresh v0.2.1 results.
+## Measured performance and artifacts
 
-To reproduce the current memory-only benchmark:
+The existing memory-only synthetic benchmark uses 5,000 words and 50,000 attempts. This v0.2.2 run measured pool selection **0.62 ms**, grouped word analytics **76.09 ms**, and generation of 12 manual questions **106.80 ms**. Raw local output is `artifacts/performance-v022.json`. These are single local observations, collected while browser verification was running, not controlled averages or a claimed performance improvement. Synthetic attempts never enter normal user storage.
+
+Reproduce with:
 
 ```powershell
-$env:KOTOBA_BENCHMARK = 'v021'
+$env:KOTOBA_BENCHMARK = 'v022'
 npm.cmd test -- src/performance.test.ts
 ```
 
+Browser inspection writes screenshots and `artifacts/browser-checks.json`. Import journeys write screenshots under `test-results`; Playwright refreshes that directory for each run. Artifacts, generated reports, personal data and browser profiles remain excluded from Git. The tiny upstream workbook is an intentional source test fixture, documented separately from generated artifacts.
+
 ## Remaining limitations
 
-- Native IME verification uses browser composition events, not every physical Windows IME implementation.
-- Built-in input intentionally produces kana, not kanji; written-form requirements still need the system IME or an explicitly accepted variant.
-- Japanese-only disambiguation and valid conjugations require author review. No fuzzy matching or grammar inference is used. The supplied eat/drink examples intentionally rely on their translations.
-- Old history cannot reconstruct unrecorded reading assistance or other missing provenance. Recorded historical self-assessments are interpreted without inventing automatic correctness; old snapshots/outcomes are preserved.
-- XLSX parsing and backup validation remain on the main thread; unusually large files can pause the interface. Existing 10 MB/10,000-row import and 50 MB restore limits remain.
-- Very long unlimited sessions retain growing snapshots for resumability. Browser storage remains single-device and browser-controlled; separate full backups are still recommended.
-- Adaptive weighting, difficulty thresholds and delayed retries are transparent engineering hypotheses, not a validated memory model or time-based scheduling system.
+- Permanent deletion removes library entries and relevant live sentence links, while deliberately retaining historical vocabulary text/attempts in sessions and backups. It is not an erasure of all historical text.
+- Version 3 full backups require v0.2.2 or newer; old version 1/2 backups remain readable.
+- XLSX parsing, XML normalization and backup validation run on the main thread. Large files can pause the interface; existing 10 MB/10,000-row import and 50 MB restore limits remain.
+- Compatibility covers ordinary tabular vocabulary/context workbooks; encrypted workbooks and formulas are unsupported. The original reported file was unavailable for direct verification.
+- Native IME coverage uses composition-event automation, not every physical Windows IME. Japanese-only disambiguation and accepted conjugations still require explicit authoring.
+- Very long unlimited sessions retain growing historical snapshots. Browser storage remains local and browser-controlled; separate full backups are still needed.

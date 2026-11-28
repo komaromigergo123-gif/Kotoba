@@ -1025,6 +1025,9 @@ fieldset {
 .import-preview {
   max-height: 300px;
 }
+.import-actions {
+  flex-wrap: wrap;
+}
 .import-preview select {
   font-size: 12px;
 }

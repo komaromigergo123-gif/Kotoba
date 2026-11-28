@@ -380,7 +380,8 @@ describe('authored context, transfer, migration and assessments', () => {
       await db.packs.put({ id: `starter-${tag}`, name: tag, description: '', starter: true });
     await installContextExamples();
     const b = await createBackup();
-    expect(b.version).toBe(2);
+    expect(b.version).toBe(3);
+    expect(validateBackup({ ...b, version: 2 }).words).toHaveLength(b.words.length);
     expect(validateBackup({ ...b, version: 1 }).words).toHaveLength(b.words.length);
     await expect(restoreBackup({ ...b, version: 9 })).rejects.toThrow();
     expect(await db.words.count()).toBe(63);

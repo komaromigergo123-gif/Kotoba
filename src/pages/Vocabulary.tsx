@@ -3,7 +3,7 @@ import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { now, uid, wordSchema, type Word } from '../domain/models';
-import { db, saveWord, deleteWord } from '../db/database';
+import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { wordMetrics, percent, outcomeLabel, objectiveEvidence } from '../analytics/metrics';
 import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
@@ -13,6 +13,8 @@ const lines = (s: string) =>
     .split('\n')
     .map((v) => v.trim())
     .filter(Boolean);
+const deletionConfirmation = (label: string) =>
+  `Permanently delete ${label}? This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }) {
   const { packs, run } = useApp();
   const [selected, setSelected] = useState(word?.packIds ?? []);
@@ -313,15 +315,37 @@ export function VocabularyPage() {
             onClick={() => {
               if (confirm(`Archive ${selected.length} selected words?`))
                 void run(async () => {
-                  await db.words
-                    .where('id')
-                    .anyOf(selected)
-                    .modify({ archived: true, updatedAt: now() });
+                  await archiveWords(selected);
                   setSelected([]);
                 });
             }}
           >
             Archive selected
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              run(async () => {
+                await archiveWords(selected, false);
+                setSelected([]);
+                notify('Selected vocabulary restored.');
+              })
+            }
+          >
+            Restore selected
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => {
+              if (confirm(deletionConfirmation(`${selected.length} selected words`)))
+                void run(async () => {
+                  await deleteWords(selected);
+                  setSelected([]);
+                  notify('Selected vocabulary permanently deleted. Historical results retained.');
+                });
+            }}
+          >
+            Permanently delete selected
           </Button>
           <Button variant="ghost" onClick={() => setSelected([])}>
             Clear
@@ -402,23 +426,25 @@ export function VocabularyPage() {
                             <Pencil size={16} />
                           </button>
                           <button
-                            aria-label={`${w.archived ? 'Unarchive' : 'Archive'} ${w.japanese}`}
+                            aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
                             onClick={() => {
-                              if (confirm(`${w.archived ? 'Unarchive' : 'Archive'} ${w.japanese}?`))
-                                void run(() => saveWord({ ...w, archived: !w.archived }));
+                              if (confirm(`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`))
+                                void run(() => archiveWords([w.id], !w.archived));
                             }}
                           >
                             <Archive size={16} />
                           </button>
                           <button
-                            aria-label={`Delete ${w.japanese}`}
+                            aria-label={`Permanently delete ${w.japanese}`}
                             onClick={() => {
-                              if (
-                                confirm(
-                                  `Delete ${w.japanese}? Words with practice history will be archived to preserve results.`,
-                                )
-                              )
-                                void run(() => deleteWord(w.id));
+                              if (confirm(deletionConfirmation(w.japanese)))
+                                void run(async () => {
+                                  await deleteWord(w.id);
+                                  setSelected((ids) => ids.filter((id) => id !== w.id));
+                                  notify(
+                                    'Vocabulary permanently deleted. Historical results retained.',
+                                  );
+                                });
                             }}
                           >
                             <Trash2 size={16} />

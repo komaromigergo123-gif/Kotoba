@@ -34,6 +34,10 @@ Meaning-in-context exercises display the full Japanese sentence and identified t
 
 Legacy sentences without contextual target fields remain readable/exportable but are not automatically turned into exercises. Use the app editor to complete their authoring. Sentences-only imports may leave the Vocabulary worksheet empty if all references already exist locally.
 
-When a vocabulary row updates an explicitly chosen duplicate, both sentence reference fields are remapped to the retained ID. Skipping a new referenced vocabulary row without an existing resolved target fails transactionally. Preview and explicitly resolve all duplicates before import. Keep source IDs in future exports.
+Bulk overwrite, skip and separate-creation decisions all remap both sentence reference fields to the resolved destination ID. A single existing candidate is linked automatically. Multiple plausible candidates require an individual target selection for overwrite or skip; the app never silently selects the first. Individual actions can override a bulk decision, and duplicate/unresolved filters help review large files. Skipping a new referenced vocabulary row without an existing resolved target fails transactionally.
+
+Overwrite keeps the retained ID, creation date, history and existing pack memberships, adds incoming packs and restores archived entries by default. An explicit preview checkbox can keep overwritten entries archived. Skip changes none of the existing word's content, memberships or archive state, but incoming sentences can reference that word. Contextual exercises targeting a skipped archived word remain unavailable until it is restored. Candidate menus show archive status and preview explains this effect. Keep retained IDs in future exports.
+
+Standard ExcelJS and openpyxl workbook layouts are accepted, including inline strings and absolute worksheet relationship paths. Namespace-prefixed SpreadsheetML is normalized locally before ExcelJS reads it; no manual XML repairs or spreadsheet resave is needed. Formulas remain rejected, including in namespaced worksheets.
 
 The generated examples/vocabulary.xlsx demonstrates both 水 and conjugated 食べる targets. The downloadable template includes all current headers and instructions.
