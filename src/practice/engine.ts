@@ -4,6 +4,7 @@ import {
   uid,
   japanese,
   configSchema,
+  exampleSchema,
   type Config,
   type Word,
   type Attempt,
@@ -13,13 +14,22 @@ import {
   type ExerciseId,
 } from '../domain/models';
 import { groupAttempts, metricsByWord, wordMetrics, rate, difficulty } from '../analytics/metrics';
+import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
 import { registry, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 
-export function selectPool(words: Word[], attempts: Attempt[], config: Config) {
+export function selectPool(
+  words: Word[],
+  attempts: Attempt[],
+  config: Config,
+  savedMetrics?: ReturnType<typeof metricsByWord>,
+) {
   const metrics =
-    config.selection === 'weak' || config.weakSkill
-      ? metricsByWord(attempts)
+    config.selection === 'weak' ||
+    config.selection === 'familiar' ||
+    config.selection === 'unfamiliar' ||
+    config.weakSkill
+      ? (savedMetrics ?? metricsByWord(attempts))
       : new Map<string, ReturnType<typeof wordMetrics>>();
   const practiced =
     config.selection === 'unpracticed'
@@ -44,7 +54,13 @@ export function selectPool(words: Word[], attempts: Attempt[], config: Config) {
       ? !practiced.has(w.id)
       : config.selection === 'weak'
         ? !!m?.weak
-        : true;
+        : config.selection === 'familiar'
+          ? w.familiarity === 'familiar' ||
+            m?.objectives[config.objective ?? 'balanced'].label === 'Familiar' ||
+            m?.objectives[config.objective ?? 'balanced'].label === 'Strong evidence'
+          : config.selection === 'unfamiliar'
+            ? w.familiarity === 'unfamiliar' || (!m?.count && w.familiarity !== 'familiar')
+            : true;
   });
 }
 export interface GenerationEvidence {
@@ -53,42 +69,34 @@ export interface GenerationEvidence {
   answerWords?: Word[];
   covered?: string[];
 }
-export function adaptiveExercise(_w: Word, ids: ExerciseId[], config: Config, attempts: Attempt[]) {
-  const m = wordMetrics(attempts);
-  if (config.weakSkill) {
-    const requested = ids.find(
-      (id) => id !== 'introduction' && registry[id].skill === config.weakSkill,
-    );
-    if (requested) return requested;
-  }
-  if (!attempts.length && ids.includes('introduction')) return 'introduction';
-  const known = attempts.some((a) => a.known || a.assessment === 'knew');
-  const recognition = attempts.some(
-    (a) => a.skill === 'recognition' && a.result === 'correct' && !a.equivalent,
+export const adaptiveExercise = chooseAdaptive;
+export function exerciseEligible(
+  id: ExerciseId,
+  w: Word,
+  pool: Word[],
+  config: Config,
+  examples: Example[],
+) {
+  return (
+    !(
+      config.mode === 'exam' &&
+      config.feedbackMode === 'deferred' &&
+      ['mental', 'introduction'].includes(id)
+    ) &&
+    (config.mode !== 'assessment' ||
+      (config.assessmentKind === 'self-assessed'
+        ? id === 'mental'
+        : !['mental', 'introduction'].includes(id))) &&
+    !(
+      id === 'mental' &&
+      (config.preferredRecallDirections?.[w.id] ?? config.mentalDirection) === 'reading' &&
+      !registry.reading.eligible(w, pool)
+    ) &&
+    (!['sentence-completion', 'sentence-choice'].includes(id) ||
+      config.contextualVariant !== 'japanese-only' ||
+      examples.some((e) => e.japaneseOnly && registry[id].eligible(w, pool, [e]))) &&
+    registry[id].eligible(w, pool, examples)
   );
-  const priorities: ExerciseId[] =
-    config.objective === 'production'
-      ? ['en-ja-type', 'sentence-completion', 'reading', 'ja-en-type', 'context-meaning']
-      : config.objective === 'comprehension'
-        ? ['ja-en-type', 'context-meaning', 'reading', 'sentence-completion', 'en-ja-type']
-        : ['ja-en-type', 'en-ja-type', 'reading', 'context-meaning', 'sentence-completion'];
-  if (
-    !known &&
-    !recognition &&
-    !attempts.some((a) => a.result === 'correct' && !a.equivalent) &&
-    ids.includes('ja-en-choice')
-  )
-    return 'ja-en-choice';
-  const recall = priorities.filter((id) => ids.includes(id));
-  if (config.weakSkill) {
-    const requested = recall.find((id) => registry[id].skill === config.weakSkill);
-    if (requested) return requested;
-  }
-  // Prefer weak or untested dimensions; objective order breaks equal scores.
-  recall.sort(
-    (a, b) => (rate(m.bySkill[registry[a].skill]) ?? 0) - (rate(m.bySkill[registry[b].skill]) ?? 0),
-  );
-  return recall[0] ?? ids.find((id) => id !== 'introduction') ?? ids[0];
 }
 export function generateQuestions(
   pool: Word[],
@@ -113,23 +121,8 @@ export function generateQuestions(
     }
   const groups = groupAttempts(evidence.attempts ?? []);
   const metrics = metricsByWord(evidence.attempts ?? []);
-  const adaptive = config.adaptive && config.mode !== 'assessment';
-  const requested: ExerciseId[] = (
-    adaptive
-      ? [
-          ...new Set<ExerciseId>([
-            ...config.exercises,
-            'introduction',
-            'ja-en-choice',
-            'ja-en-type',
-            'en-ja-type',
-            'reading',
-            'context-meaning',
-            'sentence-completion',
-          ]),
-        ]
-      : config.exercises
-  ).filter(
+  const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
+  const requested = permittedExercises(config).filter(
     (id) =>
       !(
         config.mode === 'exam' &&
@@ -141,15 +134,8 @@ export function generateQuestions(
   const eligible = new Map(
     pool.map((w) => [
       w.id,
-      requested.filter(
-        (id) =>
-          (!assessment || !['mental', 'introduction'].includes(id)) &&
-          (!['sentence-completion', 'sentence-choice'].includes(id) ||
-            config.contextualVariant !== 'japanese-only' ||
-            (examplesByWord.get(w.id) ?? []).some(
-              (e) => e.japaneseOnly && registry[id].eligible(w, pool, [e]),
-            )) &&
-          registry[id].eligible(w, pool, examplesByWord.get(w.id) ?? []),
+      requested.filter((id) =>
+        exerciseEligible(id, w, pool, config, examplesByWord.get(w.id) ?? []),
       ),
     ]),
   );
@@ -184,7 +170,7 @@ export function generateQuestions(
         .filter((w) => !covered.has(w.id))
         .map((w) => {
           const m = metrics.get(w.id);
-          const weight = config.selection === 'mixed' ? (m?.weak ? 3 : !m ? 2 : 1) : 1;
+          const weight = vocabularyWeight(w, m, config);
           return { w, priority: -Math.log(Math.max(Number.MIN_VALUE, rng())) / weight };
         })
         .sort((a, b) => a.priority - b.priority)
@@ -208,15 +194,46 @@ export function generateQuestions(
           ? fallback
           : ids[0]
       : adaptive
-        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [])
+        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [], rng)
         : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
       const alternatives = ids.filter(
         (candidate) => candidate !== id && candidate !== 'introduction',
       );
       if (alternatives.length)
-        id = adaptiveExercise(w, alternatives, config, groups.get(w.id) ?? []);
+        id = adaptiveExercise(w, alternatives, config, groups.get(w.id) ?? [], rng);
     }
+    let questionConfig =
+      id === 'mental' && config.preferredRecallDirections?.[w.id]
+        ? { ...config, mentalDirection: config.preferredRecallDirections[w.id] }
+        : config;
+    if (
+      adaptive &&
+      ['ja-en-type', 'en-ja-type', 'reading'].includes(id) &&
+      (config.retrieval === 'mental' || (config.retrieval === 'mixed' && rng() < 0.5))
+    ) {
+      questionConfig = {
+        ...config,
+        mentalDirection:
+          id === 'en-ja-type' ? 'production' : id === 'reading' ? 'reading' : 'meaning',
+      };
+      id = 'mental';
+    }
+    const last = questions.at(-1);
+    if (
+      adaptive &&
+      id === 'mental' &&
+      config.retrieval !== 'mental' &&
+      last?.exercise === 'mental' &&
+      last.targets[0].id === w.id &&
+      last.recallDirection === questionConfig.mentalDirection
+    )
+      id =
+        questionConfig.mentalDirection === 'production'
+          ? 'en-ja-type'
+          : questionConfig.mentalDirection === 'reading'
+            ? 'reading'
+            : 'ja-en-type';
     let limit = Math.min(6, count - total);
     if (id === 'matching' && count - total - limit === 1) limit--;
     const matchingPool = [w, ...queue];
@@ -228,11 +245,12 @@ export function generateQuestions(
       w,
       id === 'matching'
         ? matchingPool
-        : id === 'en-ja-type'
+        : id === 'en-ja-type' ||
+            (id === 'mental' && questionConfig.mentalDirection === 'production')
           ? (evidence.answerWords ?? pool)
           : pool,
       rng,
-      config,
+      questionConfig,
       limit,
       wordExamples,
     );
@@ -257,7 +275,8 @@ export function generateQuestions(
       );
     q.phase = id === 'introduction' ? 'introduction' : 'initial';
     if (id === 'introduction') introduced.add(w.id);
-    if (!q.example && id !== 'matching') q.example = structuredClone(wordExamples[0]);
+    if (!q.example && id !== 'matching')
+      q.example = structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
     questions.push(q);
     for (const target of q.targets) covered.add(target.id);
     const used = new Set(q.targets.map((t) => t.id));
@@ -273,6 +292,11 @@ export async function startSession(input: Config, persistPreferences = false) {
     config = {
       ...config,
       adaptive: false,
+      feedbackMode: config.feedbackMode ?? 'deferred',
+      exercises:
+        config.assessmentKind === 'self-assessed'
+          ? ['mental']
+          : config.exercises.filter((id) => !['mental', 'introduction'].includes(id)),
       unlimited: false,
       maxRetries: 0,
       furigana: false,
@@ -313,7 +337,7 @@ export async function startSession(input: Config, persistPreferences = false) {
       !config.weakSkill
     )
       await db.settings.update('user', {
-        config: { ...config, preferredExercises: undefined },
+        config: { ...config, preferredExercises: undefined, preferredRecallDirections: undefined },
       });
   });
   return session;
@@ -379,7 +403,8 @@ export async function submitAnswer(
       vocabularyId: targetId,
       questionId: q.id,
       exercise: q.exercise,
-      variant: q.exercise,
+      variant: q.recallDirection ? `mental-${q.recallDirection}` : q.exercise,
+      recallDirection: q.recallDirection,
       skill: q.skill,
       prompt: q.exercise === 'matching' ? target.japanese : q.prompt,
       expected: q.exercise === 'matching' ? target.meanings : q.expected,
@@ -424,8 +449,17 @@ export async function submitAnswer(
         ? [...s.resolved, targetId]
         : s.resolved;
     let questions = s.questions;
+    const initialTargets = questions
+      .filter((question) => question.phase !== 'corrective' && question.phase !== 'followup')
+      .reduce((n, question) => n + question.targets.length, 0);
+    const addedTargets = questions
+      .filter((question) => question.phase === 'corrective' || question.phase === 'followup')
+      .reduce((n, question) => n + question.targets.length, 0);
+    // A shared finite addition budget includes introduction follow-ups and correction.
+    const additionAvailable = addedTargets < Math.ceil(initialTargets / 4);
     if (
       q.exercise === 'introduction' &&
+      additionAvailable &&
       s.config.adaptive &&
       (!s.config.mode || s.config.mode === 'practice')
     ) {
@@ -443,7 +477,14 @@ export async function submitAnswer(
               ? 'en-ja-type'
               : 'ja-en-type'
             : 'ja-en-choice';
-        const followup = registry[id].generate(target, pool, seeded(s.seed + s.index), s.config, 1);
+        const mental = s.config.retrieval === 'mental';
+        const followup = registry[mental ? 'mental' : id].generate(
+          target,
+          pool,
+          seeded(s.seed + s.index),
+          { ...s.config, mentalDirection: id === 'en-ja-type' ? 'production' : 'meaning' },
+          1,
+        );
         followup.example = structuredClone(q.example);
         followup.phase = 'followup';
         followup.retryOf = q.id;
@@ -453,6 +494,7 @@ export async function submitAnswer(
     const retryable = s.config.mode === 'practice' || !s.config.mode;
     if (
       retryable &&
+      additionAvailable &&
       q.exercise !== 'matching' &&
       q.exercise !== 'introduction' &&
       difficulty(attempt) &&
@@ -560,17 +602,7 @@ async function advanceSaved(s: Session) {
           ...new Map(questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values(),
         ];
         const examples = await db.examples.where('vocabularyIds').equals(target.id).toArray();
-        const ids = [
-          ...new Set<ExerciseId>([
-            ...s.config.exercises,
-            'ja-en-choice',
-            'ja-en-type',
-            'en-ja-type',
-            'reading',
-            'context-meaning',
-            'sentence-completion',
-          ]),
-        ].filter(
+        const ids = permittedExercises(s.config).filter(
           (id) =>
             id !== 'matching' &&
             id !== 'introduction' &&
@@ -579,15 +611,38 @@ async function advanceSaved(s: Session) {
               examples.some((e) => e.japaneseOnly && registry[id].eligible(target, pool, [e]))) &&
             registry[id].eligible(target, pool, examples),
         );
-        const chosen = adaptiveExercise(target, ids, s.config, history);
-        if (chosen && chosen !== next.exercise) {
+        let chosen = ids.length
+          ? adaptiveExercise(target, ids, s.config, history, seeded(s.seed + s.index + 1))
+          : undefined;
+        let nextConfig = s.config;
+        if (
+          chosen &&
+          ['ja-en-type', 'en-ja-type', 'reading'].includes(chosen) &&
+          (s.config.retrieval === 'mental' ||
+            (s.config.retrieval === 'mixed' && seeded(s.seed + s.index + 2)() < 0.5))
+        ) {
+          nextConfig = {
+            ...s.config,
+            mentalDirection:
+              chosen === 'en-ja-type' ? 'production' : chosen === 'reading' ? 'reading' : 'meaning',
+          };
+          chosen = 'mental';
+        }
+        if (
+          chosen &&
+          (chosen !== next.exercise ||
+            (chosen === 'mental' && nextConfig.mentalDirection !== next.recallDirection))
+        ) {
           const words =
-            chosen === 'en-ja-type' ? (await db.words.toArray()).filter((w) => !w.archived) : pool;
+            chosen === 'en-ja-type' ||
+            (chosen === 'mental' && nextConfig.mentalDirection === 'production')
+              ? (await db.words.toArray()).filter((w) => !w.archived)
+              : pool;
           const replacement = registry[chosen].generate(
             target,
             words,
             seeded(s.seed + s.index + 1),
-            s.config,
+            nextConfig,
             1,
             examples,
           );
@@ -680,8 +735,12 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
   const missed = attempts.filter(difficulty);
   const wordIds = [...new Set(missed.map((a) => a.vocabularyId))];
   const preferredExercises: Record<string, ExerciseId> = {};
-  for (const a of missed)
+  const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
+  for (const a of missed) {
     preferredExercises[a.vocabularyId] = a.exercise === 'matching' ? 'ja-en-choice' : a.exercise;
+    if (a.exercise === 'mental')
+      preferredRecallDirections[a.vocabularyId] = a.recallDirection ?? 'meaning';
+  }
   return {
     ...base,
     selection: 'random',
@@ -696,6 +755,7 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
       ...new Set<ExerciseId>([...Object.values(preferredExercises), 'ja-en-type', 'en-ja-type']),
     ],
     preferredExercises,
+    preferredRecallDirections,
     count: Math.max(1, wordIds.length),
   };
 }
@@ -703,18 +763,63 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
   await db.sessions.update(id, { status, endedAt: now() });
 }
 export async function acceptManually(sessionId: string, alternative?: string) {
-  await db.transaction('rw', [db.sessions, db.attempts, db.words], async () => {
+  await db.transaction('rw', [db.sessions, db.attempts, db.words, db.examples], async () => {
     const s = await db.sessions.get(sessionId);
     const a = s?.feedback;
-    if (!s || !a || a.result !== 'incorrect') return;
+    if (!s || !a || a.result !== 'incorrect' || s.status !== 'active') return;
+    const q = s.questions[s.index];
+    if (
+      !['ja-en-type', 'en-ja-type', 'reading', 'context-meaning', 'sentence-completion'].includes(
+        a.exercise,
+      )
+    )
+      return;
     const updated = { ...a, result: 'manual' as const };
     await db.attempts.put(updated);
-    await db.sessions.update(s.id, { feedback: updated });
-    if (alternative?.trim() && a.exercise === 'ja-en-type') {
+    const questions = s.questions.filter(
+      (question, i) => i <= s.index || question.retryOf !== q.id,
+    );
+    await db.sessions.update(s.id, {
+      feedback: updated,
+      questions,
+      planned: questions.reduce((n, question) => n + question.targets.length, 0),
+    });
+    if (alternative?.trim() && alternative.trim() === a.answer.trim()) {
+      const value = alternative.trim();
+      if (a.exercise === 'context-meaning' || a.exercise === 'sentence-completion') {
+        const example = q.example?.id ? await db.examples.get(q.example.id) : undefined;
+        // Do not apply a historical prompt's acceptance to a sentence edited since generation.
+        if (!example || JSON.stringify(example) !== JSON.stringify(q.example))
+          throw new Error(
+            'This example changed during practice. Edit its accepted answers on the Sentences page.',
+          );
+        const changes =
+          a.exercise === 'context-meaning'
+            ? { contextMeanings: [...new Set([...(example.contextMeanings ?? []), value])] }
+            : {
+                segments: example.segments.map((segment) =>
+                  segment.blank
+                    ? {
+                        ...segment,
+                        acceptedAnswers: [...new Set([...segment.acceptedAnswers, value])],
+                      }
+                    : segment,
+                ),
+                distractors: example.distractors?.filter(
+                  (d) => japanese(d, true) !== japanese(value, true),
+                ),
+              };
+        await db.examples.put(exampleSchema.parse({ ...example, ...changes }));
+        return;
+      }
       const w = await db.words.get(a.vocabularyId);
       if (w)
         await db.words.update(w.id, {
-          meanings: [...new Set([...w.meanings, alternative.trim()])],
+          ...(a.exercise === 'ja-en-type'
+            ? { meanings: [...new Set([...w.meanings, value])] }
+            : a.exercise === 'reading'
+              ? { readings: [...new Set([...w.readings, value])] }
+              : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
           updatedAt: now(),
         });
     }

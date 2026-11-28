@@ -6,6 +6,8 @@ async function starter(page: Page) {
 }
 async function typing(page: Page, count = 1) {
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   for (const label of await page.locator('.config-exercise').all()) {
     const name = await label.locator('h3').textContent();
     await label.getByRole('checkbox').setChecked(name === 'Meaning recall');

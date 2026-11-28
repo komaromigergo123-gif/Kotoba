@@ -32,15 +32,13 @@ const seedRow = (i: number, id = `existing-${i}`) => ({
 });
 async function openImport(page: Page, buffer: Buffer, name: string) {
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .getByLabel('Vocabulary import file')
-    .setInputFiles({
-      name,
-      buffer,
-      mimeType: name.endsWith('.xlsx')
-        ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-        : 'text/csv',
-    });
+  await page.getByLabel('Vocabulary import file').setInputFiles({
+    name,
+    buffer,
+    mimeType: name.endsWith('.xlsx')
+      ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      : 'text/csv',
+  });
 }
 async function importCsv(page: Page, rows: ReturnType<typeof seedRow>[]) {
   await openImport(page, Buffer.from(Papa.unparse(rows), 'utf8'), 'synthetic-seed.csv');
@@ -62,6 +60,8 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.goto('/vocabulary');
   await importCsv(page, [seedRow(0)]);
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   for (const option of await page.locator('.config-exercise').all())
     await option
       .getByRole('checkbox')
@@ -154,13 +154,11 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
   const backupBytes = await readFile((await (await downloadPromise).path())!);
-  await page
-    .getByLabel('Restore backup file')
-    .setInputFiles({
-      name: 'synthetic-history.json',
-      buffer: backupBytes,
-      mimeType: 'application/json',
-    });
+  await page.getByLabel('Restore backup file').setInputFiles({
+    name: 'synthetic-history.json',
+    buffer: backupBytes,
+    mimeType: 'application/json',
+  });
   await page.getByRole('button', { name: 'Replace data & restore', exact: true }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   expect(await readTable<Attempt>(page, 'attempts')).toEqual(history);
@@ -206,13 +204,11 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;
   expect(backup.version).toBe(3);
-  await page
-    .getByLabel('Restore backup file')
-    .setInputFiles({
-      name: 'synthetic-backup.json',
-      mimeType: 'application/json',
-      buffer: backupBytes,
-    });
+  await page.getByLabel('Restore backup file').setInputFiles({
+    name: 'synthetic-backup.json',
+    mimeType: 'application/json',
+    buffer: backupBytes,
+  });
   await page.getByRole('button', { name: 'Replace data & restore', exact: true }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   expect(await readTable<Word>(page, 'words')).toHaveLength(218);

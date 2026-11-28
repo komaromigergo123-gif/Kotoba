@@ -34,6 +34,7 @@ import {
   type Session,
 } from '../domain/models';
 import { startSession, missedPractice } from '../practice/engine';
+import { KnowledgeOverview } from '../components/KnowledgeOverview';
 export function StatisticsPage() {
   const { words, attempts, sessions, metrics, attemptsBySession, run } = useApp();
   const navigate = useNavigate();
@@ -99,6 +100,7 @@ export function StatisticsPage() {
         </div>
       </div>
       <SelfAssessmentSummary attempts={attempts} />
+      <KnowledgeOverview />
       <p className="muted">
         Attempt statistics include retained history for archived and permanently deleted vocabulary.
         Vocabulary counts and practice use the current active library.
@@ -252,10 +254,19 @@ export function StatisticsPage() {
           <div className="bottom-grid">
             {[
               ['Words to explore again', ranking.slice(0, 8)],
-              ['Your strongest connections', [...ranking].reverse().slice(0, 8)],
+              [
+                'Your strongest connections',
+                [...ranking]
+                  .reverse()
+                  .filter(({ m }) => m.status === 'Familiar' || m.status === 'Strong')
+                  .slice(0, 8),
+              ],
             ].map(([title, rows]) => (
               <section className="panel" key={String(title)}>
                 <h2>{String(title)}</h2>
+                {!(rows as typeof ranking).length && (
+                  <p className="muted">No words have enough supporting evidence yet.</p>
+                )}
                 {(rows as typeof ranking).map(({ w, m }) => (
                   <div className="review-row" key={w.id}>
                     <span lang="ja">
@@ -290,11 +301,11 @@ export function StatisticsPage() {
         <p>
           Unpracticed: no attempts. Struggling: at least two difficulties and over 50% difficulty
           evidence. Familiar: at least 5 eligible initial checked answers and 75% accuracy, with at
-          most 25% difficulty evidence. Strong: at least 12 independent word/skill/session
-          observations, 85% accuracy, evidence from at least two skills, and at least 6
+          most 25% difficulty evidence. Strong: at least 6 independent word/skill/session
+          observations, 85% accuracy, evidence from at least two skills, and at least 4
           independently correct recall answers with 85% recall accuracy across at least three
-          sessions and 12 independent word/skill/session observations. Corrective retries,
-          equivalents and self-assessments never qualify. All other practiced words are Learning.
+          sessions. Corrective retries, equivalents and self-assessments never qualify. All other
+          practiced words are Learning.
         </p>
         <p>
           Weak Words selects words with at least two difficulties and over 25% difficulty evidence,

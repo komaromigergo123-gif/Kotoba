@@ -32,7 +32,7 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 - Submitted attempts and session progress must save atomically. Prevent duplicate submissions and preserve interrupted sessions. A matching target counts as one planned question; retries count as attempts. Never emit a one-pair matching round.
 - Sentence segmentation, blanks, accepted answers, and tiles must be explicit, never inferred using unreliable Japanese heuristics.
 - Sentence targets, surface forms, context meanings, blank answers and optional distractors are authored. Resolve every imported sentence reference through duplicate-resolution ID mappings transactionally. Keep v0.1 backups readable.
-- Confirm destructive actions. Archive referenced words. Deleting packs never deletes words. Validate imports/backups before mutation and use transactions to prevent partial changes.
+- Confirm destructive actions. Support separate archive/restore and explicit permanent vocabulary deletion. Permanent deletion removes library entries and relevant live sentence references, retains immutable attempts/snapshots and declares deleted historical IDs, and ends affected active sessions transactionally. Deleting packs never deletes words. Validate imports/backups before mutation and use transactions to prevent partial changes.
 - Treat imported content as text. Reject XLSX formula cells and keep CSV protection reversible. Preserve Unicode and multi-value round trips.
 
 ## Interface and verification
@@ -59,7 +59,11 @@ Follow these rules for this and all future implementation tasks. After completin
 
 Do not leave completed work uncommitted or unpushed. The user should not need to manually commit, push or synchronize completed development work.
 
-Use a concise commit subject describing the actual changes, rather than only a version number. Follow it with a detailed body summarizing new functionality, bug fixes, important architectural or behavioral changes, and verification results.
+Every commit subject must start with the applicable application version: `vX.Y.Z — Concise description of actual changes`. Documentation-only commits use the current application version. Never use only a version number or replace the version prefix with `fix:`/`feat:`. Do not rewrite published history to rename older commits. Follow the subject with a detailed body summarizing implemented functionality, corrected bugs, important behavioral decisions, data compatibility/migrations, verification results and known limitations where applicable. Run `git diff --check` before committing.
+
+- Keep objective weights, evidence classification and knowledge thresholds centralized and testable. Comprehension must not force production because it is untested; manual exercise and weak-skill restrictions remain authoritative.
+- Mental recall remains one family with meaning, Japanese production and reading directions. Preserve historical meaning-only mental attempts; never infer unrecorded assistance. Distinguish unassisted, reading-assisted, other-assisted and historically unknown self-assessment from checked evidence.
+- Familiarity markings are editable self-report after viewing answers, never retrieval attempts or mastery. Preserve markings on edits/overwrites and in full backups. Assessment comparisons require matched vocabulary, skill, renderer, prompt, accepted answers and policy; never equate different distributions.
 
 Use the existing branch and remote configuration. Never force-push, discard unrelated user changes or commit sensitive information. Reconcile conflicting remote changes safely. If authentication or permissions prevent pushing, request the necessary approval and clearly report the blocker.
 

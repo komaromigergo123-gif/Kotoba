@@ -1,16 +1,18 @@
 ﻿import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
 import { eligibleIndependent } from '../domain/models';
+import type { Objective } from '../domain/models';
 export const RULES = {
   window: 20,
   minFamiliar: 5,
-  minStrong: 12,
-  minRecall: 6,
+  minStrong: 6,
+  minRecall: 4,
   minRecallSessions: 3,
   strongAccuracy: 0.85,
   strugglingAccuracy: 0.5,
 };
 export type Status = 'Unpracticed' | 'Learning' | 'Struggling' | 'Familiar' | 'Strong';
 export function dimension(a: Attempt): Skill {
+  if (a.exercise === 'mental') return a.recallDirection ?? 'meaning';
   if (a.skill === 'recall')
     return a.exercise === 'ja-en-type'
       ? 'meaning'
@@ -68,7 +70,7 @@ export const assisted = (a: Attempt) =>
   a.exercise !== 'introduction' &&
   !!(a.hint || a.readingAssisted);
 export function difficulty(a: Attempt) {
-  if (a.assessment) return a.assessment !== 'knew';
+  if (a.assessment) return a.assessment !== 'knew' || !!(a.readingAssisted || a.hint);
   if (
     a.phase === 'introduction' ||
     a.exercise === 'introduction' ||
@@ -78,6 +80,16 @@ export function difficulty(a: Attempt) {
     return false;
   return (
     a.result === 'incorrect' || a.result === 'skipped' || a.result === 'revealed' || assisted(a)
+  );
+}
+// A successful meaning retrieved only after seeing kana signals written recognition
+// difficulty; it is not an incorrect meaning response.
+export function skillDifficulty(a: Attempt, skill: Skill) {
+  if (!difficulty(a)) return false;
+  if (skill === 'recognition' && a.readingAssisted) return true;
+  return (
+    dimension(a) === skill &&
+    !(a.readingAssisted && (a.result === 'correct' || a.assessment === 'knew'))
   );
 }
 export function selfAssessment(attempts: Attempt[]) {
@@ -94,6 +106,84 @@ export function selfAssessment(attempts: Attempt[]) {
     partialRate: assessed.length ? partial / assessed.length : null,
     unknownRate: assessed.length ? unknown / assessed.length : null,
   };
+}
+export function selfAssessmentEvidence(attempts: Attempt[]) {
+  const assessed = attempts.filter((a) => a.assessment);
+  return {
+    unassisted: selfAssessment(assessed.filter((a) => a.readingAssisted === false && !a.hint)),
+    readingAssisted: selfAssessment(assessed.filter((a) => a.readingAssisted)),
+    otherAssisted: selfAssessment(assessed.filter((a) => !a.readingAssisted && a.hint)),
+    unknownAssistance: selfAssessment(
+      assessed.filter((a) => a.readingAssisted === undefined && !a.hint),
+    ),
+  };
+}
+export type Knowledge =
+  'Not assessed' | 'Needs practice' | 'Developing' | 'Familiar' | 'Strong evidence';
+export function knowledgeProfile(sample: Attempt[], skill?: Skill) {
+  const checked = objectiveEvidence(sample);
+  const correct = checked.filter(independent);
+  const observations = new Set(correct.map((a) => `${a.sessionId}:${dimension(a)}`)).size;
+  const sessions = new Set(correct.map((a) => a.sessionId)).size;
+  const isDifficulty = (a: Attempt) => (skill ? skillDifficulty(a, skill) : difficulty(a));
+  const difficulties = sample.filter(isDifficulty).length;
+  const denominator = sample.filter((a) => eligibleIndependent(a) || isDifficulty(a)).length;
+  const trouble = denominator ? difficulties / denominator : 0;
+  const accuracy = rate(checked);
+  let label: Knowledge = 'Not assessed';
+  if (difficulties >= 2 && trouble > 0.25) label = 'Needs practice';
+  else if (
+    checked.length >= 4 &&
+    observations >= 4 &&
+    sessions >= 3 &&
+    (accuracy ?? 0) >= 0.85 &&
+    trouble <= 0.15
+  )
+    label = 'Strong evidence';
+  else if (checked.length >= 3 && (accuracy ?? 0) >= 0.75 && trouble <= 0.25) label = 'Familiar';
+  else if (checked.length || sample.some(isDifficulty)) label = 'Developing';
+  return {
+    label,
+    checked: checked.length,
+    correct: correct.length,
+    accuracy,
+    sessions,
+    observations,
+    difficulties,
+    self: selfAssessmentEvidence(sample),
+  };
+}
+export const objectiveSkills: Record<Objective, Skill[]> = {
+  comprehension: ['recognition', 'meaning', 'reading', 'understanding'],
+  production: ['production', 'reading', 'contextual'],
+  balanced: [...dimensions],
+};
+export function objectiveKnowledge(sample: Attempt[], objective: Objective) {
+  const relevant = sample.filter((a) => objectiveSkills[objective].includes(dimension(a)));
+  const profile = knowledgeProfile(relevant);
+  const checked = relevant.filter(independent);
+  const recall = checked.filter((a) =>
+    ['meaning', 'production', 'contextual'].includes(dimension(a)),
+  );
+  const required =
+    objective === 'balanced'
+      ? ['meaning', 'production']
+      : objective === 'production'
+        ? ['production']
+        : ['meaning'];
+  if (
+    profile.label === 'Strong evidence' &&
+    (profile.observations < RULES.minStrong ||
+      recall.length < RULES.minRecall ||
+      new Set(recall.map((a) => a.sessionId)).size < RULES.minRecallSessions ||
+      !required.every(
+        (skill) =>
+          new Set(checked.filter((a) => dimension(a) === skill).map((a) => a.sessionId)).size >=
+          RULES.minRecallSessions,
+      ))
+  )
+    profile.label = 'Familiar';
+  return profile;
 }
 function checkedRate(attempts: Attempt[]) {
   return attempts.length
@@ -113,20 +203,29 @@ export function wordMetrics(attempts: Attempt[]) {
   const recent = Object.values(bySkill).flat();
   const evidence = recent.filter((a) => a.phase !== 'introduction');
   const accuracy = rate(evidence);
-  const self = selfAssessment(sorted.filter((a) => a.assessment).slice(-RULES.window));
+  const selfRecent = dimensions.flatMap((skill) =>
+    sorted.filter((a) => a.assessment && dimension(a) === skill).slice(-RULES.window),
+  );
+  const self = selfAssessment(selfRecent);
   // Skips, reveals and assistance still prevent avoidance from promoting a word.
-  const learning = [...evidence, ...sorted.filter((a) => a.assessment).slice(-RULES.window)];
+  const learning = [...evidence, ...selfRecent];
   const difficulties = learning.filter(difficulty).length;
   const learningSample = learning.filter(
     (a) => eligibleIndependent(a) || a.assessment || difficulty(a),
   );
   const difficultyRate = learningSample.length ? difficulties / learningSample.length : 0;
+  const objectiveDifficultySample = learning.filter((a) => eligibleIndependent(a) || difficulty(a));
+  const strongDifficultyRate = objectiveDifficultySample.length
+    ? difficulties / objectiveDifficultySample.length
+    : 0;
   const weakSkills = Object.fromEntries(
     Object.keys(bySkill).map((skill) => {
       const sample = learning.filter(
-        (a) => dimension(a) === skill && (eligibleIndependent(a) || a.assessment || difficulty(a)),
+        (a) =>
+          (dimension(a) === skill || (skill === 'recognition' && a.readingAssisted)) &&
+          (eligibleIndependent(a) || a.assessment || difficulty(a)),
       );
-      const errors = sample.filter(difficulty).length;
+      const errors = sample.filter((a) => skillDifficulty(a, skill as Skill)).length;
       return [skill, errors >= 2 && errors / sample.length > 0.25];
     }),
   ) as Record<Skill, boolean>;
@@ -137,6 +236,23 @@ export function wordMetrics(attempts: Attempt[]) {
     evidence.filter(independent).map((a) => `${a.sessionId}:${dimension(a)}`),
   ).size;
   const errors = difficulties;
+  const profiles = Object.fromEntries(
+    [...dimensions, 'recall', 'context'].map((skill) => [
+      skill,
+      knowledgeProfile(
+        learning.filter(
+          (a) => dimension(a) === skill || (skill === 'recognition' && a.readingAssisted),
+        ),
+        skill as Skill,
+      ),
+    ]),
+  ) as Record<Skill, ReturnType<typeof knowledgeProfile>>;
+  const objectives = Object.fromEntries(
+    (['comprehension', 'production', 'balanced'] as const).map((objective) => [
+      objective,
+      objectiveKnowledge(learning, objective),
+    ]),
+  ) as Record<Objective, ReturnType<typeof objectiveKnowledge>>;
   let status: Status = 'Learning';
   if (!attempts.length) status = 'Unpracticed';
   else if (errors >= 2 && difficultyRate > 1 - RULES.strugglingAccuracy) status = 'Struggling';
@@ -146,7 +262,7 @@ export function wordMetrics(attempts: Attempt[]) {
     recallSessions >= RULES.minRecallSessions &&
     (rate(recall) ?? 0) >= RULES.strongAccuracy &&
     (accuracy ?? 0) >= RULES.strongAccuracy &&
-    difficultyRate <= 1 - RULES.strongAccuracy &&
+    strongDifficultyRate <= 1 - RULES.strongAccuracy &&
     Object.values(bySkill).filter((a) => a.some(independent)).length >= 2
   )
     status = 'Strong';
@@ -168,6 +284,8 @@ export function wordMetrics(attempts: Attempt[]) {
     self,
     recallSessions,
     independentObservations,
+    profiles,
+    objectives,
     last: sorted.at(-1)?.timestamp,
   };
 }

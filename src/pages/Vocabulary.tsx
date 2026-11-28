@@ -4,10 +4,16 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { now, uid, wordSchema, type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
-import { wordMetrics, percent, outcomeLabel, objectiveEvidence } from '../analytics/metrics';
+import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportVocabulary } from '../transfer/files';
+import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
+import { useNavigate } from 'react-router-dom';
+import { Familiarization } from '../practice/Familiarization';
+import { startSession } from '../practice/engine';
+import { setFamiliarity } from '../db/database';
+import { skillLabels, type Objective } from '../domain/models';
 const lines = (s: string) =>
   s
     .split('\n')
@@ -46,6 +52,7 @@ export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }
             createdAt: word?.createdAt ?? t,
             updatedAt: t,
             archived: word?.archived ?? false,
+            familiarity: word?.familiarity,
           });
           void run(async () => {
             await saveWord(next);
@@ -122,7 +129,22 @@ export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }
   );
 }
 export function VocabularyPage() {
-  const { words, packs, attemptsByWord, metrics: savedMetrics, examples, run, notify } = useApp();
+  const {
+    words,
+    packs,
+    attemptsByWord,
+    metrics: savedMetrics,
+    examples,
+    settings,
+    run,
+    notify,
+  } = useApp();
+  const navigate = useNavigate();
+  const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
+  const [objective, setObjective] = useState<Objective>('balanced');
+  const [knowledge, setKnowledge] = useState('');
+  const [evidenceFilter, setEvidenceFilter] = useState('');
+  const [contextFilter, setContextFilter] = useState(false);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [pack, setPack] = useState('');
@@ -137,6 +159,12 @@ export function VocabularyPage() {
   const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkPack, setBulkPack] = useState('');
+  const contextualIds = useMemo(
+    () => new Set(examples.flatMap((e) => (e.targetVocabularyId ? [e.targetVocabularyId] : []))),
+    [examples],
+  );
+  const index = useMemo(() => searchIndex(words), [words]);
+  const query = useMemo(() => searchQuery(search), [search]);
   const metrics = useMemo(
     () => new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? wordMetrics([])])),
     [words, savedMetrics],
@@ -152,26 +180,53 @@ export function VocabularyPage() {
             (!level || w.jlpt === level) &&
             (!pos || w.partOfSpeech === pos) &&
             (!status || metrics.get(w.id)?.status === status) &&
-            `${w.japanese} ${w.reading} ${w.meanings.join(' ')} ${w.notes}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
+            (!knowledge || metrics.get(w.id)?.objectives[objective].label === knowledge) &&
+            (!contextFilter || contextualIds.has(w.id)) &&
+            (!evidenceFilter ||
+              (evidenceFilter === 'weak'
+                ? metrics.get(w.id)?.weak
+                : evidenceFilter === 'unpracticed'
+                  ? !metrics.get(w.id)?.count
+                  : evidenceFilter === 'unfamiliar'
+                    ? w.familiarity === 'unfamiliar'
+                    : w.familiarity === 'familiar')) &&
+            matchesQuery(index.get(w.id)!, query),
         )
         .sort((a, b) => {
           const ma = metrics.get(a.id)!,
             mb = metrics.get(b.id)!;
           return sort === 'english'
             ? a.meanings[0].localeCompare(b.meanings[0])
-            : sort === 'accuracy'
-              ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
-              : sort === 'attempts'
-                ? mb.count - ma.count
-                : sort === 'last'
-                  ? (mb.last ?? '').localeCompare(ma.last ?? '')
-                  : a.japanese.localeCompare(b.japanese, 'ja');
+            : sort === 'reading'
+              ? a.reading.localeCompare(b.reading, 'ja')
+              : sort === 'accuracy'
+                ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
+                : sort === 'attempts'
+                  ? mb.count - ma.count
+                  : sort === 'last'
+                    ? (mb.last ?? '').localeCompare(ma.last ?? '')
+                    : a.japanese.localeCompare(b.japanese, 'ja');
         }),
-    [words, archived, pack, tag, level, pos, status, search, sort, metrics],
+    [
+      words,
+      archived,
+      pack,
+      tag,
+      level,
+      pos,
+      status,
+      query,
+      index,
+      sort,
+      metrics,
+      knowledge,
+      objective,
+      contextFilter,
+      contextualIds,
+      evidenceFilter,
+    ],
   );
-  const pageKey = `${search}|${pack}|${tag}|${level}|${pos}|${status}|${sort}|${archived}`;
+  const pageKey = `${search}|${pack}|${tag}|${level}|${pos}|${status}|${sort}|${archived}|${objective}|${knowledge}|${contextFilter}|${evidenceFilter}`;
   const [lastPageKey, setLastPageKey] = useState(pageKey);
   if (lastPageKey !== pageKey) {
     setLastPageKey(pageKey);
@@ -179,6 +234,11 @@ export function VocabularyPage() {
   }
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
   const visible = filtered.slice(currentPage * 50, (currentPage + 1) * 50);
+  const filteredIds = useMemo(() => new Set(filtered.map((w) => w.id)), [filtered]);
+  const selectedActive = useMemo(() => {
+    const ids = new Set(selected);
+    return words.filter((w) => ids.has(w.id) && !w.archived);
+  }, [words, selected]);
   return (
     <>
       <div className="page-heading heading-actions">
@@ -215,6 +275,46 @@ export function VocabularyPage() {
         </Button>
       </div>
       <div className="filters">
+        <select
+          aria-label="Knowledge objective"
+          value={objective}
+          onChange={(e) => setObjective(e.target.value as Objective)}
+        >
+          <option value="balanced">Balanced knowledge</option>
+          <option value="comprehension">Comprehension knowledge</option>
+          <option value="production">Production knowledge</option>
+        </select>
+        <select
+          aria-label="Filter objective knowledge"
+          value={knowledge}
+          onChange={(e) => setKnowledge(e.target.value)}
+        >
+          <option value="">All objective knowledge</option>
+          {['Not assessed', 'Needs practice', 'Developing', 'Familiar', 'Strong evidence'].map(
+            (label) => (
+              <option key={label}>{label}</option>
+            ),
+          )}
+        </select>
+        <select
+          aria-label="Filter practice evidence"
+          value={evidenceFilter}
+          onChange={(e) => setEvidenceFilter(e.target.value)}
+        >
+          <option value="">All practice evidence</option>
+          <option value="unpracticed">Unpracticed</option>
+          <option value="unfamiliar">Marked unfamiliar</option>
+          <option value="familiar">Marked familiar</option>
+          <option value="weak">Weak vocabulary</option>
+        </select>
+        <label>
+          <input
+            type="checkbox"
+            checked={contextFilter}
+            onChange={(e) => setContextFilter(e.target.checked)}
+          />
+          Authored context available
+        </label>
         <select aria-label="Filter pack" value={pack} onChange={(e) => setPack(e.target.value)}>
           <option value="">All packs</option>
           {packs.map((p) => (
@@ -259,6 +359,7 @@ export function VocabularyPage() {
           {[
             ['japanese', 'Japanese'],
             ['english', 'English'],
+            ['reading', 'Reading'],
             ['accuracy', 'Accuracy · lowest first'],
             ['attempts', 'Most attempts'],
             ['last', 'Last practiced'],
@@ -277,9 +378,55 @@ export function VocabularyPage() {
           Archived
         </label>
       </div>
+      <div className="inline selection-controls">
+        <Button variant="ghost" onClick={() => setSelected(filtered.map((w) => w.id))}>
+          Select all {filtered.length} matching entries
+        </Button>
+        <Button variant="ghost" onClick={() => setSelected(words.map((w) => w.id))}>
+          Select entire library ({words.length}, including archived)
+        </Button>
+        <Button
+          variant="secondary"
+          disabled={!filtered.length || archived}
+          onClick={() => setFamiliarizing(filtered)}
+        >
+          Familiarize filtered vocabulary
+        </Button>
+      </div>
       {selected.length > 0 && (
         <div className="bulk">
-          <span>{selected.length} selected</span>
+          <span>
+            {selected.length} selected · {selected.filter((id) => !filteredIds.has(id)).length}{' '}
+            outside current filter
+          </span>
+          <Button
+            disabled={!selectedActive.length}
+            onClick={() =>
+              run(async () => {
+                const session = await startSession({
+                  ...settings.config,
+                  wordIds: selectedActive.map((w) => w.id),
+                  packIds: [],
+                  selection: 'random',
+                  count: selectedActive.length,
+                  unlimited: false,
+                });
+                navigate(`/practice?session=${session.id}`);
+              })
+            }
+          >
+            Practice selected
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={!selectedActive.length}
+            onClick={() => setFamiliarizing(selectedActive)}
+          >
+            Familiarize selected
+          </Button>
+          <Button variant="ghost" onClick={() => run(() => setFamiliarity(selected, undefined))}>
+            Clear selected familiarity
+          </Button>
           <select
             aria-label="Bulk pack"
             value={bulkPack}
@@ -368,9 +515,11 @@ export function VocabularyPage() {
                       checked={visible.every((w) => selected.includes(w.id))}
                       onChange={(e) =>
                         setSelected(
-                          e.target.checked
-                            ? [...new Set([...selected, ...visible.map((w) => w.id)])]
-                            : selected.filter((id) => !visible.some((w) => w.id === id)),
+                          selectPage(
+                            selected,
+                            visible.map((w) => w.id),
+                            e.target.checked,
+                          ),
                         )
                       }
                     />
@@ -415,6 +564,10 @@ export function VocabularyPage() {
                         <span className={`status status-${m.status.toLowerCase()}`}>
                           {m.status}
                         </span>
+                        <small>
+                          {objective}: {m.objectives[objective].label}
+                        </small>
+                        {w.familiarity && <small>Self-reported: {w.familiarity}</small>}
                       </td>
                       <td>
                         {percent(m.accuracy)}
@@ -523,14 +676,33 @@ export function VocabularyPage() {
             )}
             <h3>Performance by skill</h3>
             <SelfAssessmentSummary attempts={attemptsByWord.get(detail.id) ?? []} />
-            {Object.entries(metrics.get(detail.id)!.bySkill).map(([skill, a]) => (
-              <p key={skill}>
-                {skill}:{' '}
-                {a.length
-                  ? `${percent(wordMetrics(a).accuracy)} · ${objectiveEvidence(a).length} eligible initial answers / ${a.length} recent attempts`
-                  : 'Unknown · no attempts'}
-              </p>
-            ))}
+            {Object.entries(metrics.get(detail.id)!.profiles)
+              .filter(([skill]) => !['recall', 'context'].includes(skill))
+              .map(([skill, profile]) => (
+                <p key={skill}>
+                  {skillLabels[skill as keyof typeof skillLabels]}: {profile.label} ·{' '}
+                  {percent(profile.accuracy)} · {profile.checked} eligible checks ·{' '}
+                  {profile.sessions} successful sessions
+                </p>
+              ))}
+            <p>
+              Self-reported familiarity:{' '}
+              {words.find((w) => w.id === detail.id)?.familiarity ?? 'Not marked'}
+            </p>
+            <div className="inline">
+              {(['familiar', 'partial', 'unfamiliar', undefined] as const).map((value) => (
+                <Button
+                  key={value ?? 'clear'}
+                  variant="ghost"
+                  onClick={() => run(() => setFamiliarity([detail.id], value))}
+                >
+                  {value ?? 'Clear familiarity'}
+                </Button>
+              ))}
+            </div>
+            <Button variant="ghost" onClick={() => navigate('/sentences')}>
+              Edit authored examples
+            </Button>
             <h3>Recent attempts</h3>
             {(attemptsByWord.get(detail.id) ?? [])
               .slice(-20)
@@ -552,6 +724,9 @@ export function VocabularyPage() {
         )}
       </Dialog>
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
+      {familiarizing && (
+        <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
+      )}
     </>
   );
 }

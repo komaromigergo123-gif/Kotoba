@@ -315,6 +315,7 @@ export async function commitImport(preview: Preview) {
           id,
           packIds: [...new Set([...(old?.packIds ?? []), ...packIds])],
           createdAt: old?.createdAt ?? row.word.createdAt,
+          familiarity: old?.familiarity,
           archived: preview.keepOverwrittenArchived ? (old?.archived ?? false) : false,
           updatedAt: now(),
         }),

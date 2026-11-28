@@ -23,6 +23,8 @@ const current = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
 async function setup(page: Page, exercise: string, count = 1) {
   await page.goto('/practice');
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   await page.locator('.config-exercise').first().waitFor();
   for (const label of await page.locator('.config-exercise').all())
     await label
@@ -245,7 +247,7 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   }
   await expect(page.getByText('33% full recall', { exact: true })).toBeVisible();
   await expect(
-    page.getByText('1 known · 1 partially known · 1 unknown · 3 total assessed words'),
+    page.getByText('1 known · 1 partially known · 1 unknown · 3 completed self-assessments'),
   ).toBeVisible();
   await expect(page.locator('.results-metrics')).toContainText('Self-assessed accuracy');
   await expect(
@@ -256,6 +258,8 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
     await expect(page.getByText(/33%.*self-assessed|33% full recall/).first()).toBeVisible();
   }
   await page.goto('/practice');
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   await page.getByLabel('Word selection', { exact: true }).selectOption('weak');
   // One rating per word is insufficient for the repeated-difficulty weak heuristic;
   // missed practice still covers every partial and unknown word.

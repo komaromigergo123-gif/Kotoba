@@ -4,11 +4,14 @@ import { Layers3, Plus, Pencil, Trash2, Play } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { db, deletePack } from '../db/database';
-import { uid, defaultConfig, type Pack } from '../domain/models';
-import { percent, rate } from '../analytics/metrics';
+import { uid, type Pack } from '../domain/models';
+import { percent, rate, objectiveEvidence } from '../analytics/metrics';
 import { startSession } from '../practice/engine';
+import { Familiarization } from '../practice/Familiarization';
+import type { Word } from '../domain/models';
 export function PacksPage() {
-  const { packs, words, attempts, run } = useApp();
+  const { packs, words, attempts, settings, run } = useApp();
+  const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
   const navigate = useNavigate();
   return (
@@ -64,7 +67,8 @@ export function PacksPage() {
                 <div className="pack-stats">
                   <span>{members.length} words</span>
                   <span>
-                    {percent(rate(a))} · {a.length} attempts
+                    {percent(rate(a))} · {objectiveEvidence(a).length} eligible checks / {a.length}{' '}
+                    attempts
                   </span>
                 </div>
                 <Button
@@ -73,9 +77,10 @@ export function PacksPage() {
                   onClick={() =>
                     run(async () => {
                       await startSession({
-                        ...defaultConfig,
+                        ...settings.config,
                         packIds: [p.id],
-                        exercises: ['ja-en-type'],
+                        wordIds: undefined,
+                        weakSkill: undefined,
                       });
                       navigate('/practice');
                     })
@@ -83,6 +88,13 @@ export function PacksPage() {
                 >
                   <Play size={15} />
                   Practice this pack
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={!members.length}
+                  onClick={() => setFamiliarizing(members)}
+                >
+                  Quick familiarization
                 </Button>
               </section>
             );
@@ -92,6 +104,9 @@ export function PacksPage() {
         <Empty title="Make your first collection">
           <p>Create a pack for a game, a project, or wherever your curiosity goes.</p>
         </Empty>
+      )}
+      {familiarizing && (
+        <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}
       <Dialog
         open={!!edit}

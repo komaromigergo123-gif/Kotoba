@@ -1,5 +1,7 @@
 import { percent, summarize } from '../analytics/metrics';
 import type { Attempt } from '../domain/models';
+import { dimension, selfAssessmentEvidence } from '../analytics/metrics';
+import { skillLabels } from '../domain/models';
 
 export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
   const self = summarize(attempts).self;
@@ -13,12 +15,23 @@ export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
       </p>
       <p>
         {self.known} known · {self.partial} partially known · {self.unknown} unknown · {self.total}{' '}
-        total assessed words
+        completed self-assessments
       </p>
       <small>
         Self-assessed full recall = Knew it / completed self-assessments. Separate from objectively
         checked recall.
       </small>
+      {(['meaning', 'production', 'reading'] as const).map((skill) => {
+        const evidence = selfAssessmentEvidence(attempts.filter((a) => dimension(a) === skill));
+        return (
+          <p key={skill}>
+            {skillLabels[skill]}: {evidence.unassisted.known}/{evidence.unassisted.total} unassisted
+            full recall · {evidence.readingAssisted.known}/{evidence.readingAssisted.total}{' '}
+            reading-assisted full recall · {evidence.otherAssisted.total} other assisted ·{' '}
+            {evidence.unknownAssistance.total} assistance unknown (historical)
+          </p>
+        );
+      })}
     </div>
   );
 }

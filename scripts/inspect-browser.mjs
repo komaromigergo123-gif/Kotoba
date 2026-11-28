@@ -53,6 +53,8 @@ for (const route of ['', 'vocabulary', 'sentences', 'practice', 'statistics', 's
 }
 await page.setViewportSize({ width: 1440, height: 1100 });
 await page.goto('http://127.0.0.1:4173/practice');
+await page.locator('details.exercise-options > summary').click();
+await page.locator('details.advanced-options > summary').click();
 await page.locator('.config-exercise').first().waitFor();
 for (const label of await page.locator('.config-exercise').all()) {
   await label
@@ -116,6 +118,8 @@ await page.getByRole('heading', { name: 'Generated question preview' }).waitFor(
 await page.screenshot({ path: 'artifacts/sentence-editor-preview.png', fullPage: true });
 await page.getByRole('button', { name: 'Close', exact: true }).click();
 await page.getByRole('link', { name: 'Practice', exact: true }).click();
+await page.locator('details.exercise-options > summary').click();
+await page.locator('details.advanced-options > summary').click();
 await page.getByRole('button', { name: 'Recall assessment preset' }).click();
 await page.screenshot({ path: 'artifacts/assessment-setup-desktop.png', fullPage: true });
 await page.setViewportSize({ width: 390, height: 844 });
@@ -145,6 +149,8 @@ await page.locator('.feedback').waitFor();
 await page.screenshot({ path: 'artifacts/reading-feedback-mobile.png', fullPage: true });
 await page.getByRole('button', { name: /See results/ }).click();
 await page.goto('http://127.0.0.1:4173/practice');
+await page.locator('details.exercise-options > summary').click();
+await page.locator('details.advanced-options > summary').click();
 await page.locator('.config-exercise').first().waitFor();
 for (const label of await page.locator('.config-exercise').all())
   await label

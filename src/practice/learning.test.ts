@@ -134,7 +134,14 @@ describe('adaptive objectives and conservative evidence', () => {
   it('does not repeat introductions or identical adjacent exercises in a tiny adaptive pool', () => {
     const q = generateQuestions([words[0]], { ...defaultConfig, count: 12 }, 1);
     expect(q.filter((x) => x.exercise === 'introduction')).toHaveLength(1);
-    expect(q.every((x, i) => i === 0 || x.exercise !== q[i - 1].exercise)).toBe(true);
+    expect(
+      q.every(
+        (x, i) =>
+          i === 0 ||
+          x.exercise !== q[i - 1].exercise ||
+          x.recallDirection !== q[i - 1].recallDirection,
+      ),
+    ).toBe(true);
     expect(
       generateQuestions(
         [words[0]],
@@ -163,16 +170,33 @@ describe('adaptive objectives and conservative evidence', () => {
     expect(adaptiveExercise(words[0], [...ids], defaultConfig, studied)).toBe('ja-en-choice');
     const known = [attempt(1, { known: true })];
     expect(
-      adaptiveExercise(words[0], [...ids], { ...defaultConfig, objective: 'production' }, known),
+      adaptiveExercise(
+        words[0],
+        [...ids],
+        { ...defaultConfig, objective: 'production' },
+        known,
+        () => 0.2,
+      ),
     ).toBe('en-ja-type');
     expect(
-      adaptiveExercise(words[0], [...ids], { ...defaultConfig, objective: 'comprehension' }, known),
+      adaptiveExercise(
+        words[0],
+        [...ids],
+        { ...defaultConfig, objective: 'comprehension' },
+        known,
+        () => 0.2,
+      ),
     ).toBe('ja-en-type');
+    // A single meaning success does not force an arbitrary reading progression.
     expect(
-      adaptiveExercise(words[0], [...ids], { ...defaultConfig, objective: 'comprehension' }, [
-        attempt(1),
-      ]),
-    ).toBe('reading');
+      adaptiveExercise(
+        words[0],
+        [...ids],
+        { ...defaultConfig, objective: 'comprehension' },
+        [attempt(1)],
+        () => 0.2,
+      ),
+    ).toBe('ja-en-type');
   });
   it('inserts a bounded delayed corrective retry and prevents duplicate retry submission', async () => {
     const s = await startSession({ ...manual, count: 8, maxRetries: 1, retryGap: 3 });

@@ -50,6 +50,9 @@ it('measures 5,000 words and 50,000 attempts', () => {
         42,
       ),
     ),
+    adaptiveGeneration12Ms: measure(() =>
+      generateQuestions(words, defaultConfig, 42, undefined, { attempts }),
+    ),
   };
   mkdirSync('artifacts', { recursive: true });
   writeFileSync(

@@ -28,6 +28,8 @@ async function sessions(page: Page): Promise<Session[]> {
 }
 async function configure(page: Page, ids: string[], count = 2) {
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   for (const name of [
     'Matching pairs',
     'Japanese → English',

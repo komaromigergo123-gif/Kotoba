@@ -136,7 +136,8 @@ function create(
           expected = [w.japanese];
         }
       }
-      if (id === 'en-ja-type') {
+      const mentalDirection = config.mentalDirection ?? 'meaning';
+      if (id === 'en-ja-type' || (id === 'mental' && mentalDirection === 'production')) {
         prompt = w.meanings[0];
         expected = [
           w.japanese,
@@ -161,7 +162,8 @@ function create(
         return {
           id: uid(),
           exercise: id,
-          skill,
+          skill: id === 'mental' ? 'production' : skill,
+          recallDirection: id === 'mental' ? 'production' : undefined,
           targets: [structuredClone(w)],
           choices,
           prompt,
@@ -176,11 +178,13 @@ function create(
           example: example ? structuredClone(example) : undefined,
         };
       }
-      if (id === 'reading') expected = [w.reading, ...w.readings];
+      if (id === 'reading' || (id === 'mental' && mentalDirection === 'reading'))
+        expected = [w.reading, ...w.readings];
       return {
         id: uid(),
         exercise: id,
-        skill,
+        skill: id === 'mental' ? mentalDirection : skill,
+        recallDirection: id === 'mental' ? mentalDirection : undefined,
         targets: structuredClone(targets),
         choices,
         prompt,

@@ -35,6 +35,11 @@ export const skillLabels: Record<Skill, string> = {
   context: 'Legacy context',
 };
 const strings = z.array(z.string());
+export const objectives = ['comprehension', 'production', 'balanced'] as const;
+export type Objective = (typeof objectives)[number];
+export const recallDirections = ['meaning', 'production', 'reading'] as const;
+export type RecallDirection = (typeof recallDirections)[number];
+export const familiaritySchema = z.enum(['familiar', 'partial', 'unfamiliar']);
 export const wordSchema = z.object({
   id: z.string().min(1),
   japanese: z.string().trim().min(1),
@@ -54,6 +59,7 @@ export const wordSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   archived: z.boolean().default(false),
+  familiarity: familiaritySchema.optional(),
 });
 export type Word = z.infer<typeof wordSchema>;
 export const packSchema = z.object({
@@ -126,7 +132,7 @@ export const inputCategories = ['production', 'reading', 'completion'] as const;
 export type InputCategory = (typeof inputCategories)[number];
 export const configSchema = z.object({
   packIds: strings,
-  selection: z.enum(['random', 'unpracticed', 'weak', 'mixed']),
+  selection: z.enum(['random', 'unpracticed', 'weak', 'mixed', 'familiar', 'unfamiliar']),
   count: z.number().int().min(1).max(10000),
   unlimited: z.boolean(),
   exercises: z.array(z.enum(exerciseIds)).min(1),
@@ -134,6 +140,7 @@ export const configSchema = z.object({
   readingDisplay: readingDisplaySchema.optional(),
   contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   preferredExercises: z.record(z.string(), z.enum(exerciseIds)).optional(),
+  preferredRecallDirections: z.record(z.string(), z.enum(recallDirections)).optional(),
   acceptKana: z.boolean(),
   timer: z.boolean(),
   wordIds: strings.optional(),
@@ -145,6 +152,10 @@ export const configSchema = z.object({
   retryGap: z.number().int().min(2).max(20).optional(),
   maxRetries: z.number().int().min(0).max(3).optional(),
   weakSkill: z.enum(dimensions).optional(),
+  retrieval: z.enum(['typed', 'mental', 'mixed']).optional(),
+  mentalDirection: z.enum(recallDirections).optional(),
+  mixedNew: z.enum(['less', 'balanced', 'more']).optional(),
+  assessmentKind: z.enum(['objective', 'self-assessed']).optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
@@ -165,6 +176,9 @@ export const defaultConfig: Config = {
   autoAdvanceMs: 0,
   retryGap: 3,
   maxRetries: 1,
+  retrieval: 'mixed',
+  mentalDirection: 'meaning',
+  mixedNew: 'balanced',
 };
 export const questionSchema = z.object({
   id: z.string(),
@@ -180,6 +194,7 @@ export const questionSchema = z.object({
   contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   retryOf: z.string().optional(),
   equivalents: strings.optional(),
+  recallDirection: z.enum(recallDirections).optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
 export const attemptSchema = z.object({
@@ -215,6 +230,7 @@ export const attemptSchema = z.object({
   assessment: z.enum(['did-not-know', 'partial', 'knew']).optional(),
   known: z.boolean().optional(),
   equivalent: z.boolean().optional(),
+  recallDirection: z.enum(recallDirections).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
 export const sessionSchema = z.object({

@@ -24,6 +24,8 @@ async function contextContent(page: Page) {
 }
 async function selectExercise(page: Page, name: string) {
   await page.goto('/practice');
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   await page.locator('.config-exercise').first().waitFor();
   for (const label of await page.locator('.config-exercise').all())
     await label
@@ -85,6 +87,8 @@ test('knowledge assessment defers feedback, samples distinct words and practices
 }) => {
   await contextContent(page);
   await page.goto('/practice');
+  await page.locator('details.exercise-options > summary').click();
+  await page.locator('details.advanced-options > summary').click();
   await page.getByRole('button', { name: 'Recall assessment preset' }).click();
   await page.getByLabel('Question count', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();

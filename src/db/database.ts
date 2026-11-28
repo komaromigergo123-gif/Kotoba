@@ -73,6 +73,11 @@ export async function initialize() {
 export async function saveWord(word: Word) {
   await db.words.put({ ...word, updatedAt: now() });
 }
+export async function setFamiliarity(ids: string[], familiarity: Word['familiarity']) {
+  await db.transaction('rw', db.words, async () => {
+    await db.words.where('id').anyOf(ids).modify({ familiarity, updatedAt: now() });
+  });
+}
 export async function deleteWord(id: string) {
   await deleteWords([id]);
 }

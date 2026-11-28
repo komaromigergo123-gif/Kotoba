@@ -1056,7 +1056,7 @@ fieldset {
 }
 .practice-config {
   display: grid;
-  grid-template-columns: 1.45fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 22px;
 }
 .config-exercises {
@@ -1096,6 +1096,24 @@ fieldset {
   flex-direction: column;
   gap: 16px;
   align-self: start;
+}
+.advanced-options > :not(summary) {
+  margin-top: 16px;
+}
+.exercise-options {
+  align-self: start;
+}
+.exercise-options[open] > .section-heading {
+  margin-top: 20px;
+}
+mark {
+  background: var(--accent-dim);
+  color: var(--text);
+  border-bottom: 2px solid var(--accent);
+}
+.selection-controls {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
 }
 .config-options .muted {
   font-size: 11px;

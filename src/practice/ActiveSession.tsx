@@ -60,6 +60,8 @@ export function ActiveSession({ session: s }: { session: Session }) {
   const completed =
     s.questions.slice(0, s.index).reduce((n, q) => n + q.targets.length, 0) + s.resolved.length;
   const target = q.targets[0];
+  const productionPrompt =
+    q.exercise.startsWith('en-') || (q.exercise === 'mental' && q.recallDirection === 'production');
   const category: InputCategory | undefined =
     q.exercise === 'en-ja-type'
       ? 'production'
@@ -260,7 +262,10 @@ export function ActiveSession({ session: s }: { session: Session }) {
     <div className="practice-active">
       <div className="practice-top">
         <div>
-          <span className="eyebrow">{skillLabels[exercise.skill].toUpperCase()} PRACTICE</span>
+          <span className="eyebrow">
+            {skillLabels[q.skill].toUpperCase()}{' '}
+            {s.config.mode === 'assessment' ? 'ASSESSMENT' : 'PRACTICE'}
+          </span>
           <h2>{exercise.name}</h2>
         </div>
         <div className="inline">
@@ -284,6 +289,18 @@ export function ActiveSession({ session: s }: { session: Session }) {
       <div className="progress-caption">
         <span>
           {completed} {s.config.unlimited ? 'words explored' : `of ${s.planned} questions`}
+          {!s.config.unlimited && (
+            <>
+              {' '}
+              · {s.planned - completed} remaining ·{' '}
+              {
+                s.questions.filter(
+                  (question) => question.phase === 'corrective' || question.phase === 'followup',
+                ).length
+              }{' '}
+              added follow-ups
+            </>
+          )}
         </span>
         <span>
           {s.config.unlimited
@@ -412,8 +429,8 @@ export function ActiveSession({ session: s }: { session: Session }) {
         ) : (
           <>
             <div
-              className={`question-prompt ${q.exercise.startsWith('en-') ? 'english-prompt' : ''}`}
-              lang={q.exercise.startsWith('en-') ? 'en' : 'ja'}
+              className={`question-prompt ${productionPrompt ? 'english-prompt' : ''}`}
+              lang={productionPrompt ? 'en' : 'ja'}
             >
               {readingVisible &&
               !q.example?.targetVocabularyId &&
@@ -423,6 +440,13 @@ export function ActiveSession({ session: s }: { session: Session }) {
                   {q.prompt}
                   <rt>{target.reading}</rt>
                 </ruby>
+              ) : q.exercise === 'context-meaning' && q.example?.targetSurface ? (
+                q.prompt.split(q.example.targetSurface).map((part, i) => (
+                  <span key={i}>
+                    {i > 0 && <mark>{q.example!.targetSurface}</mark>}
+                    {part}
+                  </span>
+                ))
               ) : (
                 q.prompt
               )}
@@ -471,7 +495,15 @@ export function ActiveSession({ session: s }: { session: Session }) {
             )}
             {exercise.render === 'mental' ? (
               <div className="panel">
-                <p>Recall the meaning mentally or aloud before revealing.</p>
+                <p>
+                  Recall{' '}
+                  {q.recallDirection === 'production'
+                    ? 'the Japanese word'
+                    : q.recallDirection === 'reading'
+                      ? 'the reading'
+                      : 'the meaning'}{' '}
+                  mentally or aloud before revealing. Your response is self-assessed.
+                </p>
                 {!mentalRevealed ? (
                   <Button
                     disabled={busy || !!feedback}
@@ -491,6 +523,18 @@ export function ActiveSession({ session: s }: { session: Session }) {
                     <p lang="ja">
                       {target.japanese} · {target.reading}
                     </p>
+                    <p>{target.meanings.join(' / ')}</p>
+                    {q.equivalents?.length ? (
+                      <p>
+                        Other entries with this meaning are also reasonable:{' '}
+                        {q.equivalents.join(' / ')}. Rate your own retrieval honestly.
+                      </p>
+                    ) : null}
+                    {q.example && (
+                      <p>
+                        <span lang="ja">{q.example.japanese}</span> · {q.example.translation}
+                      </p>
+                    )}
                     <div className="inline">
                       {(['did-not-know', 'partial', 'knew'] as const).map((value, i) => (
                         <Button
@@ -615,6 +659,12 @@ export function ActiveSession({ session: s }: { session: Session }) {
                     : `Part of speech: ${target.partOfSpeech || 'unspecified'}`}
           </p>
         )}
+        {productionPrompt && !!q.equivalents?.length && !feedback && (
+          <p className="muted">
+            This meaning also names other entries. Stored alternatives are accepted; they do not
+            verify the selected target.
+          </p>
+        )}
         {feedback ? (
           <div
             className={`feedback feedback-${deferred ? 'saved' : feedback.assessment ? 'self-assessed' : feedback.result}`}
@@ -644,6 +694,7 @@ export function ActiveSession({ session: s }: { session: Session }) {
                               : 'Answer revealed.'}
                 </strong>
                 <p>
+                  {feedback.result === 'incorrect' && <>Your answer: {feedback.answer || '—'} · </>}
                   {feedback.result !== 'correct' && `Answer: ${feedback.expected.join(' / ')}`}
                   {feedback.result === 'correct' &&
                     `${feedback.prompt} · ${feedback.expected.join(' / ')}`}
@@ -658,13 +709,19 @@ export function ActiveSession({ session: s }: { session: Session }) {
                     {q.example.explanation && <> · {q.example.explanation}</>}
                   </p>
                 )}
+                {q.example?.targetSurface && q.example.targetSurface !== target.japanese && (
+                  <p>
+                    Dictionary form: <span lang="ja">{target.japanese}</span> · Sentence form:{' '}
+                    <span lang="ja">{q.example.targetSurface}</span>
+                  </p>
+                )}
                 {feedback.equivalent && (
                   <p>
                     A valid equivalent answer. No independent success is credited to the target
                     word.
                   </p>
                 )}
-                {feedback.result === 'incorrect' && q.exercise === 'ja-en-type' && (
+                {feedback.result === 'incorrect' && exercise.render === 'typing' && (
                   <div className="inline">
                     <Button variant="ghost" onClick={() => run(() => acceptManually(s.id))}>
                       Accept my answer manually
@@ -674,13 +731,15 @@ export function ActiveSession({ session: s }: { session: Session }) {
                       onClick={() => {
                         if (
                           confirm(
-                            `Add “${feedback.answer}” as an accepted English meaning? This attempt will remain marked as a manual override.`,
+                            `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense. This attempt remains a manual override.`,
                           )
                         )
                           void run(() => acceptManually(s.id, feedback.answer));
                       }}
                     >
-                      Accept & add alternative meaning
+                      {q.exercise === 'ja-en-type'
+                        ? 'Accept & add alternative meaning'
+                        : 'Accept & save alternative answer'}
                     </Button>
                   </div>
                 )}
