@@ -4,6 +4,8 @@ A local-first Japanese vocabulary application for desktop and installable Androi
 
 v0.6.3 sorts packs by recent learning activity, adds a read-only Learning overview, and resumes unfinished groups after early finish. Existing affected groups recover automatically when you resume; no reset, Supabase migration or reinstall is needed. Use v0.6.3 on synchronized devices to retain the new continuation/activity metadata.
 
+The v0.6.3 matching hotfix keeps equal-width columns and fixed card dimensions during pair actions, with a reserved speaker area and no vocabulary editors in matching. Editing remains available in other eligible exercises. Japanese stays horizontal; unusually long words and meanings scroll within their cards.
+
 v0.6.2 simplifies mobile matching with written Japanese only, larger English answer text and compact cards. Matching keyboard labels and exercise hints are removed. Mobile practice hides keyboard badges; touch actions, undo, reading controls, pronunciation and editing remain available. Historical assistance stays part of evidence. No database, backup, cache or cloud configuration upgrade is required from v0.6.1.
 
 v0.6.0 added reviewed ChatGPT prompt/import generation, integrated example sentences, manual difficulty, an evidence dashboard, simplified Home and navigation, immersive mobile practice and a larger metadata-indexed audio cache. Existing synchronization, Azure pronunciation, startup recovery and the 言 icon are retained. Deploy the new SQL migration before synchronizing v0.6.0; see SETUP.md.

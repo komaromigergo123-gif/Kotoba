@@ -4,7 +4,7 @@ import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, SkipForward, LogOut, Clock } from 'lucide-react';
+import { Eye, SkipForward, LogOut, Clock } from 'lucide-react';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts, useShortcutLabel } from './shortcuts';
@@ -283,7 +283,13 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           <h2>{exercise.name}</h2>
         </div>
         <div className="inline">
-          <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+          {exercise.render === 'matching' ? (
+            <span className="matching-undo">
+              <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+            </span>
+          ) : (
+            <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+          )}
           {s.config.timer && (
             <span>
               <Clock size={15} />
@@ -378,10 +384,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                       <span lang="ja">{w.japanese}</span>
                       {s.resolved.includes(w.id) &&
                         (!deferred && s.matchingResults?.[w.id]?.result === 'correct' ? (
-                          <>
-                            <Check size={18} />
-                            <span className="sr-only">Correct pair</span>
-                          </>
+                          <small className="sr-only">Correct pair</small>
                         ) : (
                           <small>{matchingLabel(s.matchingResults?.[w.id]?.result)}</small>
                         ))}
@@ -390,10 +393,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                         matchFlash?.result === 'incorrect' &&
                         matchFlash.vocabularyId === w.id && <small>Try again</small>}
                     </button>
-                    {audio.button(vocabularySpeech(w), w.id)}
-                    {!exam && s.resolved.includes(w.id) && (
-                      <PracticeEditor compact session={s} wordId={w.id} onOpenChange={setEditing} />
-                    )}
+                    <div className="match-audio">{audio.button(vocabularySpeech(w), w.id)}</div>
                   </div>
                 ))}
               </div>
@@ -405,10 +405,10 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                     disabled={busy || !!feedback || !left || rightResolved(c.id)}
                     onClick={() => submit(c.id, left)}
                   >
-                    {c.label}
+                    <span className="match-meaning">{c.label}</span>
                     {rightResolved(c.id) &&
                       (!deferred && rightResult(c.id) === 'correct' ? (
-                        <Check size={18} />
+                        <small className="sr-only">Correct pair</small>
                       ) : (
                         <small>{matchingLabel(rightResult(c.id))}</small>
                       ))}

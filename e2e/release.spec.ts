@@ -3,7 +3,7 @@ import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
 
-async function seed(page: Page, exercise?: ExerciseId, long = false, kanaOnly = false) {
+async function seed(page: Page, exercise?: ExerciseId, long = false, kanaOnly = false, limit = 4) {
   const f = refinementFixture();
   if (long) {
     f.words[0].japanese = '日本語の語彙'.repeat(12);
@@ -35,7 +35,7 @@ async function seed(page: Page, exercise?: ExerciseId, long = false, kanaOnly = 
       f.words.filter((w) => !w.archived),
       seeded(2),
       config,
-      4,
+      limit,
       f.examples,
     );
     q.phase = 'initial';
@@ -326,6 +326,86 @@ test('installed standalone practice exits to normal navigation at target widths'
     await context.close();
   }
 });
+
+for (const long of [false, true])
+  for (const width of [360, 390, 412, 430, 1440])
+    test(
+      'matching geometry stays stable at ' + width + 'px' + (long ? ' with long text' : ''),
+      async ({ page }, info) => {
+        await page.setViewportSize({ width, height: 900 });
+        const f = await seed(page, 'matching', long, false, 6);
+        const q = f.sessions.find((s) => s.id === 'synthetic-release')!.questions[0];
+        expect(q.targets).toHaveLength(6);
+        await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+        const left = page.locator('.japanese-card');
+        const right = page.locator('.matching-board > div').nth(1).locator('.match-card');
+        const boxes = () =>
+          page.locator('.match-card').evaluateAll((cards) =>
+            cards.map((card) => {
+              const { x, y, width, height } = card.getBoundingClientRect();
+              return { x, y: y + scrollY, width, height };
+            }),
+          );
+        await expect(left).toHaveCount(6);
+        const before = await boxes();
+        await page.screenshot({ path: info.outputPath('before-match.png'), fullPage: true });
+        await left.first().click();
+        expect(await boxes()).toEqual(before);
+        await right.nth(q.choices.findIndex((c) => c.id === q.targets[0].id)).click();
+        await expect(left.first()).toHaveClass(/matched/);
+        await page.screenshot({ path: info.outputPath('after-match.png'), fullPage: true });
+        const after = await boxes();
+        expect(after).toEqual(before);
+        await expect(
+          page.getByRole('button', { name: 'Edit vocabulary', exact: true }),
+        ).toHaveCount(0);
+        for (const word of await left.locator('[lang="ja"]').all()) {
+          const text = await word.evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return {
+              height: range.getBoundingClientRect().height,
+              line: parseFloat(getComputedStyle(el).lineHeight),
+            };
+          });
+          expect(text.height).toBeLessThanOrEqual(text.line + 1);
+        }
+        if (width < 600)
+          expect(before[5].y + before[5].height - before[0].y).toBeLessThanOrEqual(480);
+        await page.getByRole('button', { name: /Undo/ }).click();
+        await expect(left.first()).not.toHaveClass(/matched/);
+        expect(await boxes()).toEqual(before);
+        await page.getByRole('button', { name: 'Skip a pair', exact: true }).click();
+        await expect(left.first()).toBeDisabled();
+        expect(await boxes()).toEqual(before);
+        await page.getByRole('button', { name: /Undo/ }).click();
+        await expect(left.first()).toBeEnabled();
+        await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
+        await expect(left.first()).toBeDisabled();
+        expect(await boxes()).toEqual(before);
+        if (long) {
+          const scroll = await left
+            .first()
+            .locator('[lang="ja"]')
+            .evaluate((el) => {
+              el.scrollLeft = el.scrollWidth;
+              return { offset: el.scrollLeft, excess: el.scrollWidth - el.clientWidth };
+            });
+          expect(scroll.excess).toBeGreaterThan(0);
+          expect(scroll.offset).toBeGreaterThan(0);
+          const meaning = right
+            .nth(q.choices.findIndex((c) => c.id === q.targets[0].id))
+            .locator('.match-meaning');
+          expect(
+            await meaning.evaluate((el) => {
+              el.scrollTop = el.scrollHeight;
+              return el.scrollTop;
+            }),
+          ).toBeGreaterThan(0);
+        }
+        await noOverflow(page);
+      },
+    );
 
 for (const width of [360, 390, 430, 1440])
   test(
