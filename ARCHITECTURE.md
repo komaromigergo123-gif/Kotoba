@@ -1,4 +1,4 @@
-# Architecture · v0.6.1
+# Architecture · v0.6.2
 
 Kotoba is a local-first React/strict TypeScript browser application. Vite builds local assets; a Node static launcher binds only to http://127.0.0.1:4173 and fails on occupied ports. Local operation remains independent of cloud setup. Optional Supabase Auth/Postgres revision synchronization and an authenticated Azure speech proxy are added in v0.5.0; there is no telemetry or scheduling system. Explicit AI pack generation currently uses the reviewed prompt/import fallback.
 
@@ -220,3 +220,11 @@ japanese_audio_usage is a non-anonymous owner-scoped security-definer RPC return
 Both introduction and ordinary session playback use the same preferences, neural cache key and Azure request path. Audio hook cleanup now cancels only the utterance/request owned by that question or introduction, so inactive discovery cannot cancel a child session. Neural playback permission rejection keeps the selected provider and asks for a manual retry in Settings; network, quota, authentication, missing-cache and decode failures retain legitimate local fallback. Settings reports Neural cache, Azure, Local voice or Local fallback and a safe reason. Diagnostics are device-memory only and never include tokens or response bodies. Azure configuration, generation quotas and cached recordings are unchanged.
 
 Background synchronization startup, foreground/reconnection checks and revision/conflict protection are unchanged. Routine status is confined to Account & synchronization. The shell renders only actionable failure/conflict alerts linking there, without a reserved status row.
+
+## v0.6.2 practice interface
+
+All exercise renderers share ActiveSession, which no longer exposes hint controls, hint state, hint text or a hint shortcut handler. Shortcut customization omits the retired action; previously stored bindings remain portable inert data. Session.hintedQuestionIds and Attempt.hint remain validated and synchronized for historical evidence and interrupted pre-upgrade sessions; submitAnswer still honors their assistance, and independent evidence classification is unchanged. History labels this legacy evidence Assisted. No data migration or protocol change: Dexie v7, backup format 6, audio cache v2 and synchronization RPC v6 remain unchanged.
+
+Matching cards show only the authored written Japanese form, including kana-only vocabulary. Resolved cards do not append readings. Matching keyboard badges and the matching keyboard footer are absent at every width; dispatcher bindings remain functional. Mobile practice hides kbd, key-hint and keyboard-note elements at the existing 600px immersive breakpoint and on coarse-pointer devices (including landscape phones and familiarization dialogs). Existing explicit reading assistance outside matching cards, audio protection, undo and editing remain intact. Compact 52px minimum matching cards use 16px English and 22px Japanese text, wrapping and bounded columns on phones.
+
+VocabularyFeedback suppresses the known game-context/original-sentence boilerplate in notes and example explanations without changing authored storage, backups or synchronized content. Exact dictionary restatements stay suppressed; useful remaining linguistic notes are retained in discovery, feedback and answer review.

@@ -272,8 +272,8 @@ export function PracticePage() {
                   </select>
                 </Field>
                 <p className="muted">
-                  Assessments sample distinct words and disable hints, reveals, retries and
-                  furigana. The selected exercises define the measured skills.
+                  Assessments sample distinct words and disable reveals, retries and furigana. The
+                  selected exercises define the measured skills.
                 </p>
               </>
             )}
@@ -702,7 +702,7 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                 </td>
                 <td>{a.answer || '\u2014'}</td>
                 <td>
-                  {a.hint && <small>Hint used</small>}
+                  {a.hint && <small>Assisted</small>}
                   {a.reveal && !a.assessment && a.phase !== 'introduction' && (
                     <small>Answer revealed</small>
                   )}

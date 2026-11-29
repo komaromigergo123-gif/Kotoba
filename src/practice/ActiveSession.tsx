@@ -3,7 +3,7 @@ import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { useEffect, useRef, useState } from 'react';
-import { Check, Eye, Lightbulb, SkipForward, LogOut, Clock } from 'lucide-react';
+import { Check, Eye, SkipForward, LogOut, Clock } from 'lucide-react';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts, useShortcutLabel } from './shortcuts';
@@ -32,7 +32,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   const [answer, setAnswer] = useState('');
   const [left, setLeft] = useState('');
   const audio = useSessionAudio(s, left);
-  const [hint, setHint] = useState(s.hintedQuestionIds.includes(q.id));
   const [busy, setBusy] = useState(false);
   const [lastPair, setMatchFlash] = useState<Attempt>();
   const matchFlash = lastPair?.questionId === q.id ? lastPair : undefined;
@@ -105,7 +104,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     setAnswer('');
     setLeft('');
     setMatchFlash(undefined);
-    setHint(s.hintedQuestionIds.includes(q.id));
     started.current = performance.now();
     input.current?.focus();
   }, [q.id]);
@@ -136,7 +134,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     await audio.settled();
     const saved = await run(() =>
       submitAnswer(s.id, id, value, {
-        hint,
+        hint: false, // The engine preserves assistance recorded before v0.6.2.
         audioAssisted: audio.wasAssisted(id),
         durationMs: performance.now() - started.current,
         result,
@@ -191,12 +189,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     void submit(finalized);
   };
   const available = !busy && !feedback && !editing;
-  const showHint = () => {
-    setHint(true);
-    void run(() =>
-      db.sessions.update(s.id, { hintedQuestionIds: [...new Set([...s.hintedQuestionIds, q.id])] }),
-    );
-  };
   useShortcuts(
     {
       next: feedback && !busy ? () => void next() : undefined,
@@ -238,14 +230,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
       skip:
         available && !mentalRevealed && !['mental', 'introduction'].includes(exercise.render)
           ? () => void submit('', nextTarget?.id, 'skipped')
-          : undefined,
-      hint:
-        available &&
-        !hint &&
-        !assessment &&
-        !deferred &&
-        !['mental', 'introduction'].includes(exercise.render)
-          ? showHint
           : undefined,
       ...Object.fromEntries(
         q.choices.map((c, i) => [
@@ -377,22 +361,14 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             <p className="muted">Select a Japanese word, then its English meaning.</p>
             <div className="matching-board">
               <div>
-                {q.targets.map((w, i) => (
+                {q.targets.map((w) => (
                   <div className="match-item" key={w.id}>
                     <button
                       className={`match-card japanese-card ${left === w.id ? 'selected' : ''} ${matchingStyle(s.resolved.includes(w.id), s.matchingResults?.[w.id]?.result)} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.vocabularyId === w.id ? 'incorrect-choice' : ''}`}
                       disabled={busy || !!feedback || s.resolved.includes(w.id)}
                       onClick={() => setLeft(left === w.id ? '' : w.id)}
                     >
-                      <kbd>{key('left' + (i + 1))}</kbd>
-                      <span lang="ja">
-                        {w.japanese}
-                        {((!deferred && s.resolved.includes(w.id)) ||
-                          (canShowReading(q, s.config) &&
-                            s.readingRevealedKeys?.includes(readingKey(q.id, w.id)))) && (
-                          <small>{w.reading}</small>
-                        )}
-                      </span>
+                      <span lang="ja">{w.japanese}</span>
                       {s.resolved.includes(w.id) &&
                         (!deferred && s.matchingResults?.[w.id]?.result === 'correct' ? (
                           <>
@@ -415,14 +391,13 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 ))}
               </div>
               <div>
-                {q.choices.map((c, i) => (
+                {q.choices.map((c) => (
                   <button
                     key={c.id}
                     className={`match-card ${matchingStyle(rightResolved(c.id), rightResult(c.id))} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.distractorId === c.id ? 'incorrect-choice' : ''}`}
                     disabled={busy || !!feedback || !left || rightResolved(c.id)}
                     onClick={() => submit(c.id, left)}
                   >
-                    <kbd>{key('right' + (i + 1))}</kbd>
                     {c.label}
                     {rightResolved(c.id) &&
                       (!deferred && rightResult(c.id) === 'correct' ? (
@@ -643,24 +618,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             )}
           </div>
         )}
-        {hint && !feedback && (
-          <p className="hint">
-            Hint:{' '}
-            {q.example?.targetVocabularyId &&
-            !['en-ja-type', 'context-meaning'].includes(q.exercise)
-              ? q.example.translation
-              : ''}
-            {exercise.render === 'matching'
-              ? 'Start with a word you recognize.'
-              : q.exercise === 'ja-en-type'
-                ? `Starts with “${q.expected[0].slice(0, 2)}”.`
-                : q.exercise === 'en-ja-type'
-                  ? `Starts with “${target.japanese[0]}”.`
-                  : q.exercise === 'reading'
-                    ? `Meaning: ${target.meanings.join(' / ')}.`
-                    : `Part of speech: ${target.partOfSpeech || 'unspecified'}`}
-          </p>
-        )}
         {productionPrompt && !!q.equivalents?.length && !feedback && (
           <p className="muted">
             This meaning also names other entries. Stored alternatives are accepted; they do not
@@ -682,13 +639,11 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                     : feedback.known !== undefined
                       ? 'Word studied'
                       : feedback.result === 'correct'
-                        ? feedback.hint
-                          ? 'Correct with a hint'
-                          : feedback.readingAssisted
-                            ? 'Correct with reading assistance'
-                            : feedback.audioAssisted
-                              ? 'Correct with audio assistance'
-                              : 'Correct'
+                        ? feedback.readingAssisted
+                          ? 'Correct with reading assistance'
+                          : feedback.audioAssisted
+                            ? 'Correct with audio assistance'
+                            : 'Correct'
                         : feedback.result === 'incorrect'
                           ? 'Incorrect'
                           : feedback.result === 'manual'
@@ -779,21 +734,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           <div className="question-actions">
             <Button
               variant="ghost"
-              onClick={() => {
-                setHint(true);
-                void run(() =>
-                  db.sessions.update(s.id, {
-                    hintedQuestionIds: [...new Set([...s.hintedQuestionIds, q.id])],
-                  }),
-                );
-              }}
-              disabled={busy || hint || assessment || deferred}
-            >
-              <Lightbulb size={16} />
-              Hint
-            </Button>
-            <Button
-              variant="ghost"
               disabled={busy || !nextTarget}
               onClick={() => submit('', nextTarget?.id, 'skipped')}
             >
@@ -826,28 +766,25 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           </Button>
         </div>
       )}
-      <p className="keyboard-note">
-        {exercise.render === 'typing'
-          ? key('submit') + ' checks your answer'
-          : exercise.render === 'mental'
-            ? key('reveal') +
-              ' reveals \u00b7 ' +
-              key('unknown') +
-              ' Did not know \u00b7 ' +
-              key('partial') +
-              ' Partially knew \u00b7 ' +
-              key('known') +
-              ' Knew it'
-            : exercise.render === 'matching'
-              ? q.targets.map((_, i) => key('left' + (i + 1))).join(', ') +
-                ' selects Japanese · ' +
-                q.choices.map((_, i) => key('right' + (i + 1))).join(', ') +
-                ' selects English'
+      {exercise.render !== 'matching' && (
+        <p className="keyboard-note">
+          {exercise.render === 'typing'
+            ? key('submit') + ' checks your answer'
+            : exercise.render === 'mental'
+              ? key('reveal') +
+                ' reveals \u00b7 ' +
+                key('unknown') +
+                ' Did not know \u00b7 ' +
+                key('partial') +
+                ' Partially knew \u00b7 ' +
+                key('known') +
+                ' Knew it'
               : exercise.render === 'choice'
                 ? q.choices.map((_, i) => key('choice' + (i + 1))).join(', ') + ' selects an answer'
                 : key('study') + ' studies and continues'}{' '}
-        {'\u00b7'} {key('next')} continues after feedback
-      </p>
+          {'\u00b7'} {key('next')} continues after feedback
+        </p>
+      )}
     </div>
   );
 }

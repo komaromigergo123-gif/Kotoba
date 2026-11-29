@@ -115,7 +115,7 @@ test('knowledge assessment defers feedback, samples distinct words and practices
   let s = await savedSession(page);
   expect(s.questions).toHaveLength(3);
   expect(new Set(s.questions.map((q) => q.targets[0].id)).size).toBe(3);
-  await expect(page.getByRole('button', { name: 'Hint', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   for (let i = 0; i < 3; i++) {
     await page.getByLabel('Your answer').fill('deliberately wrong test answer');

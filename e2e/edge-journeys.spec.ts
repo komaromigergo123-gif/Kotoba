@@ -15,15 +15,57 @@ async function typing(page: Page, count = 1) {
   await page.getByLabel('Question count').fill(String(count));
 }
 test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
-test('hint usage survives reload and manual acceptance remains assisted', async ({ page }) => {
+test('legacy hint usage survives upgrade without hint UI and manual acceptance remains assisted', async ({
+  page,
+}) => {
   await starter(page);
   await typing(page);
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-  await page.getByRole('button', { name: 'Hint', exact: true }).click();
+  // Model an interrupted v0.6.1 session in this fresh test profile.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const database = open.result;
+          const tx = database.transaction('sessions', 'readwrite');
+          const store = tx.objectStore('sessions');
+          const get = store.getAll();
+          get.onsuccess = () => {
+            const session = get.result.find((s) => s.status === 'active');
+            session.hintedQuestionIds = [session.questions[session.index].id];
+            store.put(session);
+          };
+          tx.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+        open.onerror = () => reject(open.error);
+      }),
+  );
   await page.reload();
-  await expect(page.locator('.hint')).toBeVisible();
+  await expect(page.locator('.hint')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Your answer' }).fill('a legitimate alternative');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  expect(
+    await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const database = open.result;
+            const get = database.transaction('attempts').objectStore('attempts').getAll();
+            get.onsuccess = () => {
+              resolve(get.result.some((a) => a.hint));
+              database.close();
+            };
+          };
+        }),
+    ),
+  ).toBe(true);
   await page.getByRole('button', { name: 'Accept my answer manually', exact: true }).click();
   await expect(page.getByText('Accepted by you.', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /See results/ }).click();

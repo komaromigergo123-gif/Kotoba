@@ -85,10 +85,7 @@ test('Japanese input handles live typing, pending n, cursor edits, selection, pa
 }) => {
   await setup(page, 'Kanji reading', 2);
   await start(page);
-  const readingQuestion = (await current(page)).questions[0];
-  await page.getByRole('button', { name: 'Hint', exact: true }).click();
-  await expect(page.locator('.hint')).toContainText(readingQuestion.targets[0].meanings[0]);
-  await expect(page.locator('.hint')).not.toContainText(readingQuestion.targets[0].reading);
+  await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
   const input = page.getByLabel('Your answer');
   const toggle = page.getByRole('button', { name: 'Convert romaji to kana' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');

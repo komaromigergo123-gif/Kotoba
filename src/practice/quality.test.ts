@@ -293,6 +293,20 @@ describe('content and preferences', () => {
     expect(shortcutLabel(shortcuts, 'reveal')).toBe('Q / Shift+Q');
   });
   it('suppresses exact redundant definitions while retaining useful authored explanations', () => {
+    expect(
+      usefulExplanation(
+        'Game-context vocabulary; original practice sentence.',
+        starter[0],
+        starter[0].meanings,
+      ),
+    ).toBeUndefined();
+    expect(
+      usefulExplanation(
+        'Game-context vocabulary; original practice sentence. Transitive verb.',
+        starter[0],
+        starter[0].meanings,
+      ),
+    ).toBe('Transitive verb.');
     const word = { ...starter[0], japanese: '画面', reading: 'がめん', meanings: ['screen'] };
     expect(usefulExplanation('画面（がめん）— screen.', word, word.meanings)).toBeUndefined();
     expect(

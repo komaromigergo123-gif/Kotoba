@@ -616,7 +616,7 @@ export function VocabularyPage() {
                   <span>{a.answer || '—'}</span>
                   <span>
                     {outcomeLabel(a)}
-                    {a.hint ? ' · hint' : ''}
+                    {a.hint ? ' · assisted' : ''}
                   </span>
                 </div>
               ))}

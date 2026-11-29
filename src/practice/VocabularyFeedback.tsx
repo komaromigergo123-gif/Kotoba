@@ -7,9 +7,11 @@ const normalized = (text: string) =>
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[\p{P}\p{Z}\p{S}\s]/gu, '');
-/** Suppress only an exact dictionary-style restatement, never a substantive authored note. */
+/** Hide known content boilerplate and exact restatements; retain authored linguistic notes. */
 export function usefulExplanation(text: string | undefined, word: Word, meanings: string[]) {
   if (!text?.trim()) return undefined;
+  text = text.replace(/Game-context vocabulary; original practice sentence\./gi, '').trim();
+  if (!text) return undefined;
   const value = normalized(text);
   const forms = [word.japanese, `${word.japanese}${word.reading}`];
   const definitions = [...meanings, ...word.meanings, meanings.join(''), word.meanings.join('')];

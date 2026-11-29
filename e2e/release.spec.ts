@@ -1,9 +1,9 @@
 import { test, expect, chromium, type Page } from '@playwright/test';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
-import { defaultConfig, type ExerciseId, type Session } from '../src/domain/models';
+import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
 
-async function seed(page: Page, exercise?: ExerciseId, long = false) {
+async function seed(page: Page, exercise?: ExerciseId, long = false, kanaOnly = false) {
   const f = refinementFixture();
   if (long) {
     f.words[0].japanese = '日本語の語彙'.repeat(12);
@@ -17,6 +17,8 @@ async function seed(page: Page, exercise?: ExerciseId, long = false) {
       segments: [],
     });
   }
+  if (kanaOnly) f.words[0].japanese = f.words[0].reading;
+  f.words[0].notes = 'Game-context vocabulary; original practice sentence. Noun.';
   if (exercise) {
     const config = {
       ...defaultConfig,
@@ -25,8 +27,11 @@ async function seed(page: Page, exercise?: ExerciseId, long = false) {
       count: 2,
       maxRetries: 0,
     };
+    const target = registry[exercise].eligible(f.words[0], f.words, f.examples)
+      ? f.words[0]
+      : f.words.find((w) => registry[exercise].eligible(w, f.words, f.examples))!;
     const q = registry[exercise].generate(
-      f.words[0],
+      target,
       f.words.filter((w) => !w.archived),
       seeded(2),
       config,
@@ -35,14 +40,17 @@ async function seed(page: Page, exercise?: ExerciseId, long = false) {
     );
     q.phase = 'initial';
     q.example ??= f.examples.find((e) => e.vocabularyIds.includes(f.words[0].id));
-    const q2 = registry[exercise].generate(
-      f.words[1],
-      f.words.filter((w) => !w.archived),
-      seeded(3),
-      config,
-      4,
-      f.examples,
-    );
+    const q2 =
+      exercise === 'mental'
+        ? registry[exercise].generate(
+            f.words[1],
+            f.words.filter((w) => !w.archived),
+            seeded(3),
+            config,
+            4,
+            f.examples,
+          )
+        : q;
     q2.phase = 'initial';
     f.sessions.push({
       id: 'synthetic-release',
@@ -314,6 +322,119 @@ test('installed standalone practice exits to normal navigation at target widths'
       await app.getByRole('button', { name: 'Exit', exact: true }).click();
       await expect(app.getByRole('navigation')).toBeVisible();
     }
+  } finally {
+    await context.close();
+  }
+});
+
+for (const width of [360, 390, 430, 1440])
+  test(
+    'v0.6.2 compact matching at ' + width + 'px keeps written forms and touch completion',
+    async ({ page }, info) => {
+      await page.setViewportSize({ width, height: 900 });
+      await seed(page, 'matching', false, width === 390);
+      await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+      const session = (await rows<Session>(page, 'sessions')).find(
+        (s) => s.id === 'synthetic-release',
+      )!;
+      const q = session.questions[0];
+      const left = page.locator('.japanese-card');
+      const right = page.locator('.matching-board > div').nth(1).locator('button');
+      await expect(
+        page.locator('.matching-board kbd, .practice-active .keyboard-note'),
+      ).toHaveCount(0);
+      for (let i = 0; i < q.targets.length; i++) {
+        await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
+        await expect(left.nth(i).locator('small')).toHaveCount(0);
+      }
+      if (width < 600) {
+        const metrics = await right.first().evaluate((el) => ({
+          font: parseFloat(getComputedStyle(el).fontSize),
+          height: el.getBoundingClientRect().height,
+        }));
+        expect(metrics.font).toBeGreaterThanOrEqual(16);
+        expect(metrics.height).toBeGreaterThanOrEqual(44);
+        expect(metrics.height).toBeLessThan(70);
+      }
+      await noOverflow(page);
+      await page.screenshot({
+        path: info.outputPath('matching-' + width + '.png'),
+        fullPage: true,
+      });
+      for (let i = 0; i < q.targets.length; i++) {
+        await left.nth(i).click();
+        await right.nth(q.choices.findIndex((c) => c.id === q.targets[i].id)).click();
+        if (i < q.targets.length - 1)
+          await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
+      }
+      await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+      await noOverflow(page);
+    },
+  );
+
+for (const exercise of exerciseIds)
+  test(
+    'v0.6.2 mobile ' + exercise + ' has no hint actions or keyboard badges',
+    async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await seed(page, exercise);
+      await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
+      await expect(page.locator('.hint')).toHaveCount(0);
+      await expect(page.locator('.question-area')).not.toContainText(
+        'Game-context vocabulary; original practice sentence.',
+      );
+      await expect(
+        page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
+      ).toHaveCount(0);
+      if (exercise === 'mental')
+        await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+      else if (registry[exercise].render === 'typing') {
+        const session = (await rows<Session>(page, 'sessions')).find(
+          (s) => s.id === 'synthetic-release',
+        )!;
+        await page.getByLabel('Your answer').fill(session.questions[0].expected[0]);
+        await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+      }
+      await expect(
+        page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
+      ).toHaveCount(0);
+      await expect(page.locator('.question-area')).not.toContainText(
+        'Game-context vocabulary; original practice sentence.',
+      );
+      if (exercise === 'mental' || exercise === 'ja-en-type')
+        await page.screenshot({
+          path: info.outputPath('mobile-feedback-' + exercise + '.png'),
+          fullPage: true,
+        });
+      await noOverflow(page);
+    },
+  );
+
+test('v0.6.2 landscape phone hides keyboard badges before and after feedback', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 844, height: 390 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  try {
+    await seed(page, 'ja-en-type');
+    await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+    await expect(
+      page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
+    ).toHaveCount(0);
+    const session = (await rows<Session>(page, 'sessions')).find(
+      (s) => s.id === 'synthetic-release',
+    )!;
+    await page.getByLabel('Your answer').fill(session.questions[0].expected[0]);
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+    await expect(
+      page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
+    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Undo/ })).toBeVisible();
   } finally {
     await context.close();
   }
