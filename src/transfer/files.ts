@@ -610,11 +610,16 @@ export function validateBackup(input: unknown) {
     const historicalIds = new Set(learning.groups.flatMap((g) => g.wordIds));
     if (learning.deletedVocabularyIds.some((id) => !historicalIds.has(id)))
       throw new Error('Invalid deleted learning reference.');
-    for (const [index, group] of learning.groups.entries()) {
+    for (const group of learning.groups) {
+      if (
+        group.resumeSessionId &&
+        (!group.sessionIds.includes(group.resumeSessionId) ||
+          sessions.get(group.resumeSessionId)?.status !== 'abandoned')
+      )
+        throw new Error('Invalid guided continuation.');
       if (
         groups.has(group.id) ||
         new Set(group.wordIds).size !== group.wordIds.length ||
-        (index < learning.groups.length - 1 && group.phase !== 'complete') ||
         group.wordIds.some((id) => !words.has(id) && !learning.deletedVocabularyIds.includes(id)) ||
         Object.keys(group.introduced).some((id) => !group.wordIds.includes(id)) ||
         (group.revealedWordId &&
@@ -640,8 +645,9 @@ export function validateBackup(input: unknown) {
         (p) =>
           p.packId === session.guided!.packId &&
           !p.packDeleted &&
-          p.groups.at(-1)?.id === session.guided!.groupId &&
-          p.groups.at(-1)?.sessionIds.includes(session.id),
+          p.groups.some(
+            (g) => g.id === session.guided!.groupId && g.sessionIds.includes(session.id),
+          ),
       )
     )
       throw new Error('Missing active learning journey.');

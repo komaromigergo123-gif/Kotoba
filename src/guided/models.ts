@@ -22,6 +22,7 @@ export const learningGroupSchema = z.object({
   sessionIds: z.array(z.string()),
   checkSkipped: z.boolean().default(false),
   finishedEarly: z.boolean().default(false),
+  resumeSessionId: z.string().optional(),
 });
 export type LearningGroup = z.infer<typeof learningGroupSchema>;
 export const packLearningSchema = z.object({

@@ -8,6 +8,7 @@ import { startSession, submitAnswer } from '../practice/engine';
 import { defaultConfig } from '../domain/models';
 import { attempt } from '../test-fixtures';
 import { undoAnswer } from '../practice/undo';
+import { recentPacks } from '../guided/activity';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 let remote: { revision: number; snapshot: Backup | null };
@@ -90,6 +91,34 @@ it('a fresh phone downloads rather than overwriting an existing library and resu
   expect(await db.sessions.get(session.id)).toEqual(remote.snapshot?.sessions[0]);
   expect(await db.attempts.count()).toBe(1);
   expect(remote.revision).toBe(1);
+});
+it('retains recent pack ordering on a second device through the existing snapshot protocol', async () => {
+  await db.packs.bulkPut([
+    {
+      id: 'a',
+      name: 'A',
+      description: '',
+      starter: false,
+      lastLearningAt: '2026-01-01T00:00:00.000Z',
+    },
+    {
+      id: 'b',
+      name: 'B',
+      description: '',
+      starter: false,
+      lastLearningAt: '2026-02-01T00:00:00.000Z',
+    },
+  ]);
+  await engine().connect(true);
+  await db.delete();
+  await db.open();
+  await initialize();
+  await engine().connect();
+  expect(
+    recentPacks(await db.packs.toArray(), [], [])
+      .slice(0, 2)
+      .map((p) => p.id),
+  ).toEqual(['b', 'a']);
 });
 it('keeps edits made while an upload is in flight pending across reload-equivalent engine recreation', async () => {
   const word = starterWords()[0];

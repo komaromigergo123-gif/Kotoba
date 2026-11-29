@@ -65,6 +65,7 @@ export const wordSchema = z.object({
 });
 export type Word = z.infer<typeof wordSchema>;
 export const packSchema = z.object({
+  lastLearningAt: z.iso.datetime().optional(),
   id: z.string(),
   name: z.string().trim().min(1),
   description: z.string(),

@@ -1,3 +1,4 @@
+import { touchPackActivity } from '../guided/activity';
 import { bindings, eventBinding } from './shortcutPolicy';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
@@ -25,6 +26,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   useImmersiveLearning();
   const navigate = useNavigate();
   const { run, settings } = useApp();
+  useEffect(() => {
+    void run(() => touchPackActivity(s.guided ? [s.guided.packId] : s.config.packIds));
+  }, [s.id]);
   const key = useShortcutLabel();
   const [editing, setEditing] = useState(false);
   const q = s.questions[s.index];
@@ -258,8 +262,11 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   );
   function leave(completed = false) {
     if (!completed) {
-      if (onPause) onPause();
-      else navigate('/');
+      void run(async () => {
+        await touchPackActivity(s.guided ? [s.guided.packId] : s.config.packIds);
+        if (onPause) onPause();
+        else navigate('/');
+      });
       return;
     }
     if (confirm('Finish this session and see your results?')) void run(() => finishSession(s.id));

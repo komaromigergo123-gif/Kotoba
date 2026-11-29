@@ -24,7 +24,11 @@ export async function undoGuard() {
     db.packs.toArray(),
     db.examples.toArray(),
   ]);
-  const source = stable([words, packs, examples])!;
+  const source = stable([
+    words,
+    packs.map(({ lastLearningAt: _activity, ...pack }) => pack),
+    examples,
+  ])!;
   let hash = 2166136261;
   let second = 5381;
   for (let i = 0; i < source.length; i++) {

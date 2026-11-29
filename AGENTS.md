@@ -105,3 +105,11 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Pack launches resume matching ordinary sessions; genuine ordinary conflicts identify the exact activity and offer direct resume or confirmed finish-and-start. Early group completion never closes an unrelated ordinary activity. Repair only explicitly contradictory completed-group sessions; preserve valid interrupted activities and all evidence.
 - No global routine synchronization status. Keep status, diagnostics and manual controls in Account & synchronization, with concise actionable failure/conflict notifications elsewhere.
 - Pronunciation cleanup must be owned by its question/introduction; never cancel another activity from an inactive hook. Browser-blocked neural autoplay must permit manual neural retry without silently substituting a local voice. Keep safe playback-source/fallback diagnostics in Settings only.
+
+
+## v0.6.3 pack navigation and recovery invariants
+
+- Order Packs by meaningful learning activity, persisting explicit activity across reloads and synchronization; viewing/editing/renaming are not learning. Never change pack vocabulary order for recency.
+- Learning overview is a separate read-only route. Opening it never starts/resumes sessions, writes learning state or triggers pronunciation; Resume learning explicitly enters the activity.
+- Finish group early ends the current activity while preserving original group membership, introductions/ratings, phase and exact remaining saved questions/feedback. Resume unfinished groups before assigning new groups. Save & finish for now preserves the exact active state; Skip recall check is a separate voluntary conclusion.
+- Recover legacy finishedEarly/complete groups from actual saved introductions and interrupted sessions, including historical groups before later saved groups. Preserve attempts/snapshots and later groups, serialize session continuation, invalidate only conflicting undo checkpoints, and keep Home/Packs/overview/guided state consistent. No artificial completion or passing threshold.

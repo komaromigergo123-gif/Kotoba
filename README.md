@@ -1,6 +1,8 @@
-# Kotoba · 言葉 · v0.6.2
+# Kotoba · 言葉 · v0.6.3
 
 A local-first Japanese vocabulary application for desktop and installable Android/iOS web use. Practice offline, optionally synchronize a private Supabase account, and use on-demand Azure neural pronunciation with cached/local fallback. No telemetry, streaks, XP or spaced repetition scheduling. See [SETUP.md](SETUP.md) for cloud configuration, desktop migration and mobile installation.
+
+v0.6.3 sorts packs by recent learning activity, adds a read-only Learning overview, and resumes unfinished groups after early finish. Existing affected groups recover automatically when you resume; no reset, Supabase migration or reinstall is needed. Use v0.6.3 on synchronized devices to retain the new continuation/activity metadata.
 
 v0.6.2 simplifies mobile matching with written Japanese only, larger English answer text and compact cards. Matching keyboard labels and exercise hints are removed. Mobile practice hides keyboard badges; touch actions, undo, reading controls, pronunciation and editing remain available. Historical assistance stays part of evidence. No database, backup, cache or cloud configuration upgrade is required from v0.6.1.
 
@@ -14,7 +16,7 @@ Do not uninstall Kotoba, reset the application, clear site data, clear Chrome st
 
 1. Connect the phone to the internet. Close Kotoba from Android's recent apps and close every Chrome tab showing Kotoba.
 2. In Chrome's address bar, open `chrome://serviceworker-internals/`. Find the entry whose **Scope** is exactly `https://komaromigergo123-gif.github.io/Kotoba/`. Tap **Stop** if it is running, then **Unregister** for that entry only. This unregisters executable application code; it does not delete IndexedDB, sign-in storage or pending synchronization state.
-3. Open [Kotoba recovery](https://komaromigergo123-gif.github.io/Kotoba/recover.html) in the same Chrome profile. Tap **Update application files** and wait for Home to open. Check **Settings > Kotoba v0.6.2**, then reopen the existing installed app.
+3. Open [Kotoba recovery](https://komaromigergo123-gif.github.io/Kotoba/recover.html) in the same Chrome profile. Tap **Update application files** and wait for Home to open. Check **Settings > Kotoba v0.6.3**, then reopen the existing installed app.
 4. If recovery still appears, expand **Technical details** and report its startup stage and error. Keep the existing storage. The original device failure needs this evidence if it survives the application-file repair.
 
 An old worker can intercept even the recovery-page navigation, so the worker-only unregister step is needed for an affected v0.5.2 installation. In v0.5.3, recovery is excluded from the SPA navigation fallback. The repair button reinstalls the scoped worker using a fresh script URL so Workbox replenishes missing assets even if no newer release exists. It does not delete caches belonging to other applications or touch learning/authentication storage.

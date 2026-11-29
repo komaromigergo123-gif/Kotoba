@@ -77,14 +77,18 @@ describe('guided pack acquisition', () => {
     const f = await seed(15, false);
     await startLearning(packId);
     await discover();
-    await finishGroup(packId);
+    await answerSession((await active())!);
+    await syncLearning(packId);
+    await finishGroup(packId, true);
     await practiceDifficult(packId, [f.words[0].id], []);
     const review = (await active())!;
     expect(review.guided?.phase).toBe('difficult');
     await startLearning(packId, true);
     expect((await db.sessions.get(review.id))?.status).toBe('abandoned');
     await discover();
-    await finishGroup(packId);
+    await answerSession((await active())!);
+    await syncLearning(packId);
+    await finishGroup(packId, true);
     await practiceDifficult(packId, [f.words[10].id], []);
     const currentReview = (await active())!;
     // Recreate the older-release state found in the read-only exported backup.
@@ -371,9 +375,10 @@ describe('guided pack acquisition', () => {
     await rateIntroduction(packId, g.id, f.words[0].id, 'unfamiliar');
     await finishGroup(packId);
     expect(completedIds(await state(), []).size).toBe(0);
-    expect(learningAction(await state(), f.words)).toBe('Continue learning');
+    expect(learningAction(await state(), f.words)).toBe('Resume learning');
     await startLearning(packId, true);
-    expect((await state()).groups[1].introduced[f.words[0].id].source).toBe('shared');
+    expect((await state()).groups).toHaveLength(1);
+    expect((await state()).groups[0].introduced[f.words[0].id].source).toBe('discovered');
     await db.words.update(f.words[0].id, { packIds: [packId, 'shared-pack'] });
     await startLearning('shared-pack');
     const shared = (await db.packLearning.get('shared-pack'))!;
@@ -403,13 +408,14 @@ describe('guided pack acquisition', () => {
     }
   });
 
-  it('allows moving to unassigned vocabulary after an early finish without awarding missing practice', async () => {
+  it('continues the original unintroduced group after an early finish without awarding missing practice', async () => {
     const f = await seed(20, false);
     await startLearning(packId);
     await finishGroup(packId);
     await startLearning(packId, true);
     const learning = await state();
-    expect(learning.groups[1].wordIds).toEqual(f.words.slice(10, 20).map((w) => w.id));
+    expect(learning.groups).toHaveLength(1);
+    expect(learning.groups[0].wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
     expect(completedIds(learning, [])).toEqual(new Set());
     expect(await db.attempts.count()).toBe(0);
   });
@@ -483,6 +489,9 @@ it('repairs explicitly finished guided sessions on existing v7 startup and synch
   await submitAnswer(s.id, s.questions[0].targets[0].id, 'wrong', options);
   const interrupted = (await db.sessions.get(s.id))!;
   await finishGroup(packId);
+  const legacy = await state();
+  Object.assign(legacy.groups[0], { phase: 'complete', finishedEarly: false, resumeSessionId: undefined });
+  await db.packLearning.put(legacy);
   await db.sessions.put(interrupted); // Existing contradictory state, immutable evidence intact.
   const evidence = await db.attempts.toArray();
   await initialize();

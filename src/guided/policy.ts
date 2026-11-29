@@ -1,3 +1,4 @@
+import { currentGroup } from './lifecycle';
 import {
   eligibleIndependent,
   independent,
@@ -66,7 +67,7 @@ export function learningAction(
   attempts: Attempt[] = [],
   sessionAttempts?: Map<string, Attempt[]>,
 ) {
-  const group = learning?.groups.at(-1);
+  const group = currentGroup(learning);
   if (group && group.phase !== 'complete') return 'Resume learning';
   const completed = completedIds(learning, attempts, sessionAttempts);
   const remaining = members.filter((w) => !completed.has(w.id));

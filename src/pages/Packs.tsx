@@ -1,3 +1,5 @@
+import { recentPacks } from '../guided/activity';
+import { currentGroup, recoverLearning } from '../guided/lifecycle';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { GeneratePack } from '../generation/GeneratePack';
 import { useState } from 'react';
@@ -33,16 +35,24 @@ export function PacksPage() {
       </div>
       {packs.length ? (
         <div className="packs-grid">
-          {packs.map((p) => {
+          {recentPacks(packs, sessions, attempts).map((p) => {
             const members = orderedMembers(words, p.id, p.wordOrder);
-            const learning = journeys.find((l) => l.packId === p.id);
+            const learning = recoverLearning(
+              journeys.find((l) => l.packId === p.id),
+              members,
+              sessions,
+            );
             const progress = learningProgress(learning, members, attempts, attemptsBySession);
             const action = learningAction(learning, members, attempts, attemptsBySession);
             const ids = new Set(members.map((w) => w.id));
-            const group = learning?.groups.at(-1);
+            const group = currentGroup(learning);
             const activeSession =
               group &&
-              sessions.find((s) => s.status === 'active' && s.guided?.groupId === group.id);
+              sessions.find(
+                (s) =>
+                  (s.status === 'active' || s.id === group.resumeSessionId) &&
+                  s.guided?.groupId === group.id,
+              );
 
             return (
               <section className="panel pack-card" key={p.id}>
@@ -105,9 +115,9 @@ export function PacksPage() {
                     <span className="muted">
                       {learning.groups.filter((g) => g.phase === 'complete').length} groups
                       completed ·{' '}
-                      {learning.groups.at(-1)?.phase === 'complete'
+                      {currentGroup(learning)?.phase === 'complete'
                         ? 'Group complete'
-                        : `Currently learning group ${learning.groups.length}`}
+                        : `Currently learning group ${learning.groups.indexOf(group!) + 1}`}
                     </span>
                   ) : null}
                   {group && group.phase !== 'complete' && (
@@ -141,7 +151,7 @@ export function PacksPage() {
                         });
                         navigate('/practice');
                       } else {
-                        await startLearning(p.id, learning?.groups.at(-1)?.phase === 'complete');
+                        await startLearning(p.id, currentGroup(learning)?.phase === 'complete');
                         navigate(`/packs/${p.id}/learn`);
                       }
                     }).finally(() => setBusyPack(undefined));
@@ -158,7 +168,7 @@ export function PacksPage() {
                   Custom practice
                 </Button>
                 {learning?.groups.length ? (
-                  <Button variant="ghost" onClick={() => navigate(`/packs/${p.id}/learn`)}>
+                  <Button variant="ghost" onClick={() => navigate(`/packs/${p.id}/overview`)}>
                     Learning overview
                   </Button>
                 ) : null}

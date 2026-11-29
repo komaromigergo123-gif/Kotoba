@@ -1,3 +1,5 @@
+import { currentGroup, recoverLearning } from './lifecycle';
+import { touchPackActivity } from './activity';
 import { reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
 import { undoGuard, sealLearning } from '../practice/undo';
@@ -58,14 +60,37 @@ export async function startLearning(packId: string, next = false) {
       packDeleted: false,
       deletedVocabularyIds: [],
     };
-    const last = learning.groups.at(-1);
+    const repaired = recoverLearning(learning, words, await db.sessions.toArray())!;
+    Object.assign(learning, repaired);
+    const last = currentGroup(learning);
+    await touchPackActivity([packId]);
+    if (last && last.phase !== 'complete') {
+      if (last.finishedEarly || repaired !== existing) {
+        // Only one guided session per pack may be active, including a later saved group.
+        for (const other of await db.sessions.where('status').equals('active').toArray()) {
+          if (other.guided?.packId !== packId || other.id === last.resumeSessionId) continue;
+          const owner = learning.groups.find((g) => g.id === other.guided?.groupId);
+          if (owner) {
+            owner.resumeSessionId = other.id;
+            owner.finishedEarly = true;
+          }
+          await endInvalidSession(other);
+        }
+        if (last.resumeSessionId)
+          await db.sessions.update(last.resumeSessionId, { status: 'active', endedAt: undefined });
+        last.resumeSessionId = undefined;
+        await db.undoCheckpoints.delete('guided:' + packId);
+      }
+      last.finishedEarly = false;
+      await db.packLearning.put(learning);
+      return;
+    }
     if (last && (last.phase !== 'complete' || !next)) return;
     const attempts = await db.attempts.toArray();
     const completed = completedIds(learning, attempts);
     const assigned = new Set(learning.groups.flatMap((g) => g.wordIds));
     const pending = words.filter((w) => !completed.has(w.id));
-    // An early finish never blocks reaching new vocabulary. Gaps remain available
-    // after unassigned words, without crediting them as practiced or recalled.
+    // Unfinished groups are resumed above before assigning any new membership.
     const candidates = [
       ...pending.filter((w) => !assigned.has(w.id)),
       ...pending.filter((w) => assigned.has(w.id)),
@@ -98,12 +123,13 @@ export async function startLearning(packId: string, next = false) {
 export async function revealIntroduction(packId: string, groupId: string, wordId: string) {
   await transaction(async () => {
     const { learning, words } = await context(packId);
-    const group = learning?.groups.at(-1);
+    const group = currentGroup(learning);
     if (!learning || !group || group.id !== groupId || group.phase !== 'discover') return;
     const next = group.wordIds.find(
       (id) => words.some((w) => w.id === id) && !group.introduced[id],
     );
     if (next !== wordId) return;
+    await touchPackActivity([packId]);
     group.revealedWordId = wordId;
     await db.packLearning.put(learning);
   });
@@ -117,7 +143,7 @@ export async function rateIntroduction(
   if (!familiarity) return;
   await transaction(async () => {
     const { learning, words } = await context(packId);
-    const group = learning?.groups.at(-1);
+    const group = currentGroup(learning);
     if (
       !learning ||
       !group ||
@@ -128,6 +154,7 @@ export async function rateIntroduction(
       !words.some((w) => w.id === wordId)
     )
       return;
+    await touchPackActivity([packId]);
     // Post-answer familiarity is deliberately not a retrieval attempt.
     const before = structuredClone(learning);
     const word = await db.words.get(wordId);
@@ -176,11 +203,15 @@ async function endInvalidSession(session: Session) {
   });
 }
 async function sync(learning: PackLearning, words: Word[]) {
-  const group = learning.groups.at(-1);
-  if (!group) return;
+  const group = currentGroup(learning);
+  if (!group || group.finishedEarly) return;
   const liveIds = new Set(words.map((w) => w.id));
   const current = words.filter((w) => group.wordIds.includes(w.id));
-  const introduced = introducedIds(learning);
+  const introduced = new Set(
+    learning.groups
+      .slice(0, learning.groups.indexOf(group) + 1)
+      .flatMap((g) => Object.keys(g.introduced)),
+  );
   const allowed = new Set(words.filter((w) => introduced.has(w.id)).map((w) => w.id));
   const sessions = await db.sessions.bulkGet(group.sessionIds);
   let active = sessions.find((s) => s?.status === 'active');
@@ -286,21 +317,27 @@ export async function syncLearning(packId: string) {
 export async function finishGroup(packId: string, skipCheckOnly = false) {
   await transaction(async () => {
     const { learning, words } = await context(packId);
-    const group = learning?.groups.at(-1);
+    const group = currentGroup(learning);
     if (!learning || !group || group.phase === 'complete') return;
+    if (skipCheckOnly && group.phase !== 'check') return;
     for (const s of await db.sessions.bulkGet(group.sessionIds))
-      if (s?.status === 'active') await endInvalidSession(s);
-    group.checkSkipped = true;
+      if (s?.status === 'active') {
+        if (!skipCheckOnly) group.resumeSessionId = s.id;
+        await endInvalidSession(s);
+      }
+    await touchPackActivity([packId]);
+    await db.undoCheckpoints.delete('guided:' + packId);
+    group.checkSkipped = skipCheckOnly;
     group.finishedEarly = !skipCheckOnly;
-    group.phase = 'complete';
+    if (skipCheckOnly) group.phase = 'complete';
     await db.packLearning.put(learning);
-    await sync(learning, words);
+    if (skipCheckOnly) await sync(learning, words);
   });
 }
 export async function practiceDifficult(packId: string, ids: string[], evidence: Attempt[]) {
   await transaction(async () => {
     const { learning, words } = await context(packId);
-    const group = learning?.groups.at(-1);
+    const group = currentGroup(learning);
     if (!learning || !group || group.phase !== 'complete') return;
     if ((await db.sessions.bulkGet(group.sessionIds)).some((s) => s?.status === 'active')) return;
     const allowed = words.filter((w) => introducedIds(learning).has(w.id));

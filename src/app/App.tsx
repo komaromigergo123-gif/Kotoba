@@ -12,6 +12,7 @@ import { HomePage } from '../pages/Home';
 import { PracticePage } from '../pages/Practice';
 import { PacksPage } from '../pages/Packs';
 import { GuidedLearningPage } from '../guided/GuidedLearning';
+import { LearningOverviewPage } from '../guided/LearningOverview';
 // Capture beforeinstallprompt even when Settings has not been opened yet.
 import '../pwa/InstallSettings';
 const VocabularyPage = lazy(() =>
@@ -99,7 +100,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.6.2</div>
+        <div className="sidebar-bottom">v0.6.3</div>
       </aside>
       <main className="main">
         <SyncAttention />
@@ -113,6 +114,7 @@ export default function App() {
               <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
               <Route path="/packs" element={<PacksPage />} />
               <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
+              <Route path="/packs/:packId/overview" element={<LearningOverviewPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />
               <Route path="/history" element={<Navigate to="/statistics" replace />} />
               <Route path="/settings" element={<SettingsPage />} />

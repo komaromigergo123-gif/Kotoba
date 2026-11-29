@@ -38,7 +38,7 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.6.2</p>
+      <p className="muted">Kotoba v0.6.3</p>
       <div className="settings-grid">
         <SyncSettings />
         <PackSettings />

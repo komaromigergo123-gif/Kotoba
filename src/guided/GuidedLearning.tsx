@@ -1,3 +1,5 @@
+import { currentGroup, recoverLearning } from './lifecycle';
+import { touchPackActivity } from './activity';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { useShortcuts } from '../practice/shortcuts';
@@ -31,9 +33,14 @@ export function GuidedLearningPage() {
   const { packId = '' } = useParams();
   const { packs, words, examples, sessions, attempts, ready, run } = useApp();
   const navigate = useNavigate();
-  const learning = useLiveQuery(() => db.packLearning.get(packId), [packId]);
+  const savedLearning = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const pack = packs.find((p) => p.id === packId);
-  const group = learning?.groups.at(-1);
+  const learning = recoverLearning(
+    savedLearning,
+    words.filter((w) => !w.archived && w.packIds.includes(packId)),
+    sessions,
+  );
+  const group = currentGroup(learning);
   useImmersiveLearning(group?.phase === 'discover');
   const members = orderedMembers(words, packId, pack?.wordOrder);
   const memberIds = new Set(members.map((w) => w.id));
@@ -67,6 +74,12 @@ export function GuidedLearningPage() {
   useEffect(() => {
     if (ready && pack) void run(() => syncLearning(packId));
   }, [packId, ready, words, sessions]);
+  useEffect(() => {
+    if (ready && pack)
+      void run(async () => {
+        if ((await db.packLearning.get(packId))?.groups.length) await startLearning(packId);
+      });
+  }, [packId, ready]);
   const rate = (i: 0 | 1 | 2) => {
     if (group && discovery)
       void work(() =>
@@ -131,7 +144,15 @@ export function GuidedLearningPage() {
           </p>
         </div>
         {!group && (
-          <Button variant="ghost" onClick={() => navigate('/packs')}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              void work(async () => {
+                await touchPackActivity([packId]);
+                navigate('/packs');
+              });
+            }}
+          >
             Back to packs
           </Button>
         )}
@@ -167,7 +188,7 @@ export function GuidedLearningPage() {
           {group.phase !== 'discover' && (
             <div className="inline">
               <h2>
-                Group {learning!.groups.length} ·{' '}
+                Group {learning!.groups.indexOf(group) + 1} ·{' '}
                 {group.phase === 'complete'
                   ? 'Group results'
                   : group.phase === 'practice'
@@ -183,7 +204,16 @@ export function GuidedLearningPage() {
           {(group.phase !== 'complete' || active) && (
             <div className="group-options">
               <div className="inline">
-                <Button variant="ghost" disabled={busy} onClick={() => navigate('/packs')}>
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    void work(async () => {
+                      await touchPackActivity([packId]);
+                      navigate('/packs');
+                    });
+                  }}
+                >
                   Save & finish for now
                 </Button>
                 {group.phase !== 'complete' && (
@@ -196,7 +226,10 @@ export function GuidedLearningPage() {
                           'Finish this group early? Unfinished words remain available; submitted answers are kept.',
                         )
                       )
-                        void work(() => finishGroup(packId));
+                        void work(async () => {
+                          await finishGroup(packId);
+                          navigate('/packs');
+                        });
                     }}
                   >
                     Finish group early
@@ -215,12 +248,16 @@ export function GuidedLearningPage() {
             </Button>
           )}
           {!active && <UndoButton scope={`guided:${packId}`} disabled={busy} />}
-          {active ? (
+          {group.finishedEarly ? (
+            <Button disabled={busy} onClick={() => work(() => startLearning(packId))}>
+              Continue group
+            </Button>
+          ) : active ? (
             <ActiveSession key={active.id} session={active} onPause={() => navigate('/packs')} />
           ) : group.phase === 'discover' && discovery ? (
             <section className="question-area">
               <p className="eyebrow">
-                Group {learning!.groups.length} · Discover ·{' '}
+                Group {learning!.groups.indexOf(group) + 1} · Discover ·{' '}
                 {Object.keys(group.introduced).length + 1} / {current.length}
               </p>
               <h2 className="question-prompt" lang="ja">
@@ -306,7 +343,15 @@ export function GuidedLearningPage() {
                 >
                   Practice difficult words again
                 </Button>
-                <Button variant="ghost" onClick={() => navigate('/packs')}>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void work(async () => {
+                      await touchPackActivity([packId]);
+                      navigate('/packs');
+                    });
+                  }}
+                >
                   Finish for now
                 </Button>
               </div>
