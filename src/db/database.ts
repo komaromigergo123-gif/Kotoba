@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { PackLearning } from '../guided/models';
+import type { UndoCheckpoint, Correction } from '../practice/undoModels';
 import {
   defaultSettings,
   now,
@@ -20,6 +21,9 @@ export class KotobaDB extends Dexie {
   settings!: Table<Settings, string>;
   metadata!: Table<{ key: string; value: string }, string>;
   packLearning!: Table<PackLearning, string>;
+  undoCheckpoints!: Table<UndoCheckpoint, string>;
+  corrections!: Table<Correction, string>;
+  deviceState!: Table<{ key: string; value: unknown }, string>;
   constructor(name = 'kotoba') {
     super(name);
     this.version(1).stores({
@@ -63,6 +67,7 @@ export class KotobaDB extends Dexie {
           });
       });
     this.version(4).stores({ packLearning: 'packId' });
+    this.version(5).stores({ undoCheckpoints: 'scope', corrections: 'id', deviceState: 'key' });
   }
 }
 export const db = new KotobaDB();
@@ -88,61 +93,75 @@ export async function archiveWords(ids: string[], archived = true) {
   await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
 }
 export async function deleteWords(ids: string[]) {
-  await db.transaction('rw', [db.words, db.sessions, db.examples, db.packLearning], async () => {
-    const deleted = new Set((await db.words.bulkGet(ids)).flatMap((w) => (w ? [w.id] : [])));
-    if (!deleted.size) return;
-    for (const example of await db.examples.toArray()) {
-      if (example.targetVocabularyId && deleted.has(example.targetVocabularyId)) {
-        await db.examples.delete(example.id);
-      } else if (example.vocabularyIds.some((id) => deleted.has(id))) {
-        const vocabularyIds = example.vocabularyIds.filter((id) => !deleted.has(id));
-        if (!vocabularyIds.length) await db.examples.delete(example.id);
-        else await db.examples.update(example.id, { vocabularyIds });
+  await db.transaction(
+    'rw',
+    [db.words, db.sessions, db.examples, db.packLearning, db.undoCheckpoints],
+    async () => {
+      const deleted = new Set((await db.words.bulkGet(ids)).flatMap((w) => (w ? [w.id] : [])));
+      if (!deleted.size) return;
+      await db.undoCheckpoints.clear();
+      for (const example of await db.examples.toArray()) {
+        if (example.targetVocabularyId && deleted.has(example.targetVocabularyId)) {
+          await db.examples.delete(example.id);
+        } else if (example.vocabularyIds.some((id) => deleted.has(id))) {
+          const vocabularyIds = example.vocabularyIds.filter((id) => !deleted.has(id));
+          if (!vocabularyIds.length) await db.examples.delete(example.id);
+          else await db.examples.update(example.id, { vocabularyIds });
+        }
       }
-    }
-    for (const session of await db.sessions.toArray()) {
-      const historicalIds = session.questions.flatMap((q) => [
-        ...q.targets.map((w) => w.id),
-        ...q.choices.map((c) => c.id),
-        ...(q.example?.vocabularyIds ?? []),
-      ]);
-      const removed = [...new Set(historicalIds.filter((id) => deleted.has(id)))];
-      const affected = removed.length || session.config.wordIds?.some((id) => deleted.has(id));
-      if (!affected) continue;
-      await db.sessions.update(session.id, {
-        deletedVocabularyIds: [...new Set([...(session.deletedVocabularyIds ?? []), ...removed])],
-        ...(session.status === 'active'
-          ? { status: 'abandoned' as const, endedAt: now(), revision: (session.revision ?? 0) + 1 }
-          : {}),
-      });
-    }
-    // Attempts and immutable question/example snapshots remain historical evidence.
-    for (const learning of await db.packLearning.toArray()) {
-      const removed = learning.groups.flatMap((g) => g.wordIds).filter((id) => deleted.has(id));
-      if (removed.length)
-        await db.packLearning.update(learning.packId, {
-          deletedVocabularyIds: [...new Set([...learning.deletedVocabularyIds, ...removed])],
+      for (const session of await db.sessions.toArray()) {
+        const historicalIds = session.questions.flatMap((q) => [
+          ...q.targets.map((w) => w.id),
+          ...q.choices.map((c) => c.id),
+          ...(q.example?.vocabularyIds ?? []),
+        ]);
+        const removed = [...new Set(historicalIds.filter((id) => deleted.has(id)))];
+        const affected = removed.length || session.config.wordIds?.some((id) => deleted.has(id));
+        if (!affected) continue;
+        await db.sessions.update(session.id, {
+          deletedVocabularyIds: [...new Set([...(session.deletedVocabularyIds ?? []), ...removed])],
+          ...(session.status === 'active'
+            ? {
+                status: 'abandoned' as const,
+                endedAt: now(),
+                revision: (session.revision ?? 0) + 1,
+              }
+            : {}),
         });
-    }
-    await db.words.bulkDelete([...deleted]);
-  });
+      }
+      // Attempts and immutable question/example snapshots remain historical evidence.
+      for (const learning of await db.packLearning.toArray()) {
+        const removed = learning.groups.flatMap((g) => g.wordIds).filter((id) => deleted.has(id));
+        if (removed.length)
+          await db.packLearning.update(learning.packId, {
+            deletedVocabularyIds: [...new Set([...learning.deletedVocabularyIds, ...removed])],
+          });
+      }
+      await db.words.bulkDelete([...deleted]);
+    },
+  );
 }
 export async function deletePack(id: string) {
-  await db.transaction('rw', [db.packs, db.words, db.sessions, db.packLearning], async () => {
-    await db.packs.delete(id);
-    await db.packLearning.update(id, { packDeleted: true });
-    await db.sessions
-      .where('status')
-      .equals('active')
-      .filter((s) => s.guided?.packId === id)
-      .modify((s) => {
-        s.status = 'abandoned';
-        s.endedAt = now();
-        s.revision = (s.revision ?? 0) + 1;
-      });
-    const words = await db.words.where('packIds').equals(id).toArray();
-    await db.words.bulkPut(
-      words.map((w) => ({ ...w, packIds: w.packIds.filter((p) => p !== id), updatedAt: now() })),
-    );
-  });
+  await db.transaction(
+    'rw',
+    [db.packs, db.words, db.sessions, db.packLearning, db.undoCheckpoints],
+    async () => {
+      await db.undoCheckpoints.clear();
+      await db.packs.delete(id);
+      await db.packLearning.update(id, { packDeleted: true });
+      await db.sessions
+        .where('status')
+        .equals('active')
+        .filter((s) => s.guided?.packId === id)
+        .modify((s) => {
+          s.status = 'abandoned';
+          s.endedAt = now();
+          s.revision = (s.revision ?? 0) + 1;
+        });
+      const words = await db.words.where('packIds').equals(id).toArray();
+      await db.words.bulkPut(
+        words.map((w) => ({ ...w, packIds: w.packIds.filter((p) => p !== id), updatedAt: now() })),
+      );
+    },
+  );
 }

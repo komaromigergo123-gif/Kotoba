@@ -1,3 +1,6 @@
+import { checkpointSchema, correctionSchema } from '../practice/undoModels';
+import { withBackupLock } from '../backup/lock';
+import { canUndo } from '../practice/undo';
 import Papa from 'papaparse';
 import { z } from 'zod';
 import { db } from '../db/database';
@@ -463,7 +466,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
 }
 export const backupSchema = z.object({
   format: z.literal('kotoba'),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
@@ -473,12 +476,14 @@ export const backupSchema = z.object({
   settings: z.array(settingsSchema),
   metadata: z.array(z.object({ key: z.string(), value: z.string() })),
   packLearning: z.array(packLearningSchema).default([]),
+  undoCheckpoints: z.array(checkpointSchema).default([]),
+  corrections: z.array(correctionSchema).default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
   return db.transaction('r', db.tables, async () => ({
     format: 'kotoba' as const,
-    version: 4 as const,
+    version: 5 as const,
     exportedAt: now(),
     words: await db.words.toArray(),
     packs: await db.packs.toArray(),
@@ -488,6 +493,14 @@ export async function createBackup(): Promise<Backup> {
     settings: await db.settings.toArray(),
     metadata: await db.metadata.toArray(),
     packLearning: await db.packLearning.toArray(),
+    undoCheckpoints: (
+      await Promise.all(
+        (await db.undoCheckpoints.toArray()).map(async (checkpoint) =>
+          (await canUndo(checkpoint)) ? checkpoint : undefined,
+        ),
+      )
+    ).flatMap((checkpoint) => (checkpoint ? [checkpoint] : [])),
+    corrections: await db.corrections.toArray(),
   }));
 }
 export function validateBackup(input: unknown) {
@@ -498,6 +511,64 @@ export function validateBackup(input: unknown) {
   }
   if (new Set(b.metadata.map((r) => r.key)).size !== b.metadata.length)
     throw new Error('Duplicate metadata keys.');
+  if (b.version < 5 && (b.undoCheckpoints.length || b.corrections.length))
+    throw new Error('Undo records require backup version 5.');
+  if (
+    new Set(b.undoCheckpoints.map((c) => c.scope)).size !== b.undoCheckpoints.length ||
+    new Set(b.corrections.map((c) => c.id)).size !== b.corrections.length
+  )
+    throw new Error('Duplicate correction records.');
+  for (const c of b.undoCheckpoints) {
+    if (
+      (!c.session && !(c.learning && c.word)) ||
+      (c.session &&
+        (!c.attemptId ||
+          c.session.status !== 'active' ||
+          c.expectedSession?.id !== c.session.id ||
+          (c.session.config.mode && c.session.config.mode !== 'practice') ||
+          c.session.config.guidedCheck)) ||
+      (c.word && c.word.id !== c.expectedWord?.id)
+    )
+      throw new Error('Invalid undo checkpoint.');
+    if (
+      (c.attemptId &&
+        !b.attempts.some((a) => a.id === c.attemptId && a.sessionId === c.session?.id)) ||
+      (c.session && !b.sessions.some((s) => s.id === c.session?.id)) ||
+      (c.learning && !b.packLearning.some((p) => p.packId === c.learning?.packId))
+    )
+      throw new Error('Invalid undo reference.');
+    if (
+      (c.session &&
+        c.scope !== (c.session.guided ? 'guided:' + c.session.guided.packId : 'practice')) ||
+      (c.learning && c.scope !== 'guided:' + c.learning.packId)
+    )
+      throw new Error('Invalid undo scope.');
+    const previousIds = new Set(c.learning?.groups.flatMap((g) => g.sessionIds) ?? []);
+    if (
+      c.createdSessions.some(
+        (s) =>
+          !s.guided ||
+          s.guided.packId !== c.learning?.packId ||
+          previousIds.has(s.id) ||
+          s.id === c.session?.id ||
+          !b.sessions.some((existing) => existing.id === s.id),
+      )
+    )
+      throw new Error('Invalid undo transition.');
+    // Validate the prospective restored state too; untrusted checkpoints cannot revive invalid references.
+    validateBackup({
+      ...b,
+      undoCheckpoints: [],
+      words: b.words.map((w) => (w.id === c.word?.id ? c.word : w)),
+      sessions: b.sessions
+        .filter((s) => !c.createdSessions.some((created) => created.id === s.id))
+        .map((s) => (s.id === c.session?.id ? c.session : s)),
+      attempts: b.attempts.filter((a) => a.id !== c.attemptId),
+      packLearning: b.packLearning.map((p) => (p.packId === c.learning?.packId ? c.learning : p)),
+    });
+  }
+  if (b.corrections.some((c) => c.id !== c.attempt.id || b.attempts.some((a) => a.id === c.id)))
+    throw new Error('Invalid correction audit.');
   const words = new Set(b.words.map((w) => w.id));
   const packs = new Set(b.packs.map((p) => p.id));
   const sessions = new Map(b.sessions.map((s) => [s.id, s]));
@@ -601,15 +672,19 @@ export function validateBackup(input: unknown) {
 }
 export async function restoreBackup(input: unknown) {
   const b = validateBackup(input);
-  await db.transaction('rw', db.tables, async () => {
-    for (const t of db.tables) await t.clear();
-    await db.words.bulkAdd(b.words);
-    await db.packs.bulkAdd(b.packs);
-    await db.examples.bulkAdd(b.examples);
-    await db.sessions.bulkAdd(b.sessions);
-    await db.attempts.bulkAdd(b.attempts);
-    await db.settings.bulkAdd(b.settings);
-    await db.metadata.bulkAdd(b.metadata);
-    await db.packLearning.bulkAdd(b.packLearning);
-  });
+  await withBackupLock(() =>
+    db.transaction('rw', db.tables, async () => {
+      for (const t of db.tables) await t.clear();
+      await db.words.bulkAdd(b.words);
+      await db.packs.bulkAdd(b.packs);
+      await db.examples.bulkAdd(b.examples);
+      await db.sessions.bulkAdd(b.sessions);
+      await db.attempts.bulkAdd(b.attempts);
+      await db.settings.bulkAdd(b.settings);
+      await db.metadata.bulkAdd(b.metadata);
+      await db.packLearning.bulkAdd(b.packLearning);
+      await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
+      await db.corrections.bulkAdd(b.corrections);
+    }),
+  );
 }

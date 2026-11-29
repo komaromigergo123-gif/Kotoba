@@ -1,4 +1,5 @@
 import { db } from '../db/database';
+import { undoGuard, sealLearning } from '../practice/undo';
 import { now, uid, type Attempt, type Session, type Word } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
 import { missedPractice, generateQuestions } from '../practice/engine';
@@ -83,6 +84,7 @@ export async function startLearning(packId: string, next = false) {
     for (const word of candidates)
       if (encountered(word, evidence.get(word.id) ?? [], shared))
         group.introduced[word.id] = { source: 'shared' };
+    await db.undoCheckpoints.delete(`guided:${packId}`);
     learning.groups.push(group);
     await db.packLearning.put(learning);
   });
@@ -122,10 +124,21 @@ export async function rateIntroduction(
     )
       return;
     // Post-answer familiarity is deliberately not a retrieval attempt.
+    const before = structuredClone(learning);
+    const word = await db.words.get(wordId);
     group.introduced[wordId] = { source: 'discovered', familiarity };
     group.revealedWordId = undefined;
     await db.words.update(wordId, { familiarity, updatedAt: now() });
     await db.packLearning.put(learning);
+    await db.undoCheckpoints.put({
+      scope: `guided:${packId}`,
+      learning: before,
+      expectedLearning: learning,
+      word,
+      expectedWord: await db.words.get(wordId),
+      guard: await undoGuard(),
+      createdSessions: [],
+    });
   });
   await syncLearning(packId);
 }
@@ -254,7 +267,11 @@ async function sync(learning: PackLearning, words: Word[]) {
 export async function syncLearning(packId: string) {
   await transaction(async () => {
     const { learning, words } = await context(packId);
-    if (learning) await sync(learning, words);
+    if (learning) {
+      const before = structuredClone(learning);
+      await sync(learning, words);
+      await sealLearning(packId, before);
+    }
   });
 }
 export async function finishGroup(packId: string, skipCheckOnly = false) {

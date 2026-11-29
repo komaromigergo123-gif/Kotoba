@@ -1,3 +1,4 @@
+import { openQuickCapture } from '../capture/QuickCapture';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -45,6 +46,12 @@ export function PacksPage() {
                 <div className="pack-top">
                   <Layers3 size={25} />
                   <div className="row-actions">
+                    <button
+                      aria-label={`Quick add to ${p.name}`}
+                      onClick={() => openQuickCapture(p.id)}
+                    >
+                      <Plus size={16} />
+                    </button>
                     <button aria-label={`Edit ${p.name}`} onClick={() => setEdit(p)}>
                       <Pencil size={16} />
                     </button>

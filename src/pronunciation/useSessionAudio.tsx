@@ -33,7 +33,12 @@ export function useSessionAudio(session: Session, selectedId: string) {
       q.exercise === 'matching' ? q.targets.find((w) => w.id === selectedId) : q.targets[0];
     if (target) play(vocabularySpeech(target), target.id, 'word');
   }
-  usePrimaryAudio(`${session.id}:${q.id}`, primary);
+  const primaryTarget =
+    q.exercise === 'matching' ? q.targets.find((w) => w.id === selectedId) : q.targets[0];
+  usePrimaryAudio(
+    primaryTarget && canPlay(primaryTarget.id, 'word') ? `${session.id}:${q.id}` : '',
+    primary,
+  );
   const revealed =
     !!session.feedback ||
     !!session.mentalRevealedIds?.includes(q.id) ||

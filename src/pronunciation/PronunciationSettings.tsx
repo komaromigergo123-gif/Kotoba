@@ -1,3 +1,4 @@
+import { useShortcutLabel } from '../practice/shortcuts';
 import { useEffect } from 'react';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
@@ -7,6 +8,7 @@ import { useSpeech } from './Pronunciation';
 import { speech } from './speech';
 
 export function PronunciationSettings() {
+  const key = useShortcutLabel();
   const { settings, run } = useApp();
   const value = settings.pronunciation ?? defaultPronunciation;
   const state = useSpeech();
@@ -95,7 +97,8 @@ export function PronunciationSettings() {
       </label>
       {state.error && <p role="status">{state.error}</p>}
       <p className="muted">
-        Alt+P replays the current word. Synthetic speech may mispronounce words or pitch accent.
+        {key('audio') || 'The pronunciation control'} replays the current word. Synthetic speech may
+        mispronounce words or pitch accent.
       </p>
       <details open={!state.voices.length}>
         <summary>Install a Japanese voice on Windows</summary>

@@ -18,6 +18,7 @@ import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
 import { registry, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
+import { checkpointAnswer, sealSession } from './undo';
 
 export function selectPool(
   words: Word[],
@@ -331,7 +332,7 @@ export async function startSession(input: Config, persistPreferences = false) {
     hintedQuestionIds: [],
     planned: questions.reduce((n, q) => n + q.targets.length, 0),
   };
-  await db.transaction('rw', [db.sessions, db.settings], async () => {
+  await db.transaction('rw', [db.sessions, db.settings, db.undoCheckpoints], async () => {
     if (
       await db.sessions
         .where('status')
@@ -340,6 +341,7 @@ export async function startSession(input: Config, persistPreferences = false) {
         .count()
     )
       throw new Error('Resume or abandon the interrupted session before starting a new one.');
+    await db.undoCheckpoints.delete('practice');
     await db.sessions.add(session);
     if (
       persistPreferences &&
@@ -368,7 +370,7 @@ export async function submitAnswer(
     revision?: number;
   },
 ): Promise<Attempt | undefined> {
-  return db.transaction('rw', [db.sessions, db.attempts, db.words, db.examples], async () => {
+  return db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || s.feedback || s.resolved.includes(targetId)) return;
     const q = s.questions[s.index];
@@ -459,6 +461,7 @@ export async function submitAnswer(
       equivalent,
       ...(q.choices.length && !correct && !options.result ? { distractorId: answer } : {}),
     };
+    await checkpointAnswer(s, attempt.id);
     await db.attempts.add(attempt);
     const resolved =
       q.exercise !== 'matching' ||
@@ -588,15 +591,17 @@ export async function submitAnswer(
     await db.sessions.put(nextSession);
     if (q.exercise === 'matching' || q.exercise === 'mental' || q.exercise === 'introduction')
       await advanceSaved(nextSession);
+    await sealSession(nextSession);
     return attempt;
   });
 }
 export async function advance(sessionId: string, feedbackId?: string) {
-  return db.transaction('rw', [db.sessions, db.words, db.attempts, db.examples], async () => {
+  return db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || !s.feedback) return;
     if (feedbackId && feedbackId !== s.feedback.id) return;
     await advanceSaved(s);
+    await sealSession(s);
   });
 }
 async function advanceSaved(s: Session) {

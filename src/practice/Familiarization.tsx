@@ -1,6 +1,8 @@
+import { useShortcuts, useShortcutLabel } from './shortcuts';
+import { VocabularyFeedback } from './VocabularyFeedback';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Button, Dialog } from '../components/ui';
 import { setFamiliarity } from '../db/database';
 import type { Word } from '../domain/models';
@@ -8,6 +10,7 @@ import { useApp } from '../app/context';
 
 export function Familiarization({ words, onClose }: { words: Word[]; onClose: () => void }) {
   const { run } = useApp();
+  const key = useShortcutLabel();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const lock = useRef(false);
@@ -29,34 +32,21 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
       lock.current = false;
     }
   }
-  useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (
-        event.repeat ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        (event.target as HTMLElement).closest('input, textarea, select')
-      )
-        return;
-      if (
-        (event.key === 'Enter' || event.code === 'Space') &&
-        (event.target as HTMLElement).closest('button')
-      )
-        return;
-      if ((event.key === 'Enter' || event.code === 'Space') && !revealed) {
-        event.preventDefault();
-        setRevealed(true);
-      }
-      if (revealed && /^[1-3]$/.test(event.key)) {
-        event.preventDefault();
-        void mark((['unfamiliar', 'partial', 'familiar'] as const)[Number(event.key) - 1]);
-      }
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [index, revealed]);
+  useShortcuts(
+    {
+      reveal: word && !revealed ? () => setRevealed(true) : undefined,
+      unknown: word && revealed ? () => void mark('unfamiliar') : undefined,
+      partial: word && revealed ? () => void mark('partial') : undefined,
+      known: word && revealed ? () => void mark('familiar') : undefined,
+      skip: word
+        ? () => {
+            setIndex(index + 1);
+            setRevealed(false);
+          }
+        : undefined,
+    },
+    { dialog: true },
+  );
   return (
     <Dialog open onOpenChange={onClose} title="Quick familiarization">
       <p>
@@ -75,14 +65,11 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
           </h2>
           {revealed ? (
             <>
-              <p className="learning-reading" lang="ja">
-                {word.reading} {word.readings.join(' / ')}
-              </p>
-              <p className="learning-meaning">{word.meanings.join(' / ')}</p>
+              <VocabularyFeedback word={word} />
               <div className="inline">
                 {(['unfamiliar', 'partial', 'familiar'] as const).map((value, i) => (
                   <Button key={value} onClick={() => mark(value)}>
-                    <kbd>{i + 1}</kbd>
+                    <kbd>{key(['unknown', 'partial', 'known'][i])}</kbd>
                     {['Unfamiliar', 'Partially familiar', 'Already familiar'][i]}
                   </Button>
                 ))}
@@ -93,7 +80,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
             </>
           ) : (
             <Button onClick={() => setRevealed(true)}>
-              Show reading & meaning <kbd>Enter / Space</kbd>
+              Show reading & meaning <kbd>{key('reveal')}</kbd>
             </Button>
           )}
           <Button

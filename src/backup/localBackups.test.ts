@@ -1,0 +1,131 @@
+import { beforeEach, expect, it } from 'vitest';
+import { db } from '../db/database';
+import { defaultSettings } from '../domain/models';
+import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { writeLocalBackup, type BackupDevice, type BackupDirectory } from './localBackups';
+
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+  await db.settings.put(defaultSettings);
+});
+async function setup() {
+  let state: BackupDevice = { files: [] };
+  const files = new Map<string, string>([['personal-notes.json', 'never remove']]);
+  let permission: PermissionState = 'granted';
+  let fail = false;
+  let clock = new Date('2026-11-28T12:00:00.000Z');
+  const directory: BackupDirectory = {
+    name: 'isolated mock folder',
+    queryPermission: async () => permission,
+    requestPermission: async () => permission,
+    getFileHandle: async (name, options) => {
+      if (!files.has(name) && !options?.create)
+        throw new DOMException('Not found', 'NotFoundError');
+      return {
+        getFile: async () => ({ text: async () => files.get(name) ?? '' }),
+        createWritable: async () => {
+          let contents = '';
+          return {
+            write: async (text) => {
+              if (fail) throw new Error('Disk full');
+              contents = text;
+            },
+            close: async () => {
+              files.set(name, contents);
+            },
+            abort: async () => {},
+          };
+        },
+      };
+    },
+    removeEntry: async (name) => {
+      files.delete(name);
+    },
+  };
+  state.directory = directory;
+  const env = {
+    getDevice: async () => state,
+    saveDevice: async (value: BackupDevice) => {
+      state = value;
+    },
+    create: createBackup,
+    clock: () => clock,
+  };
+  return {
+    env,
+    files,
+    state: () => state,
+    permission: (p: PermissionState) => {
+      permission = p;
+    },
+    fail: () => {
+      fail = true;
+    },
+    advance: (hours: number) => {
+      clock = new Date(clock.getTime() + hours * 3600000);
+    },
+  };
+}
+const preferences = { frequencyHours: 24, retain: 2 };
+it('requires folder permission, writes restorable files and skips unchanged data', async () => {
+  const f = await setup();
+  f.permission('prompt');
+  expect(await writeLocalBackup(preferences, false, f.env)).toContain('permission required');
+  expect(f.state().lastSuccess).toBeUndefined();
+  f.permission('granted');
+  expect(await writeLocalBackup(preferences, false, f.env)).toBe('Backup saved.');
+  const file = f.state().files[0];
+  expect(validateBackup(JSON.parse(f.files.get(file.name)!)).version).toBe(5);
+  f.advance(48);
+  expect(await writeLocalBackup(preferences, false, f.env)).toContain('No changed data');
+  expect(f.state().files).toHaveLength(1);
+});
+it('obeys frequency, allows manual backups and only deletes owned unchanged files after success', async () => {
+  const f = await setup();
+  await writeLocalBackup(preferences, false, f.env);
+  const first = f.state().files[0];
+  f.files.set(first.name, 'a user replaced this file');
+  await db.settings.update('user', { theme: 'light' });
+  expect(await writeLocalBackup(preferences, false, f.env)).toContain('next interval');
+  await writeLocalBackup(preferences, true, f.env);
+  const second = f.state().files[1];
+  await writeLocalBackup({ ...preferences, retain: 1 }, true, f.env);
+  expect(f.files.has(first.name)).toBe(true);
+  expect(f.files.has(second.name)).toBe(false);
+  expect(f.files.get('personal-notes.json')).toBe('never remove');
+});
+it('retains the last successful backup and timestamp after a failed write', async () => {
+  const f = await setup();
+  await writeLocalBackup(preferences, true, f.env);
+  const saved = f.state().lastSuccess;
+  const name = f.state().files[0].name;
+  f.advance(25);
+  f.fail();
+  expect(await writeLocalBackup({ ...preferences, retain: 1 }, true, f.env)).toContain(
+    'Backup failed: Disk full',
+  );
+  expect(f.state().lastSuccess).toBe(saved);
+  expect(f.state().files).toHaveLength(1);
+  expect(f.files.has(name)).toBe(true);
+});
+it('never exports device handles or restores folder access', async () => {
+  await db.deviceState.put({
+    key: 'backups',
+    value: { directory: { name: 'private directory' }, files: [] },
+  });
+  const backup = await createBackup();
+  expect(JSON.stringify(backup)).not.toContain('private directory');
+  await restoreBackup(backup);
+  expect(await db.deviceState.count()).toBe(0);
+});
+it('recovers an interrupted retention manifest when an owned older file is already absent', async () => {
+  const f = await setup();
+  await writeLocalBackup(preferences, true, f.env);
+  const missing = f.state().files[0].name;
+  f.files.delete(missing);
+  expect(await writeLocalBackup({ ...preferences, retain: 1 }, true, f.env)).toBe('Backup saved.');
+  expect(f.state().files).toHaveLength(1);
+  expect(f.state().files[0].name).not.toBe(missing);
+  expect(f.files.get('personal-notes.json')).toBe('never remove');
+});

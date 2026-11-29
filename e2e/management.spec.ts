@@ -203,7 +203,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const download = await downloadPromise;
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;
-  expect(backup.version).toBe(4);
+  expect(backup.version).toBe(5);
   await page.getByLabel('Restore backup file').setInputFiles({
     name: 'synthetic-backup.json',
     mimeType: 'application/json',

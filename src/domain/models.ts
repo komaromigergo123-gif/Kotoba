@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { shortcutSchema } from '../practice/shortcutPolicy';
 export const exerciseIds = [
   'matching',
   'ja-en-choice',
@@ -296,6 +297,15 @@ export const settingsSchema = z.object({
     })
     .optional(),
   animations: z.boolean(),
+  shortcuts: shortcutSchema.optional(),
+  lastCapturePackId: z.string().optional(),
+  automaticBackups: z
+    .object({
+      enabled: z.boolean().default(false),
+      frequencyHours: z.union([z.literal(1), z.literal(24), z.literal(168)]).default(24),
+      retain: z.number().int().min(1).max(100).default(14),
+    })
+    .optional(),
   pronunciation: pronunciationSchema.optional(),
   config: configSchema,
 });

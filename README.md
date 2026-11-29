@@ -1,4 +1,4 @@
-# Kotoba · 言葉 · v0.3.2
+# Kotoba · 言葉 · v0.4.0
 
 A local Japanese vocabulary learning application for Windows and a modern browser. Practice whenever you choose, with active retrieval, authored context and useful feedback. No accounts, AI services, telemetry, streaks, XP or spaced repetition scheduling.
 
@@ -45,7 +45,27 @@ Pre-answer playback in ordinary meaning/recognition/context practice records aud
 
 On Windows 11, open **Settings → Time & language → Language & region → Add a language → Japanese**. Select **Text-to-speech** and install; for an existing Japanese language, open its language options and download the speech feature. Restart Chrome, then use **Test voice**. This initial Windows download requires the internet; subsequent Kotoba playback uses local voices. Browser voice availability can differ from Narrator. These steps were checked against [Microsoft's installation instructions](https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud). Synthetic pronunciation and pitch accent can be wrong; this is a listening aid, not authoritative native-speaker audio.
 
-Existing spreadsheets need no changes or reimport. Preferences and interrupted audio-assistance state are included in full backups using optional validated fields; database version 4 and backup format 4 remain. Older backups remain readable, with default pronunciation preferences and unchanged historical evidence. Use v0.3.2 or newer when restoring new backups to preserve audio preferences and assistance classification.
+Existing spreadsheets need no changes or reimport. Database version 5 adds correction checkpoints/audits and device-only backup state. Full backups now write format 5; formats 1–4 remain readable without inventing historical assistance. Restore new backups with v0.4.0 or newer to preserve all new fields.
+
+## Capture, corrections and controls
+
+**Quick add** opens a compact form for Japanese, reading, one English meaning per line and an optional destination pack. Pack-card plus buttons preselect that pack; otherwise the last selected pack is remembered. Create a pack directly, or expand Advanced for existing optional metadata. **Save and add another** clears the word fields and keeps the destination. Duplicate detection uses written form plus reading and asks whether to link/restore an existing sense, edit it or create a separate entry. Shared IDs retain history. Added words enter future guided groups without changing an active group's order.
+
+Revealed feedback shows the outcome, a prominent English meaning, Japanese form/readings, then the authored example and translation. Context exercises prioritize the authored contextual meaning. Exact redundant definition notes are omitted from display; useful explanations and all stored notes remain intact. Sentence speakers remain beside examples. Word playback stays at eligible prompts, including after revealing hidden Japanese answers.
+
+Use **Edit word** or **Edit example** after reveal/submission to open the existing editor without leaving practice. Submitted and revealed prompts keep their immutable content; unanswered future questions use the edits. Manual acceptance for the current attempt and explicitly saving a future alternative remain separate actions. Protected assessments hide these editing actions.
+
+**Undo** reverses the latest eligible interaction, including mental ratings, skips/reveals, a matching pair and natural session completion. Guided discovery can return across its transition into practice. It restores the previous question/group and familiarity, removes the active attempt and generated follow-ups, and retains the invalidated attempt in a separate correction audit. Only one step is available, persisted across reload/full backup. Protected assessments/exams disable undo. Revealing or requesting assistance on the next question disables the previous checkpoint so assistance evidence cannot be erased. Content edits, membership changes, a new session or other conflicting operations can also disable it; explicitly finishing/abandoning a session prevents stale restoration.
+
+**Settings → Keyboard shortcuts → Customize controls** supports multiple bindings, direct key capture, removal, per-action reset and reset-all. The existing keys below are defaults; displayed practice hints follow your bindings. Context-exclusive actions may share keys. Simultaneous conflicts are shown and inactive; browser/text editing shortcuts, IME composition and held keys are protected. The optional Quick add shortcut starts unbound. Ctrl+Z defaults to Undo outside text fields; native editing undo remains available inside them.
+
+## Folder backups
+
+**Settings → Backups** optionally writes full backups to a folder you explicitly choose in a supporting browser. Enable automatic backups, choose/grant folder access, select hourly/daily/weekly during-use intervals and retain 1–100 files (defaults: daily, 14). **Back up now** writes a new verified copy regardless of the interval. Automatic checks run after ten seconds and then every minute while open, write only changed data, and allow additions of at least 100 words to trigger an earlier backup. Practice does not wait for filesystem writes.
+
+The new file is validated, written, closed and read back before success is recorded or retention begins. Cleanup only removes recorded Kotoba files whose contents still match their stored SHA-256 digest; changed and unrelated files stay untouched. Failures preserve earlier good copies. Web Locks serialize backups, folder changes and restore/reset across tabs. Last success and status appear in Settings; automatic attention notices are limited to one per active monitoring period.
+
+Folder handles and permissions belong to this browser/device and never enter portable backups. Restoring a backup disconnects the folder and requires choosing it again. Permission renewal must be initiated with **Grant folder access**. Backups cannot run while Kotoba is closed or access is revoked. Unsupported browsers retain **Download full backup** and ordinary confirmed restore. Keep a separate copy outside browser storage.
 
 ## Practice
 
@@ -119,7 +139,7 @@ Sentence columns: id, japanese, translation, vocabulary_ids, segments, tiles (le
 
 Limits: 10 MB / 10,000 rows per worksheet. Imports validate before committing, reject XLSX formulas and render all imported content as text. Standard ExcelJS and openpyxl workbook layouts are covered, including inline strings, absolute worksheet relationships and namespace-prefixed SpreadsheetML. A local XML compatibility adapter handles ExcelJS's literal tag-name limitation without editing cell text. Unreadable/encrypted workbooks receive an actionable error. CSV formula protection is reversible and preserves Unicode/multiple values.
 
-Use **Settings → Download full backup** regularly. Version 4 backups include guided progress and interrupted sessions alongside vocabulary, familiarity, attempts, authored examples, settings and deleted-history declarations. Restore new backups with v0.3.2 or newer to preserve audio evidence. Versions 1 (v0.1), 2 and 3 remain readable with empty guided state when absent. Validation precedes the confirmed replacement transaction. Dexie version 4 adds only the packLearning table; it does not clear existing data or rewrite historical snapshots. Browser storage is not a filesystem backup; request persistent storage in Settings and keep separate backup files.
+Use **Settings → Download full backup** or optional folder backups regularly. Format 5 includes guided progress, interrupted sessions, familiarity, attempts, authored examples, settings, shortcuts, audio preferences, correction audit and the latest eligible undo checkpoint. Formats 1 (v0.1), 2, 3 and 4 remain readable. Validation checks both current data and the potential undo state before confirmed transactional replacement. Database upgrades preserve normal data and historical snapshots. Device-specific filesystem handles and permissions are excluded.
 
 ## Development and verification
 
@@ -145,4 +165,4 @@ ARCHITECTURE.md describes schemas and extension points. AGENTS.md preserves the 
 
 ## Practical limits
 
-Single-device browser storage, no synchronization. XLSX parsing and full-backup validation run on the main thread; unusually large files can pause the interface. Restore files are capped at 50 MB. Unlimited session snapshots grow with practice length. Native IME coverage uses browser composition events rather than every Windows IME. Sentence quality and sufficient contextual disambiguation require author review; Kotoba does not infer arbitrary Japanese grammar. Old v0.1 data cannot reconstruct unrecorded assistance or retry details; new attempts retain explicit provenance.
+Single-device browser storage, no synchronization. XLSX parsing and full-backup serialization/validation run on the main thread; unusually large files can pause the interface. Restore files are capped at 50 MB. Unlimited session snapshots grow with practice length. Native IME coverage uses browser composition events rather than every Windows IME. Sentence quality and sufficient contextual disambiguation require author review; Kotoba does not infer arbitrary Japanese grammar. Old v0.1 data cannot reconstruct unrecorded assistance or retry details; new attempts retain explicit provenance. Anki importing, listening-only recall and additional example sentence management are removed from the roadmap; existing sentences and pronunciation remain supported. The next period prioritizes real-world use and stabilization.

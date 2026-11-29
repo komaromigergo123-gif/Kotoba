@@ -1,3 +1,6 @@
+import { VocabularyFeedback } from '../practice/VocabularyFeedback';
+import { UndoButton } from '../practice/UndoButton';
+import { undoScope, undoAllowed } from '../practice/undo';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useEffect, useRef, useState, useMemo } from 'react';
 import { Navigate, useNavigate, useSearchParams, useBlocker } from 'react-router-dom';
@@ -570,6 +573,7 @@ function Results({
           <small>Wall-clock duration, including interruptions</small>
         </div>
       </div>
+      {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       <div className="results-actions">
         <Button onClick={onRepeat}>
           <RotateCcw size={16} />
@@ -670,44 +674,52 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
       <table>
         <thead>
           <tr>
-            <th>Prompt</th>
+            <th>Outcome & vocabulary</th>
             <th>Your answer</th>
-            <th>Accepted answer</th>
-            <th>Result</th>
+            <th>Evidence</th>
           </tr>
         </thead>
         <tbody>
           {attempts.slice(currentPage * 50, (currentPage + 1) * 50).map((a) => {
             const snapshot = questionSnapshots.get(a.questionId);
-            const reading =
-              a.targetReading ??
-              snapshot?.targets.find((word) => word.id === a.vocabularyId)?.reading;
+            const word = snapshot?.targets.find((word) => word.id === a.vocabularyId);
             return (
               <tr key={a.id}>
                 <td>
-                  {a.prompt}
-                  <small>{registry[a.exercise].name}</small>
-                  {reading && (
-                    <small lang="ja">
-                      {reading}
-                      <PronunciationButton text={reading} />
-                    </small>
-                  )}
-                </td>
-                <td>{a.answer || '—'}</td>
-                <td>
-                  {a.expected.join(' / ')}
-                  {snapshot?.example && (
-                    <PronunciationButton
-                      text={snapshot.example.japanese}
-                      label="Pronounce sentence"
-                    />
-                  )}
-                </td>
-                <td>
-                  <span className={`result-${a.assessment ? 'self-assessed' : a.result}`}>
+                  <strong className={`result-${a.assessment ? 'self-assessed' : a.result}`}>
                     {outcomeLabel(a)}
-                  </span>
+                  </strong>
+                  {word ? (
+                    <VocabularyFeedback
+                      word={word}
+                      example={snapshot?.example}
+                      contextual={[
+                        'context-meaning',
+                        'sentence-completion',
+                        'sentence-choice',
+                      ].includes(a.exercise)}
+                      expected={a.expected}
+                      sentenceAudio={
+                        snapshot?.example && (
+                          <PronunciationButton
+                            text={snapshot.example.japanese}
+                            label="Pronounce sentence"
+                          />
+                        )
+                      }
+                    />
+                  ) : (
+                    <p>{a.expected.join(' / ')}</p>
+                  )}
+                  {word && <PronunciationButton text={a.targetReading ?? word.reading} />}
+                  <details>
+                    <summary>Question</summary>
+                    <p>{a.prompt}</p>
+                    <p>{registry[a.exercise].name}</p>
+                  </details>
+                </td>
+                <td>{a.answer || '\u2014'}</td>
+                <td>
                   {a.hint && <small>Hint used</small>}
                   {a.reveal && !a.assessment && a.phase !== 'introduction' && (
                     <small>Answer revealed</small>

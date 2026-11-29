@@ -3,6 +3,7 @@ import { Volume2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { defaultPronunciation } from '../domain/models';
 import { speech } from './speech';
+import { useShortcuts } from '../practice/shortcuts';
 
 export const useSpeech = () => useSyncExternalStore(speech.subscribe, speech.snapshot);
 export function PronunciationButton({
@@ -47,37 +48,6 @@ export function PronunciationButton({
 
 /** One primary shortcut per active question, with composition and navigation cleanup. */
 export function usePrimaryAudio(key: string, play: () => void) {
-  useEffect(() => {
-    let composing = false;
-    const start = () => {
-      composing = true;
-    };
-    const end = () => {
-      composing = false;
-    };
-    const handler = (event: KeyboardEvent) => {
-      if (
-        event.altKey &&
-        event.code === 'KeyP' &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.repeat &&
-        !event.isComposing &&
-        event.keyCode !== 229 &&
-        !composing
-      ) {
-        event.preventDefault();
-        play();
-      }
-    };
-    window.addEventListener('keydown', handler);
-    window.addEventListener('compositionstart', start);
-    window.addEventListener('compositionend', end);
-    return () => {
-      window.removeEventListener('keydown', handler);
-      window.removeEventListener('compositionstart', start);
-      window.removeEventListener('compositionend', end);
-    };
-  });
+  useShortcuts({ audio: key ? play : undefined });
   useEffect(() => () => speech.cancel(), [key]);
 }

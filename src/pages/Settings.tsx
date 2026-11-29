@@ -1,3 +1,7 @@
+import { ShortcutSettings } from '../practice/ShortcutSettings';
+import { BackupSettings } from '../backup/BackupSettings';
+import { withBackupLock } from '../backup/lock';
+import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
 import { useEffect, useState } from 'react';
 import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
@@ -15,6 +19,7 @@ import {
 import { installStarter } from '../domain/starter';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
 export function SettingsPage() {
+  const key = useShortcutLabel();
   const { settings, run, notify } = useApp();
   const [persistent, setPersistent] = useState<boolean | null>(null);
   const [backup, setBackup] = useState<Backup | null>(null);
@@ -28,9 +33,11 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.3.2</p>
+      <p className="muted">Kotoba v0.4.0</p>
       <div className="settings-grid">
         <PronunciationSettings />
+        <ShortcutSettings />
+        <BackupSettings />
         <section className="panel stack">
           <h2>Look & feel</h2>
           <Field label="Theme">
@@ -68,8 +75,9 @@ export function SettingsPage() {
             </select>
           </Field>
           <p className="muted">
-            Alt+R shows the current reading when appropriate. Reading recall and protected
-            assessments never expose it before submission. Feedback includes readings.
+            {key('reading') || 'The reading control'} shows the current reading when appropriate.
+            Reading recall and protected assessments never expose it before submission. Feedback
+            includes readings.
           </p>
           <h3>Built-in Japanese input</h3>
           <p className="muted">
@@ -113,33 +121,6 @@ export function SettingsPage() {
             Subtle animations
           </label>
           <p className="muted">Your system’s reduced motion preference is always respected.</p>
-          <details>
-            <summary>Keyboard controls</summary>
-            <p>
-              <kbd>Alt+P</kbd> Play the current Japanese word. <kbd>Alt+R</kbd> Show its reading
-              when allowed.
-            </p>
-            <p>
-              <kbd>1</kbd>–<kbd>4</kbd> Select multiple-choice answers.
-            </p>
-            <p>
-              <kbd>1</kbd>–<kbd>6</kbd> Select a Japanese matching card. <kbd>A</kbd>–<kbd>F</kbd>{' '}
-              Select its meaning.
-            </p>
-            <p>
-              <kbd>Enter</kbd> submits typing. <kbd>Enter</kbd> or <kbd>Space</kbd> reveals mental
-              recall, studies introductions or continues after feedback. Japanese IME composition is
-              respected.
-            </p>
-            <p>
-              Mental recall: <kbd>1</kbd> Did not know · <kbd>2</kbd> Partially knew · <kbd>3</kbd>{' '}
-              Knew it. Self-assessments and introductions advance immediately. Matching pairs save
-              and advance automatically.
-            </p>
-            <p>
-              <kbd>Tab</kbd> Navigate controls. <kbd>Space</kbd> Activate buttons.
-            </p>
-          </details>
         </section>
         <section className="panel stack">
           <h2>
@@ -329,9 +310,11 @@ export function SettingsPage() {
             disabled={confirmation !== 'RESET'}
             onClick={() =>
               run(async () => {
-                await db.transaction('rw', db.tables, async () => {
-                  for (const table of db.tables) await table.clear();
-                });
+                await withBackupLock(() =>
+                  db.transaction('rw', db.tables, async () => {
+                    for (const table of db.tables) await table.clear();
+                  }),
+                );
                 await initialize();
                 setReset(false);
                 notify('Application data reset.');

@@ -186,8 +186,11 @@ test('speaker, replay, Alt+P and IME safety record assistance only on successful
   const saved = (await attempts(page))[0];
   expect(saved.audioAssisted).toBe(true);
   expect(saved.result).toBe('correct');
+  await expect(
+    page.locator('.feedback').getByRole('button', { name: 'Pronounce word', exact: true }),
+  ).toHaveCount(0);
   await page
-    .locator('.feedback')
+    .locator('.question-prompt')
     .getByRole('button', { name: 'Pronounce word', exact: true })
     .click();
   expect(await attempts(page)).toEqual([saved]);

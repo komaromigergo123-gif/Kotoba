@@ -2597,3 +2597,73 @@ details > summary {
     font-size: 23px;
   }
 }
+
+/* Revealed content has one vocabulary summary, with meaning first. */
+.vocabulary-feedback {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.vocabulary-feedback .learning-meaning,
+.feedback .vocabulary-feedback .learning-meaning {
+  font-size: clamp(24px, 3vw, 32px);
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--text);
+  margin: 10px 0;
+}
+.vocabulary-feedback .learning-reading,
+.feedback .vocabulary-feedback .learning-reading {
+  font-size: clamp(24px, 3vw, 30px);
+  line-height: 1.6;
+  color: var(--text);
+}
+.vocabulary-feedback .learning-sentence {
+  font-size: clamp(20px, 2.5vw, 26px);
+  line-height: 1.8;
+  color: var(--text);
+}
+.vocabulary-feedback .sentence-translation {
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--text);
+}
+.vocabulary-feedback blockquote {
+  border: 0;
+  padding: 0;
+  margin: 16px 0;
+}
+.feedback {
+  display: block;
+}
+.feedback > .btn {
+  margin-top: 16px;
+}
+.practice-edit {
+  margin-top: 12px;
+}
+.shortcut-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.shortcut-row > span {
+  display: block;
+  margin-bottom: 5px;
+}
+.global-quick-add {
+  float: right;
+  margin-bottom: 10px;
+}
+.page-heading,
+.practice-active,
+.guided-learning {
+  clear: both;
+}
+@media (max-width: 600px) {
+  .global-quick-add {
+    float: none;
+    margin-bottom: 12px;
+  }
+  .shortcut-row .inline {
+    flex-wrap: wrap;
+  }
+}

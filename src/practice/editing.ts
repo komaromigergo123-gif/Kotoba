@@ -1,0 +1,108 @@
+import { db } from '../db/database';
+import { now, type Word } from '../domain/models';
+import { registry, seeded } from './exercises';
+import { protectedAnswers } from './readings';
+import { permittedExercises } from './policy';
+import { exerciseEligible } from './engine';
+
+/** Only unanswered future snapshots can change. Submitted/revealed prompts stay immutable. */
+export async function refreshFutureQuestions() {
+  await db.transaction('rw', db.tables, async () => {
+    const words = (await db.words.toArray()).filter((w) => !w.archived);
+    const byId = new Map(words.map((w) => [w.id, w]));
+    const examples = await db.examples.toArray();
+    for (const s of await db.sessions.where('status').equals('active').toArray()) {
+      if (protectedAnswers(s.config)) continue;
+      const pool = s.guided
+        ? words.filter((w) =>
+            s.questions.some(
+              (q) => q.targets.some((t) => t.id === w.id) || q.choices.some((c) => c.id === w.id),
+            ),
+          )
+        : words;
+      const questions = s.questions.flatMap((q, i) => {
+        if (
+          i < s.index ||
+          (i === s.index &&
+            (s.feedback || s.mentalRevealedIds?.includes(q.id) || s.resolved.length))
+        )
+          return [q];
+        const target = byId.get(q.targets[0].id);
+        if (!target) return [];
+        const authored = examples.filter((e) => e.vocabularyIds.includes(target.id));
+        // Matching must preserve its planned target identities/count and unambiguous round.
+        if (q.exercise === 'matching') {
+          const targets = q.targets.flatMap((w) => byId.get(w.id) ?? []);
+          if (
+            targets.length !== q.targets.length ||
+            registry.matching.generate(
+              target,
+              targets,
+              seeded(s.seed + i),
+              s.config,
+              targets.length,
+            ).targets.length !== targets.length
+          )
+            return [];
+          return [
+            {
+              ...q,
+              targets,
+              choices: q.choices.map((c) => ({
+                ...c,
+                label: byId.get(c.id)?.meanings.join(' / ') ?? c.label,
+              })),
+            },
+          ];
+        }
+        const config = {
+          ...s.config,
+          mentalDirection: q.recallDirection ?? s.config.mentalDirection,
+        };
+        const id = exerciseEligible(q.exercise, target, pool, config, authored)
+          ? q.exercise
+          : permittedExercises(config).find(
+              (id) => id !== 'matching' && exerciseEligible(id, target, pool, config, authored),
+            );
+        if (!id) return [];
+        const replacement = registry[id].generate(
+          target,
+          pool,
+          seeded(s.seed + i),
+          config,
+          1,
+          authored,
+        );
+        return [
+          {
+            ...replacement,
+            phase: q.phase,
+            retryOf: q.retryOf,
+            example: replacement.example ?? authored[0],
+          },
+        ];
+      });
+      await db.sessions.update(
+        s.id,
+        questions.length > s.index
+          ? {
+              questions,
+              planned: questions.reduce((n, q) => n + q.targets.length, 0),
+              revision: (s.revision ?? 0) + 1,
+            }
+          : { status: 'abandoned', endedAt: now(), revision: (s.revision ?? 0) + 1 },
+      );
+    }
+    await db.undoCheckpoints.clear(); // An explicit content edit is a conflicting operation.
+  });
+}
+export async function savePracticeWord(word: Word, original?: Word) {
+  await db.transaction('rw', db.tables, async () => {
+    const current = await db.words.get(word.id);
+    if (!current) throw new Error('This vocabulary entry was removed.');
+    if (original && original.updatedAt !== current.updatedAt)
+      throw new Error('This word changed elsewhere. Close and reopen the editor before saving.');
+    await db.words.put({ ...word, familiarity: current.familiarity, updatedAt: now() });
+    await refreshFutureQuestions();
+  });
+}

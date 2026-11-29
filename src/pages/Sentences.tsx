@@ -115,7 +115,16 @@ export function SentencesPage() {
     </>
   );
 }
-function SentenceForm({ example, onClose }: { example?: Example; onClose: () => void }) {
+export function SentenceForm({
+  example: initialExample,
+  onClose,
+  afterSave,
+}: {
+  example?: Example;
+  onClose: () => void;
+  afterSave?: () => Promise<void>;
+}) {
+  const [example] = useState(initialExample);
   const { words, run } = useApp();
   const [targetId, setTargetId] = useState(
     example?.targetVocabularyId ?? example?.vocabularyIds[0] ?? '',
@@ -164,10 +173,18 @@ function SentenceForm({ example, onClose }: { example?: Example; onClose: () => 
         try {
           const value = read(e.currentTarget);
           void run(async () => {
-            await db.transaction('rw', [db.words, db.examples], async () => {
+            await db.transaction('rw', db.tables, async () => {
+              if (
+                example &&
+                JSON.stringify(await db.examples.get(example.id)) !== JSON.stringify(example)
+              )
+                throw new Error(
+                  'This example changed elsewhere. Close and reopen the editor before saving.',
+                );
               if (!(await db.words.get(targetId)))
                 throw new Error('Choose an existing target word.');
               await db.examples.put(value);
+              await afterSave?.();
             });
             onClose();
           });

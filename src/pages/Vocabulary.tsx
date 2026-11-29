@@ -1,10 +1,11 @@
+import { WordForm } from '../components/WordForm';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useState, useMemo } from 'react';
 import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Dialog, Field, Empty } from '../components/ui';
-import { now, uid, wordSchema, type Word } from '../domain/models';
+import { Button, Dialog, Empty } from '../components/ui';
+import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { SelfAssessmentSummary } from '../components/PracticeMetrics';
@@ -16,120 +17,8 @@ import { Familiarization } from '../practice/Familiarization';
 import { startSession } from '../practice/engine';
 import { setFamiliarity } from '../db/database';
 import { skillLabels, type Objective } from '../domain/models';
-const lines = (s: string) =>
-  s
-    .split('\n')
-    .map((v) => v.trim())
-    .filter(Boolean);
 const deletionConfirmation = (label: string) =>
   `Permanently delete ${label}? This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
-export function WordForm({ word, onClose }: { word?: Word; onClose: () => void }) {
-  const { packs, run } = useApp();
-  const [selected, setSelected] = useState(word?.packIds ?? []);
-  const [error, setError] = useState('');
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        const get = (s: string) => String(f.get(s) ?? '');
-        try {
-          const t = now();
-          const next = wordSchema.parse({
-            id: word?.id ?? uid(),
-            japanese: get('japanese'),
-            reading: get('reading'),
-            readings: lines(get('readings')),
-            meanings: lines(get('meanings')),
-            acceptedJapanese: lines(get('variants')),
-            partOfSpeech: get('pos'),
-            jlpt: get('jlpt'),
-            notes: get('notes'),
-            source: get('source'),
-            tags: get('tags')
-              .split(',')
-              .map((s) => s.trim())
-              .filter(Boolean),
-            packIds: selected,
-            createdAt: word?.createdAt ?? t,
-            updatedAt: t,
-            archived: word?.archived ?? false,
-            familiarity: word?.familiarity,
-          });
-          void run(async () => {
-            await saveWord(next);
-            onClose();
-          });
-        } catch (err) {
-          setError(err instanceof Error ? err.message : 'Invalid vocabulary.');
-        }
-      }}
-      className="form-grid"
-    >
-      <Field label="Japanese written form *">
-        <input name="japanese" required defaultValue={word?.japanese} lang="ja" />
-      </Field>
-      <Field label="Kana reading *">
-        <input name="reading" required defaultValue={word?.reading} lang="ja" />
-      </Field>
-      <Field label="English meanings · one per line *">
-        <textarea name="meanings" required defaultValue={word?.meanings.join('\n')} />
-      </Field>
-      <Field label="Accepted Japanese variants · one per line">
-        <textarea name="variants" defaultValue={word?.acceptedJapanese.join('\n')} />
-      </Field>
-      <Field label="Alternate readings · one per line">
-        <textarea name="readings" defaultValue={word?.readings.join('\n')} />
-      </Field>
-      <Field label="Part of speech">
-        <input name="pos" defaultValue={word?.partOfSpeech} placeholder="noun, verb, adjective…" />
-      </Field>
-      <Field label="JLPT level">
-        <select name="jlpt" defaultValue={word?.jlpt}>
-          <option value="">Unspecified</option>
-          {['N5', 'N4', 'N3', 'N2', 'N1'].map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </Field>
-      <Field label="Tags · comma separated">
-        <input name="tags" defaultValue={word?.tags.join(', ')} />
-      </Field>
-      <Field label="Source">
-        <input name="source" defaultValue={word?.source} />
-      </Field>
-      <Field label="Notes">
-        <textarea name="notes" defaultValue={word?.notes} />
-      </Field>
-      <fieldset className="full">
-        <legend>Packs</legend>
-        <div className="checks">
-          {packs.map((p) => (
-            <label key={p.id}>
-              <input
-                type="checkbox"
-                checked={selected.includes(p.id)}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id),
-                  )
-                }
-              />
-              {p.name}
-            </label>
-          ))}
-        </div>
-      </fieldset>
-      {error && <p className="error full">{error}</p>}
-      <div className="dialog-actions full">
-        <Button type="button" variant="secondary" onClick={onClose}>
-          Cancel
-        </Button>
-        <Button type="submit">Save word</Button>
-      </div>
-    </form>
-  );
-}
 export function VocabularyPage() {
   const {
     words,

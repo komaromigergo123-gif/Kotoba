@@ -1,3 +1,5 @@
+import { QuickCapture } from '../capture/QuickCapture';
+import { useAutomaticBackups } from '../backup/BackupSettings';
 import { speech } from '../pronunciation/speech';
 import { useEffect } from 'react';
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
@@ -32,6 +34,7 @@ const links = [
 export default function App() {
   const { settings, ready } = useApp();
   const location = useLocation();
+  useAutomaticBackups();
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
@@ -68,9 +71,10 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.3.2</div>
+        <div className="sidebar-bottom">v0.4.0</div>
       </aside>
       <main className="main">
+        {ready && <QuickCapture />}
         {ready ? (
           <Routes>
             <Route path="/" element={<HomePage />} />

@@ -1,0 +1,161 @@
+import { db } from '../db/database';
+import { createBackup, validateBackup } from '../transfer/files';
+
+export interface BackupFile {
+  getFile(): Promise<{ text(): Promise<string> }>;
+  createWritable(): Promise<{
+    write(text: string): Promise<void>;
+    close(): Promise<void>;
+    abort?(): Promise<void>;
+  }>;
+}
+export interface BackupDirectory {
+  name: string;
+  queryPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission(options: { mode: 'readwrite' }): Promise<PermissionState>;
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<BackupFile>;
+  removeEntry(name: string): Promise<void>;
+}
+export interface BackupDevice {
+  directory?: BackupDirectory;
+  lastSuccess?: string;
+  fingerprint?: string;
+  wordCount?: number;
+  status?: string;
+  files: { name: string; digest: string }[];
+}
+export const backupSupported = () =>
+  typeof window !== 'undefined' && 'showDirectoryPicker' in window && !!navigator.locks;
+export const getBackupDevice = async () =>
+  ((await db.deviceState.get('backups'))?.value as BackupDevice | undefined) ?? { files: [] };
+const saveDevice = (value: BackupDevice) => db.deviceState.put({ key: 'backups', value });
+export async function chooseBackupFolder() {
+  const directory = await (
+    window as unknown as {
+      showDirectoryPicker(options: { mode: string; id: string }): Promise<BackupDirectory>;
+    }
+  ).showDirectoryPicker({ mode: 'readwrite', id: 'kotoba-backups' });
+  await navigator.locks.request('kotoba-backup', async () => {
+    await saveDevice({ directory, files: [], status: 'Folder ready.' });
+  });
+}
+async function digest(text: string) {
+  return Array.from(
+    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+    (b) => b.toString(16).padStart(2, '0'),
+  ).join('');
+}
+export interface BackupEnvironment {
+  getDevice: () => Promise<BackupDevice>;
+  saveDevice: (device: BackupDevice) => Promise<unknown>;
+  create: typeof createBackup;
+  clock: () => Date;
+}
+const environment: BackupEnvironment = {
+  getDevice: getBackupDevice,
+  saveDevice,
+  create: createBackup,
+  clock: () => new Date(),
+};
+/** Serialized by Web Locks in the browser; injectable I/O permits honest deterministic failure tests. */
+export async function writeLocalBackup(
+  preferences: { frequencyHours: number; retain: number },
+  manual: boolean,
+  env = environment,
+) {
+  const state = await env.getDevice();
+  const directory = state.directory;
+  const status = async (message: string) => {
+    state.status = message;
+    await env.saveDevice(state);
+    return message;
+  };
+  if (!directory) return status('Choose a backup folder.');
+  try {
+    if ((await directory.queryPermission({ mode: 'readwrite' })) !== 'granted')
+      return status('Folder permission required. Use Grant folder access in Settings.');
+    const backup = validateBackup(await env.create());
+    const fingerprint = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
+    if (!manual && fingerprint === state.fingerprint)
+      return status('Up to date. No changed data to back up.');
+    const significant = backup.words.length >= (state.wordCount ?? backup.words.length) + 100;
+    if (
+      !manual &&
+      !significant &&
+      state.lastSuccess &&
+      env.clock().getTime() - Date.parse(state.lastSuccess) < preferences.frequencyHours * 3600000
+    )
+      return status('Changes will be backed up at the next interval while Kotoba is open.');
+    const timestamp = env.clock().toISOString();
+    const name = `Kotoba-backup-${timestamp.replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')}-${crypto.randomUUID()}.json`;
+    const serialized = JSON.stringify(backup, null, 2);
+    try {
+      await directory.getFileHandle(name);
+      throw new Error('A file already exists at the new backup name. Nothing was overwritten.');
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
+    }
+    const file = await directory.getFileHandle(name, { create: true });
+    const stream = await file.createWritable();
+    try {
+      await stream.write(serialized);
+      await stream.close();
+    } catch (error) {
+      try {
+        await stream.abort?.();
+      } catch {
+        /* Keep earlier good files. */
+      }
+      throw error;
+    }
+    const readback = await (await file.getFile()).text();
+    if (readback !== serialized)
+      throw new Error('Backup readback did not match. Earlier backups were retained.');
+    validateBackup(JSON.parse(readback));
+    state.files.push({ name, digest: await digest(readback) });
+    state.lastSuccess = timestamp;
+    state.fingerprint = fingerprint;
+    state.wordCount = backup.words.length;
+    await status('Backup saved.'); // Record success only after close and verified readback.
+    const older = state.files.slice(0, Math.max(0, state.files.length - preferences.retain));
+    for (const record of older) {
+      // A filename alone is insufficient proof of ownership. Changed files are left alone.
+      if (!/^Kotoba-backup-.*-[0-9a-f-]{36}\.json$/.test(record.name)) continue;
+      try {
+        const contents = await (
+          await (await directory.getFileHandle(record.name)).getFile()
+        ).text();
+        if ((await digest(contents)) !== record.digest) continue;
+        validateBackup(JSON.parse(contents));
+        await directory.removeEntry(record.name);
+        state.files = state.files.filter((f) => f.name !== record.name);
+        await env.saveDevice(state);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'NotFoundError') {
+          // Navigation can interrupt cleanup after deletion but before its manifest save.
+          state.files = state.files.filter((file) => file.name !== record.name);
+          await env.saveDevice(state);
+          continue;
+        }
+        return status('Backup saved. Some older files could not be removed; they were retained.');
+      }
+    }
+    return state.status!;
+  } catch (error) {
+    return status(
+      `Backup failed: ${error instanceof Error ? error.message : 'folder unavailable or storage full'}. Earlier backups retained.`,
+    );
+  }
+}
+export async function runLocalBackup(manual = false) {
+  if (!backupSupported()) return 'Folder backups are unavailable. Use Download full backup.';
+  return navigator.locks.request('kotoba-backup', { ifAvailable: true }, async (lock) => {
+    if (!lock) return 'Another Kotoba tab is backing up.';
+    const settings = await db.settings.get('user');
+    if (!manual && !settings?.automaticBackups?.enabled) return '';
+    return writeLocalBackup(
+      settings?.automaticBackups ?? { frequencyHours: 24, retain: 14 },
+      manual,
+    );
+  });
+}

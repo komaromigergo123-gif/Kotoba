@@ -1,0 +1,140 @@
+import { db } from '../db/database';
+import { now, type Session } from '../domain/models';
+import type { UndoCheckpoint } from './undoModels';
+
+export const undoScope = (s: Session) => (s.guided ? `guided:${s.guided.packId}` : 'practice');
+export const undoAllowed = (s: Session) =>
+  (!s.config.mode || s.config.mode === 'practice') && !s.config.guidedCheck;
+const stable = (value: unknown): string | undefined =>
+  JSON.stringify(value, (_key, entry: unknown) =>
+    entry && typeof entry === 'object' && !Array.isArray(entry)
+      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)))
+      : entry,
+  );
+const equal = (a: unknown, b: unknown) => stable(a) === stable(b);
+const learningState = (learning?: UndoCheckpoint['learning']) =>
+  learning && {
+    ...learning,
+    groups: learning.groups.map((g) => ({ ...g, revealedWordId: undefined })),
+  };
+// Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
+export async function undoGuard() {
+  const [words, packs, examples] = await Promise.all([
+    db.words.toArray(),
+    db.packs.toArray(),
+    db.examples.toArray(),
+  ]);
+  const source = stable([words, packs, examples])!;
+  let hash = 2166136261;
+  let second = 5381;
+  for (let i = 0; i < source.length; i++) {
+    hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+    second = Math.imul(second, 33) ^ source.charCodeAt(i);
+  }
+  return `${source.length}:${hash >>> 0}:${second >>> 0}`;
+}
+export async function checkpointAnswer(s: Session, attemptId: string) {
+  if (!undoAllowed(s)) {
+    await db.undoCheckpoints.delete(undoScope(s));
+    return;
+  }
+  const checkpoint: UndoCheckpoint = {
+    scope: undoScope(s),
+    session: s,
+    attemptId,
+    learning: s.guided ? await db.packLearning.get(s.guided.packId) : undefined,
+    guard: await undoGuard(),
+    createdSessions: [],
+  };
+  await db.undoCheckpoints.put(checkpoint);
+}
+export async function sealSession(s: Session) {
+  const c = await db.undoCheckpoints.get(undoScope(s));
+  if (c?.session?.id === s.id)
+    await db.undoCheckpoints.update(c.scope, { expectedSession: await db.sessions.get(s.id) });
+}
+/** Called only by the idempotent guided coordinator, in its existing transaction. */
+export async function sealLearning(packId: string, before: unknown) {
+  const scope = `guided:${packId}`;
+  const c = await db.undoCheckpoints.get(scope);
+  if (!c || !equal(before, c.expectedLearning ?? c.learning)) return;
+  const learning = await db.packLearning.get(packId);
+  const previousIds = new Set(c.learning?.groups.flatMap((g) => g.sessionIds) ?? []);
+  if (c.session) previousIds.add(c.session.id);
+  const createdSessions = (
+    await db.sessions.bulkGet(
+      learning?.groups.flatMap((g) => g.sessionIds).filter((id) => !previousIds.has(id)) ?? [],
+    )
+  ).flatMap((s) => (s ? [c.createdSessions.find((existing) => existing.id === s.id) ?? s] : []));
+  await db.undoCheckpoints.update(scope, { expectedLearning: learning, createdSessions });
+}
+export async function canUndo(c: UndoCheckpoint) {
+  if (c.guard !== (await undoGuard())) return false;
+  if (
+    c.session &&
+    (!undoAllowed(c.session) || !equal(await db.sessions.get(c.session.id), c.expectedSession))
+  )
+    return false;
+  if (
+    c.learning &&
+    !equal(
+      learningState(await db.packLearning.get(c.learning.packId)),
+      learningState(c.expectedLearning ?? c.learning),
+    )
+  )
+    return false;
+  if (c.word && !equal(await db.words.get(c.word.id), c.expectedWord)) return false;
+  for (const s of c.createdSessions) {
+    if (
+      !equal(await db.sessions.get(s.id), s) ||
+      (await db.attempts.where('sessionId').equals(s.id).count())
+    )
+      return false;
+  }
+  if (!c.session && c.createdSessions.some((s) => s.status !== 'active')) return false;
+  if (
+    c.session &&
+    (await db.sessions
+      .where('status')
+      .equals('active')
+      .filter(
+        (s) =>
+          s.id !== c.session!.id &&
+          !c.createdSessions.some((created) => created.id === s.id) &&
+          (c.session!.guided ? s.guided?.packId === c.session!.guided.packId : !s.guided),
+      )
+      .count())
+  )
+    return false;
+  return !c.attemptId || !!(await db.attempts.get(c.attemptId));
+}
+export async function undoAnswer(scope: string) {
+  return db.transaction('rw', db.tables, async () => {
+    const c = await db.undoCheckpoints.get(scope);
+    if (!c) return false;
+    if (!(await canUndo(c))) {
+      await db.undoCheckpoints.delete(scope);
+      return false;
+    }
+    if (c.attemptId) {
+      const attempt = await db.attempts.get(c.attemptId);
+      if (!attempt) return false;
+      await db.corrections.add({
+        id: attempt.id,
+        attempt,
+        question: c.session?.questions.find((q) => q.id === attempt.questionId),
+        undoneAt: now(),
+      });
+      await db.attempts.delete(attempt.id);
+    }
+    if (c.session) {
+      const restored = { ...c.session, revision: (c.expectedSession?.revision ?? 0) + 1 };
+      await db.sessions.put(restored);
+    }
+    if (c.learning) await db.packLearning.put(c.learning);
+    if (c.word) await db.words.put(c.word);
+    await db.sessions.bulkDelete(c.createdSessions.map((s) => s.id));
+    await db.undoCheckpoints.delete(scope);
+    return true;
+  });
+}

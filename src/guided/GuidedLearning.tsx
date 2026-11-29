@@ -1,3 +1,7 @@
+import { VocabularyFeedback } from '../practice/VocabularyFeedback';
+import { useShortcuts } from '../practice/shortcuts';
+import { UndoButton } from '../practice/UndoButton';
+import { PracticeEditor } from '../practice/PracticeEditor';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
@@ -141,33 +145,12 @@ export function GuidedLearningPage() {
   const reveal = () => {
     if (group && discovery) void work(() => revealIntroduction(packId, group.id, discovery.id));
   };
-  useEffect(() => {
-    if (group?.phase !== 'discover' || !discovery || review) return;
-    const handler = (e: KeyboardEvent) => {
-      if (
-        e.repeat ||
-        e.isComposing ||
-        e.keyCode === 229 ||
-        e.ctrlKey ||
-        e.altKey ||
-        e.metaKey ||
-        (e.target as HTMLElement).closest('input, textarea, select, [contenteditable="true"]')
-      )
-        return;
-      if (
-        (e.key === 'Enter' || e.code === 'Space') &&
-        !revealed &&
-        !(e.target as HTMLElement).closest('button')
-      ) {
-        e.preventDefault();
-        reveal();
-      } else if (revealed && /^[1-3]$/.test(e.key)) {
-        e.preventDefault();
-        rate((Number(e.key) - 1) as 0 | 1 | 2);
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+  const discovering = group?.phase === 'discover' && !!discovery && !review && !busy && !active;
+  useShortcuts({
+    reveal: discovering && !revealed ? reveal : undefined,
+    unknown: discovering && revealed ? () => rate(0) : undefined,
+    partial: discovering && revealed ? () => rate(1) : undefined,
+    known: discovering && revealed ? () => rate(2) : undefined,
   });
   if (!pack)
     return (
@@ -284,6 +267,7 @@ export function GuidedLearningPage() {
               Skip recall check
             </Button>
           )}
+          {!active && <UndoButton scope={`guided:${packId}`} disabled={busy} />}
           {active ? (
             <ActiveSession key={active.id} session={active} onPause={() => navigate('/packs')} />
           ) : group.phase === 'discover' && discovery ? (
@@ -296,6 +280,9 @@ export function GuidedLearningPage() {
                 {discovery.japanese}
                 {discoveryAudio(vocabularySpeech(discovery), 'word')}
               </h2>
+              {revealed && (
+                <PracticeEditor wordId={discovery.id} exampleId={discoveryExample?.id} />
+              )}
               <RecallCard
                 discovery
                 word={discovery}
@@ -409,24 +396,19 @@ export function GuidedLearningPage() {
       <Dialog open={!!review} onOpenChange={() => setReviewId(undefined)} title="Review vocabulary">
         {review && (
           <div className="stack">
-            <h2 lang="ja">
-              {review.japanese} · {review.reading}
-              <PronunciationButton text={vocabularySpeech(review)} />
-            </h2>
-            <p>{review.meanings.join(' / ')}</p>
-
-            {examples
-              .filter((e) => e.vocabularyIds.includes(review.id))
-              .slice(0, 3)
-              .map((e) => (
-                <blockquote key={e.id}>
-                  <p className="learning-sentence" lang="ja">
-                    {e.japanese}
-                    <PronunciationButton text={e.japanese} label="Pronounce sentence" />
-                  </p>
-                  <p>{e.translation}</p>
-                </blockquote>
-              ))}
+            <VocabularyFeedback
+              word={review}
+              example={examples.find((e) => e.vocabularyIds.includes(review.id))}
+              sentenceAudio={
+                examples.find((e) => e.vocabularyIds.includes(review.id)) && (
+                  <PronunciationButton
+                    text={examples.find((e) => e.vocabularyIds.includes(review.id))!.japanese}
+                    label="Pronounce sentence"
+                  />
+                )
+              }
+            />
+            <PronunciationButton text={vocabularySpeech(review)} />
           </div>
         )}
       </Dialog>
