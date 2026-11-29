@@ -79,6 +79,9 @@ export class KotobaDB extends Dexie {
         );
         await tx.table('sessions').bulkPut(reconciled.filter((s, i) => s !== sessions[i]));
       });
+    // A schema barrier closes older same-origin tabs before optional v0.6 fields
+    // can be edited by a parser that does not preserve them. No records change.
+    this.version(7).stores({});
   }
 }
 export const db = new KotobaDB();
@@ -90,7 +93,16 @@ export async function initialize() {
   });
 }
 export async function saveWord(word: Word) {
-  await db.words.put({ ...word, updatedAt: now() });
+  await db.transaction('rw', db.words, async () => {
+    const current = await db.words.get(word.id);
+    await db.words.put({
+      ...word,
+      ...(current
+        ? { familiarity: current.familiarity, manuallyDifficult: current.manuallyDifficult }
+        : {}),
+      updatedAt: now(),
+    });
+  });
 }
 export async function setFamiliarity(ids: string[], familiarity: Word['familiarity']) {
   await db.transaction('rw', db.words, async () => {

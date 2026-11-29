@@ -2,7 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 async function starter(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await expect(page.getByText('60 unpracticed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
 }
 async function typing(page: Page, count = 1) {
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
@@ -30,7 +30,7 @@ test('hint usage survives reload and manual acceptance remains assisted', async 
   await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
   await expect(page.locator('.result-manual')).toBeVisible();
 });
-test('unlimited practice can be finished voluntarily and navigation abandonment saves history', async ({
+test('unlimited practice can be finished voluntarily and navigation preserves interrupted progress', async ({
   page,
 }) => {
   await starter(page);
@@ -45,8 +45,9 @@ test('unlimited practice can be finished voluntarily and navigation abandonment 
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Vocabulary', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'History', exact: true }).click();
-  await expect(page.getByText('abandoned', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
 });
 test('packs can be created, edited, assigned, and deleted without deleting words', async ({
   page,

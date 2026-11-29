@@ -27,6 +27,17 @@ const row = {
   packs: '["Essentials"]',
 };
 describe('transactional transfer and repository behavior', () => {
+  it('imports explicit manual difficulty on new identities and preserves existing flags on overwrite', async () => {
+    await commitImport(await previewRows([{ ...row, manually_difficult: 'true' }]));
+    const original = (await db.words.toArray())[0];
+    expect(original.manuallyDifficult).toBe(true);
+    const next = await previewRows([
+      { ...row, id: original.id, manually_difficult: 'false', notes: 'updated' },
+    ]);
+    next.rows[0].action = 'update';
+    await commitImport(next);
+    expect((await db.words.get(original.id))?.manuallyDifficult).toBe(true);
+  });
   it('reversibly protects formula cells and literal leading apostrophes', () => {
     for (const value of [
       '=1+1',

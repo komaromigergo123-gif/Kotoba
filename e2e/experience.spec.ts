@@ -43,9 +43,9 @@ async function bodyFocus(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
-  await page.goto('/sentences');
+  await page.goto('/settings');
   await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
-  await expect(page.locator('.sentence-card')).toHaveCount(4);
+  await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
 
 test('readings default to introductions only, reveal per question and save reading assistance', async ({
@@ -255,18 +255,10 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   await expect(
     page.getByText('Independent recall: Not assessed · 0 eligible initial answers'),
   ).toBeVisible();
-  for (const route of ['/history', '/', '/statistics']) {
-    await page.goto(route);
-    await expect(page.getByText(/33%.*self-assessed|33% full recall/).first()).toBeVisible();
-  }
-  await page.goto('/practice');
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  await page.getByLabel('Word selection', { exact: true }).selectOption('weak');
-  // One rating per word is insufficient for the repeated-difficulty weak heuristic;
-  // missed practice still covers every partial and unknown word.
+  const completed = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'completed')!;
   await page.goto('/history');
-  await page.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
+  await page.goto('/practice?session=' + completed.id);
   await page.getByRole('button', { name: 'Practice missed words', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   expect(new Set((await current(page)).questions.map((q) => q.targets[0].id)).size).toBe(2);
@@ -332,9 +324,11 @@ test('Japanese-only context needs author approval and explicit Quick Practice sa
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('author-approved');
   expect(await current(page)).toBeUndefined();
-  await page.goto('/sentences');
-  await page.getByRole('button', { name: 'Add sentence', exact: true }).click();
-  await page.getByLabel('Target vocabulary', { exact: true }).selectOption('context-water');
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').filter({ hasText: '水' }).click();
+  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
+  await page.getByText('Advanced contextual exercises', { exact: true }).click();
+  await page.getByLabel('Configure authored exercise answers').check();
   await page.getByLabel('Text before target').fill('氷が溶けると');
   await page.getByLabel('Target surface / blank text').fill('水');
   await page.getByLabel('Text after target').fill('になります。');
@@ -343,7 +337,8 @@ test('Japanese-only context needs author approval and explicit Quick Practice sa
   await page.getByLabel('Accepted blank answers · one per line').fill('水\nみず');
   await page.getByLabel('Sufficiently disambiguated for Japanese-only completion').check();
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
-  await expect(page.locator('.sentence-card')).toHaveCount(5);
+  await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await setup(page, 'Sentence completion');
   await page.getByLabel('Sentence completion context').selectOption('japanese-only');
   await start(page);
@@ -362,7 +357,8 @@ test('Japanese-only context needs author approval and explicit Quick Practice sa
   await page.getByRole('button', { name: 'Save as Quick Practice preferences' }).click();
   await expect(page.getByText('Quick Practice preferences saved.', { exact: true })).toBeVisible();
   await page.goto('/');
-  await page.locator('.exercise-card').filter({ hasText: 'Matching pairs' }).click();
+  await setup(page, 'Matching pairs', 6);
+  await start(page);
   await expect(page.locator('.matching-board')).toBeVisible();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await page.goto('/');

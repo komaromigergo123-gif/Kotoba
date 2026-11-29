@@ -1,3 +1,4 @@
+import { DifficultyButton } from '../components/DifficultyButton';
 import type { ReactNode } from 'react';
 import type { Word, Example } from '../domain/models';
 
@@ -56,6 +57,7 @@ export function VocabularyFeedback({
         {word.japanese}
         {readings.length ? ` · ${readings.join(' / ')}` : ''}
         {wordAudio}
+        <DifficultyButton wordId={word.id} />
       </p>
       {!!submitted && <p>Your answer: {submitted}</p>}
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}

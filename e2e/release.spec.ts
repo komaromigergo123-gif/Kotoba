@@ -1,0 +1,320 @@
+import { test, expect, chromium, type Page } from '@playwright/test';
+import { refinementFixture } from './refinement-fixture';
+import { registry, seeded } from '../src/practice/exercises';
+import { defaultConfig, type ExerciseId, type Session } from '../src/domain/models';
+
+async function seed(page: Page, exercise?: ExerciseId, long = false) {
+  const f = refinementFixture();
+  if (long) {
+    f.words[0].japanese = '日本語の語彙'.repeat(12);
+    f.words[0].reading = 'にほんごのごい'.repeat(12);
+    f.words[0].meanings = ['A long authored meaning ' + 'vocabulary'.repeat(35)];
+    f.examples.push({
+      id: 'long-example',
+      japanese: '日本語の長い例文です。'.repeat(15),
+      translation: 'An authored long sentence. '.repeat(20),
+      vocabularyIds: [f.words[0].id],
+      segments: [],
+    });
+  }
+  if (exercise) {
+    const config = {
+      ...defaultConfig,
+      adaptive: false,
+      exercises: [exercise],
+      count: 2,
+      maxRetries: 0,
+    };
+    const q = registry[exercise].generate(
+      f.words[0],
+      f.words.filter((w) => !w.archived),
+      seeded(2),
+      config,
+      4,
+      f.examples,
+    );
+    q.phase = 'initial';
+    q.example ??= f.examples.find((e) => e.vocabularyIds.includes(f.words[0].id));
+    const q2 = registry[exercise].generate(
+      f.words[1],
+      f.words.filter((w) => !w.archived),
+      seeded(3),
+      config,
+      4,
+      f.examples,
+    );
+    q2.phase = 'initial';
+    f.sessions.push({
+      id: 'synthetic-release',
+      config,
+      questions: exercise === 'mental' ? [q, q2] : [q],
+      index: 0,
+      status: 'active',
+      seed: 2,
+      resolved: [],
+      hintedQuestionIds: [],
+      planned: exercise === 'mental' ? 2 : q.targets.length,
+      startedAt: f.words[0].createdAt,
+    });
+  }
+  await page.goto('/');
+  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  await page.evaluate(
+    (f) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction(
+              ['words', 'packs', 'examples', 'sessions', 'attempts', 'settings'],
+              'readwrite',
+            );
+          for (const name of ['words', 'packs', 'examples', 'sessions', 'attempts'] as const)
+            for (const row of f[name]) tx.objectStore(name).put(row);
+          tx.objectStore('settings').put(f.settings);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    f,
+  );
+  await page.reload();
+  return f;
+}
+async function rows<T>(page: Page, table: string): Promise<T[]> {
+  return page.evaluate(
+    (table) =>
+      new Promise<T[]>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction(table),
+            get = tx.objectStore(table).getAll();
+          get.onsuccess = () => resolve(get.result);
+          tx.oncomplete = () => db.close();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    table,
+  );
+}
+async function noOverflow(page: Page) {
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(1);
+}
+test.beforeEach(async ({ page }) => {
+  page.on('dialog', (d) => d.accept());
+  await page.route('https://*.supabase.co/**', (r) => r.abort());
+});
+test('generation validates, edits and imports approved entries with duplicate resolution', async ({
+  page,
+}) => {
+  await seed(page);
+  await page.getByRole('button', { name: 'Generate pack', exact: true }).click();
+  await page.getByLabel('Vocabulary description').fill('Fantasy exploration words');
+  await page.getByLabel('New pack name').fill('Synthetic generated pack');
+  await page.getByRole('button', { name: 'Prepare batch prompt', exact: true }).click();
+  await expect(page.getByLabel('ChatGPT prompt')).toHaveValue(/Do not claim/);
+  await page.getByLabel('ChatGPT JSON response').fill('{broken');
+  await page.getByRole('button', { name: 'Validate and preview response' }).click();
+  await expect(page.getByRole('alert')).toBeVisible();
+  const before = (await rows(page, 'words')).length;
+  await page.getByLabel('ChatGPT JSON response').fill(
+    JSON.stringify({
+      words: [
+        {
+          japanese: '水',
+          reading: 'みず',
+          meanings: ['water'],
+          sentence: '水を飲みます。',
+          translation: 'I drink water.',
+          notes: 'Review this generated entry.',
+        },
+        {
+          japanese: '魔法',
+          reading: 'まほう',
+          meanings: ['magic'],
+          sentence: '魔法を使います。',
+          translation: 'I use magic.',
+          notes: '',
+        },
+      ],
+    }),
+  );
+  await page.getByRole('button', { name: 'Validate and preview response' }).click();
+  const entries = page.locator('.generation-entries details');
+  await entries.first().locator('summary').click();
+  await page.getByLabel('notes · entry 1', { exact: true }).fill('Reviewed usage note');
+  await page.getByRole('button', { name: 'Review duplicates and import' }).click();
+  const dialog = page.getByRole('dialog').last();
+  await expect(dialog.getByText(/1 duplicate/)).toBeVisible();
+  await dialog.getByLabel('Import action row 2').selectOption('new');
+  await dialog.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await rows(page, 'words')).length).toBe(before + 2);
+  expect(
+    (await rows<{ notes: string }>(page, 'words')).some((w) => w.notes === 'Reviewed usage note'),
+  ).toBe(true);
+});
+test('examples belong to vocabulary and old routes redirect without losing history', async ({
+  page,
+}) => {
+  await seed(page);
+  const before = await rows(page, 'attempts');
+  await page.goto('/sentences');
+  await expect(page.getByRole('heading', { name: 'Vocabulary', exact: true })).toBeVisible();
+  await page.locator('.word-link').first().click();
+  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
+  await page.getByLabel('Japanese sentence', { exact: true }).fill('自然な例文です。');
+  await page.getByLabel('English translation', { exact: true }).fill('This is a natural example.');
+  await expect(page.getByLabel('Target surface / blank text')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  await expect(page.getByText('自然な例文です。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.goto('/history');
+  await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(6);
+  expect(await rows(page, 'attempts')).toEqual(before);
+});
+test('shared example removal preserves other associations and historical evidence', async ({
+  page,
+}) => {
+  const fixture = await seed(page);
+  const shared = {
+    id: 'synthetic-shared-example',
+    japanese: '共有の例文です。',
+    translation: 'This is a shared example.',
+    vocabularyIds: [fixture.words[0].id, fixture.words[1].id],
+    segments: [],
+  };
+  await page.evaluate(
+    (shared) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction('examples', 'readwrite');
+          tx.objectStore('examples').put(shared);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    shared,
+  );
+  const before = await rows(page, 'attempts');
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').filter({ hasText: fixture.words[0].japanese }).click();
+  await page.getByRole('button', { name: 'Remove association', exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await rows<typeof shared>(page, 'examples')).find((e) => e.id === shared.id)
+          ?.vocabularyIds,
+    )
+    .toEqual([fixture.words[1].id]);
+  expect(await rows(page, 'attempts')).toEqual(before);
+});
+for (const width of [360, 390, 412, 430])
+  test(`Android ${width}px immersive learning wraps, resizes, saves and resumes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24 } });
+    await seed(page, 'mental', true);
+    await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+    await expect(page.getByRole('navigation')).toBeHidden();
+    await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+    await noOverflow(page);
+    await page.getByRole('button', { name: /Mark .* as difficult/ }).click();
+    await page.getByRole('button', { name: /Partially knew/ }).click();
+    await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+    await page.getByRole('button', { name: 'Exit', exact: true }).click();
+    await expect(page.getByRole('navigation')).toBeVisible();
+    await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(6);
+    await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+    await page.reload();
+    await noOverflow(page);
+    const saved = (await rows<Session>(page, 'sessions')).find(
+      (s) => s.id === 'synthetic-release',
+    )!;
+    expect(saved.status).toBe('active');
+    expect(saved.index).toBe(1);
+    expect(saved.mentalRevealedIds).toContain(saved.questions[1].id);
+    await page.setViewportSize({ width, height: 430 });
+    await noOverflow(page);
+    await page.setViewportSize({ width, height: 844 });
+    await page.getByRole('button', { name: 'Exit', exact: true }).click();
+    await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+    await expect(page.getByText('1 manually marked · counted once')).toBeVisible();
+    await noOverflow(page);
+    if (width === 390)
+      await page.screenshot({ path: 'artifacts/v060-statistics-390.png', fullPage: true });
+    expect(errors).toEqual([]);
+  });
+test('typed, choice and matching exercises remain usable at Android width', async ({ browser }) => {
+  for (const exercise of ['ja-en-type', 'ja-en-choice', 'matching'] as const) {
+    const context = await browser.newContext({
+      viewport: { width: 360, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await context.newPage();
+    await page.route('https://*.supabase.co/**', (r) => r.abort());
+    await seed(page, exercise, true);
+    await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+    await expect(page.getByRole('navigation')).toBeHidden();
+    if (exercise === 'ja-en-type') {
+      await page.getByLabel('Your answer', { exact: true }).fill('synthetic incorrect answer');
+      await page.setViewportSize({ width: 360, height: 430 });
+      await page.getByRole('button', { name: /Check answer/ }).click();
+      await expect(page.locator('.feedback')).toBeVisible();
+      await page.setViewportSize({ width: 360, height: 844 });
+    }
+    await noOverflow(page);
+    await context.close();
+  }
+});
+test('installed standalone practice exits to normal navigation at target widths', async ({}, info) => {
+  const context = await chromium.launchPersistentContext(info.outputPath('synthetic-pwa'), {
+    channel: 'chrome',
+    headless: true,
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+  });
+  try {
+    await context.route('https://*.supabase.co/**', (r) => r.abort());
+    const page = context.pages()[0];
+    await seed(page, 'mental');
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    const cdp = await context.browser()!.newBrowserCDPSession();
+    await cdp.send('PWA.install', {
+      manifestId: 'http://127.0.0.1:4173/',
+      installUrlOrBundleUrl: 'http://127.0.0.1:4173/',
+    });
+    const newPage = context.waitForEvent('page');
+    await cdp.send('PWA.launch', { manifestId: 'http://127.0.0.1:4173/' });
+    const app = await newPage;
+    for (const width of [360, 390, 412, 430]) {
+      await app.setViewportSize({ width, height: 844 });
+      await app.getByRole('link', { name: 'Resume practice', exact: true }).click();
+      await expect(app.getByRole('navigation')).toBeHidden();
+      await noOverflow(app);
+      if (width === 390)
+        await app.screenshot({ path: 'artifacts/v060-active-390.png', fullPage: true });
+      await app.getByRole('button', { name: 'Exit', exact: true }).click();
+      await expect(app.getByRole('navigation')).toBeVisible();
+    }
+  } finally {
+    await context.close();
+  }
+});

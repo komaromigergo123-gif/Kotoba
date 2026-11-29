@@ -404,7 +404,7 @@ describe('authored context, transfer, migration and assessments', () => {
       await db.packs.put({ id: `starter-${tag}`, name: tag, description: '', starter: true });
     await installContextExamples();
     const b = await createBackup();
-    expect(b.version).toBe(5);
+    expect(b.version).toBe(6);
     expect(validateBackup({ ...b, version: 2 }).words).toHaveLength(b.words.length);
     expect(validateBackup({ ...b, version: 1 }).words).toHaveLength(b.words.length);
     await expect(restoreBackup({ ...b, version: 9 })).rejects.toThrow();
@@ -432,7 +432,7 @@ describe('authored context, transfer, migration and assessments', () => {
       await migrated.open();
       expect(await migrated.words.get(words[0].id)).toEqual(words[0]);
       expect(await migrated.attempts.get('1')).toEqual(attempt(1));
-      expect(migrated.verno).toBe(6);
+      expect(migrated.verno).toBe(7);
     } finally {
       await migrated.delete();
     }

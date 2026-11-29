@@ -35,6 +35,7 @@ export const columns = [
   'notes',
   'source',
   'readings',
+  'manually_difficult',
 ];
 export const sentenceColumns = [
   'id',
@@ -140,6 +141,9 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
           createdAt: old?.createdAt ?? t,
           updatedAt: t,
           archived: old?.archived ?? false,
+          manuallyDifficult: r.manually_difficult?.trim()
+            ? z.enum(['true', 'false']).parse(r.manually_difficult.trim()) === 'true'
+            : undefined,
         });
         if (r.id && ids.has(r.id)) throw new Error('Duplicate ID inside this file.');
         ids.add(word.id);
@@ -323,6 +327,7 @@ export async function commitImport(preview: Preview) {
           packIds: [...new Set([...(old?.packIds ?? []), ...packIds])],
           createdAt: old?.createdAt ?? row.word.createdAt,
           familiarity: old?.familiarity,
+          manuallyDifficult: old ? old.manuallyDifficult : row.word.manuallyDifficult,
           archived: preview.keepOverwrittenArchived ? (old?.archived ?? false) : false,
           updatedAt: now(),
         }),
@@ -377,6 +382,7 @@ function toRows(words: Word[], packs: { id: string; name: string }[]): Row[] {
     notes: w.notes,
     source: w.source,
     readings: JSON.stringify(w.readings),
+    manually_difficult: w.manuallyDifficult === undefined ? '' : String(w.manuallyDifficult),
   }));
 }
 export function download(data: BlobPart, name: string, type: string) {
@@ -468,7 +474,14 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
 }
 export const backupSchema = z.object({
   format: z.literal('kotoba'),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  version: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+    z.literal(6),
+  ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
@@ -486,7 +499,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 5 as const,
+      version: 6 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),

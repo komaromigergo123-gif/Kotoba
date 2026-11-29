@@ -3,7 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog } from '../components/ui';
 import { WordForm } from '../components/WordForm';
-import { SentenceForm } from '../pages/Sentences';
+import { SentenceForm } from '../components/SentenceForm';
 import type { Session } from '../domain/models';
 import { protectedAnswers } from './readings';
 import { refreshFutureQuestions, savePracticeWord } from './editing';

@@ -61,7 +61,14 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value);
 }
 export const content = (b: Backup) =>
-  timed('snapshot-serialization', () => canonical(normalized(b)));
+  timed('snapshot-serialization', () => {
+    const value = normalized(b);
+    // Protocol v6 adds an optional word field, not a new content representation.
+    // Retain byte equality with v0.5.3's durable format-5 acknowledgement so an
+    // application upgrade alone cannot invent pending edits or an offline conflict.
+    if (value.version === 6) value.version = 5;
+    return canonical(value);
+  });
 export const isEmpty = (b: Backup) =>
   !b.words.length &&
   !b.packs.length &&

@@ -1,6 +1,12 @@
 ﻿import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
 import { eligibleIndependent } from '../domain/models';
 import type { Objective } from '../domain/models';
+import type { Word } from '../domain/models';
+/** Manual difficulty changes selection only; measured knowledge remains evidence-derived. */
+export const effectiveDifficulty = (
+  word: Word,
+  metrics?: Pick<ReturnType<typeof wordMetrics>, 'weak'>,
+) => word.manuallyDifficult === true || metrics?.weak === true;
 export const RULES = {
   window: 20,
   minFamiliar: 5,

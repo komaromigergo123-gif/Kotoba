@@ -7,7 +7,7 @@ import {
   type Question,
   type Word,
 } from '../domain/models';
-import { dimension, difficulty, groupAttempts } from '../analytics/metrics';
+import { dimension, difficulty, groupAttempts, effectiveDifficulty } from '../analytics/metrics';
 import { chooseAdaptive } from '../practice/policy';
 import { generateQuestions } from '../practice/engine';
 import { registry, seeded } from '../practice/exercises';
@@ -143,7 +143,8 @@ export function planGuidedQuestions(
           const successes = new Set(
             evidence.filter(independent).map((a) => `${a.sessionId}:${dimension(a)}`),
           ).size;
-          const weight = (evidence.some(difficulty) ? 3 : 1) / (1 + successes);
+          const weight =
+            (effectiveDifficulty(w, { weak: evidence.some(difficulty) }) ? 3 : 1) / (1 + successes);
           return {
             w,
             count: reviewCounts.get(w.id) ?? 0,

@@ -102,7 +102,12 @@ export async function savePracticeWord(word: Word, original?: Word) {
     if (!current) throw new Error('This vocabulary entry was removed.');
     if (original && original.updatedAt !== current.updatedAt)
       throw new Error('This word changed elsewhere. Close and reopen the editor before saving.');
-    await db.words.put({ ...word, familiarity: current.familiarity, updatedAt: now() });
+    await db.words.put({
+      ...word,
+      familiarity: current.familiarity,
+      manuallyDifficult: current.manuallyDifficult,
+      updatedAt: now(),
+    });
     await refreshFutureQuestions();
   });
 }

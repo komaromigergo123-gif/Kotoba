@@ -95,16 +95,16 @@ async function complete(page: Page) {
       })
       .toBeTruthy();
   }
-  await expect(
-    page.getByRole('heading', { name: 'Session results' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
 }
 test('first launch offers optional curated content without fake statistics', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('0 unpracticed')).toBeVisible();
+  await expect(
+    page.getByText('No interrupted learning. Start practice or choose a pack.'),
+  ).toBeVisible();
   await starter(page);
-  await expect(page.getByText('60 unpracticed')).toBeVisible();
-  await expect(page.getByText('independent answers · last 100 attempts')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
+  await expect(page.locator('.exercise-card')).toHaveCount(0);
 });
 test('vocabulary creation, editing, pack assignment, and detail', async ({ page }) => {
   await page.goto('/vocabulary');
@@ -214,7 +214,7 @@ test('export and reimport keep learning history and full Unicode values', async 
   await expect(page.getByText('60 unchanged', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.getByText('0 incorrect · 1 total attempts')).toBeVisible();
+  await expect(page.getByText('1 / 1 independent initial checks', { exact: true })).toBeVisible();
 });
 test('full backup, explicit reset, and restore recover actual progress', async ({ page }) => {
   await starter(page);
@@ -239,5 +239,5 @@ test('full backup, explicit reset, and restore recover actual progress', async (
   await page.getByRole('button', { name: 'Replace data & restore' }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.getByText('0 incorrect · 1 total attempts')).toBeVisible();
+  await expect(page.getByText('1 / 1 independent initial checks', { exact: true })).toBeVisible();
 });

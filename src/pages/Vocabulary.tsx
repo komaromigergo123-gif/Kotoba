@@ -1,3 +1,5 @@
+import { DifficultyButton } from '../components/DifficultyButton';
+import { WordExamples } from '../components/WordExamples';
 import { WordForm } from '../components/WordForm';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
@@ -7,7 +9,7 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Empty } from '../components/ui';
 import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
-import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
+import { wordMetrics, percent, outcomeLabel, effectiveDifficulty } from '../analytics/metrics';
 import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportVocabulary } from '../transfer/files';
@@ -75,12 +77,14 @@ export function VocabularyPage() {
             (!contextFilter || contextualIds.has(w.id)) &&
             (!evidenceFilter ||
               (evidenceFilter === 'weak'
-                ? metrics.get(w.id)?.weak
-                : evidenceFilter === 'unpracticed'
-                  ? !metrics.get(w.id)?.count
-                  : evidenceFilter === 'unfamiliar'
-                    ? w.familiarity === 'unfamiliar'
-                    : w.familiarity === 'familiar')) &&
+                ? effectiveDifficulty(w, metrics.get(w.id))
+                : evidenceFilter === 'manual'
+                  ? w.manuallyDifficult
+                  : evidenceFilter === 'unpracticed'
+                    ? !metrics.get(w.id)?.count
+                    : evidenceFilter === 'unfamiliar'
+                      ? w.familiarity === 'unfamiliar'
+                      : w.familiarity === 'familiar')) &&
             matchesQuery(index.get(w.id)!, query),
         )
         .sort((a, b) => {
@@ -195,6 +199,7 @@ export function VocabularyPage() {
           <option value="unfamiliar">Marked unfamiliar</option>
           <option value="familiar">Marked familiar</option>
           <option value="weak">Weak vocabulary</option>
+          <option value="manual">Manually marked difficult</option>
         </select>
         <label>
           <input
@@ -468,6 +473,7 @@ export function VocabularyPage() {
                       </td>
                       <td>
                         <div className="row-actions">
+                          <DifficultyButton wordId={w.id} />
                           <button aria-label={`Edit ${w.japanese}`} onClick={() => setForm(w)}>
                             <Pencil size={16} />
                           </button>
@@ -569,23 +575,8 @@ export function VocabularyPage() {
             </p>
             <p>{detail.notes}</p>
             <p className="muted">Source: {detail.source || 'Not specified'}</p>
-            <h3>Example sentences</h3>
-            {examples
-              .filter((e) => e.vocabularyIds.includes(detail.id))
-              .map((e) => (
-                <blockquote key={e.id}>
-                  <p className="learning-sentence" lang="ja">
-                    {e.japanese}
-                    <PronunciationButton text={e.japanese} label="Pronounce sentence" />
-                  </p>
-                  <p>{e.translation}</p>
-                </blockquote>
-              ))}
-            {!examples.some((e) => e.vocabularyIds.includes(detail.id)) && (
-              <p className="muted">
-                No examples yet. Add a sentence on the Sentences page or import a workbook.
-              </p>
-            )}
+            <DifficultyButton wordId={detail.id} />
+            <WordExamples wordId={detail.id} />
             <h3>Performance by skill</h3>
             <SelfAssessmentSummary attempts={attemptsByWord.get(detail.id) ?? []} />
             {Object.entries(metrics.get(detail.id)!.profiles)
@@ -612,9 +603,6 @@ export function VocabularyPage() {
                 </Button>
               ))}
             </div>
-            <Button variant="ghost" onClick={() => navigate('/sentences')}>
-              Edit authored examples
-            </Button>
             <h3>Recent attempts</h3>
             {(attemptsByWord.get(detail.id) ?? [])
               .slice(-20)

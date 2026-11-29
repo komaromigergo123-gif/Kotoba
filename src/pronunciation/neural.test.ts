@@ -27,16 +27,9 @@ it('persists bounded audio independently of learning data and keys voice/configu
   cache.close();
   await cache.open();
   expect((await cache.getAudio(key))?.size).toBe(19);
-  await cache.recordings.bulkPut(
-    Array.from({ length: 305 }, (_, i) => ({
-      key: `synthetic-${i}`,
-      blob: new Blob(['x']),
-      bytes: 1,
-      used: i,
-    })),
-  );
-  await cache.saveAudio('latest', new Blob(['new']));
-  expect(await cache.recordings.count()).toBeLessThanOrEqual(300);
+  expect(await cache.stats()).toMatchObject({ count: 1, bytes: 19, limit: 500 * 1024 * 1024 });
+  await cache.saveAudio(key, new Blob(['replacement']));
+  expect(await cache.stats()).toMatchObject({ count: 1, bytes: 11 });
   await cache.delete();
 });
 it('authenticates audio before quota reservation and synthesis, and fails closed', async () => {

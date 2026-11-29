@@ -1,5 +1,5 @@
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
-import { dimension, wordMetrics } from '../analytics/metrics';
+import { dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
 import { registry, seeded, type Random } from './exercises';
 
 // Engineering hypotheses, not an optimized or validated memory model.
@@ -121,7 +121,7 @@ export function vocabularyWeight(
   config: Config,
 ) {
   if (config.selection !== 'mixed') return 1;
-  if (m?.weak || w.familiarity === 'unfamiliar') return 4;
+  if (effectiveDifficulty(w, m) || w.familiarity === 'unfamiliar') return 4;
   if (!m?.count && w.familiarity !== 'familiar')
     return config.mixedNew === 'less' ? 1 : config.mixedNew === 'more' ? 5 : 2;
   if (m?.profiles.meaning.checked === 0 && w.familiarity !== 'familiar') return 2.5;

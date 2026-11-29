@@ -2751,3 +2751,196 @@ body {
     flex-wrap: wrap;
   }
 }
+
+/* v0.6.0: content-sized navigation and immersive, resumable learning. */
+.difficulty-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+.home-quick-actions {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 24px 0;
+}
+.resume-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.resume-row p {
+  margin: 6px 0;
+}
+.distribution-row {
+  display: grid;
+  grid-template-columns: minmax(100px, 1fr) 2fr 40px;
+  align-items: center;
+  gap: 12px;
+}
+progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--accent);
+}
+.generation-entries {
+  max-height: 55dvh;
+  overflow: auto;
+  margin: 16px 0;
+}
+.generation-entries .panel {
+  margin-bottom: 12px;
+}
+.word-examples {
+  margin-top: 20px;
+}
+@media (max-width: 600px) {
+  .sidebar nav {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .home-quick-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .immersive-learning {
+    --mobile-content-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  }
+  .immersive-learning .sidebar,
+  .immersive-learning .sync-indicator,
+  .immersive-learning .global-quick-add {
+    display: none;
+  }
+  .immersive-learning .main {
+    padding-top: max(12px, env(safe-area-inset-top, 0px));
+  }
+  .practice-active {
+    min-height: calc(100dvh - 48px - env(safe-area-inset-bottom, 0px));
+    display: flex;
+    flex-direction: column;
+  }
+  .practice-top {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .practice-top h2 {
+    font-size: 18px;
+    margin: 4px 0;
+  }
+  .practice-top .eyebrow {
+    font-size: 10px;
+  }
+  .practice-top .inline {
+    gap: 4px;
+  }
+  .practice-top .btn {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .progress-caption {
+    font-size: 12px;
+  }
+  .question-area {
+    flex: 1;
+    padding: 16px 12px;
+    margin-top: 16px;
+    min-height: 0;
+  }
+  .japanese-prompt {
+    font-size: clamp(30px, 9vw, 42px);
+    margin: 20px 0;
+  }
+  .question-area .answer-form {
+    margin: 20px auto;
+  }
+  .recall-answer > .inline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .recall-answer > .inline > .btn {
+    min-height: 52px;
+    width: 100%;
+  }
+  .recall-answer > .btn,
+  .feedback > .btn {
+    min-height: 52px;
+    width: 100%;
+  }
+  .recall-answer kbd,
+  .keyboard-note {
+    display: none;
+  }
+  .choice-grid {
+    gap: 10px;
+    margin: 20px 0;
+  }
+  .answer-card {
+    min-height: 58px;
+    padding: 14px 12px;
+    font-size: 17px;
+  }
+  .learning-meaning {
+    font-size: 24px;
+  }
+  .matching-grid {
+    gap: 10px;
+  }
+  .guided-learning .page-heading {
+    margin-bottom: 8px;
+  }
+}
+
+progress {
+  appearance: none;
+  border: 0;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--border);
+}
+progress::-webkit-progress-bar {
+  background: var(--border);
+}
+progress::-webkit-progress-value {
+  background: var(--accent-fill);
+}
+progress::-moz-progress-bar {
+  background: var(--accent-fill);
+}
+@media (max-width: 600px) {
+  .metrics-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .metrics-grid > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    column-gap: 16px;
+    padding: 16px;
+  }
+  .metrics-grid > div > strong {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    font-size: 28px;
+  }
+  .metrics-grid > div > small {
+    grid-column: 1;
+    font-size: 12px;
+  }
+  .skill-grid > .panel {
+    text-align: left;
+    padding: 16px;
+  }
+  .skill-grid > .panel h3,
+  .skill-grid > .panel p {
+    margin: 0;
+  }
+  .question-area {
+    display: flex;
+    flex-direction: column;
+  }
+  .question-area > .recall-answer,
+  .question-area > .answer-form {
+    margin-top: auto;
+  }
+}

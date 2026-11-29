@@ -435,7 +435,7 @@ describe('guided pack acquisition', () => {
     const migrated = new KotobaDB(name);
     try {
       await migrated.open();
-      expect(migrated.verno).toBe(6);
+      expect(migrated.verno).toBe(7);
       expect(await migrated.words.toArray()).toEqual(f.words);
       expect(await migrated.attempts.toArray()).toEqual(f.attempts);
       expect(await migrated.settings.get('user')).toEqual(f.settings);

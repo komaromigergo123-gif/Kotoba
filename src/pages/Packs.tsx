@@ -1,4 +1,5 @@
 import { openQuickCapture } from '../capture/QuickCapture';
+import { GeneratePack } from '../generation/GeneratePack';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -23,6 +24,7 @@ export function PacksPage() {
         <div>
           <h1>Vocabulary packs</h1>
         </div>
+        <GeneratePack />
         <Button onClick={() => setEdit('new')}>
           <Plus size={17} />
           Create pack

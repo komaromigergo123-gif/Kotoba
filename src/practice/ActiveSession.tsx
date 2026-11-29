@@ -19,7 +19,11 @@ import { submitAnswer, advance, finishSession, acceptManually, revealReading } f
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { assessmentLabels } from '../analytics/metrics';
 import { RecallCard } from './RecallCard';
+import { useNavigate } from 'react-router-dom';
+import { useImmersiveLearning } from './useImmersiveLearning';
 export function ActiveSession({ session: s, onPause }: { session: Session; onPause?: () => void }) {
+  useImmersiveLearning();
+  const navigate = useNavigate();
   const { run, settings } = useApp();
   const key = useShortcutLabel();
   const [editing, setEditing] = useState(false);
@@ -269,22 +273,12 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     { composing: () => composing.current },
   );
   function leave(completed = false) {
-    if (!completed && onPause) {
-      onPause();
+    if (!completed) {
+      if (onPause) onPause();
+      else navigate('/');
       return;
     }
-    if (completed) {
-      void run(() => finishSession(s.id));
-      return;
-    }
-    if (
-      confirm(
-        completed
-          ? 'Finish this session and see your results?'
-          : 'Leave this session? Your answers will be saved and the session marked abandoned.',
-      )
-    )
-      void run(() => finishSession(s.id, completed ? 'completed' : 'abandoned'));
+    if (confirm('Finish this session and see your results?')) void run(() => finishSession(s.id));
   }
   const nextTarget = q.targets.find((w) => !s.resolved.includes(w.id));
   return (
@@ -307,7 +301,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           )}
           <Button variant="ghost" onClick={() => leave(false)}>
             <LogOut size={17} />
-            {onPause ? 'Finish for now' : 'Exit'}
+            Exit
           </Button>
           {
             <Button variant="secondary" onClick={() => leave(true)}>
@@ -816,6 +810,21 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           </div>
         )}
       </section>
+      {!s.guided && (
+        <details className="session-options">
+          <summary>Session actions</summary>
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => {
+              if (confirm('Abandon this session? Submitted answers remain in your history.'))
+                void run(() => finishSession(s.id, 'abandoned'));
+            }}
+          >
+            Abandon session
+          </Button>
+        </details>
+      )}
       <p className="keyboard-note">
         {exercise.render === 'typing'
           ? key('submit') + ' checks your answer'

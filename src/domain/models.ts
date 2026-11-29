@@ -61,6 +61,7 @@ export const wordSchema = z.object({
   updatedAt: z.iso.datetime(),
   archived: z.boolean().default(false),
   familiarity: familiaritySchema.optional(),
+  manuallyDifficult: z.boolean().optional(),
 });
 export type Word = z.infer<typeof wordSchema>;
 export const packSchema = z.object({

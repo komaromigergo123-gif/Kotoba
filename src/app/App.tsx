@@ -3,23 +3,14 @@ import { SyncStatus } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
 import { speech } from '../pronunciation/speech';
 import { lazy, Suspense, useEffect, useRef } from 'react';
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import {
-  Home,
-  Gamepad2,
-  BookOpen,
-  Layers3,
-  ChartNoAxesCombined,
-  History,
-  Settings,
-} from 'lucide-react';
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { Home, Gamepad2, BookOpen, Layers3, ChartNoAxesCombined, Settings } from 'lucide-react';
 import { useApp } from './context';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
 import { HomePage } from '../pages/Home';
 import { PracticePage } from '../pages/Practice';
 import { PacksPage } from '../pages/Packs';
-import { SentencesPage } from '../pages/Sentences';
 import { GuidedLearningPage } from '../guided/GuidedLearning';
 // Capture beforeinstallprompt even when Settings has not been opened yet.
 import '../pwa/InstallSettings';
@@ -32,17 +23,12 @@ const SettingsPage = lazy(() =>
 const StatisticsPage = lazy(() =>
   import('../pages/Analytics').then((m) => ({ default: m.StatisticsPage })),
 );
-const HistoryPage = lazy(() =>
-  import('../pages/Analytics').then((m) => ({ default: m.HistoryPage })),
-);
 const links = [
   ['/', 'Home', Home],
   ['/practice', 'Practice', Gamepad2],
   ['/vocabulary', 'Vocabulary', BookOpen],
-  ['/sentences', 'Sentences', BookOpen],
   ['/packs', 'Packs', Layers3],
   ['/statistics', 'Statistics', ChartNoAxesCombined],
-  ['/history', 'History', History],
   ['/settings', 'Settings', Settings],
 ] as const;
 export default function App() {
@@ -113,7 +99,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.5.3</div>
+        <div className="sidebar-bottom">v0.6.0</div>
       </aside>
       <main className="main">
         <div className="sync-indicator">
@@ -126,11 +112,11 @@ export default function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/practice" element={<PracticePage />} />
               <Route path="/vocabulary" element={<VocabularyPage />} />
-              <Route path="/sentences" element={<SentencesPage />} />
+              <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
               <Route path="/packs" element={<PacksPage />} />
               <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
               <Route path="/statistics" element={<StatisticsPage />} />
-              <Route path="/history" element={<HistoryPage />} />
+              <Route path="/history" element={<Navigate to="/statistics" replace />} />
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="*" element={<HomePage />} />
             </Routes>

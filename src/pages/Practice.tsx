@@ -2,8 +2,8 @@ import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { useEffect, useRef, useState, useMemo } from 'react';
-import { Navigate, useNavigate, useSearchParams, useBlocker } from 'react-router-dom';
+import { useEffect, useState, useMemo } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, Shuffle, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty } from '../components/ui';
@@ -11,7 +11,7 @@ import { SelfAssessmentSummary, ObjectiveBreakdown } from '../components/Practic
 import { db } from '../db/database';
 import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
-import { startSession, finishSession, missedPractice } from '../practice/engine';
+import { startSession, missedPractice } from '../practice/engine';
 import {
   percent,
   summarize,
@@ -47,29 +47,6 @@ export function PracticePage() {
       setParams({ session: session.id }, { replace: true });
   }, [session?.id, params, setParams]);
   const activeId = session?.status === 'active' && !session.guided ? session.id : undefined;
-  const leaving = useRef(false);
-  const blocker = useBlocker(
-    ({ currentLocation, nextLocation }) =>
-      !!activeId && currentLocation.pathname !== nextLocation.pathname,
-  );
-  useEffect(() => {
-    if (blocker.state !== 'blocked' || leaving.current || !activeId) return;
-    if (
-      !confirm('Leave this session? Your answers are saved. The session will be marked abandoned.')
-    ) {
-      blocker.reset();
-      return;
-    }
-    leaving.current = true;
-    void run(async () => {
-      try {
-        await finishSession(activeId, 'abandoned');
-        blocker.proceed();
-      } finally {
-        leaving.current = false;
-      }
-    });
-  }, [blocker, activeId]);
   useEffect(() => {
     if (!activeId) return;
     const handler = (e: BeforeUnloadEvent) => {

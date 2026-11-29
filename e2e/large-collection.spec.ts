@@ -72,7 +72,7 @@ test('5,000-word / 50,000-attempt fixture remains paginated and searchable', asy
   const searchMs = Date.now() - searchStart;
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
   await expect(
-    page.getByText('12500 incorrect · 50000 total attempts', { exact: true }),
+    page.getByText('37500 / 50000 independent initial checks', { exact: true }),
   ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await writeFile(

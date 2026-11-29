@@ -1,4 +1,28 @@
-# v0.5.3 startup investigation and recovery - 2026-11-29
+# v0.6.0 release verification - 2026-11-29
+
+Implemented reviewed ChatGPT prompt/JSON generation with editable/deselectable batches, selected replacement prompts and the existing duplicate/remapping transaction; integrated multiple examples; six navigation destinations and legacy redirects; reversible shared manual difficulty; current evidence/skill/encounter Statistics; resumable Home; mobile immersive practice; and metadata-indexed audio storage with owner-scoped usage reporting.
+
+| Check                    | Observed result                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full unit suite          | 207 passed; one existing opt-in test skipped; 25 files; 10.03 s. A later focused dashboard scope check also passed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Production               | Strict TypeScript and root production/PWA build passed. `/Kotoba/` build used for historical upgrade passed. Existing dependency annotation warnings remain nonfatal; no dependencies were changed.                                                                                                                                                                                                                                                                                                                                                                                |
+| Chrome journeys          | 69 distinct journeys passed across edge, experience, guided, ordinary journeys, learning, mobile layout, pronunciation, refinement, release, two-device sync and large collection. Five stale legacy selectors were corrected and all five passed on focused rerun; 60 others had passed. The final release/sync/large set passed 12/12.                                                                                                                                                                                                                                           |
+| Generation               | Malformed/oversized/unexpected structured input and bad kana rejected before mutation; required fields checked. UI editing, reviewed import, homograph decisions, stable-ID duplicate remapping and sentence association covered. Replacement prompts use explicit selection; incomplete replacement is rejected while keeping the draft. No model or ChatGPT authorization call was performed.                                                                                                                                                                                    |
+| Learning data            | Old v1/v3 migration tests preserve vocabulary/attempts; v7 is a no-rewrite older-tab barrier. Backups read 1–6 and write 6; manual flags survive backups, imports, sync deltas and recovery snapshots. Existing undo, correction, protected-assessment and guided journeys passed.                                                                                                                                                                                                                                                                                                 |
+| Server                   | PostgreSQL WASM executes both SQL migrations: owner-only reads, anonymous denial, revision checks, deltas, v6 promotion, old-client write refusal and owner-scoped audio usage. The migration is supplied, **not deployed to the user's live Supabase project**.                                                                                                                                                                                                                                                                                                                   |
+| Device sync              | Two fresh Chrome contexts with mocked Supabase retained pending offline edits, transmitted manual difficulty, unmarked it offline, preserved both conflict versions, selected recovery explicitly and reloaded offline. Neural transport used synthetic WAV; this is not live Azure verification.                                                                                                                                                                                                                                                                                  |
+| Historical installed PWA | Archived `483dbc5` (v0.5.3) installed/launched in a fresh persistent Chrome profile, then updated through Settings to the current `/Kotoba/` build. Exact before/after main-table snapshots and synthetic credentials match, including a checked attempt, ordinary feedback, revealed guided progress, account binding, pending changes and a recovery checkpoint. A v1 audio recording migrated and remained counted. Online/offline Settings and Home opened. Injected missing-entry failure recovered without resetting upgraded data. Three direct-upgrade checkpoints passed. |
+| Mobile                   | 360/390/412/430 px browser and installed standalone layouts; emulated 24 px system-navigation clearance; 844-to-430 px viewport resizing; long Japanese/readings/English; dialogs, toast clearance, mental reveal/ratings, typed feedback, choices/matching, exact saved reveal recovery and navigation restoration passed. Desktop sidebar transitions passed. Screenshots inspected for the changed Statistics and active recall interfaces.                                                                                                                                     |
+| Cache                    | Existing v1 blobs retained under v2; replacement/accounting, two connections, byte LRU, failed-write rollback, clearing and a synthetic 10,000-entry save/eviction passed. Save uses bounded metadata reads instead of loading all audio blobs. Default 10,000 / 500 MiB; individual 1 MiB safety cap and unchanged server quotas.                                                                                                                                                                                                                                                 |
+| Synthetic performance    | Memory-only 5,000 words / 50,000 attempts, Node v24.18.0: grouped metrics 127.56 ms, new dashboard summary 18.74 ms, selection 0.43 ms, adaptive 12-question generation 341.01 ms, guided group with 4,990 earlier words 65.03 ms. One run on this machine, not a device guarantee. Fresh Chrome table ready 2,017 ms and filtered search 45 ms; 50 rendered rows. Fixtures remain outside normal user storage.                                                                                                                                                                    |
+
+Official Sign in with ChatGPT documentation was reviewed, including eligibility, OSS PKCE/loopback callback, protected credential/refresh requirements, model discovery, streamed Responses completion, shared Plus usage and hosted-registration approval. The PWA cannot supply the required local callback listener or protected non-browser token store. The fallback is implemented; direct sign-in is not advertised as functional. SETUP.md links the official sources and explains the Supabase-hosted alternative's approval boundary.
+
+Live ChatGPT consent/inference, live Supabase migration deployment, live Azure usage/synthesis, physical Galaxy A56 system navigation/keyboard behavior, Android launcher updates and audible pronunciation quality are **not verified in this session**. Existing working credentials/resources were not changed. No personal library, backup, real token or normal browser profile was used. Generate drafts remain in-page only; linguistic accuracy requires review. The encounter chart is not a historical mastery reconstruction. Whole-library conflicts still require an explicit choice.
+
+Reproduce the direct historical check with `node scripts/prepare-pwa-upgrade.mjs`, then `node scripts/test-pwa-upgrade.mjs --v060-only`. `--current-only` rebuilds only the new artifact when historical builds already exist. Run the script without `--v060-only` for the retained legacy v0.5.1/v0.5.2/v0.5.3 recovery sequence. Builds, screenshots, traces, profiles and measurement output stay under ignored artifacts/test-results directories.
+
+## Retained v0.5.3 startup investigation and recovery - 2026-11-29
 
 The Galaxy A56 Chrome failure is **not confirmed reproduced**. A real desktop Chrome PWA installation/launch of v0.5.1 upgraded through the existing Settings button to the exact downloaded GitHub Pages v0.5.2 files and opened successfully. Do not interpret injected asset/API failures as proof of the phone's original cause. Real phone error details and live token-refresh behavior remain unverified.
 
@@ -12,7 +36,7 @@ Two concrete startup weaknesses were verified and corrected: an entry-module fai
 | Final full unit suite            | 196 passed, 1 optional benchmark skipped; 22 files; 10.36 s                                                                                                                                                                                                                     |
 | Production builds                | Strict TypeScript and root build passed; /Kotoba/ build passed with scoped hash routing, manifest and worker                                                                                                                                                                    |
 | Existing focused Chrome journeys | 8 passed: 360/390/412/430px layouts, keyboard/safe-area simulation, standalone installation, desktop transition, two-device mocked sync/conflict recovery and offline restart                                                                                                   |
-| Installed upgrade fixture        | Persistent isolated desktop Chrome profile; CDP PWA.install and PWA.launch succeeded. v0.5.1 to deployed v0.5.2 through Settings retained every IndexedDB table; offline Settings opened                                                                                         |
+| Installed upgrade fixture        | Persistent isolated desktop Chrome profile; CDP PWA.install and PWA.launch succeeded. v0.5.1 to deployed v0.5.2 through Settings retained every IndexedDB table; offline Settings opened                                                                                        |
 | Persisted learning fixture       | Optional starter 60 words; one deliberately incorrect answer submitted through the UI; interrupted active session; a revealed/rated guided word; synthetic cached credentials, owner/revision acknowledgement and recovery checkpoint. No personal data or normal profile       |
 | Affected-install recovery        | Explicit missing-main-asset injection produced the old empty root. Worker-only unregister, closing all controlled pages and reopening v0.5.3 restored Home with every database table and credential string identical                                                            |
 | New recovery paths               | Missing main asset and missing lazy analytics module showed recovery; repair restored full offline use. Standalone endpoint bypassed SPA fallback; offline repair gave useful guidance. Failing IndexedDB showed recovery before React; hung initialization showed the watchdog |
@@ -35,20 +59,20 @@ The preparation script archives both historical commits without changing the bra
 
 All browser work used fresh isolated installed-Chrome profiles. No normal browser data or personal vocabulary was opened, migrated, reset or uploaded. Synthetic fixtures, generated test audio and test artifacts remain ignored.
 
-| Check | Actual result |
-| --- | --- |
-| Full unit/integration suite | 180 passed, 1 optional benchmark skipped, 19 files, 8.44 s |
-| Focused cloud correctness | 13 tests: migration, empty-device download, interrupted question/feedback, edits in flight, offline conflicts, invalid downloads, owner isolation, deletion, restore, undo audit, SSML/auth/quota/cache and payload size |
-| SQL migration | Applied to development-only PGlite PostgreSQL WASM; tested authenticated owner SELECT, cross-user/anonymous denial, direct-write denial, atomic revision rejection, delta replacement/removal, minute quota and invalid lengths |
-| Targeted Chrome coverage | 44 distinct journeys passed across guided, refinement, mobile-sync, pronunciation and quality selections; four superseded feedback-audio assertions were updated and rerun successfully |
-| Two-device sync | Mocked Supabase transport; isolated desktop and 390×844 touch context; initial desktop upload, phone download, automatic preference debounce, offline edits, automatic reconnect conflict, explicit recovery, propagation and offline reload passed |
-| Neural audio | Mock authenticated endpoint returned silent WAV fixture; binary fetch, persistent cache and offline replay passed. Handler authentication/validation/quota denial tested with mocked dependencies; no live Azure synthesis or audible-quality claim |
-| PWA | Manifest/icons, generated scoped worker, local asset precache and offline reload passed; install prompts/real Android/iOS installation still require device verification |
-| Existing features | Guided groups/resume, assessments, custom keys/IME, feedback, capture/editing, undo, full backups and native isolated OPFS backup/retention/multi-tab locking passed |
-| Final localhost production build | Strict TypeScript + Vite passed; 15 precached assets, 2,374.55 KiB total; Vite 9.15 s |
-| Payload | Synthetic memory-only 5,000 words, 50,000 attempts, 500 completed 100-question sessions: 46,388,457 compact UTF-8 bytes; below 48 MiB client cap. A single vocabulary edit produces a record delta under 5 KiB |
-| Deployment preparation | Public repository eligibility verified; GitHub Pages enabled for Actions using existing authorized access. Workflow deploys main with repository base/hash routing; deployment run and public URL are checked after pushing |
-| Audit | Four moderate transitive build-tool advisories in Workbox/glob/minimatch chain. No high/critical advisories; no forced breaking downgrade applied |
+| Check                            | Actual result                                                                                                                                                                                                                                       |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Full unit/integration suite      | 180 passed, 1 optional benchmark skipped, 19 files, 8.44 s                                                                                                                                                                                          |
+| Focused cloud correctness        | 13 tests: migration, empty-device download, interrupted question/feedback, edits in flight, offline conflicts, invalid downloads, owner isolation, deletion, restore, undo audit, SSML/auth/quota/cache and payload size                            |
+| SQL migration                    | Applied to development-only PGlite PostgreSQL WASM; tested authenticated owner SELECT, cross-user/anonymous denial, direct-write denial, atomic revision rejection, delta replacement/removal, minute quota and invalid lengths                     |
+| Targeted Chrome coverage         | 44 distinct journeys passed across guided, refinement, mobile-sync, pronunciation and quality selections; four superseded feedback-audio assertions were updated and rerun successfully                                                             |
+| Two-device sync                  | Mocked Supabase transport; isolated desktop and 390×844 touch context; initial desktop upload, phone download, automatic preference debounce, offline edits, automatic reconnect conflict, explicit recovery, propagation and offline reload passed |
+| Neural audio                     | Mock authenticated endpoint returned silent WAV fixture; binary fetch, persistent cache and offline replay passed. Handler authentication/validation/quota denial tested with mocked dependencies; no live Azure synthesis or audible-quality claim |
+| PWA                              | Manifest/icons, generated scoped worker, local asset precache and offline reload passed; install prompts/real Android/iOS installation still require device verification                                                                            |
+| Existing features                | Guided groups/resume, assessments, custom keys/IME, feedback, capture/editing, undo, full backups and native isolated OPFS backup/retention/multi-tab locking passed                                                                                |
+| Final localhost production build | Strict TypeScript + Vite passed; 15 precached assets, 2,374.55 KiB total; Vite 9.15 s                                                                                                                                                               |
+| Payload                          | Synthetic memory-only 5,000 words, 50,000 attempts, 500 completed 100-question sessions: 46,388,457 compact UTF-8 bytes; below 48 MiB client cap. A single vocabulary edit produces a record delta under 5 KiB                                      |
+| Deployment preparation           | Public repository eligibility verified; GitHub Pages enabled for Actions using existing authorized access. Workflow deploys main with repository base/hash routing; deployment run and public URL are checked after pushing                         |
+| Audit                            | Four moderate transitive build-tool advisories in Workbox/glob/minimatch chain. No high/critical advisories; no forced breaking downgrade applied                                                                                                   |
 
 The complete Chrome suite and unrelated benchmarks were intentionally not rerun. Existing Zod annotation warnings remain; configured-cloud builds also warn about a 1.56 MB main chunk. Normal unconfigured localhost main chunk is 1,318.85 kB (402.20 kB gzip). Sync serialization/validation remains on the main thread; large libraries can briefly pause UI. Snapshots over 48 MiB fail safely; server expanded-JSON cap is 64 MiB.
 
@@ -62,18 +86,18 @@ Verified on Windows with Node.js 24.18.0, npm 12.0.2 and installed Google Chrome
 
 ## Checks
 
-| Check | Actual result |
-| --- | --- |
-| Unit/integration suite | 167 tests passed in 15 files; one optional performance test skipped; 9.32 seconds |
-| Strict TypeScript | Application and all ten browser specifications passed |
-| Production build | Strict TypeScript and Vite passed; Vite 10.09 seconds |
-| Complete Chrome regression | 73 journeys passed; 143.84 seconds; zero unexpected, skipped or flaky tests |
-| New workflow coverage | 18 Chrome journeys in the complete suite; native filesystem journey also passed three consecutive fresh-profile runs |
-| Existing screenshot/console/layout inspection | 67 route/state/viewport checks; zero horizontal overflow |
-| Inspection page errors / console errors / external requests | 0 / 0 / 0; external requests blocked |
-| Native external-folder chooser probe | Headless Chrome returned AbortError; no folder was selected or accessed |
-| Version | 0.4.0 in package, lockfile, Settings and sidebar |
-| Git diff check | Passed during review; repeated before commit |
+| Check                                                       | Actual result                                                                                                        |
+| ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Unit/integration suite                                      | 167 tests passed in 15 files; one optional performance test skipped; 9.32 seconds                                    |
+| Strict TypeScript                                           | Application and all ten browser specifications passed                                                                |
+| Production build                                            | Strict TypeScript and Vite passed; Vite 10.09 seconds                                                                |
+| Complete Chrome regression                                  | 73 journeys passed; 143.84 seconds; zero unexpected, skipped or flaky tests                                          |
+| New workflow coverage                                       | 18 Chrome journeys in the complete suite; native filesystem journey also passed three consecutive fresh-profile runs |
+| Existing screenshot/console/layout inspection               | 67 route/state/viewport checks; zero horizontal overflow                                                             |
+| Inspection page errors / console errors / external requests | 0 / 0 / 0; external requests blocked                                                                                 |
+| Native external-folder chooser probe                        | Headless Chrome returned AbortError; no folder was selected or accessed                                              |
+| Version                                                     | 0.4.0 in package, lockfile, Settings and sidebar                                                                     |
+| Git diff check                                              | Passed during review; repeated before commit                                                                         |
 
 No dependency was added, downgraded or replaced. The lockfile changes only the application version. Existing upstream Zod annotation warnings remain. Main JavaScript is 1,311.69 kB (399.78 kB gzip); ExcelJS remains a separate 936.82 kB chunk and the ZIP/XML adapter 126.32 kB. No new dependency-audit result is claimed.
 
@@ -86,9 +110,9 @@ The outcome precedes the English word meaning. A single Japanese form/readings r
 Browser-computed guided reveal sizes:
 
 | Viewport width | Meaning | Japanese form/readings | Japanese sentence | Translation |
-| --- | ---: | ---: | ---: | ---: |
-| 2560 / 1920 | 32 px | 30 px | 26 px | 17 px |
-| 390 | 24 px | 24 px | 20 px | 17 px |
+| -------------- | ------: | ---------------------: | ----------------: | ----------: |
+| 2560 / 1920    |   32 px |                  30 px |             26 px |       17 px |
+| 390            |   24 px |                  24 px |             20 px |       17 px |
 
 The shared feedback component also serves introductions, familiarization and bounded answer review. Concealed/deferred assessments expose no feedback content, practice editor or Quick add shortcut while active. Existing Japanese input, native composition, reading assistance, voice eligibility and deferred neutral progression remain covered by regression tests.
 
@@ -116,13 +140,13 @@ Database version 5 adds checkpoints, corrections and device-only state non-destr
 
 Individual observations under variable machine load, not controlled averages or improvement/learning-effectiveness claims. The memory-only 5,000-word / 50,000-attempt benchmark wrote ignored artifacts/performance-v040.json:
 
-| Operation | Observed time |
-| --- | ---: |
-| Pool selection | 0.64 ms |
-| Grouped analytics | 199.48 ms |
-| 12 manual questions | 133.70 ms |
-| 12 adaptive questions with history | 295.07 ms |
-| Guided group with 4,990 earlier words | 72.58 ms |
+| Operation                             | Observed time |
+| ------------------------------------- | ------------: |
+| Pool selection                        |       0.64 ms |
+| Grouped analytics                     |     199.48 ms |
+| 12 manual questions                   |     133.70 ms |
+| 12 adaptive questions with history    |     295.07 ms |
+| Guided group with 4,990 earlier words |      72.58 ms |
 
 A separate fake-IndexedDB-only fixture with 5,000 words / 50,000 attempts measured checkpoint submission at 73.39 ms, advancement at 1.67 ms and transactional undo at 67.08 ms. It verified unchanged word/active-attempt counts and one correction audit after undo. The optional test is skipped in ordinary runs and runs with KOTOBA_BENCHMARK=v040. These timings do not measure real browser disk performance. The full Chrome large-collection journey passed bounded rendering/search checks; no unrecorded browser timing is claimed.
 
@@ -135,6 +159,7 @@ A separate fake-IndexedDB-only fixture with 5,000 words / 50,000 attempts measur
 - No Anki importer, listening-only recall, expanded sentence-management system, scheduling-based learning, cloud service or new exercise family was added.
 
 Publication uses existing main/origin, an ordinary push and remote-hash verification. Required subject: v0.4.0 — Improve feedback, customize controls and protect learning data. The final completion report supplies the actual commit hash, branch and push status. Generated builds, screenshots, browser profiles, test directories, backup handles, personal data and temporary files are excluded.
+
 # v0.5.1 initial synchronization verification — 2026-11-29
 
 Read-only validation of the user's exported format-5 backup reproduced `Backup contains conflicting guided sessions.` before the RPC could run. Two unfinished optional difficult reviews belonged to different completed groups of one pack. Moving to a later group had left an earlier review active. The original export was not modified and no personal vocabulary, backup, authentication state or browser profile is committed.
@@ -155,11 +180,11 @@ Reload discarded the transport's in-memory snapshot cache, causing an unchanged 
 
 Production measurements used installed Chrome 158, a new isolated synthetic profile per version, 390×844 CSS pixels, 4× CPU throttling, a warm service worker and three reloads. The fixture contains 5,000 words and 50,000 clearly synthetic repeated attempts referencing one real generated question; it is a stress fixture, not a normal learning distribution. Authentication uses an unexpired synthetic cached identity. Mock revision responses take 300ms and full snapshots take 1,200ms. All Supabase traffic is intercepted; no personal database/profile or live account was used. Before is the existing v0.5.1 production build; after is the final v0.5.2 production build, measured without concurrent browser tests.
 
-| Reload measure | v0.5.1 runs (ms) | v0.5.2 runs (ms) | Median change |
-| --- | --- | --- | --- |
-| Home visible to Playwright | 2903 / 2879 / 2858 | 2599 / 2480 / 2502 | 2879 → 2502, 13% faster |
-| Sync status acknowledged | 14339 / 14267 / 14251 | 7948 / 8090 / 7884 | 14267 → 7948, 44% faster |
-| Full snapshot downloads per reload | 1 / 1 / 1 | 0 / 0 / 0 | Eliminated for unchanged revision |
+| Reload measure                     | v0.5.1 runs (ms)      | v0.5.2 runs (ms)   | Median change                     |
+| ---------------------------------- | --------------------- | ------------------ | --------------------------------- |
+| Home visible to Playwright         | 2903 / 2879 / 2858    | 2599 / 2480 / 2502 | 2879 → 2502, 13% faster           |
+| Sync status acknowledged           | 14339 / 14267 / 14251 | 7948 / 8090 / 7884 | 14267 → 7948, 44% faster          |
+| Full snapshot downloads per reload | 1 / 1 / 1             | 0 / 0 / 0          | Eliminated for unchanged revision |
 
 Final bounded Performance API stage medians: database initialization 47ms; words query 224ms; attempts query 1,684ms; analytics 58ms; cached authentication 0.4ms; first snapshot read 1,544ms; first canonical serialization 810ms; engine background sync 3,031ms; initial local React/data-ready effect 2,096ms from navigation. Parallel queries overlap and these values must not be added. Snapshot validation is absent on the unchanged-revision path, rather than weakened. The final post-engine pending-content comparison remains, so background engine time is shorter than the final synced-status time. Warm service-worker JS/CSS resource durations were approximately 2–3ms in both versions; no cold-network improvement is claimed. CPU profiles cover startup/render/sync; baseline has no fine-grained application Performance marks, so no invented per-stage before timings are reported. The remaining initial bottleneck in this stress fixture is reading 50,000 attempts, rather than authentication or analytics. Live expired-token refresh, real radio/network latency and phone CPU timings remain unmeasured.
 

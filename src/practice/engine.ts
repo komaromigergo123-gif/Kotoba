@@ -13,7 +13,14 @@ import {
   type Example,
   type ExerciseId,
 } from '../domain/models';
-import { groupAttempts, metricsByWord, wordMetrics, rate, difficulty } from '../analytics/metrics';
+import {
+  groupAttempts,
+  metricsByWord,
+  wordMetrics,
+  rate,
+  difficulty,
+  effectiveDifficulty,
+} from '../analytics/metrics';
 import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
 import { registry, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
@@ -55,7 +62,7 @@ export function selectPool(
     return config.selection === 'unpracticed'
       ? !practiced.has(w.id)
       : config.selection === 'weak'
-        ? !!m?.weak
+        ? effectiveDifficulty(w, m)
         : config.selection === 'familiar'
           ? w.familiarity === 'familiar' ||
             m?.objectives[config.objective ?? 'balanced'].label === 'Familiar' ||

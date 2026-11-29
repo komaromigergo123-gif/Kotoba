@@ -1,4 +1,5 @@
 import { ShortcutSettings } from '../practice/ShortcutSettings';
+import { ChatGPTSettings } from '../generation/GeneratePack';
 import { SyncSettings } from '../sync/SyncSettings';
 import { InstallSettings } from '../pwa/InstallSettings';
 import { BackupSettings } from '../backup/BackupSettings';
@@ -19,6 +20,7 @@ import {
   type Backup,
 } from '../transfer/files';
 import { installStarter } from '../domain/starter';
+import { installContextExamples } from '../domain/contextExamples';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
 export function SettingsPage() {
   const key = useShortcutLabel();
@@ -35,9 +37,10 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.5.3</p>
+      <p className="muted">Kotoba v0.6.0</p>
       <div className="settings-grid">
         <SyncSettings />
+        <ChatGPTSettings />
         <InstallSettings />
         <PronunciationSettings />
         <ShortcutSettings />
@@ -248,6 +251,9 @@ export function SettingsPage() {
             }
           >
             Add optional starter collection · 60 words
+          </Button>
+          <Button variant="ghost" onClick={() => run(installContextExamples)}>
+            Add optional contextual examples
           </Button>
         </section>
         <section className="panel stack danger-panel">

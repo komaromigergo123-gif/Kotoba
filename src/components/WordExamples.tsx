@@ -1,0 +1,92 @@
+import { useState } from 'react';
+import { useApp } from '../app/context';
+import { db } from '../db/database';
+import type { Example } from '../domain/models';
+import { SentenceForm } from './SentenceForm';
+import { PronunciationButton } from '../pronunciation/Pronunciation';
+import { refreshFutureQuestions } from '../practice/editing';
+import { Button } from './ui';
+
+export function WordExamples({ wordId }: { wordId: string }) {
+  const { examples, run } = useApp();
+  const [editing, setEditing] = useState<Example | 'new'>();
+  return (
+    <section className="stack word-examples">
+      <h3>Example sentences</h3>
+      {examples
+        .filter((e) => e.vocabularyIds.includes(wordId))
+        .map((e) => (
+          <blockquote key={e.id}>
+            <p lang="ja" className="learning-sentence">
+              {e.japanese}
+              <PronunciationButton text={e.japanese} label="Pronounce sentence" />
+            </p>
+            <p>{e.translation}</p>
+            <div className="inline">
+              <Button variant="ghost" onClick={() => setEditing(e)}>
+                Edit sentence
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (
+                    confirm(
+                      e.vocabularyIds.length > 1
+                        ? 'Remove this sentence from this word? Other associations and historical snapshots are preserved.'
+                        : 'Delete this sentence? Historical snapshots are preserved.',
+                    )
+                  )
+                    void run(() =>
+                      db.transaction('rw', db.tables, async () => {
+                        const live = await db.examples.get(e.id);
+                        if (JSON.stringify(live) !== JSON.stringify(e))
+                          throw new Error('Sentence changed. Review it again.');
+                        const ids = e.vocabularyIds.filter((id) => id !== wordId);
+                        if (!ids.length) await db.examples.delete(e.id);
+                        else {
+                          const {
+                            targetVocabularyId,
+                            targetSurface,
+                            contextMeanings,
+                            japaneseOnly,
+                            ...rest
+                          } = e;
+                          await db.examples.put(
+                            targetVocabularyId === wordId
+                              ? { ...rest, vocabularyIds: ids, segments: [] }
+                              : { ...e, vocabularyIds: ids },
+                          );
+                        }
+                        await refreshFutureQuestions();
+                      }),
+                    );
+                }}
+              >
+                {e.vocabularyIds.length > 1 ? 'Remove association' : 'Delete sentence'}
+              </Button>
+            </div>
+          </blockquote>
+        ))}
+      {!editing && (
+        <Button variant="secondary" onClick={() => setEditing('new')}>
+          Add example sentence
+        </Button>
+      )}
+      {editing && editing !== 'new' && editing.vocabularyIds.length > 1 && (
+        <p className="muted">
+          This sentence is shared with {editing.vocabularyIds.length} vocabulary entries. Edits
+          update all associations.
+        </p>
+      )}
+      {editing && (
+        <SentenceForm
+          key={editing === 'new' ? 'new' : editing.id}
+          wordId={wordId}
+          example={editing === 'new' ? undefined : editing}
+          afterSave={refreshFutureQuestions}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
+    </section>
+  );
+}

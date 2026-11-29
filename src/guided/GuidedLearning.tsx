@@ -1,4 +1,5 @@
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
+import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { useShortcuts } from '../practice/shortcuts';
 import { UndoButton } from '../practice/UndoButton';
 import { PracticeEditor } from '../practice/PracticeEditor';
@@ -99,6 +100,7 @@ export function GuidedLearningPage() {
   const learning = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const pack = packs.find((p) => p.id === packId);
   const group = learning?.groups.at(-1);
+  useImmersiveLearning(group?.phase === 'discover');
   const members = orderedMembers(words, packId, pack?.wordOrder);
   const memberIds = new Set(members.map((w) => w.id));
   const current = group?.wordIds.flatMap((id) => members.find((w) => w.id === id) ?? []) ?? [];
@@ -179,6 +181,7 @@ export function GuidedLearningPage() {
     latest.set(`${a.vocabularyId}:${a.skill}`, a);
   const attention = current.filter(
     (w) =>
+      w.manuallyDifficult ||
       !checks.some((a) => a.vocabularyId === w.id) ||
       [...latest.values()].some(
         (a) => a.vocabularyId === w.id && (difficulty(a) || a.equivalent || a.result === 'manual'),

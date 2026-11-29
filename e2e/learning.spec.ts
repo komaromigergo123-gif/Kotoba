@@ -17,10 +17,26 @@ async function savedSession(page: Page): Promise<Session> {
       }),
   );
 }
+async function rows(page: Page, table: string): Promise<unknown[]> {
+  return page.evaluate(
+    (table) =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction(table),
+            get = tx.objectStore(table).getAll();
+          get.onsuccess = () => resolve(get.result);
+          tx.oncomplete = () => db.close();
+        };
+      }),
+    table,
+  );
+}
 async function contextContent(page: Page) {
-  await page.goto('/sentences');
+  await page.goto('/settings');
   await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
-  await expect(page.locator('.sentence-card')).toHaveCount(4);
+  await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 }
 async function selectExercise(page: Page, name: string) {
   await page.goto('/practice');
@@ -56,8 +72,11 @@ test('sentence editor previews authored questions, saves and practices contextua
   page,
 }) => {
   await contextContent(page);
-  await page.getByRole('button', { name: 'Add sentence', exact: true }).click();
-  await page.getByLabel('Target vocabulary', { exact: true }).selectOption('context-water');
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').filter({ hasText: '水' }).click();
+  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
+  await page.getByText('Advanced contextual exercises', { exact: true }).click();
+  await page.getByLabel('Configure authored exercise answers').check();
   await page.getByLabel('Text before target').fill('冷たい');
   await page.getByLabel('Target surface / blank text').fill('水');
   await page.getByLabel('Text after target').fill('をください。');
@@ -68,7 +87,8 @@ test('sentence editor previews authored questions, saves and practices contextua
   await page.getByRole('button', { name: 'Preview questions', exact: true }).click();
   await expect(page.getByText('冷たい＿＿＿をください。', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
-  await expect(page.locator('.sentence-card')).toHaveCount(5);
+  await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await selectExercise(page, 'Sentence completion');
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   const s = await savedSession(page);

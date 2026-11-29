@@ -19,9 +19,50 @@ beforeAll(async () => {
     grant usage on schema auth, public to authenticated, anon;
     grant execute on function auth.uid(), auth.jwt() to authenticated, anon;`);
   await pg.exec(readFileSync('supabase/migrations/202611290001_mobile_sync.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/202611290002_learning_v060.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
+});
+it('preserves v6 fields and refuses old-client full or delta writes after upgrading', async () => {
+  await asUser(other);
+  const before = {
+    format: 'kotoba',
+    version: 5,
+    words: [{ id: 'manual', manuallyDifficult: true }],
+  };
+  await pg.query('select public.save_learning_snapshot(0,$1::jsonb)', [JSON.stringify(before)]);
+  const delta = {
+    format: 'kotoba-delta',
+    tables: { words: { upsert: [{ id: 'manual', manuallyDifficult: false }], remove: [] } },
+  };
+  await pg.query('select public.save_learning_snapshot_v6(1,$1::jsonb)', [JSON.stringify(delta)]);
+  const result = await pg.query<{ snapshot: typeof before }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(result.rows[0].snapshot).toMatchObject({
+    version: 6,
+    words: [{ manuallyDifficult: false }],
+  });
+  for (const payload of [before, delta])
+    await expect(
+      pg.query('select public.save_learning_snapshot(2,$1::jsonb)', [JSON.stringify(payload)]),
+    ).rejects.toThrow('Update Kotoba');
+  await expect(
+    pg.query('select public.save_learning_snapshot_v6(2,$1::jsonb)', [JSON.stringify(before)]),
+  ).rejects.toThrow('Version 6');
+  // Restore original test isolation for existing owner/RLS assertions.
+  await pg.exec('reset role');
+  await pg.exec(`delete from public.learning_snapshots where user_id = '${other}'`);
+});
+it('reports only the authenticated owner usage and rejects anonymous access', async () => {
+  await asUser(other);
+  const result = await pg.query<{ usage: { characters: number; allowance: number } }>(
+    'select public.japanese_audio_usage() as usage',
+  );
+  expect(result.rows[0].usage).toMatchObject({ characters: 0, allowance: 100000 });
+  await asUser(other, 'authenticated', true);
+  await expect(pg.exec('select public.japanese_audio_usage()')).rejects.toThrow('Account required');
 });
 it('checks atomic revisions, delta replacement/deletion, RLS and anonymous rejection on real PostgreSQL WASM', async () => {
   await asUser(owner);

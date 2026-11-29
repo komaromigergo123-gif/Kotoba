@@ -57,7 +57,12 @@ async function authenticate(context: BrowserContext) {
   );
 }
 async function mutate(page: Page, notes: string, seed = false) {
-  const word = { ...starterWords()[0], id: 'synthetic-mobile', packIds: [] };
+  const word = {
+    ...starterWords()[0],
+    id: 'synthetic-mobile',
+    packIds: [],
+    manuallyDifficult: true,
+  };
   await page.evaluate(
     ({ word, notes, seed, settings }) =>
       new Promise<void>((resolve, reject) => {
@@ -180,12 +185,20 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     );
     await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
     await expect.poll(() => remote?.revision).toBe(1);
+    expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
     await expect(pc.getByText('Sync: synced').first()).toBeVisible();
     await phone.goto('/settings');
     await phone
       .getByRole('button', { name: 'Connect device / download existing library', exact: true })
       .click();
     await expect.poll(() => notes(phone)).toBe('desktop');
+    await phone.goto('/vocabulary');
+    const manual = phone.getByRole('button', { name: /Mark .* as difficult/ });
+    await expect(manual).toHaveAttribute('aria-pressed', 'true');
+    await contexts[1].setOffline(true);
+    await manual.click();
+    await expect(manual).toHaveAttribute('aria-pressed', 'false');
+    await phone.goto('/settings');
     await pc.getByLabel('Theme', { exact: true }).selectOption('light');
     await expect.poll(() => remote?.snapshot.settings[0].theme).toBe('light');
     await contexts[1].setOffline(true);
@@ -198,6 +211,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(await notes(phone)).toBe('offline phone');
     await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
+    expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => notes(pc)).toBe('offline phone');
     // Neural transport is mocked with a silent WAV, not an audible quality test.

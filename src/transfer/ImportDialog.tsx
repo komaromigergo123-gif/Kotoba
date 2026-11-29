@@ -4,9 +4,19 @@ import { useApp } from '../app/context';
 import { readImport, commitImport, exportVocabulary, type Preview, type PreviewRow } from './files';
 import { importSummary, isDuplicate, resolveDuplicates, unresolvedDuplicate } from './duplicates';
 
-export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ImportDialog({
+  open,
+  onClose,
+  initialPreview,
+  onImported,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initialPreview?: Preview;
+  onImported?: () => void;
+}) {
   const { run, notify } = useApp();
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(initialPreview ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all');
@@ -27,43 +37,47 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
   };
   return (
     <Dialog open={open} onOpenChange={busy ? () => {} : onClose} title="Import your vocabulary">
-      <p className="muted">
-        UTF-8 CSV or XLSX · up to 10 MB / 10,000 rows. Multiple values use JSON arrays, for example
-        ["eat","to eat"]. Stable IDs preserve your practice history.
-      </p>
-      <Button
-        variant="secondary"
-        disabled={busy}
-        onClick={() => run(() => exportVocabulary('xlsx', true))}
-      >
-        Download Excel template
-      </Button>
-      <label className="upload-zone">
-        Choose a vocabulary file
-        <input
-          aria-label="Vocabulary import file"
-          type="file"
-          accept=".csv,.xlsx"
-          disabled={busy}
-          onChange={async (e) => {
-            const file = e.target.files?.[0];
-            if (!file) return;
-            setBusy(true);
-            setError('');
-            setPreview(null);
-            setFilter('all');
-            setPage(0);
-            try {
-              setPreview(await readImport(file));
-            } catch (e) {
-              setError(e instanceof Error ? e.message : 'Import failed');
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-      </label>
-      {busy && <p role="status">Processing spreadsheet…</p>}
+      {!initialPreview && (
+        <>
+          <p className="muted">
+            UTF-8 CSV or XLSX · up to 10 MB / 10,000 rows. Multiple values use JSON arrays, for
+            example ["eat","to eat"]. Stable IDs preserve your practice history.
+          </p>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => run(() => exportVocabulary('xlsx', true))}
+          >
+            Download Excel template
+          </Button>
+          <label className="upload-zone">
+            Choose a vocabulary file
+            <input
+              aria-label="Vocabulary import file"
+              type="file"
+              accept=".csv,.xlsx"
+              disabled={busy}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                setBusy(true);
+                setError('');
+                setPreview(null);
+                setFilter('all');
+                setPage(0);
+                try {
+                  setPreview(await readImport(file));
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : 'Import failed');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          </label>
+        </>
+      )}
+      {busy && <p role="status">Processing vocabulary…</p>}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -258,6 +272,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                 notify('Vocabulary imported. Existing answer history preserved.');
                 setPreview(null);
                 onClose();
+                onImported?.();
               } catch (e) {
                 setError(e instanceof Error ? e.message : 'Import failed');
               } finally {

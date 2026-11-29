@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { useApp } from '../app/context';
+import { Button, Field } from '../components/ui';
+import { exampleSchema, uid, defaultConfig, type Example } from '../domain/models';
+import { db } from '../db/database';
+import { registry, seeded } from '../practice/exercises';
+const lines = (s: string) =>
+  s
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+export function SentenceForm({
+  example: initialExample,
+  wordId,
+  onClose,
+  afterSave,
+}: {
+  example?: Example;
+  wordId?: string;
+  onClose: () => void;
+  afterSave?: () => Promise<void>;
+}) {
+  const [example] = useState(initialExample);
+  const { words, run } = useApp();
+  const [targetId, setTargetId] = useState(
+    example?.targetVocabularyId ?? wordId ?? example?.vocabularyIds[0] ?? '',
+  );
+  const [advanced, setAdvanced] = useState(!!example?.targetVocabularyId);
+  const [search, setSearch] = useState('');
+  const [error, setError] = useState('');
+  const [draft, setDraft] = useState<Example>();
+  const blankIndex = example?.segments.findIndex((s) => s.blank) ?? -1;
+  function read(form: HTMLFormElement) {
+    const f = new FormData(form);
+    const get = (key: string) => String(f.get(key) ?? '');
+    if (!get('translation').trim() || (!advanced && !get('japanese').trim()))
+      throw new Error('Japanese text and English translation are required.');
+    if (!advanced)
+      return exampleSchema.parse({
+        ...example,
+        id: example?.id ?? uid(),
+        japanese: get('japanese').trim(),
+        translation: get('translation').trim(),
+        vocabularyIds: [...new Set([...(example?.vocabularyIds ?? []), wordId ?? targetId])],
+        segments: [],
+        targetVocabularyId: undefined,
+        targetSurface: undefined,
+        contextMeanings: [],
+        japaneseOnly: false,
+      });
+    const before = get('before'),
+      surface = get('surface'),
+      after = get('after');
+    return exampleSchema.parse({
+      id: example?.id ?? uid(),
+      japanese: before + surface + after,
+      translation: get('translation'),
+      vocabularyIds: [...new Set([...(example?.vocabularyIds ?? []), targetId])],
+      targetVocabularyId: targetId,
+      targetSurface: surface,
+      contextMeanings: lines(get('meanings')),
+      segments: [
+        { text: before, blank: false, acceptedAnswers: [] },
+        { text: surface, blank: true, acceptedAnswers: lines(get('answers')) },
+        { text: after, blank: false, acceptedAnswers: [] },
+      ],
+      distractors: lines(get('distractors')),
+      explanation: get('explanation'),
+      japaneseOnly: f.get('japaneseOnly') === 'on',
+      tiles: example?.tiles,
+    });
+  }
+  const target = words.find((w) => w.id === targetId);
+  const preview =
+    draft && target
+      ? (['context-meaning', 'sentence-completion', 'sentence-choice'] as const)
+          .filter((id) => registry[id].eligible(target, words, [draft]))
+          .map((id) => registry[id].generate(target, words, seeded(1), defaultConfig, 1, [draft]))
+      : [];
+  return (
+    <form
+      className="form-grid"
+      onSubmit={(e) => {
+        e.preventDefault();
+        try {
+          const value = read(e.currentTarget);
+          void run(async () => {
+            await db.transaction('rw', db.tables, async () => {
+              if (
+                example &&
+                JSON.stringify(await db.examples.get(example.id)) !== JSON.stringify(example)
+              )
+                throw new Error(
+                  'This example changed elsewhere. Close and reopen the editor before saving.',
+                );
+              if (!(await db.words.get(targetId)))
+                throw new Error('Choose an existing target word.');
+              await db.examples.put(value);
+              await afterSave?.();
+            });
+            onClose();
+          });
+        } catch (err) {
+          setError(err instanceof Error ? err.message : 'Invalid sentence');
+        }
+      }}
+    >
+      {!wordId && (
+        <>
+          <Field label="Find target vocabulary">
+            <input value={search} onChange={(e) => setSearch(e.target.value)} />
+          </Field>
+          <Field label="Target vocabulary">
+            <select required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              <option value="">Choose a word</option>
+              {[
+                ...new Map(
+                  [
+                    ...(target ? [target] : []),
+                    ...words
+                      .filter(
+                        (w) =>
+                          !w.archived &&
+                          `${w.japanese} ${w.reading} ${w.meanings.join(' ')}`
+                            .toLowerCase()
+                            .includes(search.toLowerCase()),
+                      )
+                      .slice(0, 50),
+                  ].map((w) => [w.id, w]),
+                ).values(),
+              ].map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.japanese} · {w.reading} · {w.meanings[0]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
+      {!advanced && (
+        <Field label="Japanese sentence">
+          <textarea name="japanese" required lang="ja" defaultValue={example?.japanese} />
+        </Field>
+      )}
+      <Field label="English translation">
+        <textarea name="translation" required defaultValue={example?.translation} />
+      </Field>
+      <details className="full">
+        <summary>Advanced contextual exercises</summary>
+        <label className="check-line">
+          <input
+            type="checkbox"
+            checked={advanced}
+            onChange={(e) => setAdvanced(e.target.checked)}
+          />
+          Configure authored exercise answers
+        </label>
+        {advanced && (
+          <div className="form-grid">
+            <p className="full muted">
+              Author the exact text before, inside and after the blank. The three fields form the
+              complete Japanese sentence. Add enough context to make the answer reasonable.
+            </p>
+            <Field label="Text before target">
+              <textarea
+                name="before"
+                lang="ja"
+                defaultValue={
+                  blankIndex >= 0
+                    ? example!.segments
+                        .slice(0, blankIndex)
+                        .map((s) => s.text)
+                        .join('')
+                    : example?.japanese
+                }
+              />
+            </Field>
+            <Field label="Target surface / blank text">
+              <input
+                name="surface"
+                lang="ja"
+                required
+                defaultValue={
+                  example?.targetSurface ??
+                  (blankIndex >= 0 ? example!.segments[blankIndex].text : '')
+                }
+              />
+            </Field>
+            <Field label="Text after target">
+              <textarea
+                name="after"
+                lang="ja"
+                defaultValue={
+                  blankIndex >= 0
+                    ? example!.segments
+                        .slice(blankIndex + 1)
+                        .map((s) => s.text)
+                        .join('')
+                    : ''
+                }
+              />
+            </Field>
+            <Field label="Context meanings · one per line">
+              <textarea
+                name="meanings"
+                required
+                defaultValue={example?.contextMeanings?.join('\n')}
+              />
+            </Field>
+            <Field label="Accepted blank answers · one per line">
+              <textarea
+                name="answers"
+                required
+                defaultValue={
+                  blankIndex >= 0 ? example!.segments[blankIndex].acceptedAnswers.join('\n') : ''
+                }
+              />
+            </Field>
+            <Field label="Optional incorrect choices · one per line">
+              <textarea name="distractors" defaultValue={example?.distractors?.join('\n')} />
+            </Field>
+            <Field label="Optional explanation">
+              <textarea name="explanation" defaultValue={example?.explanation} />
+            </Field>
+            <label className="check-line full">
+              <input
+                type="checkbox"
+                name="japaneseOnly"
+                defaultChecked={example?.japaneseOnly ?? false}
+              />
+              Sufficiently disambiguated for Japanese-only completion
+            </label>
+            <p className="muted full">
+              Completion normally shows your translation as context. Approve Japanese-only use only
+              when the Japanese prompt identifies the intended expression without it.
+            </p>
+          </div>
+        )}
+      </details>
+      {error && (
+        <p className="error full" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="inline full">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={(e) => {
+            try {
+              setDraft(read(e.currentTarget.form!));
+              setError('');
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Invalid sentence');
+            }
+          }}
+        >
+          Preview questions
+        </Button>
+        <Button type="button" variant="ghost" onClick={onClose}>
+          Cancel sentence edit
+        </Button>
+        <Button type="submit">Save sentence</Button>
+      </div>
+      {!!preview.length && (
+        <div className="panel full">
+          <h3>Generated question preview</h3>
+          {preview.map((q) => (
+            <div key={q.exercise}>
+              <strong>{registry[q.exercise].name}</strong>
+              <p lang="ja">{q.prompt}</p>
+              {q.exercise !== 'context-meaning' && <p>{draft?.translation}</p>}
+              {q.exercise === 'context-meaning' && <p>Target expression: {draft?.targetSurface}</p>}
+              <p>Accepted: {q.expected.join(' / ')}</p>
+              {!!q.choices.length && <p>Choices: {q.choices.map((c) => c.label).join(' / ')}</p>}
+            </div>
+          ))}
+        </div>
+      )}
+    </form>
+  );
+}

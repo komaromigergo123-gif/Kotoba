@@ -5,6 +5,7 @@ import { starterWords } from './domain/starter';
 import { defaultConfig, type Attempt } from './domain/models';
 import { selectPool, generateQuestions } from './practice/engine';
 import { metricsByWord } from './analytics/metrics';
+import { learningDashboard } from './analytics/dashboard';
 import { guidedPreferencesSchema } from './guided/models';
 import { guidedConfig, planGuidedQuestions } from './guided/policy';
 
@@ -40,11 +41,13 @@ it('measures 5,000 words and 50,000 attempts', () => {
     fn();
     return Math.round((performance.now() - start) * 100) / 100;
   };
+  const metrics = metricsByWord(attempts);
   const result = {
     fixture: 'Synthetic, memory only; 5,000 words / 50,000 attempts',
     node: process.version,
     selectionMs: measure(() => selectPool(words, attempts, defaultConfig)),
     analyticsMs: measure(() => metricsByWord(attempts)),
+    dashboardMs: measure(() => learningDashboard(words, attempts, metrics, 'all')),
     generation12Ms: measure(() =>
       generateQuestions(
         words,

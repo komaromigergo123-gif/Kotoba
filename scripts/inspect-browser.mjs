@@ -19,7 +19,7 @@ page.on('console', (m) => {
 });
 await page.goto('http://127.0.0.1:4173');
 await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-await page.getByText('60 unpracticed', { exact: true }).waitFor();
+await page.getByRole('button', { name: 'Quick practice', exact: true }).isEnabled();
 const layouts = [];
 const typography = [];
 const viewports = [
@@ -48,16 +48,7 @@ async function captureAll(route, name) {
 }
 for (const viewport of viewports) {
   await page.setViewportSize(viewport);
-  for (const route of [
-    '',
-    'vocabulary',
-    'packs',
-    'sentences',
-    'practice',
-    'statistics',
-    'history',
-    'settings',
-  ]) {
+  for (const route of ['', 'vocabulary', 'packs', 'practice', 'statistics', 'settings']) {
     await page.goto(`http://127.0.0.1:4173/${route}`);
     await page.locator('h1').waitFor();
     await capture(route, route || 'home');
@@ -98,16 +89,13 @@ await page.locator('.japanese-card').first().click();
 await page.locator('.matching-board>div').nth(1).locator('button').first().click();
 await page.waitForFunction(() => document.querySelector('.match-card.matched, .incorrect-choice'));
 await page.screenshot({ path: 'artifacts/feedback-mobile.png', fullPage: true });
-await page.getByRole('button', { name: 'Exit', exact: true }).click();
+await page.getByRole('button', { name: 'Finish session', exact: true }).click();
 await page.getByRole('heading', { name: 'Session results' }).waitFor();
 await captureAll('practice/results', 'results');
 await page.setViewportSize({ width: 1440, height: 1100 });
 await page.getByRole('link', { name: 'Statistics', exact: true }).click();
 await page.locator('.chart').first().waitFor();
 await captureAll('statistics/checked-data', 'statistics-with-data');
-await page.getByRole('link', { name: 'History', exact: true }).click();
-await page.getByRole('button', { name: 'Review', exact: true }).waitFor();
-await captureAll('history/checked-data', 'history-with-data');
 await page.getByRole('link', { name: 'Settings', exact: true }).click();
 await page.getByLabel('Theme', { exact: true }).selectOption('light');
 await page.locator('html[data-theme=light]').waitFor();
@@ -116,15 +104,11 @@ await page.reload();
 await page.getByRole('heading', { name: 'Settings', exact: true }).waitFor();
 await page.getByRole('link', { name: 'Home', exact: true }).click();
 await page.getByRole('button', { name: 'Quick practice', exact: true }).waitFor();
-await page.getByRole('link', { name: 'Sentences', exact: true }).click();
-await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
-await page.locator('.sentence-card').first().waitFor();
-await page.screenshot({ path: 'artifacts/sentences-authored-desktop.png', fullPage: true });
-await page
-  .locator('.sentence-card')
-  .first()
-  .getByRole('button', { name: 'Edit sentence', exact: true })
-  .click();
+await page.getByRole('link', { name: 'Settings', exact: true }).click();
+await page.getByRole('button', { name: 'Add optional contextual examples', exact: true }).click();
+await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+await page.locator('.word-link').filter({ hasText: '食べる' }).first().click();
+await page.getByRole('button', { name: 'Edit sentence', exact: true }).first().click();
 await page.getByRole('button', { name: 'Preview questions', exact: true }).click();
 await page.getByRole('heading', { name: 'Generated question preview' }).waitFor();
 await page.screenshot({ path: 'artifacts/sentence-editor-preview.png', fullPage: true });
