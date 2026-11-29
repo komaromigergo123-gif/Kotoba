@@ -130,7 +130,7 @@ export function GuidedLearningPage() {
             {progress.introduced} / {members.length} introduced
           </p>
         </div>
-        {(!group || (group.phase === 'complete' && !active)) && (
+        {!group && (
           <Button variant="ghost" onClick={() => navigate('/packs')}>
             Back to packs
           </Button>

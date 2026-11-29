@@ -465,7 +465,7 @@ test('v0.6.1 switches paused packs, finishes early, and resumes ordinary pack pr
     .click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish group early', exact: true }).click();
-  await page.getByRole('button', { name: 'Back to packs', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await phase(page, 'practice');
