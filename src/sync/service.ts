@@ -6,6 +6,7 @@ import { portableTables } from './snapshot';
 import { content } from './snapshot';
 import { createBackup } from '../transfer/files';
 import { ZodError } from 'zod';
+import { timed } from '../app/startup';
 
 let status = { phase: 'disconnected', message: '', email: '', lastSuccess: '', stage: '' };
 const listeners = new Set<() => void>();
@@ -49,7 +50,7 @@ export async function syncNow(
         const {
           data: { session },
           error: authError,
-        } = await client.auth.getSession();
+        } = await timed('authentication', () => client.auth.getSession());
         if (authError) throw new Error('Unable to read authentication. Sign in again.');
         if (!session) {
           update({ phase: 'disconnected', email: '', message: '', stage: '' });
@@ -63,7 +64,7 @@ export async function syncNow(
         );
         if (action === 'connect' || action === 'upload') await engine.connect(action === 'upload');
         else if (action === 'local' || action === 'remote') await engine.resolve(action);
-        else await engine.sync();
+        else await timed('background-sync', () => engine.sync());
         const state = await readSyncState();
         if (state?.owner !== session.user.id) {
           update({

@@ -11,6 +11,7 @@ import {
   type Settings,
 } from '../domain/models';
 import { metricsByWord, groupAttempts } from '../analytics/metrics';
+import { timed } from './startup';
 interface Data {
   words: Word[];
   packs: Pack[];
@@ -27,13 +28,16 @@ interface Data {
 }
 const Context = createContext<Data | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
-  const words = useLiveQuery(() => db.words.toArray(), []);
-  const packs = useLiveQuery(() => db.packs.toArray(), []);
-  const examples = useLiveQuery(() => db.examples.toArray(), []);
-  const sessions = useLiveQuery(() => db.sessions.toArray(), []);
-  const attempts = useLiveQuery(() => db.attempts.toArray(), []);
+  const words = useLiveQuery(() => timed('words-query', () => db.words.toArray()), []);
+  const packs = useLiveQuery(() => timed('packs-query', () => db.packs.toArray()), []);
+  const examples = useLiveQuery(() => timed('examples-query', () => db.examples.toArray()), []);
+  const sessions = useLiveQuery(() => timed('sessions-query', () => db.sessions.toArray()), []);
+  const attempts = useLiveQuery(() => timed('attempts-query', () => db.attempts.toArray()), []);
   const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
-  const metrics = useMemo(() => metricsByWord(attempts ?? []), [attempts]);
+  const metrics = useMemo(
+    () => (attempts ? timed('analytics', () => metricsByWord(attempts)) : new Map()),
+    [attempts],
+  );
   const attemptsByWord = useMemo(() => groupAttempts(attempts ?? []), [attempts]);
   const attemptsBySession = useMemo(() => groupAttempts(attempts ?? [], 'sessionId'), [attempts]);
   const [message, setMessage] = useState('');

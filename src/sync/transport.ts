@@ -23,12 +23,16 @@ function remoteError(error: { code?: string }, operation: string) {
   );
 }
 export const createTransport = (expectedOwner: string): Transport => ({
-  async pull(fresh = false) {
+  async pull(fresh = false, knownRevision?: number) {
     if (!cloud) throw new Error('Supabase is not configured.');
     await checkOwner(expectedOwner);
     const head = await cloud.from('learning_snapshots').select('revision').maybeSingle();
     if (head.error) throw remoteError(head.error, 'revision read');
     if (!fresh && head.data && pulled?.revision === Number(head.data.revision)) return pulled;
+    // The durable, owner-checked acknowledgement survives reloads. A matching
+    // server revision needs no snapshot; changed revisions still download/validate.
+    if (!fresh && head.data && knownRevision === Number(head.data.revision))
+      return { revision: knownRevision, snapshot: null };
     const { data, error } = await cloud
       .from('learning_snapshots')
       .select('revision,snapshot')

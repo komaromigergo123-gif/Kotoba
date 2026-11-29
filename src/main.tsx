@@ -1,7 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { createBrowserRouter, createHashRouter, RouterProvider } from 'react-router-dom';
-import { startSync } from './sync/service';
+import { timed } from './app/startup';
 import { AccountBoundary } from './sync/AccountBoundary';
 import App from './app/App';
 import { AppProvider } from './app/context';
@@ -32,8 +32,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       .catch(() => {});
   });
 }
-initialize()
-  .then(() => startSync())
+timed('database-initialize', initialize)
   .then(() =>
     ReactDOM.createRoot(document.getElementById('root')!).render(
       <React.StrictMode>

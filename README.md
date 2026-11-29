@@ -1,8 +1,10 @@
-# Kotoba · 言葉 · v0.5.1
+# Kotoba · 言葉 · v0.5.2
 
 A local-first Japanese vocabulary application for desktop and installable Android/iOS web use. Practice offline, optionally synchronize a private Supabase account, and use on-demand Azure neural pronunciation with cached/local fallback. No telemetry, streaks, XP or spaced repetition scheduling. See [SETUP.md](SETUP.md) for cloud configuration, desktop migration and mobile installation.
 
-v0.5.1 fixes initial upload validation for unfinished optional reviews from earlier guided groups. Existing evidence is preserved. Explicit synchronization actions wait for in-flight background work, and failures retain their diagnostic stage until an explicit retry.
+v0.5.2 fixes mobile text wrapping, bottom navigation and safe-area dialog sizing. Local content paints before background synchronization; unchanged server revisions no longer download and validate the entire library after refresh. Application icons use the outlined Japanese 言 glyph. Existing synchronization safeguards, learning data and backup formats are preserved.
+
+Android launcher icons update separately from the application service worker. Accept the available Kotoba update in Settings and let Chrome update the installed application's metadata. If the launcher retains the old icon, reinstallation may eventually be necessary; first export a full backup and verify synchronization, since uninstalling may remove local storage. Kotoba never reinstalls itself or clears learning data. See [Chrome's manifest update guidance](https://web.dev/articles/manifest-updates).
 
 ## Install and launch
 

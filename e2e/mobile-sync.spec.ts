@@ -278,6 +278,17 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await phone.reload();
     await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
     expect(await notes(phone)).toBe('offline phone');
+    const offlineIcon = await phone.evaluate(async () => {
+      const response = await fetch('icon-maskable-512.png?v=0.5.2');
+      return {
+        ok: response.ok,
+        type: response.headers.get('content-type'),
+        bytes: (await response.arrayBuffer()).byteLength,
+      };
+    });
+    expect(offlineIcon.ok).toBe(true);
+    expect(offlineIcon.type).toBe('image/png');
+    expect(offlineIcon.bytes).toBeGreaterThan(0);
     const manifest = await pc.evaluate(
       async () => await (await fetch(new URL('manifest.webmanifest', location.href))).json(),
     );

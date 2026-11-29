@@ -1,4 +1,5 @@
 import { validateBackup, type Backup } from '../transfer/files';
+import { timed } from '../app/startup';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const portableTables = [
@@ -15,10 +16,19 @@ export const portableTables = [
 ] as const;
 /** Device voice and directory preferences never cross devices. */
 export function portable(input: Backup): Backup {
-  const b = structuredClone(input);
+  return normalized(structuredClone(input));
+}
+/** Canonicalization reads nested records; only sorting/preferences need copies. */
+function normalized(input: Backup): Backup {
+  const b = { ...input };
   b.exportedAt = '';
-  for (const name of portableTables) b[name].sort((a, b) => compare(rowId(a), rowId(b)));
-  b.settings = b.settings.map((s) => {
+  for (const name of portableTables)
+    Object.assign(b, { [name]: [...input[name]].sort((a, b) => compare(rowId(a), rowId(b))) });
+  b.settings = b.settings.map((setting) => {
+    const s = {
+      ...setting,
+      pronunciation: setting.pronunciation ? { ...setting.pronunciation } : undefined,
+    };
     delete s.automaticBackups;
     if (s.pronunciation) s.pronunciation.voiceURI = '';
     return s;
@@ -50,7 +60,8 @@ export function canonical(value: unknown): string {
       .join(',')}}`;
   return JSON.stringify(value);
 }
-export const content = (b: Backup) => canonical(portable(b));
+export const content = (b: Backup) =>
+  timed('snapshot-serialization', () => canonical(normalized(b)));
 export const isEmpty = (b: Backup) =>
   !b.words.length &&
   !b.packs.length &&
@@ -61,7 +72,7 @@ export const isEmpty = (b: Backup) =>
   !b.packLearning.length;
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
 export function checkedSnapshot(input: unknown) {
-  const b = portable(validateBackup(input));
+  const b = timed('snapshot-validation', () => portable(validateBackup(input)));
   if (new TextEncoder().encode(JSON.stringify(b)).length > MAX_SYNC_BYTES)
     throw new Error(
       'Synchronization snapshot exceeds 48 MiB. Local data and backups remain available.',

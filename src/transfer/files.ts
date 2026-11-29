@@ -3,6 +3,7 @@ import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { withBackupLock } from '../backup/lock';
 import { canUndo } from '../practice/undo';
 import Papa from 'papaparse';
+import { timed } from '../app/startup';
 import { z } from 'zod';
 import { db } from '../db/database';
 import { unresolvedDuplicate } from './duplicates';
@@ -482,30 +483,32 @@ export const backupSchema = z.object({
 });
 export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
-  return db.transaction('r', db.tables, async () => ({
-    format: 'kotoba' as const,
-    version: 5 as const,
-    exportedAt: now(),
-    words: await db.words.toArray(),
-    packs: await db.packs.toArray(),
-    examples: await db.examples.toArray(),
-    sessions: await db.sessions.toArray(),
-    attempts: await db.attempts.toArray(),
-    settings: (await db.settings.toArray()).map((s) => ({
-      ...s,
-      pronunciation: s.pronunciation ? { ...s.pronunciation, voiceURI: '' } : undefined,
+  return timed('snapshot-read', () =>
+    db.transaction('r', db.tables, async () => ({
+      format: 'kotoba' as const,
+      version: 5 as const,
+      exportedAt: now(),
+      words: await db.words.toArray(),
+      packs: await db.packs.toArray(),
+      examples: await db.examples.toArray(),
+      sessions: await db.sessions.toArray(),
+      attempts: await db.attempts.toArray(),
+      settings: (await db.settings.toArray()).map((s) => ({
+        ...s,
+        pronunciation: s.pronunciation ? { ...s.pronunciation, voiceURI: '' } : undefined,
+      })),
+      metadata: await db.metadata.toArray(),
+      packLearning: await db.packLearning.toArray(),
+      undoCheckpoints: (
+        await Promise.all(
+          (await db.undoCheckpoints.toArray()).map(async (checkpoint) =>
+            (await canUndo(checkpoint)) ? checkpoint : undefined,
+          ),
+        )
+      ).flatMap((checkpoint) => (checkpoint ? [checkpoint] : [])),
+      corrections: await db.corrections.toArray(),
     })),
-    metadata: await db.metadata.toArray(),
-    packLearning: await db.packLearning.toArray(),
-    undoCheckpoints: (
-      await Promise.all(
-        (await db.undoCheckpoints.toArray()).map(async (checkpoint) =>
-          (await canUndo(checkpoint)) ? checkpoint : undefined,
-        ),
-      )
-    ).flatMap((checkpoint) => (checkpoint ? [checkpoint] : [])),
-    corrections: await db.corrections.toArray(),
-  }));
+  );
 }
 export function validateBackup(input: unknown) {
   const b = backupSchema.parse(input);

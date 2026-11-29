@@ -4,7 +4,7 @@ import { checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
-  pull(fresh?: boolean): Promise<Remote>;
+  pull(fresh?: boolean, knownRevision?: number): Promise<Remote>;
   push(revision: number, snapshot: Backup): Promise<number>;
 }
 export interface SyncState {
@@ -121,9 +121,12 @@ export class SyncEngine {
     const local = await createBackup();
     const localContent = content(local);
     this.stage('Reading remote library');
-    const remote = await this.transport.pull();
+    const remote = await this.transport.pull(false, state.revision);
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
-    if (remote.revision < state.revision || (remote.revision > 0 && !remote.snapshot))
+    if (
+      remote.revision < state.revision ||
+      (remote.revision !== state.revision && remote.revision > 0 && !remote.snapshot)
+    )
       throw new Error('Unexpected server revision. Local data preserved.');
     if (remote.revision !== state.revision) {
       if (remote.snapshot && content(remote.snapshot) === localContent) {

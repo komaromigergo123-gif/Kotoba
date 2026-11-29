@@ -52,6 +52,31 @@ it('rejects an account change before uploading local data', async () => {
   );
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
+it('checks only revision metadata after reload when the acknowledged revision is unchanged', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  mocks.read.mockResolvedValue({ data: { revision: 7 } });
+  expect(await createTransport('owner').pull(false, 7)).toEqual({ revision: 7, snapshot: null });
+  expect(mocks.read).toHaveBeenCalledTimes(1);
+});
+it('downloads and validates changed revisions and explicit readback even with a known revision', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  mocks.read
+    .mockResolvedValueOnce({ data: { revision: 8 } })
+    .mockResolvedValueOnce({ data: { revision: 8, snapshot: snapshot('changed') } })
+    .mockResolvedValueOnce({ data: { revision: 8 } })
+    .mockResolvedValueOnce({ data: { revision: 8, snapshot: snapshot('verified') } });
+  expect((await createTransport('owner').pull(false, 7)).snapshot?.words[0].id).toBe('changed');
+  expect((await createTransport('owner').pull(true, 8)).snapshot?.words[0].id).toBe('verified');
+  expect(mocks.read).toHaveBeenCalledTimes(4);
+});
+it('does not use another account acknowledgement to skip a download', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('other'));
+  await expect(createTransport('owner').pull(false, 7)).rejects.toThrow('Account changed');
+  expect(mocks.read).not.toHaveBeenCalled();
+});
 it('reports a safe operation and server code without echoing response content', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));

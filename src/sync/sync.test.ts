@@ -3,7 +3,7 @@ import { db, initialize, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../transfer/files';
 import { SyncEngine, readSyncState, type Transport } from './engine';
-import { content, snapshotDelta, portable, MAX_SYNC_BYTES } from './snapshot';
+import { canonical, content, snapshotDelta, portable, MAX_SYNC_BYTES } from './snapshot';
 import { startSession, submitAnswer } from '../practice/engine';
 import { defaultConfig } from '../domain/models';
 import { attempt } from '../test-fixtures';
@@ -22,6 +22,32 @@ const transport: Transport = {
   },
 };
 const engine = () => new SyncEngine(transport, 'owner');
+it('keeps canonical acknowledgement bytes identical without mutating nested source records', async () => {
+  await db.words.bulkPut(starterWords().slice(0, 3).reverse());
+  const snapshot = await createBackup();
+  snapshot.settings[0].automaticBackups = { enabled: true, frequencyHours: 1, retain: 14 };
+  const original = JSON.stringify(snapshot);
+  expect(content(snapshot)).toBe(canonical(portable(snapshot)));
+  expect(JSON.stringify(snapshot)).toBe(original);
+});
+it('accepts a metadata-only unchanged revision without replacing or uploading local evidence', async () => {
+  await db.words.put(starterWords()[0]);
+  await engine().connect(true);
+  const before = await createBackup();
+  let known: number | undefined;
+  const metadataOnly: Transport = {
+    pull: async (_fresh, revision) => {
+      known = revision;
+      return { revision: 1, snapshot: null };
+    },
+    push: async () => {
+      throw new Error('Unexpected upload');
+    },
+  };
+  await new SyncEngine(metadataOnly, 'owner').sync();
+  expect(known).toBe(1);
+  expect(content(await createBackup())).toBe(content(before));
+});
 beforeEach(async () => {
   await db.delete();
   await db.open();
