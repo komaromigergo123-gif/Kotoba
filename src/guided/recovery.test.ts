@@ -176,3 +176,26 @@ it('preserves a later active group while recovering history and excludes its wor
   expect((await db.sessions.get(later.id))?.status).toBe('active');
   expect((await db.sessions.get(later.id))?.questions).toEqual(later.questions);
 });
+
+it('clears a legacy revealed card when later shared introductions already cover it', async () => {
+  await startLearning(packId);
+  const learning = await state();
+  const g = learning.groups[0];
+  const id = g.wordIds[0];
+  Object.assign(g, { phase: 'complete', finishedEarly: true, revealedWordId: id });
+  learning.groups.push({
+    ...structuredClone(g),
+    id: 'later-shared',
+    wordIds: [id],
+    introduced: { [id]: { source: 'discovered', familiarity: 'partial' } },
+    revealedWordId: undefined,
+    finishedEarly: false,
+    phase: 'complete',
+  });
+  await db.packLearning.put(learning);
+  await startLearning(packId);
+  expect((await state()).groups[0].introduced[id]).toEqual({ source: 'shared' });
+  expect((await state()).groups[0].revealedWordId).toBeUndefined();
+  await restoreBackup(checkedSnapshot(await createBackup()));
+  expect(currentGroup(await state())?.id).toBe(g.id);
+});

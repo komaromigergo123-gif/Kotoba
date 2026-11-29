@@ -32,6 +32,8 @@ export function recoverLearning(
     return {
       ...g,
       introduced,
+      revealedWordId:
+        g.revealedWordId && !introduced[g.revealedWordId] ? g.revealedWordId : undefined,
       phase: missing ? ('discover' as const) : (interrupted!.guided!.phase as 'practice' | 'check'),
       checkSkipped: false,
       resumeSessionId: missing ? undefined : interrupted?.id,
