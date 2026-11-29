@@ -66,6 +66,7 @@ export default function App() {
   useEffect(() => {
     if (!ready) return;
     markLocalReady();
+    window.kotobaStartup?.ready();
     // Give local content a paint before snapshot work competes for the main thread.
     let timer: ReturnType<typeof setTimeout>;
     const frame = requestAnimationFrame(() => {
@@ -112,7 +113,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.5.2</div>
+        <div className="sidebar-bottom">v0.5.3</div>
       </aside>
       <main className="main">
         <div className="sync-indicator">

@@ -1,10 +1,21 @@
-# Kotoba · 言葉 · v0.5.2
+# Kotoba · 言葉 · v0.5.3
 
 A local-first Japanese vocabulary application for desktop and installable Android/iOS web use. Practice offline, optionally synchronize a private Supabase account, and use on-demand Azure neural pronunciation with cached/local fallback. No telemetry, streaks, XP or spaced repetition scheduling. See [SETUP.md](SETUP.md) for cloud configuration, desktop migration and mobile installation.
 
-v0.5.2 fixes mobile text wrapping, bottom navigation and safe-area dialog sizing. Local content paints before background synchronization; unchanged server revisions no longer download and validate the entire library after refresh. Application icons use the outlined Japanese 言 glyph. Existing synchronization safeguards, learning data and backup formats are preserved.
+v0.5.3 adds startup recovery that loads before the application modules, restores missing offline application files, and prevents optional timing diagnostics from interrupting storage or synchronization. Mobile layout improvements, the corrected Japanese icon and synchronization are retained. The original Galaxy A56 failure has not been reproduced on desktop Chrome; verification distinguishes the successful historical upgrade from injected failure tests.
 
-Android launcher icons update separately from the application service worker. Accept the available Kotoba update in Settings and let Chrome update the installed application's metadata. If the launcher retains the old icon, reinstallation may eventually be necessary; first export a full backup and verify synchronization, since uninstalling may remove local storage. Kotoba never reinstalls itself or clears learning data. See [Chrome's manifest update guidance](https://web.dev/articles/manifest-updates).
+Android launcher metadata updates separately from application files. Keep the existing installation and site storage while Chrome refreshes the icon. See [Chrome's manifest update guidance](https://web.dev/articles/manifest-updates).
+
+## Recover an existing black screen on Android Chrome
+
+Do not uninstall Kotoba, reset the application, clear site data, clear Chrome storage, or sign out to repair application files. Those actions are unnecessary and may lose unsynchronized work.
+
+1. Connect the phone to the internet. Close Kotoba from Android's recent apps and close every Chrome tab showing Kotoba.
+2. In Chrome's address bar, open `chrome://serviceworker-internals/`. Find the entry whose **Scope** is exactly `https://komaromigergo123-gif.github.io/Kotoba/`. Tap **Stop** if it is running, then **Unregister** for that entry only. This unregisters executable application code; it does not delete IndexedDB, sign-in storage or pending synchronization state.
+3. Open [Kotoba recovery](https://komaromigergo123-gif.github.io/Kotoba/recover.html) in the same Chrome profile. Tap **Update application files** and wait for Home to open. Check **Settings > Kotoba v0.5.3**, then reopen the existing installed app.
+4. If recovery still appears, expand **Technical details** and report its startup stage and error. Keep the existing storage. The original device failure needs this evidence if it survives the application-file repair.
+
+An old worker can intercept even the recovery-page navigation, so the worker-only unregister step is needed for an affected v0.5.2 installation. In v0.5.3, recovery is excluded from the SPA navigation fallback. The repair button reinstalls the scoped worker using a fresh script URL so Workbox replenishes missing assets even if no newer release exists. It does not delete caches belonging to other applications or touch learning/authentication storage.
 
 ## Install and launch
 

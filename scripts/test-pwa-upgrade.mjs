@@ -1,0 +1,367 @@
+// Real Chrome installation + historical release upgrade. Only isolated synthetic profiles.
+// Prepare historical /Kotoba/ builds as documented in VERIFICATION.md, then run this file.
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import path from 'node:path';
+import { readFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { chromium, expect } from '@playwright/test';
+import { loadEnv } from 'vite';
+const config = loadEnv('production', process.cwd(), 'VITE_');
+const cloudUrl = config.VITE_SUPABASE_URL;
+const owner = '11111111-1111-4111-8111-111111111111';
+const key = cloudUrl
+  ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
+  : 'synthetic-credentials';
+const roots = {
+  '0.5.1': path.resolve(process.env.KOTOBA_UPGRADE_051 || 'artifacts/upgrade/v051/dist'),
+  '0.5.2': path.resolve(process.env.KOTOBA_UPGRADE_052 || 'artifacts/upgrade/v052/dist'),
+  '0.5.3': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
+};
+for (const root of Object.values(roots)) await readFile(path.join(root, 'sw.js'));
+let version = '0.5.1';
+let blocked = '';
+const requests = [];
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://127.0.0.1:4174');
+  requests.push(url.pathname);
+  const file = url.pathname.replace(/^\/Kotoba\//, '') || 'index.html';
+  if (!url.pathname.startsWith('/Kotoba/') || (blocked && file.includes(blocked)))
+    return res.writeHead(404).end();
+  const filename = path.resolve(roots[version], file);
+  if (!filename.startsWith(roots[version] + path.sep)) return res.writeHead(403).end();
+  try {
+    const body = await readFile(filename);
+    const type =
+      {
+        '.html': 'text/html',
+        '.js': 'text/javascript',
+        '.css': 'text/css',
+        '.webmanifest': 'application/manifest+json',
+        '.png': 'image/png',
+        '.svg': 'image/svg+xml',
+      }[path.extname(filename)] || 'application/octet-stream';
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=600' }).end(body);
+  } catch {
+    res.writeHead(404).end();
+  }
+});
+await new Promise((resolve) => server.listen(4174, '127.0.0.1', resolve));
+const url = 'http://127.0.0.1:4174/Kotoba/';
+await mkdir('artifacts/upgrade/profiles', { recursive: true });
+const profile = await mkdtemp(path.resolve('artifacts/upgrade/profiles/run-'));
+const context = await chromium.launchPersistentContext(profile, {
+  channel: 'chrome',
+  headless: true,
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+});
+const results = [];
+async function checkpoint(name) {
+  results.push(name);
+  console.log('PASS', name);
+}
+async function snapshot(page) {
+  return page.evaluate(
+    () =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction([...db.objectStoreNames]);
+          const rows = {};
+          for (const name of db.objectStoreNames) {
+            const request = tx.objectStore(name).getAll();
+            request.onsuccess = () => {
+              rows[name] = request.result;
+            };
+          }
+          tx.oncomplete = () => {
+            db.close();
+            resolve(rows);
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+}
+async function removeAsset(page, fragment) {
+  await page.evaluate(async (fragment) => {
+    for (const name of await caches.keys()) {
+      if (!name.startsWith('workbox-precache-') || !name.endsWith('/Kotoba/')) continue;
+      const cache = await caches.open(name);
+      for (const request of await cache.keys())
+        if (new URL(request.url).pathname.includes(fragment)) await cache.delete(request);
+    }
+  }, fragment);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+}
+try {
+  // Synthetic cached credentials; all cloud traffic is intercepted, no live account.
+  await context.addInitScript(
+    ({ owner, key }) => {
+      if (localStorage.getItem(key)) return;
+      const enc = (value) =>
+        btoa(JSON.stringify(value)).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
+      localStorage.setItem(
+        key,
+        JSON.stringify({
+          access_token: `${enc({ alg: 'HS256' })}.${enc({ sub: owner, exp: 4102444800, role: 'authenticated' })}.synthetic`,
+          refresh_token: 'synthetic-only',
+          token_type: 'bearer',
+          expires_at: 4102444800,
+          user: {
+            id: owner,
+            email: 'synthetic@example.test',
+            aud: 'authenticated',
+            app_metadata: {},
+            user_metadata: {},
+          },
+        }),
+      );
+    },
+    { owner, key },
+  );
+  if (cloudUrl)
+    await context.route(`${cloudUrl}/**`, (route) =>
+      route.fulfill({
+        status: 503,
+        headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' },
+        body: '{}',
+      }),
+    );
+  let page = context.pages()[0];
+  page.on('dialog', (dialog) => dialog.accept());
+  await page.goto(url);
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Add starter collection', exact: true }),
+  ).toHaveCount(0);
+  await page
+    .locator('.exercise-card')
+    .filter({ has: page.getByRole('heading', { name: 'Meaning recall', exact: true }) })
+    .click();
+  await page
+    .getByRole('textbox', { name: 'Your answer', exact: true })
+    .fill('synthetic incorrect response');
+  await page.getByRole('button', { name: /Check answer/ }).click();
+  await expect(page.locator('.feedback')).toBeVisible();
+  await page.goto(url + '?synthetic=guided#/packs/starter-everyday/learn');
+  await page.getByRole('button', { name: 'Start learning', exact: true }).click();
+  await page.getByRole('button', { name: /Reveal word/ }).click();
+  await page.getByRole('button', { name: /New to me/ }).click();
+  await expect
+    .poll(
+      async () =>
+        (await snapshot(page)).packLearning[0]?.groups[0]?.introduced &&
+        Object.keys((await snapshot(page)).packLearning[0].groups[0].introduced).length,
+    )
+    .toBe(1);
+  await page.evaluate(
+    ({ owner }) =>
+      new Promise((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction('deviceState', 'readwrite');
+          tx.objectStore('deviceState').put({
+            key: 'sync-state',
+            value: { owner, revision: 7, base: 'synthetic acknowledged prior library' },
+          });
+          tx.objectStore('deviceState').put({
+            key: 'sync-recovery-synthetic',
+            value: { owner, note: 'synthetic retained recovery checkpoint' },
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { owner },
+  );
+  const before = await snapshot(page);
+  assert.equal(before.words.length, 60);
+  assert.equal(before.attempts.length, 1);
+  assert.equal(before.sessions[0].status, 'active');
+  const credentials = await page.evaluate((key) => localStorage.getItem(key), key);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  const browserCdp = await context.browser().newBrowserCDPSession();
+  await browserCdp.send('PWA.install', { manifestId: url, installUrlOrBundleUrl: url });
+  const launchedPage = context.waitForEvent('page');
+  const { targetId } = await browserCdp.send('PWA.launch', { manifestId: url });
+  const installedPage = await launchedPage;
+  await installedPage.waitForLoadState();
+  await installedPage.close();
+  assert.ok(targetId);
+  for (const other of context.pages()) if (other !== page) await other.close();
+  await checkpoint(
+    'Installed and launched v0.5.1 PWA with an actual checked attempt, active session, guided progress, credentials and pending sync',
+  );
+  await page.reload();
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await expect(page.getByText('Kotoba v0.5.1', { exact: true })).toBeVisible();
+  version = '0.5.2';
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
+  await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
+  await expect(page.getByText('Kotoba v0.5.2', { exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByText('Kotoba v0.5.2', { exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  await context.setOffline(false);
+  await checkpoint(
+    'v0.5.2 update through Settings and offline lazy Settings startup preserved every database table',
+  );
+  // Explicit fault injection, not a claim about the phone: missing main bundle.
+  await removeAsset(page, '/assets/index-');
+  blocked = 'assets/index-';
+  await page.reload();
+  await expect(page.locator('#root')).toBeEmpty();
+  assert.equal(await page.locator('#startup-recovery').count(), 0);
+  await checkpoint('Injected missing entry asset reproduced the old unrecoverable empty root');
+  blocked = '';
+  version = '0.5.3';
+  // Equivalent to unregistering only this scope in chrome://serviceworker-internals.
+  await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).unregister());
+  for (const open of context.pages()) await open.close();
+  page = await context.newPage();
+  await page.goto(url);
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await checkpoint(
+    'Recovered affected v0.5.2 install by unregistering only its worker, closing it, and reopening v0.5.3; all data and credentials identical',
+  );
+  await removeAsset(page, '/assets/index-');
+  blocked = 'assets/index-';
+  await page.reload();
+  await expect(
+    page.getByRole('heading', { name: 'Kotoba could not open', exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Update application files', exact: true }),
+  ).toBeVisible();
+  blocked = '';
+  await page.getByRole('button', { name: 'Update application files', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  await checkpoint(
+    'v0.5.3 missing entry asset displayed recovery and repaired without deleting storage',
+  );
+  await removeAsset(page, '/assets/Analytics-');
+  blocked = 'assets/Analytics-';
+  await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Kotoba could not open', exact: true }),
+  ).toBeVisible();
+  blocked = '';
+  await page.getByRole('button', { name: 'Update application files', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  await checkpoint(
+    'Lazy module failure displayed actionable recovery with unchanged learning data',
+  );
+  await page.goto(url + 'recover.html');
+  await expect(
+    page.getByRole('heading', { name: 'Kotoba could not open', exact: true }),
+  ).toBeVisible();
+  assert.equal(await page.locator('script[type="module"]').count(), 0);
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Update application files', exact: true }).click();
+  await expect(
+    page.getByText('Connect to the internet, then try again.', { exact: true }),
+  ).toBeVisible();
+  await context.setOffline(false);
+  await page.getByRole('button', { name: 'Update application files', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Vocabulary', exact: true })).toBeVisible();
+  assert.deepEqual(await snapshot(page), before);
+  assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
+  await context.setOffline(false);
+  await checkpoint(
+    'Standalone recovery bypassed SPA fallback; offline update guidance and offline lazy vocabulary remained functional',
+  );
+  await page.screenshot({ path: 'artifacts/upgrade/v053-mobile.png' });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const diagnosticFailure = await context.newPage();
+  await diagnosticFailure.addInitScript(() => {
+    performance.measure = () => {
+      throw new Error('synthetic timing API failure');
+    };
+  });
+  await diagnosticFailure.goto(url);
+  await expect(diagnosticFailure.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await expect(diagnosticFailure.locator('#startup-recovery')).toBeHidden();
+  assert.deepEqual(await snapshot(diagnosticFailure), before);
+  await diagnosticFailure.close();
+  await checkpoint(
+    'Unavailable Performance.measure could not block existing learning data or deferred synchronization',
+  );
+  const broken = await context.newPage();
+  await broken.addInitScript(() => {
+    indexedDB.open = () => {
+      throw new Error('synthetic IndexedDB unavailable');
+    };
+  });
+  await broken.goto(url);
+  await expect(
+    broken.getByRole('heading', { name: 'Kotoba could not open', exact: true }),
+  ).toBeVisible();
+  await broken.close();
+  await checkpoint('Database initialization failure displayed recovery before React mounted');
+  const pending = await context.newPage();
+  await pending.addInitScript(() => {
+    indexedDB.open = () => ({});
+  });
+  await pending.goto(url);
+  await expect(
+    pending.getByRole('heading', { name: 'Kotoba could not open', exact: true }),
+  ).toBeVisible({ timeout: 25000 });
+  await expect(pending.locator('#startup-diagnostic')).toHaveText('Startup: startup-timeout');
+  await pending.close();
+  await checkpoint('Hung initialization exposed recovery without bypassing account isolation');
+  await writeFile(
+    'artifacts/upgrade/results.json',
+    JSON.stringify(
+      {
+        results,
+        historicalRoots: roots,
+        phoneRootCause: 'Not reproduced on desktop Chrome; injected faults are separate tests.',
+      },
+      null,
+      2,
+    ),
+  );
+} catch (error) {
+  for (const p of context.pages())
+    console.error(
+      'FAILURE PAGE',
+      await p
+        .locator('body')
+        .innerText()
+        .catch(() => ''),
+      await p
+        .evaluate(() => ({
+          startup: !!window.kotobaStartup,
+          controller: navigator.serviceWorker.controller?.scriptURL,
+        }))
+        .catch(() => ({})),
+    );
+  console.error('REQUESTS', requests.slice(-20));
+  throw error;
+} finally {
+  await context.close();
+  await new Promise((resolve) => server.close(resolve));
+}

@@ -19,6 +19,8 @@ export default defineConfig({
         'icon-maskable-192.png',
         'icon-maskable-512.png',
         'apple-touch-icon.png',
+        'startup.js',
+        'recover.html',
       ],
       manifest: {
         name: 'Kotoba',
@@ -53,6 +55,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/\/recover\.html$/],
         cleanupOutdatedCaches: true,
         // No runtime caching of account responses, learning snapshots or credentials.
       },

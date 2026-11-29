@@ -1,3 +1,36 @@
+# v0.5.3 startup investigation and recovery - 2026-11-29
+
+The Galaxy A56 Chrome failure is **not confirmed reproduced**. A real desktop Chrome PWA installation/launch of v0.5.1 upgraded through the existing Settings button to the exact downloaded GitHub Pages v0.5.2 files and opened successfully. Do not interpret injected asset/API failures as proof of the phone's original cause. Real phone error details and live token-refresh behavior remain unverified.
+
+Compared eca6708 (v0.5.1) with d74e785 (v0.5.2): no IndexedDB schema or initialization change, no auth-client change, unchanged prompt activation/cleanup behavior, newly precached lazy pages, new timing wrappers, deferred sync and metadata-only unchanged-revision reads. No unconditional startup/import failure occurred in the actual upgrade. Existing sync tests retain revision validation, owner isolation and pending/conflict behavior. No Supabase setting or security policy was changed.
+
+Two concrete startup weaknesses were verified and corrected: an entry-module failure left an empty root and prevented the bundled updater from running; optional Performance API exceptions could turn successful storage operations into failures or replace their original errors. Missing-entry fault injection reproduced the first; throwing timing APIs reproduced the second. The release supplies recovery independently of that module graph and isolates optional diagnostics. These are verified failure mechanisms, not an assertion about which occurred on the phone.
+
+| Check                            | Result                                                                                                                                                                                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Focused timing and sync tests    | 17 passed                                                                                                                                                                                                                                                                       |
+| Final full unit suite            | 196 passed, 1 optional benchmark skipped; 22 files; 10.36 s                                                                                                                                                                                                                     |
+| Production builds                | Strict TypeScript and root build passed; /Kotoba/ build passed with scoped hash routing, manifest and worker                                                                                                                                                                    |
+| Existing focused Chrome journeys | 8 passed: 360/390/412/430px layouts, keyboard/safe-area simulation, standalone installation, desktop transition, two-device mocked sync/conflict recovery and offline restart                                                                                                   |
+| Installed upgrade fixture        | Persistent isolated desktop Chrome profile; CDP PWA.install and PWA.launch succeeded. v0.5.1 to deployed v0.5.2 through Settings retained every IndexedDB table; offline Settings opened                                                                                         |
+| Persisted learning fixture       | Optional starter 60 words; one deliberately incorrect answer submitted through the UI; interrupted active session; a revealed/rated guided word; synthetic cached credentials, owner/revision acknowledgement and recovery checkpoint. No personal data or normal profile       |
+| Affected-install recovery        | Explicit missing-main-asset injection produced the old empty root. Worker-only unregister, closing all controlled pages and reopening v0.5.3 restored Home with every database table and credential string identical                                                            |
+| New recovery paths               | Missing main asset and missing lazy analytics module showed recovery; repair restored full offline use. Standalone endpoint bypassed SPA fallback; offline repair gave useful guidance. Failing IndexedDB showed recovery before React; hung initialization showed the watchdog |
+| Instrumentation                  | Throwing Performance.measure did not block Home or alter learning data; original storage failures remained distinguishable                                                                                                                                                      |
+
+The server fixture serves the case-sensitive /Kotoba/ prefix, actual versioned production assets, service workers and manifests. Cloud requests are intercepted with synthetic failures to preserve pending state; this disables browser HTTP caching under Playwright. The exact deployed artifact was downloaded before v0.5.3 deployment into ignored artifacts/upgrade/deployed052. No live account operations or Android hardware behavior are claimed. New root/Pages builds retain existing Zod annotation warnings; Pages also reports the intentional unbundled classic startup script, which is copied from public and verified in the output. Multiple builds were necessary while the failure tests exposed recovery script ordering and incomplete offline recaching.
+
+Reproduce using installed Chrome and the existing public build configuration:
+
+```powershell
+node scripts/prepare-pwa-upgrade.mjs
+node scripts/test-pwa-upgrade.mjs
+```
+
+The preparation script archives both historical commits without changing the branch, reuses the unchanged installed dependency set and builds all three versions with VITE_BASE_PATH=/Kotoba/. The regression defaults to reconstructed historical sources; KOTOBA_UPGRADE_051, KOTOBA_UPGRADE_052 and KOTOBA_UPGRADE_CURRENT can select captured production directories. All profiles, builds and synthetic results stay under ignored artifacts/. Deployment is checked after the release commit is pushed; device recovery instructions are in README. The phone still needs to confirm recovery and supply any remaining technical error.
+
+---
+
 # Verification · Kotoba v0.5.0 · 2026-11-29
 
 All browser work used fresh isolated installed-Chrome profiles. No normal browser data or personal vocabulary was opened, migrated, reset or uploaded. Synthetic fixtures, generated test audio and test artifacts remain ignored.

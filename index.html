@@ -16,8 +16,73 @@
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%favicon.svg?v=0.5.2" />
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%favicon-32.png?v=0.5.2" />
     <title>Kotoba · 言葉</title>
+    <script src="%BASE_URL%startup.js" data-mode="%MODE%"></script>
   </head>
   <body>
+    <section
+      id="startup-recovery"
+      role="status"
+      style="
+        margin: max(24px, env(safe-area-inset-top)) auto;
+        padding: 24px;
+        max-width: 560px;
+        font: 16px/1.6 system-ui;
+        color: #efedf5;
+        background: #19191f;
+        border-radius: 12px;
+      "
+    >
+      <h1 id="startup-title">Opening Kotoba…</h1>
+      <p id="startup-message">Loading your local library.</p>
+      <div id="startup-actions" hidden>
+        <p>
+          Your learning data, sign-in and pending synchronization changes are retained. Do not clear
+          site data or uninstall the app.
+        </p>
+        <button
+          id="startup-reload"
+          type="button"
+          style="
+            min-height: 44px;
+            padding: 10px 14px;
+            margin: 4px;
+            border: 1px solid #a18af5;
+            border-radius: 6px;
+            background: #292239;
+            color: #efedf5;
+            font: inherit;
+          "
+        >
+          Reload
+        </button>
+        <button
+          id="startup-update"
+          type="button"
+          style="
+            min-height: 44px;
+            padding: 10px 14px;
+            margin: 4px;
+            border: 1px solid #a18af5;
+            border-radius: 6px;
+            background: #292239;
+            color: #efedf5;
+            font: inherit;
+          "
+        >
+          Update application files
+        </button>
+        <p id="startup-update-status" role="status"></p>
+        <p id="startup-diagnostic"></p>
+        <details>
+          <summary>Technical details</summary>
+          <pre id="startup-error" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
+        </details>
+      </div>
+      <noscript
+        >Enable JavaScript in Chrome to open Kotoba. Keep site data to retain your
+        library.</noscript
+      >
+    </section>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
