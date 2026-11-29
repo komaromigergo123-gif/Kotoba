@@ -21,12 +21,14 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const [message, setMessage] = useState('');
   async function auth(signUp: boolean) {
     if (!cloud) return;
+    if (!email.trim() || password.length < 8)
+      throw new Error('Enter an email and a password of at least 8 characters.');
     const binding = await readSyncState();
     const existing = (await cloud.auth.getSession()).data.session;
     if (binding && existing) throw new Error('Sign out safely before changing accounts.');
     const result = signUp
-      ? await cloud.auth.signUp({ email, password })
-      : await cloud.auth.signInWithPassword({ email, password });
+      ? await cloud.auth.signUp({ email: email.trim(), password })
+      : await cloud.auth.signInWithPassword({ email: email.trim(), password });
     if (result.error) throw result.error;
     if (binding && result.data.user?.id !== binding.owner) {
       await cloud.auth.signOut({ scope: 'local' });
@@ -40,7 +42,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         ? 'Confirm your email, then sign in here.'
         : 'Signed in. Connect this device below.',
     );
-    await syncNow();
+    await syncNow('retry');
   }
   async function signOut() {
     if (!cloud || !navigator.locks) return;
@@ -93,7 +95,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
           {state.email && !locked ? (
             <>
               <p>{state.email}</p>
-              <Button variant="secondary" onClick={() => void syncNow()}>
+              <Button variant="secondary" onClick={() => void syncNow('retry')}>
                 Sync now
               </Button>
               {['migration', 'failed'].includes(state.phase) && (
@@ -210,6 +212,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
             </form>
           )}
           {(state.message || message) && <p role="status">{state.message || message}</p>}
+          {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
           <p className="muted">
             Sync runs while Kotoba is open. Offline changes remain on this device until
             reconnection.

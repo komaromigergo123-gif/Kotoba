@@ -2,15 +2,39 @@ import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/transfer/files';
+import { loadEnv } from 'vite';
+
+const cloudUrl =
+  loadEnv('production', process.cwd(), 'VITE_').VITE_SUPABASE_URL ||
+  'https://kotoba-test.supabase.co';
+const storageKey = `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`;
 
 const owner = '11111111-1111-4111-8111-111111111111';
+test('empty create-account action does not request anonymous authentication', async ({ page }) => {
+  let signups = 0;
+  await page.route(`${cloudUrl}/**`, async (route) => {
+    if (route.request().url().includes('/auth/v1/signup')) signups++;
+    await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
+  });
+  await page.goto('/settings');
+  test.skip(
+    (await page.getByText('Cloud synchronization is not configured.', { exact: false }).count()) >
+      0,
+    'Requires configured Supabase public build variables.',
+  );
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(
+    page.getByText('Enter an email and a password of at least 8 characters.', { exact: true }),
+  ).toBeVisible();
+  expect(signups).toBe(0);
+});
 async function authenticate(context: BrowserContext) {
   await context.addInitScript(
-    ({ owner }) => {
+    ({ owner, storageKey }) => {
       const encode = (data: unknown) =>
         btoa(JSON.stringify(data)).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
       localStorage.setItem(
-        'sb-kotoba-test-auth-token',
+        storageKey,
         JSON.stringify({
           access_token: `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: owner, exp: 4102444800, role: 'authenticated' })}.synthetic`,
           refresh_token: 'synthetic-refresh',
@@ -29,7 +53,7 @@ async function authenticate(context: BrowserContext) {
         }),
       );
     },
-    { owner },
+    { owner, storageKey },
   );
 }
 async function mutate(page: Page, notes: string, seed = false) {
@@ -88,7 +112,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
   let remote: { revision: number; snapshot: Backup } | null = null;
   for (const context of contexts) {
     await authenticate(context);
-    await context.route('https://kotoba-test.supabase.co/**', async (route) => {
+    await context.route(`${cloudUrl}/**`, async (route) => {
       const request = route.request();
       const headers = {
         'Access-Control-Allow-Origin': '*',

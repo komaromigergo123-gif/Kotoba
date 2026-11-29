@@ -51,6 +51,8 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 
 ## Recovery and limits
 
+- v0.5.1 shows the failed synchronization stage and safe diagnostic details in Settings. Automatic retries pause after a failure so they cannot hide the error. Use **Sync now** to retry a connected library, or **Confirm initial library upload** to retry an initial upload. Unfinished optional reviews of earlier completed groups are reconciled automatically while preserving learning evidence. Do not enable anonymous authentication to resolve an initial-upload error.
+
 - Independent offline changes produce a conflict. Both complete snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library. No unsafe field-wise merge is guessed. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
 - Sync requires Web Locks (current Chrome/Safari). It runs while the application is open, not as guaranteed iOS/Android background work. Network or expired-login failures retain local changes. An offline device remains usable with its connected local library; reauthenticate online if required.
 - Logout requires synchronized data and confirmation, then clears the connected local library, device handles, recovery copies and audio cache. A library not yet connected remains local. Account switching never silently uploads a previous library. Download backups before clearing browser storage.

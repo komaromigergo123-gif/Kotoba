@@ -1,12 +1,13 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
 import { SyncEngine, readSyncState } from './engine';
-import { transport } from './transport';
+import { createTransport } from './transport';
 import { portableTables } from './snapshot';
 import { content } from './snapshot';
 import { createBackup } from '../transfer/files';
+import { ZodError } from 'zod';
 
-let status = { phase: 'disconnected', message: '', email: '', lastSuccess: '' };
+let status = { phase: 'disconnected', message: '', email: '', lastSuccess: '', stage: '' };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
   status = { ...status, ...change };
@@ -20,10 +21,19 @@ export const subscribeSync = (f: () => void) => {
   };
 };
 let running: Promise<void> | undefined;
-export async function syncNow(action: 'sync' | 'connect' | 'upload' | 'local' | 'remote' = 'sync') {
+export async function syncNow(
+  action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' = 'sync',
+) {
   if (!cloud) return;
   const client = cloud;
-  if (running) return running;
+  if (running) {
+    const previous = running;
+    await previous;
+    if (action === 'sync') return;
+    return syncNow(action);
+  }
+  // Background checks must not erase an unresolved explicit-action failure.
+  if (action === 'sync' && status.phase === 'failed') return;
   running = (async () => {
     try {
       if (!navigator.onLine) {
@@ -35,35 +45,64 @@ export async function syncNow(action: 'sync' | 'connect' | 'upload' | 'local' | 
           'Safe synchronization requires browser Web Locks support. Update this browser.',
         );
       await navigator.locks.request('kotoba-sync', async () => {
+        update({ stage: 'Checking authentication' });
         const {
           data: { session },
+          error: authError,
         } = await client.auth.getSession();
+        if (authError) throw new Error('Unable to read authentication. Sign in again.');
         if (!session) {
-          update({ phase: 'disconnected', email: '' });
+          update({ phase: 'disconnected', email: '', message: '', stage: '' });
           return;
         }
+        if (session.user.is_anonymous || !session.user.email)
+          throw new Error('Email/password authentication is required. Sign in with your email.');
         update({ email: session.user.email ?? '', phase: 'syncing', message: '' });
-        const engine = new SyncEngine(transport, session.user.id);
+        const engine = new SyncEngine(createTransport(session.user.id), session.user.id, (stage) =>
+          update({ stage }),
+        );
         if (action === 'connect' || action === 'upload') await engine.connect(action === 'upload');
         else if (action === 'local' || action === 'remote') await engine.resolve(action);
         else await engine.sync();
         const state = await readSyncState();
         if (state?.owner !== session.user.id) {
-          update({ phase: 'migration', message: 'Connect this device to begin synchronization.' });
+          update({
+            phase: 'migration',
+            message: 'Connect this device to begin synchronization.',
+            stage: '',
+          });
           return;
         }
         const pending = content(await createBackup()) !== state.base;
         update({
           phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
           lastSuccess: state.lastSuccess ?? '',
+          stage: '',
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });
     } catch (error) {
-      const state = await readSyncState();
+      const state = await readSyncState().catch(() => undefined);
       update({
         phase: state?.conflict ? 'conflict' : 'failed',
-        message: error instanceof Error ? error.message : String(error),
+        message:
+          error instanceof ZodError
+            ? `Backup validation failed: ${error.issues
+                .slice(0, 5)
+                .map((i) => {
+                  const table = portableTables.find((name) => name === i.path[0]) ?? 'backup';
+                  const indices = i.path
+                    .filter((p) => typeof p === 'number')
+                    .map((p) => `[${p}]`)
+                    .join('');
+                  return `${table}${indices} (${i.code})`;
+                })
+                .join(
+                  '; ',
+                )}. Export a backup and report these record positions; local data is preserved.`
+            : error instanceof Error
+              ? error.message
+              : 'Synchronization failed. Local data is preserved. Retry in Settings.',
       });
     }
   })().finally(() => {
@@ -79,16 +118,21 @@ export function startSync() {
   Dexie.on('storagemutated', (parts) => {
     if (!Object.keys(parts).some((key) => portableTables.some((name) => key.includes(`/${name}/`))))
       return;
-    update({ phase: navigator.onLine ? 'pending' : 'offline' });
+    if (!['failed', 'migration', 'conflict', 'syncing'].includes(status.phase))
+      update({ phase: navigator.onLine ? 'pending' : 'offline' });
     clearTimeout(timer);
     timer = setTimeout(() => void syncNow(), 2500);
   });
   window.addEventListener('online', () => void syncNow());
-  window.addEventListener('offline', () => update({ phase: 'offline' }));
+  window.addEventListener('offline', () => {
+    if (status.phase !== 'failed') update({ phase: 'offline' });
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) void syncNow();
   });
-  cloud.auth.onAuthStateChange(() => {
+  cloud.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT')
+      update({ phase: 'disconnected', email: '', message: '', stage: '' });
     setTimeout(() => void syncNow(), 0);
   });
   setInterval(() => {

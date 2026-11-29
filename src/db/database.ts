@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { reconcileHistoricalReviews } from '../guided/reconcile';
 import type { PackLearning } from '../guided/models';
 import type { UndoCheckpoint, Correction } from '../practice/undoModels';
 import {
@@ -68,6 +69,16 @@ export class KotobaDB extends Dexie {
       });
     this.version(4).stores({ packLearning: 'packId' });
     this.version(5).stores({ undoCheckpoints: 'scope', corrections: 'id', deviceState: 'key' });
+    this.version(6)
+      .stores({})
+      .upgrade(async (tx) => {
+        const sessions: Session[] = await tx.table('sessions').toArray();
+        const reconciled = reconcileHistoricalReviews(
+          sessions,
+          await tx.table('packLearning').toArray(),
+        );
+        await tx.table('sessions').bulkPut(reconciled.filter((s, i) => s !== sessions[i]));
+      });
   }
 }
 export const db = new KotobaDB();

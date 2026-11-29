@@ -73,6 +73,64 @@ beforeEach(async () => {
 });
 
 describe('guided pack acquisition', () => {
+  it('ends optional review when moving on and accepts legacy orphaned reviews without changing evidence', async () => {
+    const f = await seed(15, false);
+    await startLearning(packId);
+    await discover();
+    await finishGroup(packId);
+    await practiceDifficult(packId, [f.words[0].id], []);
+    const review = (await active())!;
+    expect(review.guided?.phase).toBe('difficult');
+    await startLearning(packId, true);
+    expect((await db.sessions.get(review.id))?.status).toBe('abandoned');
+    await discover();
+    await finishGroup(packId);
+    await practiceDifficult(packId, [f.words[10].id], []);
+    const currentReview = (await active())!;
+    // Recreate the older-release state found in the read-only exported backup.
+    await db.sessions.put(review);
+    const original = await createBackup();
+    const repaired = validateBackup(original);
+    expect(original.sessions.find((s) => s.id === review.id)?.status).toBe('active');
+    expect(repaired.sessions.find((s) => s.id === review.id)?.status).toBe('abandoned');
+    expect(repaired.sessions.find((s) => s.id === currentReview.id)?.status).toBe('active');
+    expect(repaired.attempts).toEqual(original.attempts);
+    expect(repaired.sessions.map((s) => s.questions)).toEqual(
+      original.sessions.map((s) => s.questions),
+    );
+    // Conflicting sessions within the current group remain invalid.
+    const invalid = structuredClone(original);
+    invalid.sessions.push({ ...currentReview, id: 'duplicate-current-review' });
+    invalid.packLearning[0].groups.at(-1)!.sessionIds.push('duplicate-current-review');
+    expect(() => validateBackup(invalid)).toThrow('conflicting guided sessions');
+    const name = `v051-review-repair-${crypto.randomUUID()}`;
+    const legacy = new Dexie(name);
+    legacy
+      .version(5)
+      .stores(
+        Object.fromEntries(
+          db.tables.map((t) => [
+            t.name,
+            [t.schema.primKey.src, ...t.schema.indexes.map((i) => i.src)].join(','),
+          ]),
+        ),
+      );
+    await legacy.open();
+    await legacy.table('sessions').bulkPut(original.sessions);
+    await legacy.table('packLearning').bulkPut(original.packLearning);
+    await legacy.table('attempts').bulkPut(original.attempts);
+    legacy.close();
+    const migrated = new KotobaDB(name);
+    try {
+      await migrated.open();
+      expect((await migrated.sessions.get(review.id))?.status).toBe('abandoned');
+      expect((await migrated.sessions.get(currentReview.id))?.status).toBe('active');
+      expect(await migrated.attempts.toArray()).toEqual(original.attempts);
+      expect((await migrated.sessions.get(review.id))?.questions).toEqual(review.questions);
+    } finally {
+      await migrated.delete();
+    }
+  });
   it('uses source order, shared evidence and durable hidden/revealed discovery without creating attempts', async () => {
     const f = await seed();
     expect(learningAction(undefined, f.words)).toBe('Start learning');
@@ -377,7 +435,7 @@ describe('guided pack acquisition', () => {
     const migrated = new KotobaDB(name);
     try {
       await migrated.open();
-      expect(migrated.verno).toBe(5);
+      expect(migrated.verno).toBe(6);
       expect(await migrated.words.toArray()).toEqual(f.words);
       expect(await migrated.attempts.toArray()).toEqual(f.attempts);
       expect(await migrated.settings.get('user')).toEqual(f.settings);

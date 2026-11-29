@@ -50,6 +50,7 @@ export class SyncEngine {
   constructor(
     private transport: Transport,
     private owner: string,
+    private stage: (stage: string) => void = () => {},
   ) {}
   private async state() {
     const state = await readSyncState();
@@ -59,10 +60,14 @@ export class SyncEngine {
   }
   /** Explicit first connection; never uploads a populated desktop implicitly. */
   async connect(confirmUpload = false) {
+    this.stage('Checking account binding');
     if (await this.state()) return this.sync();
+    this.stage('Creating local recovery snapshot');
     const local = await createBackup();
+    this.stage('Reading remote library');
     const remote = await this.transport.pull();
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
+    this.stage('Saving local recovery copy');
     await rememberRecovery('migration', local, this.owner);
     if (remote.snapshot && isEmpty(local)) {
       await apply(remote.snapshot, content(local), {
@@ -84,8 +89,11 @@ export class SyncEngine {
         throw new Error(
           'A recovery copy is saved on this device. Confirm initial upload to connect this library.',
         );
+      this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);
+      this.stage('Uploading initial library');
       const revision = await this.transport.push(remote.revision, snapshot);
+      this.stage('Verifying remote readback');
       const verified = await this.transport.pull(true);
       if (
         verified.revision !== revision ||
@@ -104,12 +112,15 @@ export class SyncEngine {
     }
   }
   async sync() {
+    this.stage('Checking account binding');
     const state = await this.state();
     if (!state) return;
     if (state.conflict)
       throw new Error('Conflicting changes are preserved. Resolve them in Settings.');
+    this.stage('Reading local library');
     const local = await createBackup();
     const localContent = content(local);
+    this.stage('Reading remote library');
     const remote = await this.transport.pull();
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
     if (remote.revision < state.revision || (remote.revision > 0 && !remote.snapshot))
@@ -138,6 +149,7 @@ export class SyncEngine {
       return;
     }
     if (localContent !== state.base) {
+      this.stage('Validating and uploading changes');
       const revision = await this.transport.push(state.revision, checkedSnapshot(local));
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await writeState({
@@ -150,6 +162,7 @@ export class SyncEngine {
   }
   /** Both versions remain downloadable. Selection is an explicit replacement, never a merge guess. */
   async resolve(choice: 'local' | 'remote') {
+    this.stage('Resolving preserved conflict');
     const state = await this.state();
     if (!state?.conflict) return;
     const remote = await this.transport.pull();

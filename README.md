@@ -1,6 +1,8 @@
-# Kotoba · 言葉 · v0.5.0
+# Kotoba · 言葉 · v0.5.1
 
 A local-first Japanese vocabulary application for desktop and installable Android/iOS web use. Practice offline, optionally synchronize a private Supabase account, and use on-demand Azure neural pronunciation with cached/local fallback. No telemetry, streaks, XP or spaced repetition scheduling. See [SETUP.md](SETUP.md) for cloud configuration, desktop migration and mobile installation.
+
+v0.5.1 fixes initial upload validation for unfinished optional reviews from earlier guided groups. Existing evidence is preserved. Explicit synchronization actions wait for in-flight background work, and failures retain their diagnostic stage until an explicit retry.
 
 ## Install and launch
 

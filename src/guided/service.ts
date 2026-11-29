@@ -70,6 +70,10 @@ export async function startLearning(packId: string, next = false) {
       ...pending.filter((w) => assigned.has(w.id)),
     ].slice(0, learning.preferences.groupSize);
     if (!candidates.length) return;
+    // Moving on ends optional review of the previous completed group.
+    for (const session of await db.sessions.bulkGet(last?.sessionIds ?? []))
+      if (session?.status === 'active' && session.guided?.phase === 'difficult')
+        await endInvalidSession(session);
     const shared = new Set((await db.packLearning.toArray()).flatMap((p) => [...introducedIds(p)]));
     const evidence = groupAttempts(attempts);
     const group: LearningGroup = {

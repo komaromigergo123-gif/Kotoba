@@ -1,4 +1,5 @@
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
+import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { withBackupLock } from '../backup/lock';
 import { canUndo } from '../practice/undo';
 import Papa from 'papaparse';
@@ -508,6 +509,7 @@ export async function createBackup(): Promise<Backup> {
 }
 export function validateBackup(input: unknown) {
   const b = backupSchema.parse(input);
+  b.sessions = reconcileHistoricalReviews(b.sessions, b.packLearning);
   for (const key of ['words', 'packs', 'examples', 'sessions', 'attempts', 'settings'] as const) {
     const ids = b[key].map((r) => r.id);
     if (new Set(ids).size !== ids.length) throw new Error(`Duplicate IDs in ${key}.`);

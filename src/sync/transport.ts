@@ -4,17 +4,36 @@ import type { Backup } from '../transfer/files';
 import type { Transport } from './engine';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
-export const transport: Transport = {
+let owner: string | undefined;
+async function checkOwner(expectedOwner: string) {
+  const result = await cloud!.auth.getSession();
+  if (result.error || !result.data.session || result.data.session.user.is_anonymous)
+    throw new Error('Authentication expired. Sign in again before synchronizing.');
+  if (result.data.session.user.id !== expectedOwner)
+    throw new Error('Account changed during synchronization. Retry with the original account.');
+  if (owner !== result.data.session.user.id) pulled = undefined;
+  owner = result.data.session.user.id;
+}
+function remoteError(error: { code?: string }, operation: string) {
+  const code = error.code && /^[A-Z0-9_]{1,20}$/.test(error.code) ? error.code : 'unknown';
+  return new Error(
+    code === '40001'
+      ? 'Another device changed the server. Sync again to recover both versions.'
+      : `Remote ${operation} failed (code ${code}). Check network and account access; local data is preserved.`,
+  );
+}
+export const createTransport = (expectedOwner: string): Transport => ({
   async pull(fresh = false) {
     if (!cloud) throw new Error('Supabase is not configured.');
+    await checkOwner(expectedOwner);
     const head = await cloud.from('learning_snapshots').select('revision').maybeSingle();
-    if (head.error) throw head.error;
+    if (head.error) throw remoteError(head.error, 'revision read');
     if (!fresh && head.data && pulled?.revision === Number(head.data.revision)) return pulled;
     const { data, error } = await cloud
       .from('learning_snapshots')
       .select('revision,snapshot')
       .maybeSingle();
-    if (error) throw error;
+    if (error) throw remoteError(error, 'snapshot read');
     if (!data) {
       pulled = undefined;
       return { revision: 0, snapshot: null };
@@ -24,19 +43,15 @@ export const transport: Transport = {
   },
   async push(revision, snapshot) {
     if (!cloud) throw new Error('Supabase is not configured.');
+    await checkOwner(expectedOwner);
     const payload =
       pulled?.revision === revision ? snapshotDelta(pulled.snapshot, snapshot) : snapshot;
     const { data, error } = await cloud.rpc('save_learning_snapshot', {
       expected_revision: revision,
       payload,
     });
-    if (error)
-      throw new Error(
-        error.code === '40001'
-          ? 'Another device changed the server. Sync again to recover both versions.'
-          : error.message,
-      );
+    if (error) throw remoteError(error, 'upload');
     pulled = { revision: Number(data), snapshot };
     return Number(data);
   },
-};
+});
