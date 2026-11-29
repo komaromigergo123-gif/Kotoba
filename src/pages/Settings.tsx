@@ -1,4 +1,6 @@
 import { ShortcutSettings } from '../practice/ShortcutSettings';
+import { SyncSettings } from '../sync/SyncSettings';
+import { InstallSettings } from '../pwa/InstallSettings';
 import { BackupSettings } from '../backup/BackupSettings';
 import { withBackupLock } from '../backup/lock';
 import { useShortcutLabel } from '../practice/shortcuts';
@@ -33,8 +35,10 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.4.0</p>
+      <p className="muted">Kotoba v0.5.0</p>
       <div className="settings-grid">
+        <SyncSettings />
+        <InstallSettings />
         <PronunciationSettings />
         <ShortcutSettings />
         <BackupSettings />
@@ -250,7 +254,8 @@ export function SettingsPage() {
           <h2>Reset application</h2>
           <p>
             Remove every word, session, answer, and preference from this browser. Download a backup
-            first if you want to keep them.
+            first if you want to keep them. When synchronization is connected, this reset also
+            replaces the synchronized library.
           </p>
           <Button
             variant="destructive"
@@ -272,7 +277,8 @@ export function SettingsPage() {
             </p>
             <p className="error">
               Restoring replaces all current application data. The complete backup has been
-              validated before this step.
+              validated before this step. If synchronization is connected, this replacement also
+              synchronizes.
             </p>
             <div className="dialog-actions">
               <Button variant="secondary" onClick={() => setBackup(null)}>
@@ -312,7 +318,9 @@ export function SettingsPage() {
               run(async () => {
                 await withBackupLock(() =>
                   db.transaction('rw', db.tables, async () => {
-                    for (const table of db.tables) await table.clear();
+                    for (const table of db.tables)
+                      if (table.name !== 'deviceState') await table.clear();
+                    await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
                   }),
                 );
                 await initialize();

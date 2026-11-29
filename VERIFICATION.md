@@ -1,3 +1,28 @@
+# Verification · Kotoba v0.5.0 · 2026-11-29
+
+All browser work used fresh isolated installed-Chrome profiles. No normal browser data or personal vocabulary was opened, migrated, reset or uploaded. Synthetic fixtures, generated test audio and test artifacts remain ignored.
+
+| Check | Actual result |
+| --- | --- |
+| Full unit/integration suite | 180 passed, 1 optional benchmark skipped, 19 files, 8.44 s |
+| Focused cloud correctness | 13 tests: migration, empty-device download, interrupted question/feedback, edits in flight, offline conflicts, invalid downloads, owner isolation, deletion, restore, undo audit, SSML/auth/quota/cache and payload size |
+| SQL migration | Applied to development-only PGlite PostgreSQL WASM; tested authenticated owner SELECT, cross-user/anonymous denial, direct-write denial, atomic revision rejection, delta replacement/removal, minute quota and invalid lengths |
+| Targeted Chrome coverage | 44 distinct journeys passed across guided, refinement, mobile-sync, pronunciation and quality selections; four superseded feedback-audio assertions were updated and rerun successfully |
+| Two-device sync | Mocked Supabase transport; isolated desktop and 390×844 touch context; initial desktop upload, phone download, automatic preference debounce, offline edits, automatic reconnect conflict, explicit recovery, propagation and offline reload passed |
+| Neural audio | Mock authenticated endpoint returned silent WAV fixture; binary fetch, persistent cache and offline replay passed. Handler authentication/validation/quota denial tested with mocked dependencies; no live Azure synthesis or audible-quality claim |
+| PWA | Manifest/icons, generated scoped worker, local asset precache and offline reload passed; install prompts/real Android/iOS installation still require device verification |
+| Existing features | Guided groups/resume, assessments, custom keys/IME, feedback, capture/editing, undo, full backups and native isolated OPFS backup/retention/multi-tab locking passed |
+| Final localhost production build | Strict TypeScript + Vite passed; 15 precached assets, 2,374.55 KiB total; Vite 9.15 s |
+| Payload | Synthetic memory-only 5,000 words, 50,000 attempts, 500 completed 100-question sessions: 46,388,457 compact UTF-8 bytes; below 48 MiB client cap. A single vocabulary edit produces a record delta under 5 KiB |
+| Deployment preparation | Public repository eligibility verified; GitHub Pages enabled for Actions using existing authorized access. Workflow deploys main with repository base/hash routing; deployment run and public URL are checked after pushing |
+| Audit | Four moderate transitive build-tool advisories in Workbox/glob/minimatch chain. No high/critical advisories; no forced breaking downgrade applied |
+
+The complete Chrome suite and unrelated benchmarks were intentionally not rerun. Existing Zod annotation warnings remain; configured-cloud builds also warn about a 1.56 MB main chunk. Normal unconfigured localhost main chunk is 1,318.85 kB (402.20 kB gzip). Sync serialization/validation remains on the main thread; large libraries can briefly pause UI. Snapshots over 48 MiB fail safely; server expanded-JSON cap is 64 MiB.
+
+Supabase/Azure accounts, project configuration, email delivery, actual hosted database RLS, network payload limits and real synthesis were not available for live verification. PostgreSQL WASM verifies the SQL behavior, not hosted Supabase infrastructure. The Edge runtime wrapper is prepared/pinned but requires deployment validation. Real-device virtual-keyboard behavior, iOS autoplay policy and audible pronunciation quality remain unverified. Background synchronization while closed is not promised. Conflicts require an explicit complete-library choice; both versions remain recoverable on that device. Exact setup and migration steps are in SETUP.md.
+
+---
+
 ﻿# Verification · Kotoba v0.4.0 · 2026-11-29
 
 Verified on Windows with Node.js 24.18.0, npm 12.0.2 and installed Google Chrome. Browser journeys and inspection use fresh isolated profiles; Vitest uses fake IndexedDB. The user's normal browser profile, vocabulary and database were never reset or modified. All synthetic vocabulary, histories, filesystem test directories, screenshots and benchmark output remain outside normal user storage and are excluded from Git.

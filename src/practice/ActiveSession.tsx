@@ -354,9 +354,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               word={target}
               example={q.example}
               showReading={readingVisible}
+              wordAudio={audio.button(vocabularySpeech(target))}
               sentenceAudio={q.example && audio.button(q.example.japanese, target.id, 'sentence')}
             />
-            {audio.button(vocabularySpeech(target))}
             {!feedback && (
               <div className="inline">
                 <Button
@@ -476,10 +476,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               ) : (
                 q.prompt
               )}
-              {productionPrompt &&
-                (feedback || mentalRevealed) &&
-                audio.button(vocabularySpeech(target))}
               {!productionPrompt &&
+                !(q.exercise === 'mental' && q.recallDirection === 'reading') &&
+                !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
                 (q.exercise === 'context-meaning'
                   ? audio.button(q.prompt, target.id, 'sentence')
                   : audio.button(vocabularySpeech(target)))}
@@ -711,6 +710,21 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                     'sentence-choice',
                   ].includes(q.exercise)}
                   submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
+                  wordAudio={
+                    q.exercise === 'en-ja-type' ||
+                    (q.exercise === 'mental' && productionPrompt) ||
+                    q.exercise === 'reading' ||
+                    ['sentence-completion', 'sentence-choice', 'context-meaning'].includes(
+                      q.exercise,
+                    )
+                      ? audio.button(
+                          vocabularySpeech(
+                            q.targets.find((w) => w.id === feedback.vocabularyId) ?? target,
+                          ),
+                          feedback.vocabularyId,
+                        )
+                      : undefined
+                  }
                   expected={feedback.expected}
                   sentenceAudio={
                     q.example && audio.button(q.example.japanese, target.id, 'sentence')

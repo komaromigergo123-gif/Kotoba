@@ -3,6 +3,7 @@ import { Volume2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { defaultPronunciation } from '../domain/models';
 import { speech } from './speech';
+import type { AudioSource } from './neural';
 import { useShortcuts } from '../practice/shortcuts';
 
 export const useSpeech = () => useSyncExternalStore(speech.subscribe, speech.snapshot);
@@ -13,6 +14,7 @@ export function PronunciationButton({
   allowed = () => true,
   onStart,
   play,
+  source,
 }: {
   text: string;
   label?: string;
@@ -20,12 +22,13 @@ export function PronunciationButton({
   allowed?: () => boolean;
   onStart?: () => void;
   play?: () => void;
+  source?: AudioSource;
 }) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const state = useSpeech();
   if (!preferences.enabled || !allowed()) return null;
-  const available = state.supported && !!state.voices.length;
+  const available = preferences.provider !== 'local' || (state.supported && !!state.voices.length);
   return (
     <button
       type="button"
@@ -38,7 +41,7 @@ export function PronunciationButton({
         event.preventDefault();
         event.stopPropagation();
         if (play) play();
-        else speech.play(text, audioKey, preferences, allowed, onStart);
+        else speech.play(text, audioKey, preferences, allowed, onStart, undefined, source);
       }}
     >
       <Volume2 size={19} />

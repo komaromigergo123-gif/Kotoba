@@ -1,4 +1,5 @@
 import { QuickCapture } from '../capture/QuickCapture';
+import { SyncStatus } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
 import { speech } from '../pronunciation/speech';
 import { useEffect } from 'react';
@@ -71,9 +72,12 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.4.0</div>
+        <div className="sidebar-bottom">v0.5.0</div>
       </aside>
       <main className="main">
+        <div className="sync-indicator">
+          <SyncStatus />
+        </div>
         {ready && <QuickCapture />}
         {ready ? (
           <Routes>

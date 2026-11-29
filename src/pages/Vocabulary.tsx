@@ -444,7 +444,10 @@ export function VocabularyPage() {
                           {w.japanese}
                           <small>{w.reading}</small>
                         </button>
-                        <PronunciationButton text={vocabularySpeech(w)} />
+                        <PronunciationButton
+                          text={vocabularySpeech(w)}
+                          source={{ text: w.japanese, reading: w.reading }}
+                        />
                       </td>
                       <td>
                         {w.meanings.join(' / ')}
@@ -541,7 +544,10 @@ export function VocabularyPage() {
           <div className="word-detail">
             <h2 lang="ja">
               {detail.japanese}
-              <PronunciationButton text={vocabularySpeech(detail)} />
+              <PronunciationButton
+                text={vocabularySpeech(detail)}
+                source={{ text: detail.japanese, reading: detail.reading }}
+              />
             </h2>
             <p>
               {detail.reading}
@@ -549,7 +555,11 @@ export function VocabularyPage() {
                 <span key={reading}>
                   {' '}
                   / {reading}
-                  <PronunciationButton text={reading} label={`Pronounce ${reading}`} />
+                  <PronunciationButton
+                    text={reading}
+                    source={{ text: detail.japanese, reading }}
+                    label={`Pronounce ${reading}`}
+                  />
                 </span>
               ))}
             </p>

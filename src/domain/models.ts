@@ -276,6 +276,8 @@ export const sessionSchema = z.object({
 });
 export type Session = z.infer<typeof sessionSchema>;
 export const pronunciationSchema = z.object({
+  provider: z.enum(['neural', 'local']).optional(),
+  neuralVoice: z.enum(['ja-JP-NanamiNeural', 'ja-JP-KeitaNeural']).optional(),
   enabled: z.boolean().default(true),
   voiceURI: z.string().default(''),
   rate: z.number().min(0.6).max(1.3).default(1),

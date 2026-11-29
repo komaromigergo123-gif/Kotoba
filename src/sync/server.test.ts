@@ -1,0 +1,75 @@
+import { PGlite } from '@electric-sql/pglite';
+import { readFileSync } from 'node:fs';
+import { beforeAll, afterAll, expect, it } from 'vitest';
+let pg: PGlite;
+const owner = '11111111-1111-4111-8111-111111111111',
+  other = '22222222-2222-4222-8222-222222222222';
+async function asUser(id: string, role = 'authenticated', anonymous = false) {
+  await pg.exec(
+    `reset role; set request.jwt.claim.sub = '${id}'; set request.jwt.claim.anonymous = '${anonymous}'; set role ${role};`,
+  );
+}
+beforeAll(async () => {
+  pg = new PGlite();
+  await pg.exec(`create role anon; create role authenticated; create schema auth;
+    create table auth.users(id uuid primary key);
+    insert into auth.users values('${owner}'),('${other}');
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('is_anonymous',current_setting('request.jwt.claim.anonymous',true)::boolean) $$;
+    grant usage on schema auth, public to authenticated, anon;
+    grant execute on function auth.uid(), auth.jwt() to authenticated, anon;`);
+  await pg.exec(readFileSync('supabase/migrations/202611290001_mobile_sync.sql', 'utf8'));
+}, 30000);
+afterAll(async () => {
+  await pg.close();
+});
+it('checks atomic revisions, delta replacement/deletion, RLS and anonymous rejection on real PostgreSQL WASM', async () => {
+  await asUser(owner);
+  const payload = { format: 'kotoba', version: 5, words: [{ id: 'one' }, { id: 'two' }] };
+  await pg.query('select public.save_learning_snapshot(0,$1::jsonb)', [JSON.stringify(payload)]);
+  await expect(
+    pg.query('select public.save_learning_snapshot(0,$1::jsonb)', [JSON.stringify(payload)]),
+  ).rejects.toThrow('Revision conflict');
+  const delta = {
+    format: 'kotoba-delta',
+    tables: { words: { upsert: [{ id: 'two', notes: 'edited' }], remove: ['one'] } },
+  };
+  await pg.query('select public.save_learning_snapshot(1,$1::jsonb)', [JSON.stringify(delta)]);
+  const result = await pg.query<{ snapshot: typeof payload }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(result.rows[0].snapshot.words).toEqual([{ id: 'two', notes: 'edited' }]);
+  await expect(pg.exec('update public.learning_snapshots set revision=100')).rejects.toThrow(
+    'permission denied',
+  );
+  await asUser(other);
+  expect((await pg.query('select * from public.learning_snapshots')).rows).toHaveLength(0);
+  await asUser(owner, 'authenticated', true);
+  expect((await pg.query('select * from public.learning_snapshots')).rows).toHaveLength(0);
+  await expect(
+    pg.query('select public.save_learning_snapshot(2,$1::jsonb)', [JSON.stringify(payload)]),
+  ).rejects.toThrow('Account required');
+  await asUser('', 'anon');
+  await expect(pg.exec('select * from public.learning_snapshots')).rejects.toThrow(
+    'permission denied',
+  );
+});
+it('reserves server quotas atomically and denies anonymous quota requests', async () => {
+  await asUser(owner);
+  for (let i = 0; i < 20; i++)
+    expect(
+      (await pg.query<{ allowed: boolean }>('select public.reserve_japanese_audio(500) as allowed'))
+        .rows[0].allowed,
+    ).toBe(true);
+  expect(
+    (await pg.query<{ allowed: boolean }>('select public.reserve_japanese_audio(1) as allowed'))
+      .rows[0].allowed,
+  ).toBe(false);
+  await expect(pg.exec('select public.reserve_japanese_audio(501)')).rejects.toThrow(
+    'Invalid length',
+  );
+  await asUser(owner, 'authenticated', true);
+  await expect(pg.exec('select public.reserve_japanese_audio(1)')).rejects.toThrow(
+    'Account required',
+  );
+});

@@ -58,6 +58,8 @@ local-data/
 tmp/
 temp/
 .cache/
+supabase/.temp/
+supabase/.branches/
 .vscode/
 .idea/
 .DS_Store

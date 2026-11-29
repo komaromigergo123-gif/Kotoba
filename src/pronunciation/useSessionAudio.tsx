@@ -26,6 +26,12 @@ export function useSessionAudio(session: Session, selectedId: string) {
         pending.current = run(() => recordAudioAssistance(session.id, q.id, id, kind));
       },
       onEnd,
+      kind === 'word'
+        ? {
+            text: q.targets.find((w) => w.id === id)?.japanese ?? text,
+            reading: q.targets.find((w) => w.id === id)?.reading,
+          }
+        : undefined,
     );
   }
   function primary() {

@@ -23,6 +23,7 @@ export function VocabularyFeedback({
   example,
   contextual = false,
   sentenceAudio,
+  wordAudio,
   submitted,
   expected,
   notes = true,
@@ -32,6 +33,7 @@ export function VocabularyFeedback({
   example?: Example;
   contextual?: boolean;
   sentenceAudio?: ReactNode;
+  wordAudio?: ReactNode;
   submitted?: string;
   expected?: string[];
   notes?: boolean;
@@ -53,6 +55,7 @@ export function VocabularyFeedback({
       <p className="learning-reading" lang="ja">
         {word.japanese}
         {readings.length ? ` · ${readings.join(' / ')}` : ''}
+        {wordAudio}
       </p>
       {!!submitted && <p>Your answer: {submitted}</p>}
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}

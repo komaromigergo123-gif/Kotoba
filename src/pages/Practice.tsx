@@ -692,6 +692,12 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                   {word ? (
                     <VocabularyFeedback
                       word={word}
+                      wordAudio={
+                        <PronunciationButton
+                          text={a.targetReading ?? (word.reading || word.japanese)}
+                          source={{ text: word.japanese, reading: a.targetReading ?? word.reading }}
+                        />
+                      }
                       example={snapshot?.example}
                       contextual={[
                         'context-meaning',
@@ -711,7 +717,6 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                   ) : (
                     <p>{a.expected.join(' / ')}</p>
                   )}
-                  {word && <PronunciationButton text={a.targetReading ?? word.reading} />}
                   <details>
                     <summary>Question</summary>
                     <p>{a.prompt}</p>

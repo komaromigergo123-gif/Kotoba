@@ -1,0 +1,46 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { cloud } from './client';
+import { readSyncState } from './engine';
+import { SyncSettings } from './SyncSettings';
+
+/** Cached learning data remains associated with its original account. */
+export function AccountBoundary({ children }: { children: ReactNode }) {
+  const binding = useLiveQuery(async () => (await readSyncState()) ?? null, []);
+  const [identity, setIdentity] = useState<string | null | undefined>(cloud ? undefined : null);
+  const [online, setOnline] = useState(navigator.onLine);
+  useEffect(() => {
+    const change = () => setOnline(navigator.onLine);
+    window.addEventListener('online', change);
+    window.addEventListener('offline', change);
+    return () => {
+      window.removeEventListener('online', change);
+      window.removeEventListener('offline', change);
+    };
+  }, []);
+  useEffect(() => {
+    if (!cloud) return;
+    const {
+      data: { subscription },
+    } = cloud.auth.onAuthStateChange((_event, session) => setIdentity(session?.user.id ?? null));
+    void cloud.auth.getSession().then(({ data }) => setIdentity(data.session?.user.id ?? null));
+    return () => subscription.unsubscribe();
+  }, []);
+  if (!cloud || binding === null) return children;
+  // Offline use is device-local; an explicit logout clears the bound data first.
+  if (binding && !online && (!identity || identity === binding.owner)) return children;
+  if (binding === undefined || identity === undefined) return <p>Opening account…</p>;
+  if (identity !== binding.owner)
+    return (
+      <main className="main stack">
+        <p>Sign into the account connected to this device to open its library.</p>
+        {identity && (
+          <button onClick={() => void cloud?.auth.signOut({ scope: 'local' })}>
+            Sign out of the other account
+          </button>
+        )}
+        <SyncSettings locked />
+      </main>
+    );
+  return children;
+}

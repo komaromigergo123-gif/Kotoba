@@ -1,0 +1,268 @@
+import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { starterWords } from '../src/domain/starter';
+import { defaultSettings } from '../src/domain/models';
+import type { Backup } from '../src/transfer/files';
+
+const owner = '11111111-1111-4111-8111-111111111111';
+async function authenticate(context: BrowserContext) {
+  await context.addInitScript(
+    ({ owner }) => {
+      const encode = (data: unknown) =>
+        btoa(JSON.stringify(data)).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
+      localStorage.setItem(
+        'sb-kotoba-test-auth-token',
+        JSON.stringify({
+          access_token: `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: owner, exp: 4102444800, role: 'authenticated' })}.synthetic`,
+          refresh_token: 'synthetic-refresh',
+          token_type: 'bearer',
+          expires_at: 4102444800,
+          expires_in: 86400,
+          user: {
+            id: owner,
+            email: 'synthetic@example.test',
+            aud: 'authenticated',
+            role: 'authenticated',
+            app_metadata: {},
+            user_metadata: {},
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        }),
+      );
+    },
+    { owner },
+  );
+}
+async function mutate(page: Page, notes: string, seed = false) {
+  const word = { ...starterWords()[0], id: 'synthetic-mobile', packIds: [] };
+  await page.evaluate(
+    ({ word, notes, seed, settings }) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const database = request.result,
+            tx = database.transaction(['words', 'settings'], 'readwrite');
+          const store = tx.objectStore('words');
+          if (seed) {
+            store.put({ ...word, notes });
+            tx.objectStore('settings').put(settings);
+          } else {
+            const get = store.get(word.id);
+            get.onsuccess = () => store.put({ ...get.result, notes });
+          }
+          tx.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { word, notes, seed, settings: defaultSettings },
+  );
+}
+async function notes(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const database = request.result,
+            tx = database.transaction('words'),
+            get = tx.objectStore('words').get('synthetic-mobile');
+          get.onsuccess = () => resolve(get.result?.notes);
+          tx.oncomplete = () => database.close();
+        };
+      }),
+  );
+}
+test('two isolated devices migrate, download, preserve offline conflicts, recover and reload offline', async ({
+  browser,
+}) => {
+  const contexts = [
+    await browser.newContext(),
+    await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      isMobile: true,
+      hasTouch: true,
+    }),
+  ];
+  let remote: { revision: number; snapshot: Backup } | null = null;
+  for (const context of contexts) {
+    await authenticate(context);
+    await context.route('https://kotoba-test.supabase.co/**', async (route) => {
+      const request = route.request();
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+        'Content-Type': 'application/json',
+      };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (request.url().includes('/rest/v1/learning_snapshots'))
+        return route.fulfill({
+          headers,
+          body: JSON.stringify(
+            remote
+              ? [
+                  new URL(request.url()).searchParams.get('select') === 'revision'
+                    ? { revision: remote.revision }
+                    : remote,
+                ]
+              : [],
+          ),
+        });
+      if (request.url().includes('/rpc/save_learning_snapshot')) {
+        const { expected_revision, payload } = request.postDataJSON();
+        if (expected_revision !== (remote?.revision ?? 0))
+          return route.fulfill({
+            status: 409,
+            headers,
+            body: JSON.stringify({ code: '40001', message: 'Revision conflict' }),
+          });
+        let snapshot: Backup = payload;
+        if (payload.format === 'kotoba-delta') {
+          snapshot = structuredClone(remote!.snapshot);
+          for (const [name, delta] of Object.entries(payload.tables) as [
+            keyof Backup,
+            { upsert: Record<string, unknown>[]; remove: string[] },
+          ][]) {
+            const id = (r: Record<string, unknown>) => String(r.id ?? r.key ?? r.packId ?? r.scope);
+            const rows = (snapshot[name] as unknown as Record<string, unknown>[]).filter(
+              (r) =>
+                !delta.remove.includes(id(r)) && !delta.upsert.some((next) => id(next) === id(r)),
+            );
+            Object.assign(snapshot, { [name]: [...rows, ...delta.upsert] });
+          }
+        }
+        remote = { revision: expected_revision + 1, snapshot };
+        return route.fulfill({ headers, body: JSON.stringify(remote.revision) });
+      }
+      return route.fulfill({
+        headers,
+        body: JSON.stringify({ id: owner, email: 'synthetic@example.test' }),
+      });
+    });
+  }
+  try {
+    const [pc, phone] = await Promise.all(contexts.map((c) => c.newPage()));
+    for (const page of [pc, phone]) page.on('dialog', (dialog) => void dialog.accept());
+    await pc.goto('/');
+    await expect(pc.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await mutate(pc, 'desktop', true);
+    await pc.goto('/settings');
+    test.skip(
+      (await pc.getByText('Cloud synchronization is not configured.', { exact: false }).count()) >
+        0,
+      'Requires the documented synthetic Supabase build configuration.',
+    );
+    await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
+    await expect.poll(() => remote?.revision).toBe(1);
+    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    await phone.goto('/settings');
+    await phone
+      .getByRole('button', { name: 'Connect device / download existing library', exact: true })
+      .click();
+    await expect.poll(() => notes(phone)).toBe('desktop');
+    await pc.getByLabel('Theme', { exact: true }).selectOption('light');
+    await expect.poll(() => remote?.snapshot.settings[0].theme).toBe('light');
+    await contexts[1].setOffline(true);
+    await mutate(phone, 'offline phone');
+    await mutate(pc, 'new desktop');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => remote?.snapshot.words[0].notes).toBe('new desktop');
+    await contexts[1].setOffline(false);
+    await expect(phone.getByText('Sync: conflict').last()).toBeVisible();
+    expect(await notes(phone)).toBe('offline phone');
+    await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
+    await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => notes(pc)).toBe('offline phone');
+    // Neural transport is mocked with a silent WAV, not an audible quality test.
+    let generations = 0;
+    const wav = Buffer.alloc(16044);
+    wav.write('RIFF');
+    wav.writeUInt32LE(wav.length - 8, 4);
+    wav.write('WAVEfmt ', 8);
+    wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20);
+    wav.writeUInt16LE(1, 22);
+    wav.writeUInt32LE(8000, 24);
+    wav.writeUInt32LE(16000, 28);
+    wav.writeUInt16LE(2, 32);
+    wav.writeUInt16LE(16, 34);
+    wav.write('data', 36);
+    wav.writeUInt32LE(16000, 40);
+    await contexts[0].route('**/functions/v1/japanese-audio', async (route) => {
+      if (route.request().method() === 'OPTIONS')
+        return route.fulfill({
+          status: 204,
+          headers: {
+            'Access-Control-Allow-Origin': '*',
+            'Access-Control-Allow-Headers': '*',
+            'Access-Control-Allow-Methods': 'POST,OPTIONS',
+          },
+        });
+      expect(route.request().headers().authorization).toContain('Bearer ');
+      generations++;
+      await route.fulfill({
+        headers: { 'Content-Type': 'audio/wav', 'Access-Control-Allow-Origin': '*' },
+        body: wav,
+      });
+    });
+    await pc.evaluate(() => {
+      const original = HTMLMediaElement.prototype.play;
+      Object.assign(window, { syntheticAudioPlays: 0 });
+      HTMLMediaElement.prototype.play = function () {
+        const state = window as unknown as { syntheticAudioPlays: number };
+        state.syntheticAudioPlays++;
+        return original.call(this);
+      };
+    });
+    await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
+    await expect.poll(() => generations).toBe(1);
+    await expect
+      .poll(() =>
+        pc.evaluate(
+          () =>
+            new Promise<number>((resolve) => {
+              const open = indexedDB.open('kotoba-audio');
+              open.onsuccess = () => {
+                const database = open.result,
+                  tx = database.transaction('recordings'),
+                  get = tx.objectStore('recordings').count();
+                get.onsuccess = () => resolve(get.result);
+                tx.oncomplete = () => database.close();
+              };
+            }),
+        ),
+      )
+      .toBe(1);
+    await contexts[0].setOffline(true);
+    await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
+    await expect
+      .poll(() =>
+        pc.evaluate(
+          () => (window as unknown as { syntheticAudioPlays: number }).syntheticAudioPlays,
+        ),
+      )
+      .toBe(2);
+    expect(generations).toBe(1);
+    await contexts[0].setOffline(false);
+    await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await phone.reload();
+    await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await contexts[1].setOffline(true);
+    await phone.reload();
+    await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    expect(await notes(phone)).toBe('offline phone');
+    const manifest = await pc.evaluate(
+      async () => await (await fetch(new URL('manifest.webmanifest', location.href))).json(),
+    );
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.some((i: { sizes: string }) => i.sizes === '512x512')).toBe(true);
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await Promise.all(contexts.map((c) => c.close()));
+  }
+});

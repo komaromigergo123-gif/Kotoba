@@ -29,6 +29,28 @@ export function PronunciationSettings() {
   return (
     <section className="panel stack">
       <h2>Pronunciation</h2>
+      <Field label="Provider">
+        <select
+          value={value.provider ?? 'neural'}
+          onChange={(e) => save({ provider: e.target.value as 'neural' | 'local' })}
+        >
+          <option value="neural">Neural audio with local fallback</option>
+          <option value="local">Local Japanese browser voice</option>
+        </select>
+      </Field>
+      {value.provider !== 'local' && (
+        <Field label="Neural Japanese voice">
+          <select
+            value={value.neuralVoice ?? 'ja-JP-NanamiNeural'}
+            onChange={(e) =>
+              save({ neuralVoice: e.target.value as 'ja-JP-NanamiNeural' | 'ja-JP-KeitaNeural' })
+            }
+          >
+            <option value="ja-JP-NanamiNeural">Nanami</option>
+            <option value="ja-JP-KeitaNeural">Keita</option>
+          </select>
+        </Field>
+      )}
       <label className="check-line">
         <input
           type="checkbox"
@@ -38,11 +60,13 @@ export function PronunciationSettings() {
         Enable pronunciation controls
       </label>
       {!state.supported ? (
-        <p>Speech synthesis is unavailable in this browser. Practice remains available.</p>
+        <p>
+          Local browser speech is unavailable. Cached or configured neural audio remains available.
+        </p>
       ) : !state.voices.length ? (
         <p>
-          No local Japanese voice found. Install Japanese text-to-speech in Windows, then restart
-          Chrome.
+          No local Japanese voice found. Cached or configured neural audio can still play. A
+          Japanese system voice provides offline fallback.
         </p>
       ) : null}
       <Field label="Japanese voice">
@@ -72,7 +96,7 @@ export function PronunciationSettings() {
       </Field>
       <Button
         variant="secondary"
-        disabled={!value.enabled || !state.voices.length}
+        disabled={!value.enabled}
         onClick={() => speech.play('日本語を勉強しています。', 'test', value)}
       >
         Test voice
@@ -100,7 +124,7 @@ export function PronunciationSettings() {
         {key('audio') || 'The pronunciation control'} replays the current word. Synthetic speech may
         mispronounce words or pitch accent.
       </p>
-      <details open={!state.voices.length}>
+      <details open={value.provider === 'local' && !state.voices.length}>
         <summary>Install a Japanese voice on Windows</summary>
         <p>
           Windows Settings → Time & language → Language & region → Add a language → Japanese. Select
@@ -109,7 +133,8 @@ export function PronunciationSettings() {
         </p>
         <p>
           The initial Windows download needs an internet connection. Kotoba uses only local Japanese
-          voices exposed by your browser.
+          voices exposed by your browser for fallback. Neural recordings are generated on demand
+          when configured and cached on this device for offline use.
         </p>
         <a
           href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"

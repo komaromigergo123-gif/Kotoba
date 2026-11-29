@@ -490,7 +490,10 @@ export async function createBackup(): Promise<Backup> {
     examples: await db.examples.toArray(),
     sessions: await db.sessions.toArray(),
     attempts: await db.attempts.toArray(),
-    settings: await db.settings.toArray(),
+    settings: (await db.settings.toArray()).map((s) => ({
+      ...s,
+      pronunciation: s.pronunciation ? { ...s.pronunciation, voiceURI: '' } : undefined,
+    })),
     metadata: await db.metadata.toArray(),
     packLearning: await db.packLearning.toArray(),
     undoCheckpoints: (
@@ -674,7 +677,9 @@ export async function restoreBackup(input: unknown) {
   const b = validateBackup(input);
   await withBackupLock(() =>
     db.transaction('rw', db.tables, async () => {
-      for (const t of db.tables) await t.clear();
+      for (const t of db.tables) if (t.name !== 'deviceState') await t.clear();
+      // Keep account binding and conflict recovery across portable restores.
+      await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
       await db.words.bulkAdd(b.words);
       await db.packs.bulkAdd(b.packs);
       await db.examples.bulkAdd(b.examples);

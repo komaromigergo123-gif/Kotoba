@@ -9,7 +9,11 @@ export function useIntroductionAudio(word: Word | undefined, revealed: boolean, 
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const play = () => {
-    if (word) speech.play(vocabularySpeech(word), word.id, preferences);
+    if (word)
+      speech.play(vocabularySpeech(word), word.id, preferences, undefined, undefined, undefined, {
+        text: word.japanese,
+        reading: word.reading,
+      });
   };
   usePrimaryAudio(word?.id ?? '', play);
   const played = useRef('');
@@ -21,12 +25,16 @@ export function useIntroductionAudio(word: Word | undefined, revealed: boolean, 
         speech.play(example.japanese, example.id, preferences);
     };
     if (preferences.autoWord)
-      speech.play(vocabularySpeech(word), word.id, preferences, undefined, undefined, sentence);
+      speech.play(vocabularySpeech(word), word.id, preferences, undefined, undefined, sentence, {
+        text: word.japanese,
+        reading: word.reading,
+      });
     else sentence();
   }, [word?.id, revealed]);
   return (text: string, kind: 'word' | 'sentence') => (
     <PronunciationButton
       text={text}
+      source={kind === 'word' && word ? { text: word.japanese, reading: word.reading } : undefined}
       audioKey={kind === 'word' ? word?.id : example?.id}
       label={kind === 'word' ? 'Pronounce word' : 'Pronounce sentence'}
     />

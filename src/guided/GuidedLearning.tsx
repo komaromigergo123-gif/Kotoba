@@ -398,6 +398,12 @@ export function GuidedLearningPage() {
           <div className="stack">
             <VocabularyFeedback
               word={review}
+              wordAudio={
+                <PronunciationButton
+                  text={vocabularySpeech(review)}
+                  source={{ text: review.japanese, reading: review.reading }}
+                />
+              }
               example={examples.find((e) => e.vocabularyIds.includes(review.id))}
               sentenceAudio={
                 examples.find((e) => e.vocabularyIds.includes(review.id)) && (
@@ -408,7 +414,6 @@ export function GuidedLearningPage() {
                 )
               }
             />
-            <PronunciationButton text={vocabularySpeech(review)} />
           </div>
         )}
       </Dialog>

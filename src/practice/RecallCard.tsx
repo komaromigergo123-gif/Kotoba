@@ -41,6 +41,11 @@ export function RecallCard({
         <>
           <VocabularyFeedback
             word={word}
+            wordAudio={
+              direction === 'production' || direction === 'reading'
+                ? audio?.(word.reading || word.japanese, 'word')
+                : undefined
+            }
             example={example}
             expected={
               direction === 'production'

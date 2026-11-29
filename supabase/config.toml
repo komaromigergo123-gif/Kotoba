@@ -1,0 +1,3 @@
+[functions.japanese-audio]
+# The function validates every bearer with auth.getUser (supports modern signing keys).
+verify_jwt = false

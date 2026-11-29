@@ -80,7 +80,12 @@ async function seed(
   fixture.attempts = [];
   fixture.settings = {
     ...fixture.settings,
-    pronunciation: { ...defaultPronunciation, autoWord: auto, autoSentence: auto },
+    pronunciation: {
+      ...defaultPronunciation,
+      provider: 'local',
+      autoWord: auto,
+      autoSentence: auto,
+    },
   } as typeof fixture.settings;
   const config = {
     ...defaultConfig,
@@ -218,6 +223,20 @@ test('matching speakers preserve card selection and record assistance only for t
   await expect.poll(async () => (await attempts(page)).length).toBe(1);
   expect((await attempts(page))[0].audioAssisted).toBe(true);
 });
+test('production mental reveal attaches word audio to Japanese feedback, never the English prompt', async ({
+  page,
+}) => {
+  await mockSpeech(page);
+  const session = await seed(page, 'mental', { mentalDirection: 'production' });
+  await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
+  await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+  await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
+  const row = page.locator('.recall-answer .learning-reading');
+  await expect(row).toContainText(session.questions[0].targets[0].japanese);
+  await row.getByRole('button', { name: 'Pronounce word', exact: true }).click();
+  expect((await audioState(page)).spoken).toEqual([session.questions[0].targets[0].reading]);
+  expect(await attempts(page)).toHaveLength(0);
+});
 test('reading, production and completion protect hidden answers; post-answer autoplay never adds assistance', async ({
   page,
 }) => {
@@ -230,6 +249,12 @@ test('reading, production and completion protect hidden answers; post-answer aut
     await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
     await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(page.locator('.feedback')).toBeVisible();
+    await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
+    await expect(
+      page
+        .locator('.feedback .learning-reading')
+        .getByRole('button', { name: 'Pronounce word', exact: true }),
+    ).toBeVisible();
     await expect(
       page.locator('.feedback').getByRole('button', { name: 'Pronounce sentence', exact: true }),
     ).toBeVisible();

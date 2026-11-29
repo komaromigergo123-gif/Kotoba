@@ -1,4 +1,5 @@
 import type { PronunciationPreferences } from '../domain/models';
+import { neuralAudio, type AudioSource } from './neural';
 
 export const localJapaneseVoices = (voices: SpeechSynthesisVoice[]) =>
   voices.filter((voice) => voice.localService && /^ja(?:[-_]|$)/i.test(voice.lang));
@@ -11,6 +12,9 @@ export const chooseVoice = (voices: SpeechSynthesisVoice[], preferred: string) =
 export class PronunciationService {
   private listeners = new Set<() => void>();
   private current?: SpeechSynthesisUtterance;
+  private request?: AbortController;
+  private media?: HTMLAudioElement;
+  private mediaUrl = '';
   private state = { voices: [] as SpeechSynthesisVoice[], supported: false, active: '', error: '' };
   constructor(
     private synth?: SpeechSynthesis,
@@ -41,6 +45,17 @@ export class PronunciationService {
     this.update({ voices: localJapaneseVoices(voices) });
   };
   cancel = () => {
+    this.request?.abort();
+    this.request = undefined;
+    if (this.media) {
+      this.media.pause();
+      this.media.removeAttribute('src');
+      this.media = undefined;
+    }
+    if (this.mediaUrl) {
+      URL.revokeObjectURL(this.mediaUrl);
+      this.mediaUrl = '';
+    }
     const current = this.current;
     this.current = undefined;
     if (current) this.synth?.cancel();
@@ -53,7 +68,69 @@ export class PronunciationService {
     allowed: () => boolean = () => true,
     onStart?: () => void,
     onEnd?: () => void,
+    source?: AudioSource,
   ) {
+    if (
+      preferences.enabled &&
+      allowed() &&
+      text.trim() &&
+      preferences.provider !== 'local' &&
+      typeof Audio !== 'undefined'
+    ) {
+      this.cancel();
+      const request = new AbortController();
+      this.request = request;
+      void neuralAudio(
+        text,
+        preferences.neuralVoice ?? 'ja-JP-NanamiNeural',
+        request.signal,
+        source,
+      )
+        .then((blob) => {
+          if (request.signal.aborted || this.request !== request || !allowed()) return;
+          if (!blob) {
+            this.update({
+              error: 'Neural audio unavailable. Using an available local Japanese voice.',
+            });
+            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+            return;
+          }
+          const media = new Audio();
+          this.media = media;
+          this.mediaUrl = URL.createObjectURL(blob);
+          media.src = this.mediaUrl;
+          media.playbackRate = preferences.rate;
+          let began = false;
+          media.onplaying = () => {
+            if (this.media !== media || !allowed()) {
+              this.cancel();
+              return;
+            }
+            this.update({ active: key, error: '' });
+            if (!began) {
+              began = true;
+              onStart?.();
+            }
+          };
+          media.onended = () => {
+            if (this.media === media) {
+              this.cancel();
+              if (allowed()) onEnd?.();
+            }
+          };
+          const failed = () => {
+            if (request.signal.aborted || this.media !== media || !allowed()) return;
+            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+          };
+          media.onerror = failed;
+          void media.play().catch(failed);
+        })
+        .catch(() => {
+          if (!request.signal.aborted && allowed())
+            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+        });
+      return true;
+    }
     if (!preferences.enabled || !allowed() || !text.trim() || !this.synth || !this.Utterance)
       return false;
     const voice = chooseVoice(this.synth.getVoices(), preferences.voiceURI);

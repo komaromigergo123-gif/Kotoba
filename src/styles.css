@@ -2653,6 +2653,56 @@ details > summary {
   float: right;
   margin-bottom: 10px;
 }
+body {
+  min-height: 100dvh;
+}
+.sync-indicator {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.sync-indicator:empty {
+  display: none;
+}
+.sidebar {
+  padding-top: max(16px, env(safe-area-inset-top));
+}
+.dialog-content {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 600px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  .btn,
+  .pronunciation-button,
+  .icon-button {
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
+  }
+  .main {
+    padding-left: max(16px, env(safe-area-inset-left));
+    padding-right: max(16px, env(safe-area-inset-right));
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+  .sidebar {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .inline,
+  .dialog-actions {
+    flex-wrap: wrap;
+  }
+  .question-prompt,
+  .learning-sentence {
+    overflow-wrap: anywhere;
+  }
+}
 .page-heading,
 .practice-active,
 .guided-learning {
