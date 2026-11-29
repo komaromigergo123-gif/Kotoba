@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
-import { archiveWords, db, deletePack, deleteWord, KotobaDB } from '../db/database';
+import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
 import { eligibleIndependent, type Session } from '../domain/models';
 import { advance, startSession, submitAnswer } from '../practice/engine';
 import {
@@ -444,4 +444,56 @@ describe('guided pack acquisition', () => {
       await migrated.delete();
     }
   });
+});
+
+it('keeps two paused packs and ordinary evidence while finishing another pack early', async () => {
+  const f = await seed(15, false);
+  const ordinary = await startSession({
+    ...f.settings.config,
+    packIds: [packId],
+    exercises: ['ja-en-type'],
+    count: 2,
+  });
+  await submitAnswer(ordinary.id, ordinary.questions[0].targets[0].id, 'wrong', options);
+  await startLearning(packId);
+  await discover();
+  const a = (await active())!;
+  await startLearning('shared-pack');
+  const b = (await db.packLearning.get('shared-pack'))!;
+  const id = b.groups[0].wordIds[0];
+  // The shared encounter means this pack can already have practice prepared.
+  await syncLearning('shared-pack');
+  const before = await db.sessions.get(a.id);
+  const evidence = await db.attempts.toArray();
+  await finishGroup('shared-pack');
+  await syncLearning(packId);
+  expect(await db.sessions.get(a.id)).toEqual(before);
+  expect(await db.attempts.toArray()).toEqual(evidence);
+  expect((await db.sessions.get(ordinary.id))?.status).toBe('active');
+  expect(id).toBeTruthy();
+  const original = await createBackup();
+  expect(validateBackup(original).sessions).toEqual(original.sessions);
+});
+
+it('repairs explicitly finished guided sessions on existing v7 startup and synchronized reconciliation only', async () => {
+  const f = await seed(10, false);
+  await startLearning(packId);
+  await discover();
+  const s = (await active())!;
+  await submitAnswer(s.id, s.questions[0].targets[0].id, 'wrong', options);
+  const interrupted = (await db.sessions.get(s.id))!;
+  await finishGroup(packId);
+  await db.sessions.put(interrupted); // Existing contradictory state, immutable evidence intact.
+  const evidence = await db.attempts.toArray();
+  await initialize();
+  expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+  expect((await db.sessions.get(s.id))?.questions).toEqual(interrupted.questions);
+  expect(await db.attempts.toArray()).toEqual(evidence);
+  await practiceDifficult(packId, [f.words[0].id], []);
+  const review = (await active())!;
+  await db.sessions.put(interrupted); // A later sync can introduce the same contradiction.
+  await syncLearning(packId);
+  expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+  expect(await db.sessions.get(review.id)).toEqual(review);
+  expect(await db.attempts.toArray()).toEqual(evidence);
 });

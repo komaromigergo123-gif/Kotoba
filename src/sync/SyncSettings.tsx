@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { Link } from 'react-router-dom';
 import { cloud } from './client';
 import { readSyncState } from './engine';
 import { subscribeSync, syncSnapshot, syncNow } from './service';
@@ -9,9 +10,16 @@ import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';
 import { audioCache } from '../pronunciation/neural';
 
-export function SyncStatus() {
+export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
-  return cloud ? <span role="status">Sync: {state.phase}</span> : null;
+  return ['failed', 'conflict'].includes(state.phase) ? (
+    <p role="alert" className="sync-attention">
+      {state.phase === 'conflict'
+        ? 'Synchronization needs a conflict decision.'
+        : 'Progress could not synchronize.'}{' '}
+      <Link to="/settings">Open Account & synchronization</Link>
+    </p>
+  ) : null;
 }
 export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
@@ -86,7 +94,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         </p>
       ) : (
         <>
-          <SyncStatus />
+          <span role="status">Sync: {state.phase}</span>
           {state.lastSuccess && (
             <p className="muted">
               Last synchronized: {new Date(state.lastSuccess).toLocaleString()}

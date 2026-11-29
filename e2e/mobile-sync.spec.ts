@@ -209,6 +209,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await contexts[1].setOffline(false);
     await expect(phone.getByText('Sync: conflict').last()).toBeVisible();
     expect(await notes(phone)).toBe('offline phone');
+    await phone.goto('/');
+    await expect(phone.getByRole('alert')).toContainText('conflict decision');
+    await expect(phone.getByText(/^Sync:/)).toHaveCount(0);
+    await phone.getByRole('link', { name: 'Open Account & synchronization', exact: true }).click();
     await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
@@ -216,6 +220,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect.poll(() => notes(pc)).toBe('offline phone');
     // Neural transport is mocked with a silent WAV, not an audible quality test.
     let generations = 0;
+    const requestedVoices: string[] = [];
     const wav = Buffer.alloc(16044);
     wav.write('RIFF');
     wav.writeUInt32LE(wav.length - 8, 4);
@@ -241,12 +246,13 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         });
       expect(route.request().headers().authorization).toContain('Bearer ');
       generations++;
+      requestedVoices.push(route.request().postDataJSON().voice);
       await route.fulfill({
         headers: { 'Content-Type': 'audio/wav', 'Access-Control-Allow-Origin': '*' },
         body: wav,
       });
     });
-    await pc.evaluate(() => {
+    const instrumentAudio = () => {
       const original = HTMLMediaElement.prototype.play;
       Object.assign(window, { syntheticAudioPlays: 0 });
       HTMLMediaElement.prototype.play = function () {
@@ -254,7 +260,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         state.syntheticAudioPlays++;
         return original.call(this);
       };
-    });
+    };
+    await pc.addInitScript(instrumentAudio);
+    await pc.evaluate(instrumentAudio);
+    await pc.getByLabel('Neural Japanese voice').selectOption('ja-JP-KeitaNeural');
     await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => generations).toBe(1);
     await expect
@@ -285,6 +294,84 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       .toBe(2);
     expect(generations).toBe(1);
     await contexts[0].setOffline(false);
+    await pc.evaluate(
+      () =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const db = open.result,
+              tx = db.transaction(['words', 'packs', 'settings'], 'readwrite');
+            tx.objectStore('packs').put({
+              id: 'audio-pack',
+              name: 'Synthetic audio pack',
+              description: '',
+              starter: false,
+            });
+            const get = tx.objectStore('words').get('synthetic-mobile');
+            get.onsuccess = () =>
+              tx.objectStore('words').put({ ...get.result, packIds: ['audio-pack'] });
+            const settings = tx.objectStore('settings').get('user');
+            settings.onsuccess = () =>
+              tx.objectStore('settings').put({
+                ...settings.result,
+                pronunciation: {
+                  ...settings.result.pronunciation,
+                  autoWord: true,
+                  neuralVoice: 'ja-JP-KeitaNeural',
+                },
+                config: {
+                  ...settings.result.config,
+                  adaptive: false,
+                  exercises: ['ja-en-type'],
+                  count: 1,
+                  packIds: ['audio-pack'],
+                },
+              });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+    );
+    await pc.goto('/packs/audio-pack/learn');
+    await pc.getByRole('button', { name: 'Start learning', exact: true }).click();
+    await pc.getByRole('button', { name: 'Pronounce word', exact: true }).click();
+    await expect.poll(() => generations).toBe(2);
+    await expect
+      .poll(() =>
+        pc.evaluate(
+          () => (window as unknown as { syntheticAudioPlays: number }).syntheticAudioPlays,
+        ),
+      )
+      .toBe(1);
+    await pc.getByRole('button', { name: /Reveal word/ }).click();
+    await expect
+      .poll(() =>
+        pc.evaluate(
+          () => (window as unknown as { syntheticAudioPlays: number }).syntheticAudioPlays,
+        ),
+      )
+      .toBe(2);
+    await pc.getByRole('button', { name: /New to me/ }).click();
+    await pc.getByRole('button', { name: 'Finish group early', exact: true }).click();
+    await pc.goto('/');
+    await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
+    await pc.getByRole('button', { name: 'Quick practice', exact: true }).click();
+    await pc.getByLabel('Your answer', { exact: true }).fill('synthetic wrong');
+    await pc.getByRole('button', { name: /Check answer/ }).click();
+    await expect
+      .poll(() =>
+        pc.evaluate(
+          () => (window as unknown as { syntheticAudioPlays: number }).syntheticAudioPlays,
+        ),
+      )
+      .toBe(1);
+    expect(generations).toBe(2);
+    expect(requestedVoices).toEqual(['ja-JP-KeitaNeural', 'ja-JP-KeitaNeural']);
+    await pc.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(pc.getByText(/Last playback: Neural cache/)).toBeVisible();
     await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await phone.reload();
     await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();

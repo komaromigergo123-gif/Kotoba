@@ -1,3 +1,4 @@
+import { PackSettings } from '../guided/PackSettings';
 import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { ChatGPTSettings } from '../generation/GeneratePack';
 import { SyncSettings } from '../sync/SyncSettings';
@@ -37,9 +38,10 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.6.0</p>
+      <p className="muted">Kotoba v0.6.1</p>
       <div className="settings-grid">
         <SyncSettings />
+        <PackSettings />
         <ChatGPTSettings />
         <InstallSettings />
         <PronunciationSettings />

@@ -52,5 +52,5 @@ export function PronunciationButton({
 /** One primary shortcut per active question, with composition and navigation cleanup. */
 export function usePrimaryAudio(key: string, play: () => void) {
   useShortcuts({ audio: key ? play : undefined });
-  useEffect(() => () => speech.cancel(), [key]);
+  useEffect(() => () => speech.cancelMatching(key), [key]);
 }

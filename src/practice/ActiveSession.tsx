@@ -299,15 +299,17 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
             </span>
           )}
-          <Button variant="ghost" onClick={() => leave(false)}>
-            <LogOut size={17} />
-            Exit
-          </Button>
-          {
-            <Button variant="secondary" onClick={() => leave(true)}>
+          {!s.guided && (
+            <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
+              <LogOut size={17} />
+              Exit
+            </Button>
+          )}
+          {(!s.guided || s.guided.phase === 'difficult') && (
+            <Button variant="secondary" disabled={busy} onClick={() => leave(true)}>
               Finish session
             </Button>
-          }
+          )}
         </div>
       </div>
       <div className="progress-caption">
@@ -811,8 +813,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
         )}
       </section>
       {!s.guided && (
-        <details className="session-options">
-          <summary>Session actions</summary>
+        <div className="session-options">
           <Button
             variant="ghost"
             disabled={busy}
@@ -823,7 +824,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           >
             Abandon session
           </Button>
-        </details>
+        </div>
       )}
       <p className="keyboard-note">
         {exercise.render === 'typing'

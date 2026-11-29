@@ -109,19 +109,34 @@ export async function neuralAudio(
   voice: string,
   signal: AbortSignal,
   source?: AudioSource,
+  report: (source: 'Neural cache' | 'Azure' | '', reason: string) => void = () => {},
 ): Promise<Blob | undefined> {
   const key = recordingKey(text, voice, source);
   try {
     const cached = await audioCache.getAudio(key);
-    if (cached) return cached;
+    if (cached) {
+      report('Neural cache', '');
+      return cached;
+    }
   } catch {
     /* Cache/storage denial must not block local voice fallback. */
   }
-  if (!cloud || !navigator.onLine || signal.aborted) return;
+  if (signal.aborted) return;
+  if (!cloud || !navigator.onLine) {
+    report(
+      '',
+      !navigator.onLine ? 'Offline; recording not cached.' : 'Neural service is not configured.',
+    );
+    return;
+  }
   const {
     data: { session },
   } = await cloud.auth.getSession();
-  if (!session || signal.aborted) return;
+  if (signal.aborted) return;
+  if (!session) {
+    report('', 'Sign in to generate uncached neural audio.');
+    return;
+  }
   // Read binary directly: functions-js treats audio/mpeg as text in some releases.
   const response = await fetch(`${cloudConfig.url}/functions/v1/japanese-audio`, {
     method: 'POST',
@@ -133,13 +148,27 @@ export async function neuralAudio(
     },
     body: JSON.stringify({ text, voice }),
   });
-  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) return;
+  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) {
+    report(
+      '',
+      response.status === 429
+        ? 'Neural generation quota reached.'
+        : response.status === 401 || response.status === 403
+          ? 'Neural authorization was rejected.'
+          : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
+    );
+    return;
+  }
   const data = await response.blob();
-  if (data.size > 1024 * 1024) return;
+  if (!data.size || data.size > 1024 * 1024) {
+    report('', 'Neural recording has an invalid size.');
+    return;
+  }
   try {
     await audioCache.saveAudio(key, data);
   } catch {
     /* Playback still works without cache. */
   }
+  report('Azure', '');
   return data;
 }

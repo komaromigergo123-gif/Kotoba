@@ -242,9 +242,11 @@ for (const size of [1, 5, 13, 220])
     const card = page.locator('.pack-card').filter({
       has: page.getByRole('heading', { name: `Synthetic ${size}-word pack`, exact: true }),
     });
-    await card.getByText('Learning settings', { exact: true }).click();
-    await card.getByLabel('Guided recall interaction').selectOption('mental');
-    await card.getByLabel('Guided learning objective').selectOption('comprehension');
+    await page.goto('/settings');
+    await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
+    await page.getByLabel('Recall interaction').selectOption('mental');
+    await page.getByLabel('Learning objective', { exact: true }).selectOption('comprehension');
+    await page.goto('/packs');
     await card.getByRole('button', { name: 'Start learning', exact: true }).click();
     await expect(page.getByRole('button', { name: /Reveal word/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
@@ -259,7 +261,7 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Learn next group', exact: true }).click();
       expect((await journey(page)).groups[1].wordIds).toHaveLength(Math.min(10, size - 10));
       if (size === 220) {
-        await page.getByText('Group actions', { exact: true }).click();
+        page.once('dialog', (d) => d.accept());
         await page.getByRole('button', { name: 'Finish group early', exact: true }).click();
         await page.getByRole('button', { name: 'Learn next group', exact: true }).click();
         expect((await journey(page)).groups[2].wordIds).toEqual(
@@ -292,16 +294,9 @@ test('browser restart retains introduction and saved corrective feedback in an i
   try {
     let page = await context.newPage();
     await seed(page, 13, false);
-    await page
-      .locator('.pack-card')
-      .first()
-      .getByText('Learning settings', { exact: true })
-      .click();
-    await page
-      .locator('.pack-card')
-      .first()
-      .getByLabel('Guided recall interaction')
-      .selectOption('typed');
+    await page.goto('/settings');
+    await page.getByLabel('Recall interaction').selectOption('typed');
+    await page.goto('/packs');
     await page
       .locator('.pack-card')
       .first()
@@ -418,4 +413,99 @@ test('guided backup restore, archive/restore, membership edits and permanent del
       .at(-1)!
       .wordIds.every((id) => id !== f.words[1].id && id !== f.words[2].id),
   ).toBe(true);
+});
+
+test('v0.6.1 switches paused packs, finishes early, and resumes ordinary pack practice without a stale restriction', async ({
+  page,
+}) => {
+  await seed(page, 3, false);
+  const card = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Synthetic 3-word pack', exact: true }) });
+  await card.getByRole('button', { name: 'Start learning', exact: true }).click();
+  await expect(
+    page.getByRole('button', { name: 'Save & finish for now', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish group early', exact: true })).toBeVisible();
+  await discover(page);
+  const a = await active(page);
+  await page.goto('/settings');
+  await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
+  await page.getByLabel('Words per group').selectOption('5');
+  await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
+  await page.getByLabel('Words per group').selectOption('15');
+  await page.reload();
+  await expect(page.getByLabel('Words per group')).toHaveValue('5');
+  await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
+  await expect(page.getByLabel('Words per group')).toHaveValue('15');
+  await page.goto('/packs/guided-pack/learn');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole('button', { name: 'Save & finish for now', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Finish group early', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'artifacts/v061-guided-actions-390.png', fullPage: true });
+  expect(await active(page)).toEqual(a);
+  await page.getByRole('button', { name: 'Save & finish for now', exact: true }).click();
+  await page
+    .locator('.pack-card')
+    .filter({ hasText: 'Shared synthetic vocabulary' })
+    .getByRole('button', { name: 'Start learning', exact: true })
+    .click();
+  await expect(page.getByRole('button', { name: 'Finish group early', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Save & finish for now', exact: true }).click();
+  await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
+  expect(await active(page)).toEqual(a);
+  await page.getByRole('button', { name: 'Save & finish for now', exact: true }).click();
+  await page
+    .locator('.pack-card')
+    .filter({ hasText: 'Shared synthetic vocabulary' })
+    .getByRole('button', { name: 'Resume learning', exact: true })
+    .click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Finish group early', exact: true }).click();
+  await page.getByRole('button', { name: 'Back to packs', exact: true }).click();
+  await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
+  expect(await active(page)).toEqual(a);
+  await phase(page, 'practice');
+  await page.getByRole('button', { name: 'Skip recall check', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
+  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  const ordinary = (await rows<Session>(page, 'sessions')).find(
+    (s) => s.status === 'active' && !s.guided,
+  )!;
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
+  await page.goto('/packs');
+  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  expect(
+    (await rows<Session>(page, 'sessions'))
+      .filter((s) => s.status === 'active' && !s.guided)
+      .map((s) => s.id),
+  ).toEqual([ordinary.id]);
+  await expect(page.locator('.practice-active')).toBeVisible();
+  await expect(page.getByText('Session actions', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Abandon session', exact: true })).toBeVisible();
+  await expect(page.locator('.sync-indicator')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Exit', exact: true }).click();
+  await put(page, 'sessions', {
+    ...ordinary,
+    config: { ...ordinary.config, packIds: ['shared-pack'] },
+  });
+  await page.goto('/packs');
+  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Interrupted practice' })).toContainText(
+    'Shared synthetic vocabulary',
+  );
+  await expect(
+    page.getByRole('button', { name: 'Resume interrupted practice', exact: true }),
+  ).toBeVisible();
+  page.once('dialog', (d) => d.accept());
+  await page
+    .getByRole('button', { name: 'Finish interrupted practice & start pack', exact: true })
+    .click();
+  await expect(page.locator('.practice-active')).toBeVisible();
+  expect((await rows<Session>(page, 'sessions')).find((s) => s.id === ordinary.id)?.status).toBe(
+    'completed',
+  );
 });

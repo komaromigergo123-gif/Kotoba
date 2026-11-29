@@ -86,6 +86,13 @@ export class KotobaDB extends Dexie {
 }
 export const db = new KotobaDB();
 export async function initialize() {
+  // Idempotent repair also applies to v7 installations, without a schema migration.
+  await db.transaction('rw', [db.sessions, db.packLearning], async () => {
+    const sessions = await db.sessions.toArray();
+    const repaired = reconcileHistoricalReviews(sessions, await db.packLearning.toArray());
+    const changed = repaired.filter((s, i) => s !== sessions[i]);
+    if (changed.length) await db.sessions.bulkPut(changed);
+  });
   await db.transaction('rw', [db.settings, db.metadata], async () => {
     if (!(await db.settings.get('user'))) await db.settings.put(defaultSettings);
     if (!(await db.metadata.get('created')))

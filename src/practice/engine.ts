@@ -347,7 +347,9 @@ export async function startSession(input: Config, persistPreferences = false) {
         .filter((s) => !s.guided)
         .count()
     )
-      throw new Error('Resume or abandon the interrupted session before starting a new one.');
+      throw new Error(
+        'An ordinary practice or assessment is paused. Open Practice to resume it or use Finish session; guided pack progress is saved separately.',
+      );
     await db.undoCheckpoints.delete('practice');
     await db.sessions.add(session);
     if (

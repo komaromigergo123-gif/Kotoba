@@ -15,7 +15,16 @@ export class PronunciationService {
   private request?: AbortController;
   private media?: HTMLAudioElement;
   private mediaUrl = '';
-  private state = { voices: [] as SpeechSynthesisVoice[], supported: false, active: '', error: '' };
+  private pendingKey = '';
+  private state = {
+    voices: [] as SpeechSynthesisVoice[],
+    supported: false,
+    active: '',
+    error: '',
+    lastSource: '',
+    fallbackReason: '',
+    lastVoice: '',
+  };
   constructor(
     private synth?: SpeechSynthesis,
     private Utterance?: typeof SpeechSynthesisUtterance,
@@ -44,7 +53,11 @@ export class PronunciationService {
       this.cancel();
     this.update({ voices: localJapaneseVoices(voices) });
   };
+  cancelMatching = (key: string) => {
+    if (key && this.pendingKey.startsWith(key)) this.cancel();
+  };
   cancel = () => {
+    this.pendingKey = '';
     this.request?.abort();
     this.request = undefined;
     if (this.media) {
@@ -80,19 +93,28 @@ export class PronunciationService {
       this.cancel();
       const request = new AbortController();
       this.request = request;
+      this.pendingKey = key;
+      let origin = '';
+      let reason = '';
+      const fallback = (why: string) => {
+        if (request.signal.aborted || this.request !== request || !allowed()) return;
+        this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+        this.update({ lastSource: 'Local fallback', fallbackReason: why });
+      };
       void neuralAudio(
         text,
         preferences.neuralVoice ?? 'ja-JP-NanamiNeural',
         request.signal,
         source,
+        (value, why) => {
+          origin = value;
+          reason = why;
+        },
       )
         .then((blob) => {
           if (request.signal.aborted || this.request !== request || !allowed()) return;
           if (!blob) {
-            this.update({
-              error: 'Neural audio unavailable. Using an available local Japanese voice.',
-            });
-            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+            fallback(reason || 'Neural audio unavailable.');
             return;
           }
           const media = new Audio();
@@ -102,11 +124,18 @@ export class PronunciationService {
           media.playbackRate = preferences.rate;
           let began = false;
           media.onplaying = () => {
-            if (this.media !== media || !allowed()) {
+            if (this.media !== media) return;
+            if (!allowed()) {
               this.cancel();
               return;
             }
-            this.update({ active: key, error: '' });
+            this.update({
+              active: key,
+              error: '',
+              lastSource: origin,
+              fallbackReason: '',
+              lastVoice: preferences.neuralVoice ?? 'ja-JP-NanamiNeural',
+            });
             if (!began) {
               began = true;
               onStart?.();
@@ -118,17 +147,23 @@ export class PronunciationService {
               if (allowed()) onEnd?.();
             }
           };
-          const failed = () => {
+          const failed = (error?: unknown) => {
             if (request.signal.aborted || this.media !== media || !allowed()) return;
-            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
+            if (error instanceof DOMException && error.name === 'NotAllowedError') {
+              this.cancel();
+              this.update({
+                error: 'Browser blocked neural playback. Use the pronunciation button to retry.',
+                lastSource: '',
+                fallbackReason: 'Browser playback permission required.',
+              });
+              return;
+            }
+            fallback('Neural recording playback failed.');
           };
-          media.onerror = failed;
+          media.onerror = () => failed();
           void media.play().catch(failed);
         })
-        .catch(() => {
-          if (!request.signal.aborted && allowed())
-            this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
-        });
+        .catch(() => fallback('Neural request failed or timed out.'));
       return true;
     }
     if (!preferences.enabled || !allowed() || !text.trim() || !this.synth || !this.Utterance)
@@ -136,9 +171,12 @@ export class PronunciationService {
     const voice = chooseVoice(this.synth.getVoices(), preferences.voiceURI);
     if (!voice) {
       this.refresh();
+      this.update({ error: 'No local Japanese fallback voice is available.' });
       return false;
     }
     this.cancel();
+    this.pendingKey = key;
+    this.update({ lastSource: 'Local voice', fallbackReason: '', lastVoice: voice.name });
     let utterance: SpeechSynthesisUtterance;
     try {
       utterance = new this.Utterance(text);

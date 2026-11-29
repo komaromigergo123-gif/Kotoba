@@ -16,6 +16,12 @@ export function useIntroductionAudio(word: Word | undefined, revealed: boolean, 
       });
   };
   usePrimaryAudio(word?.id ?? '', play);
+  useEffect(
+    () => () => {
+      if (example) speech.cancelMatching(example.id);
+    },
+    [example?.id],
+  );
   const played = useRef('');
   useEffect(() => {
     if (!word || !revealed || played.current === word.id) return;

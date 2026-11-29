@@ -122,6 +122,13 @@ export function PronunciationSettings() {
           />
           Automatically pronounce example sentences
         </label>
+        {state.lastSource && (
+          <p>
+            Last playback: {state.lastSource}
+            {state.lastVoice ? ' \u00b7 ' + state.lastVoice : ''}.
+          </p>
+        )}
+        {state.fallbackReason && <p>{state.fallbackReason}</p>}
         {state.error && <p role="status">{state.error}</p>}
         <p className="muted">
           {key('audio') || 'The pronunciation control'} replays the current word. Synthetic speech

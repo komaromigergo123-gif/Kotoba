@@ -10,88 +10,22 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
-import { Button, Dialog, Empty, Field } from '../components/ui';
+import { Button, Dialog, Empty } from '../components/ui';
 import { db } from '../db/database';
 import { eligibleIndependent, type Attempt } from '../domain/models';
 import { difficulty } from '../analytics/metrics';
 import { ActiveSession } from '../practice/ActiveSession';
 import { RecallCard } from '../practice/RecallCard';
-import { guidedPreferencesSchema, type GuidedPreferences } from './models';
-import { completedIds, groupEvidence, introducedIds, orderedMembers } from './policy';
+import { completedIds, groupEvidence, orderedMembers } from './policy';
 import {
   finishGroup,
   learningProgress,
   practiceDifficult,
   rateIntroduction,
   revealIntroduction,
-  saveGuidedPreferences,
   startLearning,
   syncLearning,
 } from './service';
-
-export function LearningPreferences({
-  packId,
-  preferences,
-}: {
-  packId: string;
-  preferences?: GuidedPreferences;
-}) {
-  const { run } = useApp();
-  const value = preferences ?? guidedPreferencesSchema.parse({});
-  const save = (change: Partial<GuidedPreferences>) =>
-    void run(() => saveGuidedPreferences(packId, change));
-  return (
-    <details className="advanced-options">
-      <summary>Learning settings</summary>
-      <div className="stack">
-        <Field label="Words in future groups">
-          <select
-            value={value.groupSize}
-            onChange={(e) => save({ groupSize: Number(e.target.value) as 5 | 10 | 15 })}
-          >
-            {[5, 10, 15].map((n) => (
-              <option key={n} value={n}>
-                {n} words
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Guided learning objective">
-          <select
-            value={value.objective}
-            onChange={(e) => save({ objective: e.target.value as GuidedPreferences['objective'] })}
-          >
-            <option value="balanced">Balanced</option>
-            <option value="comprehension">Comprehension</option>
-            <option value="production">Production</option>
-          </select>
-        </Field>
-        <Field label="Guided recall interaction">
-          <select
-            value={value.retrieval}
-            onChange={(e) => save({ retrieval: e.target.value as GuidedPreferences['retrieval'] })}
-          >
-            <option value="mixed">Mixed</option>
-            <option value="mental">Mental / spoken</option>
-            <option value="typed">Typed</option>
-          </select>
-        </Field>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={value.includePrevious}
-            onChange={(e) => save({ includePrevious: e.target.checked })}
-          />
-          Include a little earlier vocabulary
-        </label>
-        <p className="muted">
-          Group size changes apply to future groups. Active questions keep their saved settings.
-          Counts and selection weights are engineering defaults, not a validated memory model.
-        </p>
-      </div>
-    </details>
-  );
-}
 
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
@@ -196,9 +130,11 @@ export function GuidedLearningPage() {
             {progress.introduced} / {members.length} introduced
           </p>
         </div>
-        <Button variant="ghost" onClick={() => navigate('/packs')}>
-          Back to packs
-        </Button>
+        {(!group || (group.phase === 'complete' && !active)) && (
+          <Button variant="ghost" onClick={() => navigate('/packs')}>
+            Back to packs
+          </Button>
+        )}
       </div>
       <div
         className="progress-track"
@@ -244,22 +180,30 @@ export function GuidedLearningPage() {
               </span>
             </div>
           )}
-          {group.phase !== 'complete' && (
-            <details className="group-options">
-              <summary>Group actions</summary>
+          {(group.phase !== 'complete' || active) && (
+            <div className="group-options">
               <div className="inline">
                 <Button variant="ghost" disabled={busy} onClick={() => navigate('/packs')}>
                   Save & finish for now
                 </Button>
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => work(() => finishGroup(packId))}
-                >
-                  Finish group early
-                </Button>
+                {group.phase !== 'complete' && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          'Finish this group early? Unfinished words remain available; submitted answers are kept.',
+                        )
+                      )
+                        void work(() => finishGroup(packId));
+                    }}
+                  >
+                    Finish group early
+                  </Button>
+                )}
               </div>
-            </details>
+            </div>
           )}
           {group.phase === 'check' && (
             <Button
@@ -376,26 +320,8 @@ export function GuidedLearningPage() {
           ) : (
             <p role="status">Preparing your next questions…</p>
           )}
-          {!active && group.phase !== 'check' && (
-            <details>
-              <summary>Review words in this group</summary>
-              <p className="muted">
-                Optional answer review; it does not create retrieval evidence.
-              </p>
-              <div className="inline">
-                {current
-                  .filter((w) => introducedIds(learning).has(w.id))
-                  .map((w) => (
-                    <Button variant="ghost" key={w.id} onClick={() => setReviewId(w.id)}>
-                      {w.japanese}
-                    </Button>
-                  ))}
-              </div>
-            </details>
-          )}
         </>
       )}
-      <LearningPreferences packId={packId} preferences={learning?.preferences} />
       <Dialog open={!!review} onOpenChange={() => setReviewId(undefined)} title="Review vocabulary">
         {review && (
           <div className="stack">

@@ -1,8 +1,10 @@
-# Kotoba · 言葉 · v0.6.0
+# Kotoba · 言葉 · v0.6.1
 
 A local-first Japanese vocabulary application for desktop and installable Android/iOS web use. Practice offline, optionally synchronize a private Supabase account, and use on-demand Azure neural pronunciation with cached/local fallback. No telemetry, streaks, XP or spaced repetition scheduling. See [SETUP.md](SETUP.md) for cloud configuration, desktop migration and mobile installation.
 
-v0.6.0 adds reviewed ChatGPT prompt/import generation, integrated example sentences, manual difficulty, an evidence dashboard, simplified Home and navigation, immersive mobile practice and a larger metadata-indexed audio cache. Existing synchronization, Azure pronunciation, startup recovery and the 言 icon are retained. Deploy the new SQL migration before synchronizing v0.6.0; see SETUP.md.
+v0.6.1 fixes interrupted pack launches, exposes pause/finish actions, moves per-pack configuration to **Settings > Pack settings**, and removes routine synchronization status from learning. Failed/conflicting synchronization links to **Settings > Account & synchronization**. Pronunciation settings show the last playback source and a safe fallback reason; browser permission failures allow a neural retry rather than silently choosing local speech. No database, backup, cache or cloud configuration upgrade is required from v0.6.0.
+
+v0.6.0 added reviewed ChatGPT prompt/import generation, integrated example sentences, manual difficulty, an evidence dashboard, simplified Home and navigation, immersive mobile practice and a larger metadata-indexed audio cache. Existing synchronization, Azure pronunciation, startup recovery and the 言 icon are retained. Deploy the new SQL migration before synchronizing v0.6.0; see SETUP.md.
 
 Android launcher metadata updates separately from application files. Keep the existing installation and site storage while Chrome refreshes the icon. See [Chrome's manifest update guidance](https://web.dev/articles/manifest-updates).
 
@@ -12,7 +14,7 @@ Do not uninstall Kotoba, reset the application, clear site data, clear Chrome st
 
 1. Connect the phone to the internet. Close Kotoba from Android's recent apps and close every Chrome tab showing Kotoba.
 2. In Chrome's address bar, open `chrome://serviceworker-internals/`. Find the entry whose **Scope** is exactly `https://komaromigergo123-gif.github.io/Kotoba/`. Tap **Stop** if it is running, then **Unregister** for that entry only. This unregisters executable application code; it does not delete IndexedDB, sign-in storage or pending synchronization state.
-3. Open [Kotoba recovery](https://komaromigergo123-gif.github.io/Kotoba/recover.html) in the same Chrome profile. Tap **Update application files** and wait for Home to open. Check **Settings > Kotoba v0.6.0**, then reopen the existing installed app.
+3. Open [Kotoba recovery](https://komaromigergo123-gif.github.io/Kotoba/recover.html) in the same Chrome profile. Tap **Update application files** and wait for Home to open. Check **Settings > Kotoba v0.6.1**, then reopen the existing installed app.
 4. If recovery still appears, expand **Technical details** and report its startup stage and error. Keep the existing storage. The original device failure needs this evidence if it survives the application-file repair.
 
 An old worker can intercept even the recovery-page navigation, so the worker-only unregister step is needed for an affected v0.5.2 installation. In v0.5.3, recovery is excluded from the SPA navigation fallback. The repair button reinstalls the scoped worker using a fresh script URL so Workbox replenishes missing assets even if no newer release exists. It does not delete caches belonging to other applications or touch learning/authentication storage.

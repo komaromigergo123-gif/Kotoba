@@ -1,3 +1,4 @@
+import { reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
 import { undoGuard, sealLearning } from '../practice/undo';
 import { now, uid, type Attempt, type Session, type Word } from '../domain/models';
@@ -272,6 +273,10 @@ export async function syncLearning(packId: string) {
   await transaction(async () => {
     const { learning, words } = await context(packId);
     if (learning) {
+      const sessions = await db.sessions.where('status').equals('active').toArray();
+      const repaired = reconcileHistoricalReviews(sessions, [learning]);
+      const changed = repaired.filter((s, i) => s !== sessions[i]);
+      if (changed.length) await db.sessions.bulkPut(changed);
       const before = structuredClone(learning);
       await sync(learning, words);
       await sealLearning(packId, before);

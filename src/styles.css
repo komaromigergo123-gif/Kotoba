@@ -2637,15 +2637,6 @@ details > summary {
 body {
   min-height: 100dvh;
 }
-.sync-indicator {
-  text-align: right;
-  font-size: 12px;
-  color: var(--muted);
-  margin-bottom: 8px;
-}
-.sync-indicator:empty {
-  display: none;
-}
 .sidebar {
   padding-top: max(16px, env(safe-area-inset-top, 0px));
 }
@@ -2806,7 +2797,6 @@ progress {
     --mobile-content-bottom: max(20px, env(safe-area-inset-bottom, 0px));
   }
   .immersive-learning .sidebar,
-  .immersive-learning .sync-indicator,
   .immersive-learning .global-quick-add {
     display: none;
   }

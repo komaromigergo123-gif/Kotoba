@@ -12,15 +12,22 @@ const owner = '11111111-1111-4111-8111-111111111111';
 const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
+const v061 = process.argv.includes('--v061-only');
 const roots = {
   '0.5.1': path.resolve(process.env.KOTOBA_UPGRADE_051 || 'artifacts/upgrade/v051/dist'),
   '0.5.2': path.resolve(process.env.KOTOBA_UPGRADE_052 || 'artifacts/upgrade/v052/dist'),
   '0.5.3': path.resolve('artifacts/upgrade/v053/dist'),
+  '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
-for (const root of Object.values(roots)) await readFile(path.join(root, 'sw.js'));
-const releaseOnly = process.argv.includes('--v060-only');
-let version = releaseOnly ? '0.5.3' : '0.5.1';
+for (const root of Object.values(roots).filter((root) =>
+  v061 ? [roots['0.6.0'], roots['0.6.1']].includes(root) : root !== roots['0.6.1'],
+))
+  await readFile(path.join(root, 'sw.js'));
+const releaseOnly = v061 || process.argv.includes('--v060-only');
+const fromRelease = v061 ? '0.6.0' : '0.5.3';
+const toRelease = v061 ? '0.6.1' : '0.6.0';
+let version = releaseOnly ? fromRelease : '0.5.1';
 let blocked = '';
 const requests = [];
 const server = http.createServer(async (req, res) => {
@@ -142,10 +149,42 @@ try {
   await expect(
     page.getByRole('button', { name: 'Add starter collection', exact: true }),
   ).toHaveCount(0);
-  await page
-    .locator('.exercise-card')
-    .filter({ has: page.getByRole('heading', { name: 'Meaning recall', exact: true }) })
-    .click();
+  if (v061) {
+    await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const db = open.result,
+              tx = db.transaction('settings', 'readwrite'),
+              store = tx.objectStore('settings');
+            const get = store.get('user');
+            get.onsuccess = () =>
+              store.put({
+                ...get.result,
+                config: {
+                  ...get.result.config,
+                  adaptive: false,
+                  exercises: ['ja-en-type'],
+                  count: 10,
+                },
+              });
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+    );
+    await page.reload();
+  }
+  if (v061) await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
+  else
+    await page
+      .locator('.exercise-card')
+      .filter({ has: page.getByRole('heading', { name: 'Meaning recall', exact: true }) })
+      .click();
   await page
     .getByRole('textbox', { name: 'Your answer', exact: true })
     .fill('synthetic incorrect response');
@@ -187,16 +226,35 @@ try {
     { owner },
   );
   await page.evaluate(
-    () =>
+    (v061) =>
       new Promise((resolve, reject) => {
-        const open = indexedDB.open('kotoba-audio', 10);
-        open.onupgradeneeded = () =>
+        const open = indexedDB.open('kotoba-audio', v061 ? 20 : 10);
+        open.onupgradeneeded = () => {
           open.result
             .createObjectStore('recordings', { keyPath: 'key' })
             .createIndex('used', 'used');
+          if (v061) {
+            open.result
+              .createObjectStore('entries', { keyPath: 'key' })
+              .createIndex('used', 'used');
+            open.result.createObjectStore('accounting', { keyPath: 'key' });
+          }
+        };
         open.onsuccess = () => {
           const db = open.result,
-            tx = db.transaction('recordings', 'readwrite');
+            tx = db.transaction(
+              v061 ? ['recordings', 'entries', 'accounting'] : ['recordings'],
+              'readwrite',
+            );
+          if (v061) {
+            tx.objectStore('entries').put({ key: 'synthetic-preserved-audio', bytes: 8, used: 1 });
+            tx.objectStore('accounting').put({
+              key: 'state',
+              bytes: 8,
+              count: 1,
+              limit: 524288000,
+            });
+          }
           tx.objectStore('recordings').put({
             key: 'synthetic-preserved-audio',
             bytes: 8,
@@ -210,6 +268,7 @@ try {
           tx.onerror = () => reject(tx.error);
         };
       }),
+    v061,
   );
   const before = await snapshot(page);
   assert.equal(before.words.length, 60);
@@ -365,8 +424,8 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
-    await expect(page.getByText('Kotoba v0.5.3', { exact: true })).toBeVisible();
-    version = '0.6.0';
+    await expect(page.getByText('Kotoba v' + fromRelease, { exact: true })).toBeVisible();
+    version = toRelease;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
     await expect
       .poll(() =>
@@ -380,19 +439,19 @@ try {
     // after the actual new worker finishes so its update button targets that worker.
     await page.reload();
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
-    await expect(page.getByText('Kotoba v0.6.0', { exact: true })).toBeVisible();
+    await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByText('Kotoba v0.6.0', { exact: true })).toBeVisible();
+    await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     await context.setOffline(false);
     await checkpoint(
-      'Populated installed v0.5.3 upgraded to v0.6.0 online/offline with credentials, pending sync, interrupted learning and v1 audio intact',
+      `Populated installed v${fromRelease} upgraded to v${toRelease} online/offline with credentials, pending sync, interrupted learning and cached audio intact`,
     );
     // Failed asset loading remains recoverable after the new schema opens.
     await removeAsset(page, '/assets/index-');
@@ -405,10 +464,16 @@ try {
     await page.getByRole('button', { name: 'Update application files', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
-    await checkpoint('v0.6.0 missing-asset startup recovers without resetting upgraded data');
+    await checkpoint(
+      `v${toRelease} missing-asset startup recovers without resetting upgraded data`,
+    );
   }
   await writeFile(
-    releaseOnly ? 'artifacts/upgrade/results-v060.json' : 'artifacts/upgrade/results.json',
+    v061
+      ? 'artifacts/upgrade/results-v061.json'
+      : releaseOnly
+        ? 'artifacts/upgrade/results-v060.json'
+        : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

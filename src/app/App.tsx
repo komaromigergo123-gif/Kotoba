@@ -1,5 +1,5 @@
 import { QuickCapture } from '../capture/QuickCapture';
-import { SyncStatus } from '../sync/SyncSettings';
+import { SyncAttention } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
 import { speech } from '../pronunciation/speech';
 import { lazy, Suspense, useEffect, useRef } from 'react';
@@ -99,12 +99,10 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.6.0</div>
+        <div className="sidebar-bottom">v0.6.1</div>
       </aside>
       <main className="main">
-        <div className="sync-indicator">
-          <SyncStatus />
-        </div>
+        <SyncAttention />
         {ready && <QuickCapture />}
         {ready ? (
           <Suspense fallback={<p>Opening page…</p>}>

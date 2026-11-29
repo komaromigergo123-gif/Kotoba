@@ -13,6 +13,8 @@ export function useSessionAudio(session: Session, selectedId: string) {
   const pending = useRef<Promise<unknown>>(Promise.resolve());
   const startedKeys = useRef(new Set<string>());
   const q = session.questions[session.index];
+  // Cleanup belongs to the question even when it has no eligible primary shortcut.
+  useEffect(() => () => speech.cancelMatching(`${q.id}:`), [q.id]);
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const canPlay = (id: string, kind: AudioKind) => audioEligibility(latest.current, q, id, kind);
   function play(text: string, id: string, kind: AudioKind, onEnd?: () => void) {
@@ -41,10 +43,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
   }
   const primaryTarget =
     q.exercise === 'matching' ? q.targets.find((w) => w.id === selectedId) : q.targets[0];
-  usePrimaryAudio(
-    primaryTarget && canPlay(primaryTarget.id, 'word') ? `${session.id}:${q.id}` : '',
-    primary,
-  );
+  usePrimaryAudio(primaryTarget && canPlay(primaryTarget.id, 'word') ? `${q.id}:` : '', primary);
   const revealed =
     !!session.feedback ||
     !!session.mentalRevealedIds?.includes(q.id) ||
