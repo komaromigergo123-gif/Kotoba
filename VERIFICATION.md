@@ -264,3 +264,11 @@ Final verification: npm.cmd test passed 221 tests (one optional benchmark skippe
 - The new official-exam journey passed preparation unlock, hidden reveals, save/resume, incomplete zero-credit submission, a fully correct completion, learned status and retake availability.
 - The local PostgreSQL regression verifies format-7 official metadata and rejection of v6 writes after upgrade. Existing migration, owner isolation and revision checks remain.
 - Older broad browser suites still contain selectors for the previous advanced Practice menu. They have not been validated for v0.7.0 and require further adaptation before the complete browser suite can pass. Physical devices, live synchronization, live neural audio and Pages deployment were not verified.
+
+## v0.7.1 focused hotfix verification
+
+The keyboard-sensitive layout combined a dynamic viewport minimum height, growing question area and bottom-aligned form. Competing input focus calls also ran on question change and after advancement. Mobile sessions now use content flow and explicit form spacing. Touch focus is user-initiated, submission blurs the input, and new questions reset mobile scroll position. Desktop focus prevents automatic scrolling.
+
+The final unit suite passed 225 tests with two opt-in benchmarks skipped. The production TypeScript/Vite/PWA build passed. Eight touch-browser journeys exercised meaning recall, Japanese production, reading recall and sentence completion at 360px and 412px widths, shrinking from 844px to 430px and restoring height around typing, Enter submission, feedback and reveal. Input position stayed stable within 2px. Additional browser checks passed native IME composition safety, matching reveal/undo, protected assessment skipping and the existing official-exam journey. Matching reveals use normal feedback and continuation while ordinary checked pairs retain automatic advancement.
+
+These are emulated touch and viewport-resize checks in silent headless Chromium. They do not establish physical Android keyboard, audible playback or live-service behavior. No additional migration is required. Existing v0.7.0 broad browser-suite limitations remain outside this focused hotfix.

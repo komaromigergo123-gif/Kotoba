@@ -101,7 +101,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   async function showReading() {
     if (readingTarget && !busy) {
       await run(() => revealReading(s.id, q.id, readingTarget.id));
-      input.current?.focus();
+      if (!matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true });
     }
   }
   useEffect(() => {
@@ -109,7 +109,10 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     setLeft('');
     setMatchFlash(undefined);
     started.current = performance.now();
-    input.current?.focus();
+    // A new question owns its scroll position. Touch keyboards open on explicit input taps.
+    if (matchMedia('(max-width: 640px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
+    if (!feedback && !matchMedia('(pointer: coarse)').matches)
+      input.current?.focus({ preventScroll: true });
   }, [q.id]);
   useEffect(() => {
     if (!matchFlash) return;
@@ -133,6 +136,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   ) {
     if (lock.current || feedback) return;
     speech.cancel();
+    input.current?.blur();
     lock.current = true;
     setBusy(true);
     await audio.settled();
@@ -165,7 +169,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     setLeft('');
     setBusy(false);
     lock.current = false;
-    input.current?.focus();
   }
   useEffect(() => {
     if (
@@ -232,7 +235,10 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           ? () => void showReading()
           : undefined,
       skip:
-        available && !mentalRevealed && !['mental', 'introduction'].includes(exercise.render)
+        available &&
+        (assessment || deferred) &&
+        !mentalRevealed &&
+        !['mental', 'introduction'].includes(exercise.render)
           ? () => void submit('', nextTarget?.id, 'skipped')
           : undefined,
       ...Object.fromEntries(
@@ -750,6 +756,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               variant="ghost"
               disabled={busy || !nextTarget}
               onClick={() => submit('', nextTarget?.id, 'skipped')}
+              hidden={!assessment && !deferred}
             >
               <SkipForward size={16} />
               Skip{exercise.render === 'matching' ? ' a pair' : ''}

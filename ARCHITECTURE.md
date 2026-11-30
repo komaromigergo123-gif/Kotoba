@@ -1,3 +1,9 @@
+## v0.7.1 exercise layout and answer controls
+
+The shared mobile session removes the 100dvh minimum height, flex growth and bottom-pushed answer form that redistributed space when the keyboard resized the viewport. Question content remains in document flow. Mobile input/form spacing is explicit, and long content scrolls naturally. One question-change effect owns scroll reset and desktop focus with preventScroll. Touch inputs require an explicit tap. Submission blurs before saving feedback, and advancing no longer adds a competing focus call.
+
+Ordinary Skip dispatch and UI are disabled. Reveal uses the existing revealed attempt representation and shared feedback. Matching reveals retain feedback until continuation, while normal pair checking remains automatic. Protected assessment skip behavior is unchanged. No data or protocol migration is required.
+
 # Kotoba v0.7.0
 
 Packs progress through Introduction, Preparation and Final exam. Existing guided groups and learning evidence remain available. Preparation awards four 25-point milestones per word for checked recognition or recall, independent meaning recall, Japanese production, and successful meaning/production recall in two separate sessions. Self-assessments are shown separately. There are no waiting periods or decay. Manual difficulty prioritizes incomplete words.

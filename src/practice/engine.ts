@@ -620,7 +620,11 @@ export async function submitAnswer(
       planned: questions.reduce((n, x) => n + x.targets.length, 0),
     };
     await db.sessions.put(nextSession);
-    if (q.exercise === 'matching' || q.exercise === 'mental' || q.exercise === 'introduction')
+    if (
+      (q.exercise === 'matching' && options.result !== 'revealed') ||
+      q.exercise === 'mental' ||
+      q.exercise === 'introduction'
+    )
       await advanceSaved(nextSession);
     await sealSession(nextSession);
     return attempt;

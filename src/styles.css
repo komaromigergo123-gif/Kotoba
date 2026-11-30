@@ -2854,7 +2854,7 @@ progress {
     padding-top: max(12px, env(safe-area-inset-top, 0px));
   }
   .practice-active {
-    min-height: calc(100dvh - 48px - env(safe-area-inset-bottom, 0px));
+    min-height: 0;
     display: flex;
     flex-direction: column;
   }
@@ -2880,7 +2880,7 @@ progress {
     font-size: 12px;
   }
   .question-area {
-    flex: 1;
+    flex: none;
     padding: 16px 12px;
     margin-top: 16px;
     min-height: 0;
@@ -3010,7 +3010,7 @@ progress::-moz-progress-bar {
   }
   .question-area > .recall-answer,
   .question-area > .answer-form {
-    margin-top: auto;
+    margin-top: 20px;
   }
 }
 
@@ -3023,4 +3023,17 @@ progress::-moz-progress-bar {
   .practice-top .eyebrow { display: none; }
   .practice-top { gap: 8px; flex-wrap: wrap; }
   .practice-top h2 { font-size: 18px; margin: 0; }
+}
+
+/* Keep touch exercises in document flow as the visual viewport changes. */
+@media (max-width: 640px) {
+  .practice-active .question-area { flex: none; margin-top: 12px; padding: 12px 6px; }
+  .practice-active .question-prompt { min-height: 0; margin: 12px 0; }
+  .practice-active .question-area > .answer-form,
+  .practice-active .question-area > .recall-answer { margin: 20px auto 16px; }
+  .practice-active .answer-form { width: 100%; flex-wrap: wrap; gap: 12px; }
+  .practice-active .answer-form .japanese-input { flex-basis: 100%; }
+  .practice-active .answer-form > .btn { width: 100%; min-height: 44px; }
+  .practice-active input { scroll-margin-block: 16px; }
+  .practice-active .question-area > .muted { margin-bottom: 16px; }
 }

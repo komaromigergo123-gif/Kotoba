@@ -1,3 +1,9 @@
+# Kotoba v0.7.1
+
+Mobile exercises use content-sized flow with consistent instruction/input spacing. Tap a touch input to open the keyboard. Submission dismisses it, feedback keeps it dismissed, and a new question resets mobile scroll position. Desktop typing retains focus without automatic scrolling.
+
+Ordinary and guided practice use Reveal answer for unanswered questions. Reveals remain unsuccessful evidence with no preparation credit and retain corrective/missed-word eligibility. Matching reveals pause for feedback and continuation. Protected assessments retain Skip without answer disclosure. Existing skip/reveal history, synchronization protocol, database and audio cache formats are preserved. This hotfix requires no additional SQL migration.
+
 # Kotoba v0.7.0
 
 Packs progress through Introduction, Preparation and Final exam. Existing guided groups and learning evidence remain available. Preparation awards four 25-point milestones per word for checked recognition or recall, independent meaning recall, Japanese production, and successful meaning/production recall in two separate sessions. Self-assessments are shown separately. There are no waiting periods or decay. Manual difficulty prioritizes incomplete words.
