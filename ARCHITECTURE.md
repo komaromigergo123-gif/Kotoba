@@ -1,3 +1,9 @@
+## v0.7.2 desktop composition
+
+App owns one page-workspace wrapper inside the available main region, with a route data attribute for page-specific desktop widths. The main region itself remains full width beside the responsive sidebar, avoiding the previous 1800px cap that shifted wide screens left. Desktop rules are scoped to min-width: 1000px and leave mobile exercise flow and safe-area behavior intact. Content grows in document flow; feedback never triggers viewport-based recentering. Long prompts wrap; matching keeps fixed 88px rows with independently scrollable Japanese/meaning text and reserved audio space.
+
+Settings uses two explicit column wrappers (display: contents below the desktop breakpoint), so expanding a section cannot rebalance unrelated controls into another column. Statistics uses named knowledge/encounter sections in a desktop grid; mobile retains DOM reading order. Shared ActiveSession styling covers ordinary practice, preparation and protected exams without changes to the engine, scoring, question snapshots or audio eligibility.
+
 ## v0.7.1 exercise layout and answer controls
 
 The shared mobile session removes the 100dvh minimum height, flex growth and bottom-pushed answer form that redistributed space when the keyboard resized the viewport. Question content remains in document flow. Mobile input/form spacing is explicit, and long content scrolls naturally. One question-change effect owns scroll reset and desktop focus with preventScroll. Touch inputs require an explicit tap. Submission blurs before saving feedback, and advancing no longer adds a competing focus call.

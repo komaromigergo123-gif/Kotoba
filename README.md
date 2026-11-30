@@ -1,3 +1,9 @@
+# Kotoba v0.7.2
+
+Desktop pages now center within the workspace beside navigation, with separate widths for Home (880px), Practice setup (680px), active learning (1040px), Vocabulary (1600px), Packs/Statistics (1320px) and Settings (1160px). Desktop learning uses larger Japanese prompts, readable meanings and examples, comfortable answers and stable matching cards. Statistics places knowledge and encounter charts side by side; Settings keeps configuration in two stable columns.
+
+Desktop composition starts at 1000px. Existing mobile navigation, safe areas, input/keyboard flow and matching dimensions remain in place. This release adds no dependencies or migrations and preserves learning, scoring, synchronization, pronunciation and stored data.
+
 # Kotoba v0.7.1
 
 Mobile exercises use content-sized flow with consistent instruction/input spacing. Tap a touch input to open the keyboard. Submission dismisses it, feedback keeps it dismissed, and a new question resets mobile scroll position. Desktop typing retains focus without automatic scrolling.

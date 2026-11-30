@@ -5,7 +5,8 @@ import { defaultConfig } from '../src/domain/models';
 
 test('official exam resumes, scores incomplete work, and preserves pack preparation', async ({
   page,
-}) => {
+}, info) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
   const fixture = refinementFixture();
   fixture.words = fixture.words.slice(0, 2);
   fixture.attempts = [];
@@ -96,8 +97,11 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   );
   await page.goto('/packs');
   await expect(page.getByRole('button', { name: 'Take final exam', exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath('pack-preparation-1280.png'), fullPage: true });
   await page.getByRole('button', { name: 'Take final exam', exact: true }).click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
+  await page.setViewportSize({ width: 2560, height: 1440 });
+  await page.screenshot({ path: info.outputPath('official-exam-2560.png') });
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs');

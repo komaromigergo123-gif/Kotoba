@@ -134,7 +134,7 @@ export function StatisticsPage() {
           </small>
         </div>
       </div>
-      <section className="panel stack">
+      <section className="panel stack knowledge-panel">
         <h2>Current vocabulary knowledge</h2>
         {dashboard.distribution.map(({ label, count }) => (
           <div className="distribution-row" key={label}>
@@ -192,7 +192,7 @@ export function StatisticsPage() {
           </section>
         ))}
       </div>
-      <section className="panel stack">
+      <section className="panel stack encounters-panel">
         <h2>Vocabulary encountered over time</h2>
         <p>
           Distinct vocabulary with a recorded practice attempt in the selected period, accumulated

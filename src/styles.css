@@ -3015,25 +3015,405 @@ progress::-moz-progress-bar {
 }
 
 /* Separate audio touch target, centered with 14px icon clearance. */
-.match-audio { right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; }
-.match-audio .pronunciation-button { width: 44px; height: 44px; }
-.match-item .match-card { padding-right: 50px; }
+.match-audio {
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+}
+.match-audio .pronunciation-button {
+  width: 44px;
+  height: 44px;
+}
+.match-item .match-card {
+  padding-right: 50px;
+}
 
 @media (max-width: 640px) {
-  .practice-top .eyebrow { display: none; }
-  .practice-top { gap: 8px; flex-wrap: wrap; }
-  .practice-top h2 { font-size: 18px; margin: 0; }
+  .practice-top .eyebrow {
+    display: none;
+  }
+  .practice-top {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .practice-top h2 {
+    font-size: 18px;
+    margin: 0;
+  }
 }
 
 /* Keep touch exercises in document flow as the visual viewport changes. */
 @media (max-width: 640px) {
-  .practice-active .question-area { flex: none; margin-top: 12px; padding: 12px 6px; }
-  .practice-active .question-prompt { min-height: 0; margin: 12px 0; }
+  .practice-active .question-area {
+    flex: none;
+    margin-top: 12px;
+    padding: 12px 6px;
+  }
+  .practice-active .question-prompt {
+    min-height: 0;
+    margin: 12px 0;
+  }
   .practice-active .question-area > .answer-form,
-  .practice-active .question-area > .recall-answer { margin: 20px auto 16px; }
-  .practice-active .answer-form { width: 100%; flex-wrap: wrap; gap: 12px; }
-  .practice-active .answer-form .japanese-input { flex-basis: 100%; }
-  .practice-active .answer-form > .btn { width: 100%; min-height: 44px; }
-  .practice-active input { scroll-margin-block: 16px; }
-  .practice-active .question-area > .muted { margin-bottom: 16px; }
+  .practice-active .question-area > .recall-answer {
+    margin: 20px auto 16px;
+  }
+  .practice-active .answer-form {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .practice-active .answer-form .japanese-input {
+    flex-basis: 100%;
+  }
+  .practice-active .answer-form > .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .practice-active input {
+    scroll-margin-block: 16px;
+  }
+  .practice-active .question-area > .muted {
+    margin-bottom: 16px;
+  }
+}
+
+.settings-column {
+  display: contents;
+}
+
+/* v0.7.2 desktop composition. Keep touch/keyboard layouts below 1000px intact. */
+@media (min-width: 1000px) {
+  .main {
+    max-width: none;
+    padding: clamp(32px, 4vh, 56px) 36px 48px;
+  }
+  .page-workspace {
+    width: 100%;
+    max-width: var(--page-width, 1240px);
+    margin-inline: auto;
+  }
+  .main[data-page='home'] {
+    --page-width: 880px;
+  }
+  .main[data-page='practice'] {
+    --page-width: 680px;
+  }
+  .main[data-page='vocabulary'] {
+    --page-width: 1600px;
+  }
+  .main[data-page='packs'] {
+    --page-width: 1320px;
+  }
+  .main[data-page='statistics'] {
+    --page-width: 1320px;
+  }
+  .main[data-page='settings'] {
+    --page-width: 1160px;
+  }
+  .main:has(.practice-active, .guided-learning) {
+    --page-width: 1040px;
+  }
+  .main[data-page='home'] .page-workspace,
+  .main[data-page='practice']:has(.practice-config) .page-workspace {
+    padding-top: clamp(16px, 12vh - 64px, 112px);
+  }
+  .sidebar {
+    padding-top: 32px;
+  }
+  .sidebar nav {
+    margin-top: 40px;
+    gap: 8px;
+  }
+  .sidebar nav a {
+    min-height: 48px;
+  }
+  .page-heading {
+    margin-bottom: 28px;
+  }
+  .btn {
+    min-height: 44px;
+    font-size: 14px;
+    padding: 11px 18px;
+  }
+  .panel {
+    padding: 26px;
+  }
+  .panel h2 {
+    font-size: 19px;
+  }
+  .home-actions {
+    padding: 30px;
+  }
+  .home-actions p {
+    font-size: 15px;
+  }
+  .home-quick-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .home-quick-actions > .btn {
+    min-height: 60px;
+    font-size: 16px;
+  }
+  .practice-config {
+    display: block;
+  }
+  .config-options {
+    gap: 24px;
+    padding: 32px;
+  }
+  .config-options .check-line {
+    font-size: 14px;
+    min-height: 36px;
+  }
+  .config-options > .btn {
+    min-height: 52px;
+  }
+  .config-options .field > span,
+  .config-options legend {
+    font-size: 14px;
+  }
+  .packs-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+    align-items: start;
+  }
+  .pack-card {
+    gap: 16px;
+  }
+  .pack-card p {
+    min-height: 0;
+  }
+  .pack-card > .stack {
+    gap: 12px;
+    font-size: 14px;
+  }
+  .pack-card .wide {
+    min-height: 48px;
+  }
+  .pack-top {
+    margin-bottom: 0;
+  }
+  .settings-grid {
+    align-items: start;
+    gap: 24px;
+    margin-top: 24px;
+  }
+  .settings-column {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    min-width: 0;
+  }
+  .settings-grid .field {
+    max-width: 420px;
+  }
+  .settings-column > .panel {
+    width: 100%;
+  }
+  .main[data-page='statistics'] .page-workspace {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  .main[data-page='statistics'] .page-workspace > * {
+    grid-column: 1 / -1;
+    margin-block: 0;
+  }
+  .main[data-page='statistics'] .knowledge-panel {
+    grid-column: 1;
+    grid-row: 4;
+  }
+  .main[data-page='statistics'] .encounters-panel {
+    grid-column: 2;
+    grid-row: 4;
+  }
+  .main[data-page='statistics'] .skill-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .main[data-page='statistics'] .skill-grid strong {
+    font-size: 28px;
+  }
+  .chart {
+    height: 270px;
+    margin-top: 8px;
+  }
+  .metrics-grid > div > span,
+  .metrics-grid small {
+    font-size: 13px;
+  }
+  .table-panel {
+    padding: 0;
+  }
+  .main[data-page='vocabulary'] table {
+    table-layout: fixed;
+  }
+  .main[data-page='vocabulary'] th {
+    white-space: normal;
+  }
+  .main[data-page='vocabulary'] th:first-child {
+    width: 48px;
+  }
+  .main[data-page='vocabulary'] th:nth-child(2) {
+    width: 22%;
+  }
+  .main[data-page='vocabulary'] th:nth-child(3) {
+    width: 27%;
+  }
+  .main[data-page='vocabulary'] th:last-child {
+    width: 184px;
+  }
+  td {
+    padding-block: 18px;
+    overflow-wrap: anywhere;
+  }
+  .word-link {
+    white-space: normal;
+    font-size: 24px;
+  }
+  th {
+    font-size: 12px;
+  }
+  .filters select {
+    font-size: 14px;
+    max-width: 240px;
+  }
+  .toolbar .search {
+    max-width: 640px;
+  }
+  .practice-active {
+    max-width: 1040px;
+  }
+  .practice-top {
+    margin-bottom: 20px;
+    align-items: flex-start;
+  }
+  .practice-top h2 {
+    font-size: 26px;
+  }
+  .progress-caption {
+    font-size: 13px;
+  }
+  .question-area,
+  .guided-learning .question-area {
+    margin-top: clamp(24px, 7vh - 24px, 72px);
+    padding: 28px 32px;
+    min-height: 400px;
+  }
+  .question-prompt,
+  .learning-word {
+    font-size: clamp(72px, 5vw, 96px);
+    line-height: 1.45;
+    min-height: 140px;
+    margin: 20px 0 16px;
+  }
+  .question-prompt.english-prompt {
+    font-size: 44px;
+    min-height: 0;
+  }
+  .question-prompt.contextual-prompt,
+  .question-prompt:has(mark),
+  .question-prompt:has(.pronunciation-button[aria-label='Pronounce sentence']) {
+    font-size: 38px;
+    line-height: 1.8;
+    min-height: 0;
+  }
+  .question-area > .answer-form {
+    margin: 24px auto;
+    max-width: 700px;
+  }
+  .answer-form input:not([type='checkbox']) {
+    min-height: 60px;
+    font-size: 24px;
+  }
+  .question-area .btn {
+    min-height: 48px;
+  }
+  .answer-options {
+    max-width: 840px;
+    margin: 24px auto;
+  }
+  .answer-card {
+    min-height: 88px;
+    font-size: 21px;
+  }
+  .question-actions {
+    margin-top: 24px;
+  }
+  .feedback {
+    margin-top: 20px;
+    padding: 28px;
+  }
+  .vocabulary-feedback .learning-meaning,
+  .feedback .vocabulary-feedback .learning-meaning {
+    font-size: 34px;
+  }
+  .vocabulary-feedback .learning-reading,
+  .feedback .vocabulary-feedback .learning-reading {
+    font-size: 32px;
+  }
+  .vocabulary-feedback .learning-sentence {
+    font-size: 28px;
+  }
+  .vocabulary-feedback .sentence-translation {
+    font-size: 19px;
+  }
+  .matching-board {
+    max-width: 920px;
+    gap: 24px;
+    margin-top: 24px;
+  }
+  .matching-board > div {
+    gap: 12px;
+  }
+  .match-card {
+    height: 88px;
+    min-height: 88px;
+    padding: 14px 18px;
+    font-size: 20px;
+  }
+  .match-meaning {
+    line-height: 1.45;
+  }
+  .matching-board .japanese-card > span[lang='ja'] {
+    font-size: 32px;
+    line-height: 1.5;
+  }
+  .match-item .match-card {
+    padding-right: 60px;
+  }
+  .match-audio {
+    right: 8px;
+  }
+  .matching-undo {
+    width: 150px;
+  }
+  .matching-undo .btn {
+    white-space: nowrap;
+  }
+  .recall-answer > .btn {
+    align-self: center;
+  }
+  .word-detail > .inline {
+    justify-content: center;
+  }
+  .question-area > .word-detail .learning-reading {
+    font-size: 48px;
+  }
+  .guided-learning .practice-active {
+    width: 100%;
+  }
+  .guided-learning .question-area .panel {
+    max-width: 840px;
+  }
+}
+@media (min-width: 1000px) and (max-width: 1399px) {
+  .packs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .question-area,
+  .guided-learning .question-area {
+    padding-inline: 16px;
+  }
 }

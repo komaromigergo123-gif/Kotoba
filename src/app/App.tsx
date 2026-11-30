@@ -100,26 +100,28 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.7.1</div>
+        <div className="sidebar-bottom">v0.7.2</div>
       </aside>
-      <main className="main">
+      <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>
         <SyncAttention />
         {ready && <QuickCapture />}
         {ready ? (
           <Suspense fallback={<p>Opening page…</p>}>
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/practice" element={<PracticePage />} />
-              <Route path="/vocabulary" element={<VocabularyPage />} />
-              <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
-              <Route path="/packs" element={<PacksPage />} />
-              <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
-              <Route path="/packs/:packId/overview" element={<LearningOverviewPage />} />
-              <Route path="/statistics" element={<StatisticsPage />} />
-              <Route path="/history" element={<Navigate to="/statistics" replace />} />
-              <Route path="/settings" element={<SettingsPage />} />
-              <Route path="*" element={<HomePage />} />
-            </Routes>
+            <div className="page-workspace">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/practice" element={<PracticePage />} />
+                <Route path="/vocabulary" element={<VocabularyPage />} />
+                <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
+                <Route path="/packs" element={<PacksPage />} />
+                <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
+                <Route path="/packs/:packId/overview" element={<LearningOverviewPage />} />
+                <Route path="/statistics" element={<StatisticsPage />} />
+                <Route path="/history" element={<Navigate to="/statistics" replace />} />
+                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="*" element={<HomePage />} />
+              </Routes>
+            </div>
           </Suspense>
         ) : (
           <p>Opening your vocabulary…</p>
