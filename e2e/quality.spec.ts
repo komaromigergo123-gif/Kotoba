@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { defaultConfig, type ExerciseId, type Session, type Settings } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';

@@ -38,10 +38,50 @@ export function SettingsPage() {
       <div className="page-heading">
         <h1>Settings</h1>
       </div>
-      <p className="muted">Kotoba v0.6.3</p>
+      <p className="muted">Kotoba v0.7.0</p>
       <div className="settings-grid">
         <SyncSettings />
         <PackSettings />
+        <section className="panel stack">
+          <h2>Practice preferences</h2>
+          <Field label="Session length">
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={settings.config.count}
+              onChange={(e) =>
+                void run(() =>
+                  db.settings.update('user', {
+                    config: {
+                      ...settings.config,
+                      count: Math.max(1, Math.min(100, Number(e.target.value) || 20)),
+                    },
+                  }),
+                )
+              }
+            />
+          </Field>
+          <Field label="Learning objective">
+            <select
+              value={settings.config.objective ?? 'balanced'}
+              onChange={(e) =>
+                void run(() =>
+                  db.settings.update('user', {
+                    config: {
+                      ...settings.config,
+                      objective: e.target.value as typeof settings.config.objective,
+                    },
+                  }),
+                )
+              }
+            >
+              <option value="balanced">Balanced</option>
+              <option value="comprehension">Comprehension</option>
+              <option value="production">Production</option>
+            </select>
+          </Field>
+        </section>
         <ChatGPTSettings />
         <InstallSettings />
         <PronunciationSettings />

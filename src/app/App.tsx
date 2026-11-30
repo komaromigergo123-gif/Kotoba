@@ -100,7 +100,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.6.3</div>
+        <div className="sidebar-bottom">v0.7.0</div>
       </aside>
       <main className="main">
         <SyncAttention />

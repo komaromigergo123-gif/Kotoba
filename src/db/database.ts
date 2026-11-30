@@ -82,6 +82,7 @@ export class KotobaDB extends Dexie {
     // A schema barrier closes older same-origin tabs before optional v0.6 fields
     // can be edited by a parser that does not preserve them. No records change.
     this.version(7).stores({});
+    this.version(8).stores({});
   }
 }
 export const db = new KotobaDB();

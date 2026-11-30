@@ -481,6 +481,7 @@ export const backupSchema = z.object({
     z.literal(4),
     z.literal(5),
     z.literal(6),
+    z.literal(7),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -499,7 +500,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 6 as const,
+      version: 7 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -532,6 +533,8 @@ export function validateBackup(input: unknown) {
   }
   if (new Set(b.metadata.map((r) => r.key)).size !== b.metadata.length)
     throw new Error('Duplicate metadata keys.');
+  if (b.version < 7 && b.sessions.some((s) => s.officialExam))
+    throw new Error('Official pack exams require backup version 7.');
   if (b.version < 5 && (b.undoCheckpoints.length || b.corrections.length))
     throw new Error('Undo records require backup version 5.');
   if (

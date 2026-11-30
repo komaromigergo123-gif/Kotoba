@@ -1,4 +1,4 @@
-import { test, expect, chromium, type Page } from '@playwright/test';
+import { test, expect, chromium, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
@@ -245,7 +245,7 @@ for (const width of [360, 390, 412, 430])
     await page.getByRole('button', { name: /Mark .* as difficult/ }).click();
     await page.getByRole('button', { name: /Partially knew/ }).click();
     await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
-    await page.getByRole('button', { name: 'Exit', exact: true }).click();
+    await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await expect(page.getByRole('navigation')).toBeVisible();
     await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(6);
     await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
@@ -260,7 +260,7 @@ for (const width of [360, 390, 412, 430])
     await page.setViewportSize({ width, height: 430 });
     await noOverflow(page);
     await page.setViewportSize({ width, height: 844 });
-    await page.getByRole('button', { name: 'Exit', exact: true }).click();
+    await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await page.getByRole('link', { name: 'Statistics', exact: true }).click();
     await expect(page.getByText('1 manually marked · counted once')).toBeVisible();
     await noOverflow(page);
@@ -293,7 +293,7 @@ test('typed, choice and matching exercises remain usable at Android width', asyn
 });
 test('installed standalone practice exits to normal navigation at target widths', async ({}, info) => {
   const context = await chromium.launchPersistentContext(info.outputPath('synthetic-pwa'), {
-    channel: 'chrome',
+    channel: 'chrome', args: ['--mute-audio'],
     headless: true,
     viewport: { width: 390, height: 844 },
     isMobile: true,
@@ -319,7 +319,7 @@ test('installed standalone practice exits to normal navigation at target widths'
       await noOverflow(app);
       if (width === 390)
         await app.screenshot({ path: 'artifacts/v060-active-390.png', fullPage: true });
-      await app.getByRole('button', { name: 'Exit', exact: true }).click();
+      await app.getByRole('button', { name: 'Save & exit', exact: true }).click();
       await expect(app.getByRole('navigation')).toBeVisible();
     }
   } finally {

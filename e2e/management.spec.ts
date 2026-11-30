@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import Papa from 'papaparse';
 import { readFile } from 'node:fs/promises';
 import type { Word, Session, Attempt, Example } from '../src/domain/models';

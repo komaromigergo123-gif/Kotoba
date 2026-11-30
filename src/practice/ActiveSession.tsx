@@ -269,7 +269,14 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
       });
       return;
     }
-    if (confirm('Finish this session and see your results?')) void run(() => finishSession(s.id));
+    if (
+      confirm(
+        exam
+          ? 'Submit this exam? Unanswered questions receive no credit. An incomplete final exam cannot complete the pack or improve its official best score.'
+          : 'Finish this session and see your results? Unanswered practice questions do not count as incorrect.',
+      )
+    )
+      void run(() => finishSession(s.id));
   }
   const nextTarget = q.targets.find((w) => !s.resolved.includes(w.id));
   return (
@@ -299,7 +306,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           {!s.guided && (
             <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
               <LogOut size={17} />
-              Exit
+              Save & exit
             </Button>
           )}
           {(!s.guided || s.guided.phase === 'difficult') && (
@@ -759,20 +766,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           </div>
         )}
       </section>
-      {!s.guided && (
-        <div className="session-options">
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={() => {
-              if (confirm('Abandon this session? Submitted answers remain in your history.'))
-                void run(() => finishSession(s.id, 'abandoned'));
-            }}
-          >
-            Abandon session
-          </Button>
-        </div>
-      )}
       {exercise.render !== 'matching' && (
         <p className="keyboard-note">
           {exercise.render === 'typing'

@@ -1,4 +1,4 @@
-﻿import { test, expect } from '@playwright/test';
+﻿import { test, expect } from './fixtures';
 import { writeFile } from 'node:fs/promises';
 test('5,000-word / 50,000-attempt fixture remains paginated and searchable', async ({
   page,

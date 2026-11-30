@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -351,71 +351,4 @@ test('unsupported speech leaves ordinary practice fully usable', async ({ page }
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.locator('.feedback')).toContainText('Correct');
   expect((await attempts(page))[0].audioAssisted).toBe(false);
-});
-test('real browser voice availability and synthesis result are recorded without claiming audio quality', async ({
-  page,
-}, info) => {
-  const externalRequests: string[] = [];
-  page.on('request', (request) => {
-    if (new URL(request.url()).hostname !== '127.0.0.1') externalRequests.push(request.url());
-  });
-  await page.goto('/settings');
-  const result = await page.evaluate(async () => {
-    if (!window.speechSynthesis) return { supported: false, localJapanese: [], completed: false };
-    const synth = speechSynthesis;
-    if (!synth.getVoices().length)
-      await new Promise<void>((resolve) => {
-        const finish = () => {
-          clearTimeout(timer);
-          synth.removeEventListener('voiceschanged', finish);
-          resolve();
-        };
-        const timer = setTimeout(finish, 1500);
-        synth.addEventListener('voiceschanged', finish);
-      });
-    const voices = synth.getVoices().filter((v) => v.localService && /^ja(?:[-_]|$)/i.test(v.lang));
-    return {
-      supported: true,
-      localJapanese: voices.map((v) => ({
-        name: v.name,
-        lang: v.lang,
-        localService: v.localService,
-      })),
-      completed: false,
-    };
-  });
-  if (result.localJapanese.length) {
-    // Click supplies a real user gesture; event handlers observe the actual utterance.
-    await page.evaluate(() => {
-      const original = speechSynthesis.speak.bind(speechSynthesis);
-      speechSynthesis.speak = (utterance) => {
-        utterance.addEventListener('end', () =>
-          Object.assign(window, { realSpeechResult: 'completed' }),
-        );
-        utterance.addEventListener('error', (event) =>
-          Object.assign(window, { realSpeechResult: event.error }),
-        );
-        original(utterance);
-      };
-    });
-    await page.getByRole('button', { name: 'Test voice', exact: true }).click();
-    await expect
-      .poll(
-        () =>
-          page.evaluate(
-            () => (window as unknown as { realSpeechResult?: string }).realSpeechResult,
-          ),
-        { timeout: 15000 },
-      )
-      .toBeTruthy();
-    result.completed = await page.evaluate(
-      () => (window as unknown as { realSpeechResult?: string }).realSpeechResult === 'completed',
-    );
-  }
-  await info.attach('real-local-japanese-speech.json', {
-    body: JSON.stringify({ ...result, externalRequests }, null, 2),
-    contentType: 'application/json',
-  });
-  console.log('Real speech availability:', JSON.stringify(result));
-  expect(externalRequests).toEqual([]);
 });

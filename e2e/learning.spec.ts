@@ -1,4 +1,4 @@
-﻿import { test, expect, type Page } from '@playwright/test';
+﻿import { test, expect, type Page } from './fixtures';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
   return page.evaluate(

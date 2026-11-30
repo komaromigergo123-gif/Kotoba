@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
 async function rows<T>(page: Page, table: string): Promise<T[]> {

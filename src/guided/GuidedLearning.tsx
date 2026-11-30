@@ -214,7 +214,7 @@ export function GuidedLearningPage() {
                     });
                   }}
                 >
-                  Save & finish for now
+                  Save & exit
                 </Button>
                 {group.phase !== 'complete' && (
                   <Button
@@ -232,7 +232,7 @@ export function GuidedLearningPage() {
                         });
                     }}
                   >
-                    Finish group early
+                    Finish session
                   </Button>
                 )}
               </div>

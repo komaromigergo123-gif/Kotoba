@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Page } from './fixtures';
 
 async function checkNavigation(page: Page, safeBottom: number) {
   const nav = page.getByRole('navigation', { name: 'Main navigation' });

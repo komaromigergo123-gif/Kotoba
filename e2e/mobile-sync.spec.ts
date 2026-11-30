@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/transfer/files';
@@ -355,7 +355,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       )
       .toBe(2);
     await pc.getByRole('button', { name: /New to me/ }).click();
-    await pc.getByRole('button', { name: 'Finish group early', exact: true }).click();
+    await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
     await pc.getByRole('button', { name: 'Quick practice', exact: true }).click();

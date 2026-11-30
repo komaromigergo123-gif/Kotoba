@@ -1,3 +1,4 @@
+import { PackProgress } from '../progression/PackProgress';
 import { recentPacks } from '../guided/activity';
 import { currentGroup, recoverLearning } from '../guided/lifecycle';
 import { openQuickCapture } from '../capture/QuickCapture';
@@ -128,7 +129,23 @@ export function PacksPage() {
                     </span>
                   )}
                 </div>
+                <PackProgress
+                  packId={p.id}
+                  words={members}
+                  attempts={attempts}
+                  sessions={sessions}
+                  config={settings.config}
+                  introduced={progress.introduced === members.length}
+                  launch={(operation) => {
+                    setBusyPack(p.id);
+                    void run(async () => {
+                      const session = await operation();
+                      navigate('/practice?session=' + encodeURIComponent(session.id));
+                    }).finally(() => setBusyPack(undefined));
+                  }}
+                />
                 <Button
+                  hidden={progress.introduced === members.length && members.length > 0}
                   disabled={!members.length || busyPack === p.id}
                   onClick={() => {
                     setBusyPack(p.id);
@@ -157,7 +174,7 @@ export function PacksPage() {
                     }).finally(() => setBusyPack(undefined));
                   }}
                 >
-                  {action}
+                  {progress.introduced ? 'Continue introduction' : 'Start learning'}
                 </Button>
                 <Button
                   variant="ghost"

@@ -15,7 +15,6 @@ export const actionIds = [
   'audio',
   'undo',
   'skip',
-  'quickAdd',
   ...numbered('choice', 4),
   ...numbered('left', 6),
   ...numbered('right', 6),
@@ -36,7 +35,6 @@ export const defaultShortcuts: Shortcuts = {
   audio: ['Alt+KeyP'],
   undo: ['Ctrl+KeyZ'],
   skip: [],
-  quickAdd: [],
   ...Object.fromEntries(numbered('choice', 4).map((a, i) => [a, [`Digit${i + 1}`]])),
   ...Object.fromEntries(numbered('left', 6).map((a, i) => [a, [`Digit${i + 1}`]])),
   ...Object.fromEntries(
@@ -57,7 +55,6 @@ export const actionLabel = (action: string) =>
     audio: 'Play pronunciation',
     undo: 'Undo last answer',
     skip: 'Skip question',
-    quickAdd: 'Quick add vocabulary',
   })[action] ??
   action.replace(
     /^(choice|left|right)(\d)$/,
@@ -93,22 +90,13 @@ export function reservedBinding(key: string) {
 }
 // Only simultaneous contexts conflict. Reveal, typing, ratings and feedback are exclusive.
 const contexts = [
-  ['reveal', 'skip', 'reading', 'audio', 'undo', 'quickAdd'],
-  ['submit', 'skip', 'reading', 'audio', 'undo', 'quickAdd'],
-  ['next', 'audio', 'undo', 'quickAdd'],
-  ['unknown', 'partial', 'known', 'audio', 'undo', 'quickAdd'],
-  ['study', 'alreadyKnown', 'audio', 'undo', 'quickAdd'],
-  [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'undo', 'quickAdd'],
-  [
-    ...numbered('left', 6),
-    ...numbered('right', 6),
-    'skip',
-    'reveal',
-    'reading',
-    'audio',
-    'undo',
-    'quickAdd',
-  ],
+  ['reveal', 'skip', 'reading', 'audio', 'undo'],
+  ['submit', 'skip', 'reading', 'audio', 'undo'],
+  ['next', 'audio', 'undo'],
+  ['unknown', 'partial', 'known', 'audio', 'undo'],
+  ['study', 'alreadyKnown', 'audio', 'undo'],
+  [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'undo'],
+  [...numbered('left', 6), ...numbered('right', 6), 'skip', 'reveal', 'reading', 'audio', 'undo'],
 ];
 export function shortcutConflicts(settings: Shortcuts) {
   const conflicts = new Set<string>();

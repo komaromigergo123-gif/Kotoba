@@ -20,6 +20,7 @@ beforeAll(async () => {
     grant execute on function auth.uid(), auth.jwt() to authenticated, anon;`);
   await pg.exec(readFileSync('supabase/migrations/202611290001_mobile_sync.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202611290002_learning_v060.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/202611300001_progression_v070.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -113,4 +114,31 @@ it('reserves server quotas atomically and denies anonymous quota requests', asyn
   await expect(pg.exec('select public.reserve_japanese_audio(1)')).rejects.toThrow(
     'Account required',
   );
+});
+
+it('preserves official exam snapshots and rejects v6 clients after protocol upgrade', async () => {
+  await asUser(other);
+  const row = await pg.query<{ revision: number }>(
+    'select revision from public.learning_snapshots where user_id = auth.uid()',
+  );
+  const revision = Number(row.rows[0]?.revision ?? 0);
+  const snapshot = {
+    format: 'kotoba',
+    version: 7,
+    sessions: [{ id: 'exam', officialExam: { packId: 'p', contents: 'snapshot' } }],
+  };
+  await pg.query('select public.save_learning_snapshot_v7($1,$2::jsonb)', [
+    revision,
+    JSON.stringify(snapshot),
+  ]);
+  await expect(
+    pg.query('select public.save_learning_snapshot_v6($1,$2::jsonb)', [
+      revision + 1,
+      JSON.stringify({ ...snapshot, version: 6 }),
+    ]),
+  ).rejects.toThrow(/Update Kotoba/);
+  const saved = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots where user_id = auth.uid()',
+  );
+  expect(saved.rows[0].snapshot).toEqual(snapshot);
 });

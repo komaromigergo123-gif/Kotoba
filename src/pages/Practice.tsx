@@ -1,14 +1,14 @@
+import { examResult } from '../progression/policy';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useEffect, useState, useMemo } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Play, Shuffle, RotateCcw } from 'lucide-react';
+import { Play, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty } from '../components/ui';
 import { SelfAssessmentSummary, ObjectiveBreakdown } from '../components/PracticeMetrics';
-import { db } from '../db/database';
 import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
 import { startSession, missedPractice } from '../practice/engine';
@@ -23,9 +23,8 @@ import {
 import { ActiveSession } from '../practice/ActiveSession';
 import { AssessmentComparison } from '../components/AssessmentComparison';
 import { assessmentPreset } from '../practice/assessmentPolicy';
-import { PracticePoolSummary } from '../components/PracticePoolSummary';
 export function PracticePage() {
-  const { sessions, settings, packs, attempts, run, notify } = useApp();
+  const { sessions, settings, packs, attempts, run } = useApp();
   const [params, setParams] = useSearchParams();
   const [config, setConfig] = useState<Config>(() =>
     params.get('pack')
@@ -37,6 +36,7 @@ export function PracticePage() {
         }
       : settings.config,
   );
+  const [activity, setActivity] = useState('mixed');
   const [busy, setBusy] = useState(false);
   const session =
     sessions.find((s) => s.id === params.get('session')) ??
@@ -75,14 +75,31 @@ export function PracticePage() {
       <Results
         session={session}
         attempts={attempts.filter((a) => a.sessionId === session.id)}
-        onRepeat={() => launch(session.config)}
+        onRepeat={async () => {
+          const next = await startSession(session.config, false, session.officialExam);
+          setParams({ session: next.id });
+        }}
         onMissed={() => {
-          void launch(
-            missedPractice(
+          void launch({
+            ...missedPractice(
               attempts.filter((a) => a.sessionId === session.id),
               settings.config,
             ),
-          );
+            wordIds: session.questions.flatMap((q) =>
+              q.targets
+                .filter(
+                  (w) =>
+                    !attempts.some(
+                      (a) =>
+                        a.sessionId === session.id &&
+                        a.questionId === q.id &&
+                        a.vocabularyId === w.id &&
+                        a.result === 'correct',
+                    ),
+                )
+                .map((w) => w.id),
+            ),
+          });
         }}
         onConfigure={() => setParams({})}
       />
@@ -94,7 +111,14 @@ export function PracticePage() {
       </div>
       <div className="practice-config">
         <section className="panel config-options">
-          <h2>Practice preferences</h2>
+          <Field label="Activity">
+            <select value={activity} onChange={(e) => setActivity(e.target.value)}>
+              <option value="mixed">Mixed practice</option>
+              <option value="difficult">Difficult words</option>
+              <option value="exam">Exam</option>
+              <option value="specific">Specific exercise</option>
+            </select>
+          </Field>
           <fieldset>
             <legend>Vocabulary packs</legend>
             <p className="muted">Leave all unchecked to use your whole collection.</p>
@@ -116,376 +140,59 @@ export function PracticePage() {
               </label>
             ))}
           </fieldset>
-          <Field label="Learning objective">
-            <select
-              value={config.objective ?? 'balanced'}
-              onChange={(e) =>
-                setConfig({ ...config, objective: e.target.value as Config['objective'] })
-              }
-            >
-              <option value="balanced">Balanced</option>
-              <option value="comprehension">Comprehension</option>
-              <option value="production">Production</option>
-            </select>
-          </Field>
-          <Field label="Question count">
-            <input
-              type="number"
-              min={1}
-              max={500}
-              disabled={config.unlimited}
-              value={config.count}
-              onChange={(e) =>
-                setConfig({
-                  ...config,
-                  count: Math.max(1, Math.min(500, Number(e.target.value) || 1)),
-                })
-              }
-            />
-          </Field>
-          <Button
-            className="wide"
-            disabled={busy || !config.exercises.length}
-            onClick={() => run(() => launch(config))}
-          >
-            <Play size={17} />
-            {busy ? 'Preparing…' : 'Start practice'}
-          </Button>
-          <PracticePoolSummary config={config} />
-          <details className="advanced-options">
-            <summary>Advanced practice settings</summary>
-
-            <Field label="Knowledge assessment focus">
+          {activity === 'specific' && (
+            <Field label="Exercise">
               <select
-                value=""
-                onChange={(e) => {
-                  if (e.target.value)
-                    setConfig(
-                      assessmentPreset(
-                        config,
-                        e.target.value.replace('self-', ''),
-                        e.target.value.startsWith('self-'),
-                      ),
-                    );
-                }}
-              >
-                <option value="">Choose an optional assessment…</option>
-                <option value="meaning">Meaning recall</option>
-                <option value="reading">Reading recall</option>
-                <option value="production">Japanese production</option>
-                <option value="receptive">Mixed receptive knowledge</option>
-                <option value="balanced">Balanced knowledge</option>
-                <option value="self-meaning">Self-assessed meaning recall</option>
-                <option value="self-production">Self-assessed Japanese recall</option>
-                <option value="self-reading">Self-assessed reading recall</option>
-              </select>
-            </Field>
-            <Field label="Session type">
-              <select
-                value={config.mode ?? 'practice'}
+                value={config.exercises[0]}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    mode: e.target.value as Config['mode'],
-                    unlimited: false,
-                    feedbackMode: e.target.value === 'assessment' ? 'deferred' : 'immediate',
+                    exercises: [e.target.value as Config['exercises'][number]],
                   })
                 }
               >
-                <option value="practice">Practice</option>
-                <option value="exam">Custom exam</option>
-                <option value="assessment">Knowledge assessment</option>
+                {exercises
+                  .filter((e) => e.id !== 'introduction')
+                  .map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
               </select>
             </Field>
-
-            <Field label="Retrieval interaction">
-              <select
-                value={config.retrieval ?? 'mixed'}
-                onChange={(e) =>
-                  setConfig({ ...config, retrieval: e.target.value as Config['retrieval'] })
-                }
-              >
-                <option value="mixed">Typed and mental recall</option>
-                <option value="typed">Typed recall</option>
-                <option value="mental">Mental or spoken recall · self-assessed</option>
-              </select>
-            </Field>
-            <Field label="Mental recall direction (manual sessions)">
-              <select
-                value={config.mentalDirection ?? 'meaning'}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    mentalDirection: e.target.value as Config['mentalDirection'],
-                  })
-                }
-              >
-                <option value="meaning">Japanese → meaning</option>
-                <option value="production">English → Japanese</option>
-                <option value="reading">Written Japanese → reading</option>
-              </select>
-            </Field>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={!!config.adaptive}
-                disabled={config.mode === 'assessment'}
-                onChange={(e) => setConfig({ ...config, adaptive: e.target.checked })}
-              />
-              Choose exercises adaptively
-            </label>
-            <p className="muted">
-              Adaptive practice introduces unfamiliar words, then targets weak skills. Manual
-              checkboxes give direct control. These are configurable engineering heuristics.
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                setConfig(
-                  assessmentPreset(
-                    config,
-                    config.objective === 'production'
-                      ? 'production'
-                      : config.objective === 'comprehension'
-                        ? 'receptive'
-                        : 'balanced',
-                  ),
-                )
-              }
-            >
-              Recall assessment preset
-            </Button>
-            {config.mode !== 'practice' && (
-              <>
-                <Field label="Feedback timing">
-                  <select
-                    value={config.feedbackMode ?? 'immediate'}
-                    onChange={(e) =>
-                      setConfig({
-                        ...config,
-                        feedbackMode: e.target.value as Config['feedbackMode'],
-                      })
-                    }
-                  >
-                    <option value="immediate">Immediate feedback</option>
-                    <option value="deferred">After finishing</option>
-                  </select>
-                </Field>
-                <p className="muted">
-                  Assessments sample distinct words and disable reveals, retries and furigana. The
-                  selected exercises define the measured skills.
-                </p>
-              </>
-            )}
-            <Field label="Word selection">
-              <select
-                value={config.selection}
-                onChange={(e) =>
-                  setConfig({ ...config, selection: e.target.value as Config['selection'] })
-                }
-              >
-                <option value="mixed">Mixed</option>
-                <option value="random">Random</option>
-                <option value="unpracticed">Unpracticed words</option>
-                <option value="weak">Weak words · repeated difficulties</option>
-                <option value="familiar">Familiar vocabulary</option>
-                <option value="unfamiliar">New or marked unfamiliar</option>
-              </select>
-            </Field>
-            <Field label="New vocabulary in mixed practice">
-              <select
-                value={config.mixedNew ?? 'balanced'}
-                onChange={(e) =>
-                  setConfig({ ...config, mixedNew: e.target.value as Config['mixedNew'] })
-                }
-              >
-                <option value="balanced">Balanced</option>
-                <option value="less">More practiced vocabulary first</option>
-                <option value="more">More new vocabulary first</option>
-              </select>
-            </Field>
-
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={config.unlimited}
-                disabled={config.mode === 'assessment'}
-                onChange={(e) => setConfig({ ...config, unlimited: e.target.checked })}
-              />
-              Unlimited · finish whenever you like
-            </label>
-            <Field label="Reading display">
-              <select
-                value={config.readingDisplay ?? 'introductions'}
-                disabled={config.mode === 'assessment'}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    readingDisplay: e.target.value as Config['readingDisplay'],
-                  })
-                }
-              >
-                <option value="hidden">Hidden until requested</option>
-                <option value="introductions">Show during new-word introductions only</option>
-                <option value="always">Always show where appropriate</option>
-              </select>
-            </Field>
-            <Field label="Sentence completion context">
-              <select
-                value={config.contextualVariant ?? 'translation'}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    contextualVariant: e.target.value as Config['contextualVariant'],
-                  })
-                }
-              >
-                <option value="translation">Japanese with authored English translation</option>
-                <option value="japanese-only">Japanese only · use disambiguated sentences</option>
-              </select>
-            </Field>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={config.acceptKana}
-                onChange={(e) => setConfig({ ...config, acceptKana: e.target.checked })}
-              />
-              Accept kana in Japanese recall
-            </label>
-            <label className="check-line">
-              <input
-                type="checkbox"
-                checked={config.timer}
-                onChange={(e) => setConfig({ ...config, timer: e.target.checked })}
-              />
-              Show elapsed timer
-            </label>
-            <Field label="Automatic advance after correct answers">
-              <select
-                value={config.autoAdvanceMs ?? 0}
-                onChange={(e) => setConfig({ ...config, autoAdvanceMs: Number(e.target.value) })}
-              >
-                <option value={0}>Off · Enter or Space to continue</option>
-                <option value={1000}>After 1 second</option>
-                <option value={2000}>After 2 seconds</option>
-                <option value={4000}>After 4 seconds</option>
-              </select>
-            </Field>
-            <Field label="Intervening questions before a retry">
-              <input
-                type="number"
-                min={2}
-                max={20}
-                value={config.retryGap ?? 3}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    retryGap: Math.max(2, Math.min(20, Number(e.target.value) || 3)),
-                  })
-                }
-              />
-            </Field>
-            <Field label="Maximum corrective retries per word">
-              <input
-                type="number"
-                min={0}
-                max={3}
-                value={config.maxRetries ?? 1}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    maxRetries: Math.max(0, Math.min(3, Number(e.target.value) || 0)),
-                  })
-                }
-              />
-            </Field>
-          </details>
-          {error && (
-            <p className="error" role="alert">
-              {error}
-            </p>
           )}
-
+          {error && <p role="alert">{error}</p>}
           <Button
-            variant="secondary"
-            disabled={busy || !config.exercises.length || config.mode !== 'practice'}
+            disabled={busy}
             onClick={() =>
-              run(async () => {
-                await db.settings.update('user', {
-                  config: {
-                    ...config,
-                    wordIds: undefined,
-                    weakSkill: undefined,
-                    preferredExercises: undefined,
-                    preferredRecallDirections: undefined,
-                  },
-                });
-                notify('Quick Practice preferences saved.');
-              })
+              run(() =>
+                launch(
+                  activity === 'exam'
+                    ? { ...assessmentPreset(config, 'balanced'), count: 20, wordIds: undefined }
+                    : {
+                        ...config,
+                        mode: 'practice',
+                        count: settings.config.count,
+                        unlimited: false,
+                        wordIds: undefined,
+                        weakSkill: undefined,
+                        preferredExercises: undefined,
+                        retrieval: 'typed',
+                        selection: activity === 'difficult' ? 'weak' : 'mixed',
+                        adaptive: activity !== 'specific',
+                        exercises:
+                          activity === 'specific'
+                            ? [config.exercises[0]]
+                            : ['ja-en-type', 'en-ja-type', 'ja-en-choice', 'reading'],
+                      },
+                ),
+              )
             }
           >
-            Save as Quick Practice preferences
+            <Play size={17} />
+            {busy ? 'Preparing…' : 'Start'}
           </Button>
-          <small>
-            A matching target counts as one question. Delayed follow-ups increase the displayed
-            question total; pair retries add attempts.
-          </small>
         </section>
-        <details className="panel exercise-options">
-          <summary>Choose exercises manually</summary>
-          <div className="section-heading">
-            <h2>Your exercises</h2>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                setConfig({
-                  ...config,
-                  adaptive: false,
-                  assessmentKind: 'objective',
-                  exercises: exercises.filter((e) => e.id !== 'introduction').map((e) => e.id),
-                })
-              }
-            >
-              <Shuffle size={16} />
-              Select all
-            </Button>
-          </div>
-          <div className="config-exercises">
-            {exercises
-              .filter((e) => e.id !== 'introduction')
-              .map((e) => (
-                <label
-                  className={`config-exercise ${config.exercises.includes(e.id) ? 'chosen' : ''}`}
-                  key={e.id}
-                >
-                  <input
-                    type="checkbox"
-                    checked={config.exercises.includes(e.id)}
-                    onChange={(event) => {
-                      const selected = event.target.checked
-                        ? [...config.exercises, e.id]
-                        : config.exercises.filter((id) => id !== e.id);
-                      setConfig({
-                        ...config,
-                        adaptive: false,
-                        assessmentKind:
-                          selected.length === 1 && selected[0] === 'mental'
-                            ? 'self-assessed'
-                            : 'objective',
-                        exercises: selected,
-                      });
-                    }}
-                  />
-                  <span className="exercise-symbol">{e.symbol}</span>
-                  <div>
-                    <h3>{e.name}</h3>
-                    <p>{e.description}</p>
-                    <small>{e.skill}</small>
-                  </div>
-                </label>
-              ))}
-          </div>
-        </details>
       </div>
     </>
   );
@@ -519,6 +226,32 @@ function Results({
         </div>
         <h1>Session results</h1>
       </div>
+      {session.config.mode &&
+        session.config.mode !== 'practice' &&
+        (() => {
+          const result = examResult(session, attempts);
+          return (
+            <section className="panel">
+              <h2>{session.officialExam ? 'Final pack exam' : 'Exam'}</h2>
+              <strong>
+                {result.score.toFixed(1)}% · Grade {result.grade}
+              </strong>
+              <p>
+                {result.correct} correct · {result.incorrect} incorrect · {result.unanswered}{' '}
+                unanswered
+              </p>
+              <p>
+                {!result.complete
+                  ? 'Incomplete submission'
+                  : session.officialExam && result.score >= 90
+                    ? 'Pack learned for these contents'
+                    : 'Completed'}
+              </p>
+              <Button onClick={onMissed}>Practice missed words</Button>
+              <Button onClick={onRepeat}>Retake exam</Button>
+            </section>
+          );
+        })()}
       <div className="metrics-grid results-metrics">
         <div>
           <span>

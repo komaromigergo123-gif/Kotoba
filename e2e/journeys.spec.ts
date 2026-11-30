@@ -1,4 +1,6 @@
-import { test, expect, type Page } from '@playwright/test';
+import { generateQuestions } from '../src/practice/engine';
+import { defaultConfig } from '../src/domain/models';
+import { test, expect, type Page } from './fixtures';
 import path from 'node:path';
 import type { Session, Question } from '../src/domain/models';
 test.beforeEach(async ({ page }) => {
@@ -27,34 +29,60 @@ async function sessions(page: Page): Promise<Session[]> {
   );
 }
 async function configure(page: Page, ids: string[], count = 2) {
-  await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  for (const name of [
-    'Matching pairs',
-    'Japanese → English',
-    'English → Japanese',
-    'Meaning recall',
-    'Japanese recall',
-    'Kanji reading',
-  ]) {
-    const map: Record<string, string> = {
-      'Matching pairs': 'matching',
-      'Japanese → English': 'ja-en-choice',
-      'English → Japanese': 'en-ja-choice',
-      'Meaning recall': 'ja-en-type',
-      'Japanese recall': 'en-ja-type',
-      'Kanji reading': 'reading',
-    };
-    await page
-      .locator('.config-exercise')
-      .filter({ has: page.getByRole('heading', { name, exact: true }) })
-      .getByRole('checkbox')
-      .setChecked(ids.includes(map[name]));
-  }
-  await page.getByLabel('Choose exercises adaptively').uncheck();
-  await page.getByLabel('Question count').fill(String(count));
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  const words = await page.evaluate(
+    () =>
+      new Promise<any[]>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('words');
+          const request = tx.objectStore('words').getAll();
+          request.onsuccess = () => resolve(request.result);
+          tx.oncomplete = () => db.close();
+        };
+      }),
+  );
+  const config = {
+    ...defaultConfig,
+    adaptive: false,
+    exercises: ids as typeof defaultConfig.exercises,
+    count,
+    maxRetries: 0,
+  };
+  const questions = generateQuestions(
+    words.filter((w) => !w.archived),
+    config,
+    42,
+  );
+  const session: Session = {
+    id: 'journey-' + Date.now(),
+    config,
+    questions,
+    seed: 42,
+    status: 'active',
+    startedAt: new Date().toISOString(),
+    index: 0,
+    resolved: [],
+    hintedQuestionIds: [],
+    planned: questions.reduce((n, q) => n + q.targets.length, 0),
+  };
+  await page.evaluate(
+    (session) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('sessions', 'readwrite');
+          tx.objectStore('sessions').put(session);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    session,
+  );
+  await page.goto('/practice?session=' + session.id);
   await expect(page.locator('.question-area')).toBeVisible();
 }
 async function answerQuestion(page: Page, q: Question, resolved: string[]) {

@@ -3013,3 +3013,14 @@ progress::-moz-progress-bar {
     margin-top: auto;
   }
 }
+
+/* Separate audio touch target, centered with 14px icon clearance. */
+.match-audio { right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; }
+.match-audio .pronunciation-button { width: 44px; height: 44px; }
+.match-item .match-card { padding-right: 50px; }
+
+@media (max-width: 640px) {
+  .practice-top .eyebrow { display: none; }
+  .practice-top { gap: 8px; flex-wrap: wrap; }
+  .practice-top h2 { font-size: 18px; margin: 0; }
+}

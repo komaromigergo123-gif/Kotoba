@@ -1,4 +1,6 @@
-﻿import { db } from '../db/database';
+import { packContents, packPreparation, finalExamConfig } from '../progression/policy';
+import { introducedIds } from '../guided/policy';
+import { db } from '../db/database';
 import {
   now,
   uid,
@@ -299,7 +301,11 @@ export function generateQuestions(
   }
   return questions;
 }
-export async function startSession(input: Config, persistPreferences = false) {
+export async function startSession(
+  input: Config,
+  persistPreferences = false,
+  officialExam?: Session['officialExam'],
+) {
   let config = configSchema.parse(input);
   if (config.mode === 'assessment')
     config = {
@@ -320,6 +326,21 @@ export async function startSession(input: Config, persistPreferences = false) {
     db.attempts.toArray(),
     db.examples.toArray(),
   ]);
+  if (officialExam) {
+    const members = words.filter((w) => !w.archived && w.packIds.includes(officialExam.packId));
+    const learning = await db.packLearning.get(officialExam.packId);
+    const introduced = introducedIds(learning);
+    if (
+      !members.length ||
+      members.some((w) => !introduced.has(w.id)) ||
+      packPreparation(members, attempts).ready !== members.length ||
+      packContents(members) !== officialExam.contents
+    )
+      throw new Error(
+        'Introduce and fully prepare every current word before taking the final exam.',
+      );
+    config = finalExamConfig(config, officialExam.packId, members);
+  }
   const pool = selectPool(words, attempts, config);
   const seed = Math.floor(Math.random() * 2 ** 31);
   const questions = generateQuestions(pool, config, seed, undefined, {
@@ -329,6 +350,7 @@ export async function startSession(input: Config, persistPreferences = false) {
   });
   const session: Session = {
     id: uid(),
+    officialExam,
     config,
     seed,
     startedAt: now(),

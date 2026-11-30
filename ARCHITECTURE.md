@@ -1,3 +1,13 @@
+# Kotoba v0.7.0
+
+Packs progress through Introduction, Preparation and Final exam. Existing guided groups and learning evidence remain available. Preparation awards four 25-point milestones per word for checked recognition or recall, independent meaning recall, Japanese production, and successful meaning/production recall in two separate sessions. Self-assessments are shown separately. There are no waiting periods or decay. Manual difficulty prioritizes incomplete words.
+
+Continue practice targets up to 20 incomplete words and their missing recall direction. Every introduced, fully prepared active word unlocks a final objective exam. Each word receives one independent retrieval question with equal scoring weight. Deferred feedback, saved snapshots and interrupted sessions use the existing assessment engine. Unanswered targets score zero. Only fully answered completed official exams contribute to latest/best scores and learned status, requiring at least 90%. Grades use the unrounded score, S ≥95, A ≥90, B ≥80, C ≥70, D ≥60, otherwise F. Word edits or membership changes distinguish historical results through saved contents fingerprints.
+
+Practice offers Mixed practice, Difficult words, Exam and Specific exercise with collection/pack scope. Ordinary exams are unrestricted and contribute valid evidence without official pack completion. Session length and objective are persistent Settings preferences. Save & exit preserves progress. Finish session concludes submitted work with confirmation. Global Quick add and its shortcut are removed. Pack and Vocabulary creation remain available.
+
+Deployment requires applying `supabase/migrations/202611300001_progression_v070.sql` in the existing project SQL Editor after the two prior migrations, or using the existing linked `supabase db push` workflow. Back up unsynchronized devices, apply SQL, build and update all clients in place, then retry sync. Database version 8 preserves records while rejecting older local clients. Backup format 7 reads formats 1–7. The new save_learning_snapshot_v7 RPC retains owner/revision locking and blocks older writers once format 7 is stored. No live project changes are performed by development tests.
+
 # Architecture · v0.6.3
 
 Kotoba is a local-first React/strict TypeScript browser application. Vite builds local assets; a Node static launcher binds only to http://127.0.0.1:4173 and fails on occupied ports. Local operation remains independent of cloud setup. Optional Supabase Auth/Postgres revision synchronization and an authenticated Azure speech proxy are added in v0.5.0; there is no telemetry or scheduling system. Explicit AI pack generation currently uses the reviewed prompt/import fallback.

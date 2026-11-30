@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { WordForm } from '../components/WordForm';
 import { now, uid, wordSchema, type Word } from '../domain/models';
-import { useShortcuts, useShortcutLabel } from '../practice/shortcuts';
 import { captureCandidates, saveCapture } from './service';
 import { savePracticeWord } from '../practice/editing';
 import { useLocation } from 'react-router-dom';
@@ -43,7 +41,6 @@ export function QuickCapture() {
   const first = useRef<HTMLInputElement>(null);
   const readingInput = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
-  const key = useShortcutLabel();
   const launch = (packId?: string) => {
     if (protectedPractice) return;
     speech.cancel();
@@ -64,7 +61,6 @@ export function QuickCapture() {
   useEffect(() => {
     if (open) first.current?.focus();
   }, [open, formKey]);
-  useShortcuts({ quickAdd: !open && !protectedPractice ? () => launch() : undefined });
   async function save(word: Word, more: boolean, existingId?: string) {
     const result = await saveCapture(word, pack, newPack, existingId);
     notify(existingId ? 'Existing entry added to pack.' : 'Word saved.');
@@ -92,10 +88,6 @@ export function QuickCapture() {
   if (protectedPractice) return null;
   return (
     <>
-      <Button variant="ghost" className="global-quick-add" onClick={() => launch()}>
-        <Plus size={17} />
-        Quick add{key('quickAdd') && <kbd>{key('quickAdd')}</kbd>}
-      </Button>
       <Dialog open={open} onOpenChange={setOpen} title="Quick add vocabulary">
         {edit ? (
           <WordForm word={edit} save={savePracticeWord} onClose={() => setEdit(undefined)} />

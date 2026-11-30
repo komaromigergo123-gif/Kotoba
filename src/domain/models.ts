@@ -248,6 +248,7 @@ export const sessionSchema = z.object({
       phase: z.enum(['practice', 'check', 'difficult']),
     })
     .optional(),
+  officialExam: z.object({ packId: z.string(), contents: z.string() }).optional(),
   config: configSchema,
   seed: z.number(),
   startedAt: z.iso.datetime(),
@@ -311,6 +312,7 @@ export const settingsSchema = z.object({
     })
     .optional(),
   pronunciation: pronunciationSchema.optional(),
+  officialExam: z.object({ packId: z.string(), contents: z.string() }).optional(),
   config: configSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;
