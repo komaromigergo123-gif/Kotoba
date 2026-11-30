@@ -53,10 +53,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
         Optional library placement · {Math.min(index + 1, words.length)} / {words.length} selected
         words
       </p>
-      <details>
-        <summary>About familiarity</summary>
-        <p>Familiarity is self-report after reveal, separate from checked recall.</p>
-      </details>
+      <small>Familiarity is self-reported, separate from checked recall.</small>
       {word ? (
         <div className="stack">
           <h2 className="question-prompt" lang="ja">

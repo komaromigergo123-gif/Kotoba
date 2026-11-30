@@ -1,0 +1,103 @@
+import { test, expect, type Page } from './fixtures';
+
+const sections = ['Appearance', 'Learning', 'Audio', 'Keyboard', 'Data & backups', 'Account'];
+async function contained(page: Page) {
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+  ).toBeLessThanOrEqual(1);
+  await expect(page.locator('details, summary')).toHaveCount(0);
+}
+
+test('settings categories stay readable on desktop and mobile and preserve preferences', async ({
+  page,
+}, info) => {
+  test.setTimeout(120000);
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await page.goto('/settings');
+  const nav = page.getByRole('navigation', { name: 'Settings sections' });
+  for (const width of [1280, 1920, 2560, 390]) {
+    await page.setViewportSize({
+      width,
+      height: width === 1280 ? 720 : width === 2560 ? 1440 : width === 390 ? 844 : 1080,
+    });
+    for (const name of sections) {
+      await nav.getByRole('button', { name, exact: true }).click();
+      await expect(nav.getByRole('button', { name, exact: true })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+      await contained(page);
+      if (
+        width === 1920 ||
+        (width === 1280 && name === 'Data & backups') ||
+        (width === 2560 && name === 'Learning') ||
+        (width === 390 && ['Learning', 'Data & backups'].includes(name))
+      ) {
+        await page.screenshot({
+          path: info.outputPath(`${name.replaceAll(/[^a-z]/gi, '')}-${width}.png`),
+          fullPage: true,
+        });
+      }
+    }
+  }
+  await nav.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await page.getByLabel('Theme', { exact: true }).selectOption('light');
+  await page.reload();
+  await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light');
+  await nav.getByRole('button', { name: 'Learning', exact: true }).click();
+  await page.getByLabel('Session length', { exact: true }).fill('13');
+  await page.getByLabel('Practice objective', { exact: true }).selectOption('production');
+  await page.getByLabel('Words per group', { exact: true }).selectOption('15');
+  await page.getByLabel('Reading display', { exact: true }).selectOption('hidden');
+  await page.reload();
+  await expect(page.getByLabel('Session length', { exact: true })).toHaveValue('13');
+  await expect(page.getByLabel('Words per group', { exact: true })).toHaveValue('15');
+  await expect(page.getByLabel('Practice objective', { exact: true })).toHaveValue('production');
+  await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
+  await nav.getByRole('button', { name: 'Audio', exact: true }).click();
+  await page.getByLabel('Neural Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural');
+  await page.reload();
+  await expect(page.getByLabel('Neural Japanese voice', { exact: true })).toHaveValue(
+    'ja-JP-KeitaNeural',
+  );
+  await nav.getByRole('button', { name: 'Data & backups', exact: true }).click();
+  await page.getByRole('button', { name: 'Import format', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('Required: japanese, reading, meanings');
+  await contained(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  expect((await download).suggestedFilename()).toMatch(/^kotoba-backup.*json$/);
+  expect(errors).toEqual([]);
+});
+
+test('pack preparation and evidence dialogs replace disclosures without changing learning', async ({
+  page,
+}, info) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await page.goto('/packs');
+  await page.getByRole('button', { name: 'Word preparation', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Self-ratings grant no checked credit');
+  await contained(page);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('button', { name: 'Learning overview', exact: true }).first().click();
+  await expect(page.locator('.group-overview')).toBeVisible();
+  await expect(page.locator('.group-overview li')).toHaveCount(0);
+  await page.getByRole('button', { name: 'View words', exact: true }).click();
+  await expect(page.getByRole('dialog').locator('li')).toHaveCount(10);
+  await page.screenshot({ path: info.outputPath('group-words-dialog.png') });
+  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await page.goto('/statistics');
+  await page.getByRole('button', { name: 'Other evidence', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toContainText('Assisted checked');
+  await contained(page);
+});

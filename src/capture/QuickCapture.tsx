@@ -176,8 +176,8 @@ export function QuickCapture() {
                 <input required value={newPack} onChange={(e) => setNewPack(e.target.value)} />
               </Field>
             )}
-            <details>
-              <summary>Advanced</summary>
+            <fieldset>
+              <legend>Additional fields</legend>
               <div className="stack">
                 <Field label="Accepted Japanese variants · one per line">
                   <textarea name="variants" />
@@ -206,7 +206,7 @@ export function QuickCapture() {
                   <textarea name="notes" />
                 </Field>
               </div>
-            </details>
+            </fieldset>
             {!!candidates.length && (
               <div className="stack" role="status">
                 <p>Matching written form and reading. Choose the intended sense.</p>

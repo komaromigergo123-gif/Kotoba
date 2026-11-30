@@ -213,8 +213,7 @@ test('custom submit and multiple bindings preserve spaces, IME, undo and reload'
   await expect(page.locator('.feedback-correct')).toBeVisible();
 });
 test('shortcut capture, conflicts, removals and reset persist', async ({ page }) => {
-  await page.goto('/settings');
-  await page.getByText('Customize controls', { exact: true }).click();
+  await page.goto('/settings?section=keyboard');
   const edit = page.getByRole('button', { name: 'Edit Reveal answer', exact: true });
   await edit.click();
   await edit.press('Shift+q');
@@ -232,7 +231,7 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await edit.click();
   await edit.press('Shift+q');
   await page.reload();
-  await page.getByText('Customize controls', { exact: true }).click();
+
   await expect(page.locator('.shortcut-row').first()).toContainText('Shift+Q');
   await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).click();
   await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).press('3');
@@ -430,7 +429,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
         }),
     });
   });
-  await page.goto('/settings');
+  await page.goto('/settings?section=data');
   await page.getByRole('button', { name: 'Choose backup folder', exact: true }).click();
   await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
   await page.getByLabel('Backups to retain').fill('1');
@@ -451,7 +450,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
   await page.reload();
   await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
   const second = await context.newPage();
-  await second.goto('/settings');
+  await second.goto('/settings?section=data');
   await page.evaluate(() => {
     void navigator.locks.request(
       'kotoba-backup',
@@ -517,7 +516,7 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'showDirectoryPicker');
   });
-  await page.goto('/settings');
+  await page.goto('/settings?section=data');
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   await expect(
     page.getByRole('button', { name: 'Download full backup', exact: true }),

@@ -7,6 +7,7 @@ import {
   cloneElement,
   isValidElement,
   useId,
+  useState,
   type ButtonHTMLAttributes,
   type ReactElement,
   type ReactNode,
@@ -76,6 +77,35 @@ export function Field({ label, children }: { label: string; children: ReactNode 
     <div className="field">
       <label htmlFor={id}>{label}</label>
       {control ? cloneElement(control, { id }) : children}
+    </div>
+  );
+}
+
+/** Opens secondary information without expanding the surrounding page. */
+export function ActionDialog({
+  title,
+  label = title,
+  children,
+  className,
+}: {
+  title: string;
+  label?: ReactNode;
+  children: ReactNode | (() => ReactNode);
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={cn('dialog-action', className)}>
+      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen} title={title}>
+        {open && (
+          <div className="stack action-dialog-content">
+            {typeof children === 'function' ? children() : children}
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }

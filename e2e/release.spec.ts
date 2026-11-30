@@ -154,9 +154,13 @@ test('generation validates, edits and imports approved entries with duplicate re
     }),
   );
   await page.getByRole('button', { name: 'Validate and preview response' }).click();
-  const entries = page.locator('.generation-entries details');
-  await entries.first().locator('summary').click();
+  const entries = page.locator('.generation-entries > section');
+  await entries.first().getByRole('button', { name: 'Edit entry', exact: true }).click();
   await page.getByLabel('notes · entry 1', { exact: true }).fill('Reviewed usage note');
+  await page
+    .getByRole('dialog', { name: 'Edit entry 1', exact: true })
+    .getByRole('button', { name: 'Close', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Review duplicates and import' }).click();
   const dialog = page.getByRole('dialog').last();
   await expect(dialog.getByText(/1 duplicate/)).toBeVisible();
@@ -293,7 +297,8 @@ test('typed, choice and matching exercises remain usable at Android width', asyn
 });
 test('installed standalone practice exits to normal navigation at target widths', async ({}, info) => {
   const context = await chromium.launchPersistentContext(info.outputPath('synthetic-pwa'), {
-    channel: 'chrome', args: ['--mute-audio'],
+    channel: 'chrome',
+    args: ['--mute-audio'],
     headless: true,
     viewport: { width: 390, height: 844 },
     isMobile: true,

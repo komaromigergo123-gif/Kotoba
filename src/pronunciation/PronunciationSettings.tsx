@@ -1,4 +1,3 @@
-import { useShortcutLabel } from '../practice/shortcuts';
 import { useEffect } from 'react';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
@@ -9,7 +8,6 @@ import { speech } from './speech';
 import { AudioStorage } from './AudioStorage';
 
 export function PronunciationSettings() {
-  const key = useShortcutLabel();
   const { settings, run } = useApp();
   const value = settings.pronunciation ?? defaultPronunciation;
   const state = useSpeech();
@@ -62,14 +60,10 @@ export function PronunciationSettings() {
           Enable pronunciation controls
         </label>
         {!state.supported ? (
-          <p>
-            Local browser speech is unavailable. Cached or configured neural audio remains
-            available.
-          </p>
+          <p>Local speech is unavailable. Cached or configured neural audio can still play.</p>
         ) : !state.voices.length ? (
           <p>
-            No local Japanese voice found. Cached or configured neural audio can still play. A
-            Japanese system voice provides offline fallback.
+            No local Japanese voice installed. Neural audio and cached recordings remain available.
           </p>
         ) : null}
         <Field label="Japanese voice">
@@ -111,7 +105,7 @@ export function PronunciationSettings() {
             disabled={!value.enabled}
             onChange={(e) => save({ autoWord: e.target.checked })}
           />
-          Automatically pronounce words after reveal
+          Autoplay words after reveal
         </label>
         <label className="check-line">
           <input
@@ -120,7 +114,7 @@ export function PronunciationSettings() {
             disabled={!value.enabled}
             onChange={(e) => save({ autoSentence: e.target.checked })}
           />
-          Automatically pronounce example sentences
+          Autoplay example sentences
         </label>
         {state.lastSource && (
           <p>
@@ -130,30 +124,15 @@ export function PronunciationSettings() {
         )}
         {state.fallbackReason && <p>{state.fallbackReason}</p>}
         {state.error && <p role="status">{state.error}</p>}
-        <p className="muted">
-          {key('audio') || 'The pronunciation control'} replays the current word. Synthetic speech
-          may mispronounce words or pitch accent.
-        </p>
-        <details open={value.provider === 'local' && !state.voices.length}>
-          <summary>Install a Japanese voice on Windows</summary>
-          <p>
-            Windows Settings → Time & language → Language & region → Add a language → Japanese.
-            Select Text-to-speech and install. For an existing Japanese language, open Language
-            options to download speech support. Restart Chrome afterward.
-          </p>
-          <p>
-            The initial Windows download needs an internet connection. Kotoba uses only local
-            Japanese voices exposed by your browser for fallback. Neural recordings are generated on
-            demand when configured and cached on this device for offline use.
-          </p>
+        {!state.voices.length && (
           <a
             href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"
             target="_blank"
             rel="noreferrer"
           >
-            Microsoft voice installation instructions
+            Install a local Japanese voice
           </a>
-        </details>
+        )}
       </section>
       <AudioStorage />
     </>

@@ -242,7 +242,7 @@ for (const size of [1, 5, 13, 220])
     const card = page.locator('.pack-card').filter({
       has: page.getByRole('heading', { name: `Synthetic ${size}-word pack`, exact: true }),
     });
-    await page.goto('/settings');
+    await page.goto('/settings?section=learning');
     await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
     await page.getByLabel('Recall interaction').selectOption('mental');
     await page.getByLabel('Learning objective', { exact: true }).selectOption('comprehension');
@@ -288,14 +288,15 @@ test('browser restart retains introduction and saved corrective feedback in an i
   test.setTimeout(120000);
   const profile = info.outputPath('isolated-guided-profile');
   let context = await chromium.launchPersistentContext(profile, {
-    channel: 'chrome', args: ['--mute-audio'],
+    channel: 'chrome',
+    args: ['--mute-audio'],
     headless: true,
     baseURL: 'http://127.0.0.1:4173',
   });
   try {
     let page = await context.newPage();
     await seed(page, 13, false);
-    await page.goto('/settings');
+    await page.goto('/settings?section=learning');
     await page.getByLabel('Recall interaction').selectOption('typed');
     await page.goto('/packs');
     await page
@@ -307,7 +308,8 @@ test('browser restart retains introduction and saved corrective feedback in an i
     const saved = await journey(page);
     await context.close();
     context = await chromium.launchPersistentContext(profile, {
-      channel: 'chrome', args: ['--mute-audio'],
+      channel: 'chrome',
+      args: ['--mute-audio'],
       headless: true,
       baseURL: 'http://127.0.0.1:4173',
     });
@@ -335,7 +337,8 @@ test('browser restart retains introduction and saved corrective feedback in an i
     expect(await active(page)).toEqual(s);
     await context.close();
     context = await chromium.launchPersistentContext(profile, {
-      channel: 'chrome', args: ['--mute-audio'],
+      channel: 'chrome',
+      args: ['--mute-audio'],
       headless: true,
       baseURL: 'http://127.0.0.1:4173',
     });
@@ -424,13 +427,11 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Synthetic 3-word pack', exact: true }) });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
-  await expect(
-    page.getByRole('button', { name: 'Save & exit', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   await discover(page);
   const a = await active(page);
-  await page.goto('/settings');
+  await page.goto('/settings?section=learning');
   await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
   await page.getByLabel('Words per group').selectOption('5');
   await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
@@ -441,9 +442,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await expect(page.getByLabel('Words per group')).toHaveValue('15');
   await page.goto('/packs/guided-pack/learn');
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(
-    page.getByRole('button', { name: 'Save & exit', exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'artifacts/v061-guided-actions-390.png', fullPage: true });
@@ -561,9 +560,9 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await card.getByRole('button', { name: 'Learning overview', exact: true }).click();
   await expect(page).toHaveURL(/overview$/);
   await expect(page.getByText('Learning overview', { exact: true })).toBeVisible();
-  await expect(page.locator('details.panel > summary')).toContainText('Introduction unfinished');
+  await expect(page.locator('.group-overview h2')).toContainText('Introduction unfinished');
   await page.reload();
-  await expect(page.locator('details.panel > summary')).toBeVisible();
+  await expect(page.locator('.group-overview h2')).toBeVisible();
   expect({
     journey: await journey(page),
     packs: await rows(page, 'packs'),

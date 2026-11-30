@@ -14,7 +14,7 @@ import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { dimensions, skillLabels } from '../domain/models';
 import { dimension, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
-import { Button, Field } from '../components/ui';
+import { Button, Field, ActionDialog } from '../components/ui';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { startSession } from '../practice/engine';
@@ -143,25 +143,16 @@ export function StatisticsPage() {
             <strong>{count}</strong>
           </div>
         ))}
-        <details>
-          <summary>What these counts mean</summary>
-          <p>
-            Categories are mutually exclusive and use recorded checked recall, assistance and
-            difficulty evidence. Introduction and familiarity are separate from recall. Manual
-            markings affect selection, never measured knowledge. Current knowledge uses all
-            available history; date filters apply to performance and encounter charts.
-          </p>
-        </details>
+        <p className="muted">
+          Knowledge uses all recorded evidence. Introductions and self-ratings are separate from
+          checked recall.
+        </p>
       </section>
       <h2>Performance by skill</h2>
-      <details>
-        <summary>Historical evidence scope</summary>
-        <p>
-          All packs includes retained attempts for archived and deleted vocabulary. Pack filters use
-          current vocabulary membership, including archived entries. Vocabulary counts and practice
-          always use active entries.
-        </p>
-      </details>
+      <p className="muted">
+        Performance includes retained history. Pack filters use current membership; practice uses
+        active words.
+      </p>
       <div className="skill-grid">
         {bySkill.map(({ skill, sample, summary: m }) => (
           <section className="panel stack" key={skill}>
@@ -175,15 +166,14 @@ export function StatisticsPage() {
             <p>
               {m.correct} / {m.objectiveTotal} independent initial checks
             </p>
-            <details>
-              <summary>Other evidence</summary>
+            <ActionDialog title="Other evidence">
               <SelfAssessmentSummary attempts={sample} />
               <p>
                 Assisted checked: {percent(m.assistedRate)} ({m.assistedChecked}). Corrective
                 checked: {percent(m.correctiveRate)} ({m.correctiveTotal}). These do not enter
                 independent accuracy.
               </p>
-            </details>
+            </ActionDialog>
             {weakSkills.some((s) => s.skill === skill) && (
               <Button variant="secondary" onClick={() => practice(skill)}>
                 Practice {skillLabels[skill].toLowerCase()}

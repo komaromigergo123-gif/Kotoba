@@ -1,5 +1,5 @@
 import type { Attempt, Config, Session, Word } from '../domain/models';
-import { Button } from '../components/ui';
+import { Button, ActionDialog } from '../components/ui';
 import {
   examResult,
   finalExamConfig,
@@ -96,8 +96,7 @@ export function PackProgress({
               : 'Continue practice'}
         </Button>
       )}
-      <details>
-        <summary>Word preparation</summary>
+      <ActionDialog title="Word preparation">
         <p className="muted">
           25% each for checked recognition or recall, independent meaning recall, Japanese
           production, and successful recall in two sessions. Self-ratings grant no checked credit.
@@ -115,10 +114,9 @@ export function PackProgress({
             />
           </div>
         ))}
-      </details>
+      </ActionDialog>
       {!!history.length && (
-        <details>
-          <summary>Final exam history</summary>
+        <ActionDialog title="Final exam history">
           {history.map((s) => {
             const result = examResult(s, attempts);
             return (
@@ -130,7 +128,7 @@ export function PackProgress({
               </p>
             );
           })}
-        </details>
+        </ActionDialog>
       )}
     </div>
   );

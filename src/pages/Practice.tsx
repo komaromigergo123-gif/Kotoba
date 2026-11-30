@@ -7,7 +7,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field, Empty } from '../components/ui';
+import { Button, Field, Empty, ActionDialog } from '../components/ui';
 import { SelfAssessmentSummary, ObjectiveBreakdown } from '../components/PracticeMetrics';
 import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
@@ -304,14 +304,10 @@ function Results({
       {session.config.mode === 'assessment' && (
         <AssessmentComparison session={session} attempts={attempts} />
       )}
-      <details>
-        <summary>How accuracy is calculated</summary>
-        <p>
-          Independent accuracy = unassisted initial checked successes / eligible initial checked
-          answers, including genuine incorrect answers. Retries, assistance and self-assessment are
-          reported separately.
-        </p>
-      </details>
+      <p className="muted">
+        Accuracy counts unassisted initial checks. Retries, assistance and self-assessment are
+        reported separately.
+      </p>
       <div className="skill-grid">
         {(
           [
@@ -339,14 +335,10 @@ function Results({
             );
           })}
       </div>
-      <details>
-        <summary>Attempt details</summary>
-        <p>
-          {m.initial} initial attempts · {m.corrective} corrective retries · {m.selfAssessed}{' '}
-          self-assessments · {m.overrides} manual overrides. Recognition and recall are reported
-          separately. Results describe this session, not long-term memory.
-        </p>
-      </details>
+      <p className="muted">
+        {m.initial} initial attempts · {m.corrective} retries · {m.selfAssessed} self-assessments ·{' '}
+        {m.overrides} manual overrides.
+      </p>
       <div className="panel">
         <h2>By exercise</h2>
         {exercises
@@ -427,11 +419,10 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                   ) : (
                     <p>{a.expected.join(' / ')}</p>
                   )}
-                  <details>
-                    <summary>Question</summary>
+                  <ActionDialog title="Question">
                     <p>{a.prompt}</p>
                     <p>{registry[a.exercise].name}</p>
-                  </details>
+                  </ActionDialog>
                 </td>
                 <td>{a.answer || '\u2014'}</td>
                 <td>

@@ -145,8 +145,8 @@ export function SentenceForm({
       <Field label="English translation">
         <textarea name="translation" required defaultValue={example?.translation} />
       </Field>
-      <details className="full">
-        <summary>Advanced contextual exercises</summary>
+      <fieldset className="full">
+        <legend>Contextual exercises</legend>
         <label className="check-line">
           <input
             type="checkbox"
@@ -236,7 +236,7 @@ export function SentenceForm({
             </p>
           </div>
         )}
-      </details>
+      </fieldset>
       {error && (
         <p className="error full" role="alert">
           {error}

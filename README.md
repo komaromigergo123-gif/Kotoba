@@ -1,6 +1,8 @@
 # Kotoba v0.7.2
 
-Desktop pages now center within the workspace beside navigation, with separate widths for Home (880px), Practice setup (680px), active learning (1040px), Vocabulary (1600px), Packs/Statistics (1320px) and Settings (1160px). Desktop learning uses larger Japanese prompts, readable meanings and examples, comfortable answers and stable matching cards. Statistics places knowledge and encounter charts side by side; Settings keeps configuration in two stable columns.
+Settings now has Appearance, Learning, Audio, Keyboard, Data & backups and Account categories, with larger desktop controls and a compact mobile category grid. Related cards stay together, descriptions are shorter, and expandable disclosures are removed throughout the app. Essential evidence, history and entry editing use named dialogs. Existing preferences, learning and data formats are preserved.
+
+Desktop pages now center within the workspace beside navigation, with separate widths for Home (880px), Practice setup (680px), active learning (1040px), Vocabulary (1600px), Packs/Statistics (1320px) and Settings (1520px). Desktop learning uses larger Japanese prompts, readable meanings and examples, comfortable answers and stable matching cards. Statistics places knowledge and encounter charts side by side; Settings groups configuration by category.
 
 Desktop composition starts at 1000px. Existing mobile navigation, safe areas, input/keyboard flow and matching dimensions remain in place. This release adds no dependencies or migrations and preserves learning, scoring, synchronization, pronunciation and stored data.
 
@@ -104,7 +106,7 @@ Use **Edit word** or **Edit example** after reveal/submission to open the existi
 
 ## Folder backups
 
-**Settings → Backups** optionally writes full backups to a folder you explicitly choose in a supporting browser. Enable automatic backups, choose/grant folder access, select hourly/daily/weekly during-use intervals and retain 1–100 files (defaults: daily, 14). **Back up now** writes a new verified copy regardless of the interval. Automatic checks run after ten seconds and then every minute while open, write only changed data, and allow additions of at least 100 words to trigger an earlier backup. Practice does not wait for filesystem writes.
+**Settings → Data & backups → Automatic backups** optionally writes full backups to a folder you explicitly choose in a supporting browser. Enable automatic backups, choose/grant folder access, select hourly/daily/weekly during-use intervals and retain 1–100 files (defaults: daily, 14). **Back up now** writes a new verified copy regardless of the interval. Automatic checks run after ten seconds and then every minute while open, write only changed data, and allow additions of at least 100 words to trigger an earlier backup. Practice does not wait for filesystem writes.
 
 The new file is validated, written, closed and read back before success is recorded or retention begins. Cleanup only removes recorded Kotoba files whose contents still match their stored SHA-256 digest; changed and unrelated files stay untouched. Failures preserve earlier good copies. Web Locks serialize backups, folder changes and restore/reset across tabs. Last success and status appear in Settings; automatic attention notices are limited to one per active monitoring period.
 

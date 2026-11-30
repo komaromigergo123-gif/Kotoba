@@ -47,13 +47,13 @@ export function ShortcutSettings() {
     setEditing(undefined);
   }
   return (
-    <section className="panel stack">
+    <section className="panel stack shortcut-settings">
       <h2>Keyboard shortcuts</h2>
-      <details>
-        <summary>Customize controls</summary>
-        <p className="muted">
-          Press a key combination to add it. Text editing and Japanese composition take priority.
-        </p>
+
+      <p className="muted">
+        Choose Add binding, then press the keys. Browser shortcuts and Japanese input keep priority.
+      </p>
+      <div className="shortcut-rows">
         {actionIds.map((action) => (
           <div className="shortcut-row" key={action}>
             <span>{actionLabel(action)}</span>
@@ -111,23 +111,23 @@ export function ShortcutSettings() {
             </div>
           </div>
         ))}
-        {error && <p role="alert">{error}</p>}
-        {!!conflicts.length && (
-          <p role="alert">
-            Conflicting actions: {conflicts.join('; ')}. Conflicting keys are inactive when both
-            actions are available.
-          </p>
-        )}
-        <Button
-          variant="secondary"
-          onClick={() => {
-            save({});
-            setEditing(undefined);
-          }}
-        >
-          Reset all to defaults
-        </Button>
-      </details>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {!!conflicts.length && (
+        <p role="alert">
+          Conflicting actions: {conflicts.join('; ')}. Conflicting keys are inactive when both
+          actions are available.
+        </p>
+      )}
+      <Button
+        variant="secondary"
+        onClick={() => {
+          save({});
+          setEditing(undefined);
+        }}
+      >
+        Reset all to defaults
+      </Button>
     </section>
   );
 }

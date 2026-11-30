@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useApp } from '../app/context';
-import { Button, Dialog, Field } from '../components/ui';
+import { Button, Dialog, Field, ActionDialog } from '../components/ui';
 import { ImportDialog } from '../transfer/ImportDialog';
 import type { Preview } from '../transfer/files';
 import {
@@ -9,33 +9,6 @@ import {
   parseGeneration,
   type GeneratedEntry,
 } from './generation';
-
-export function ChatGPTSettings() {
-  return (
-    <section className="panel stack">
-      <h2>ChatGPT vocabulary generation</h2>
-      <p>
-        Use Generate pack on Home or Packs to copy a prompt to ChatGPT, then review and import its
-        JSON response. Your existing ChatGPT subscription stays separate from Supabase.
-      </p>
-      <details>
-        <summary>Why direct sign-in is unavailable</summary>
-        <p>
-          The official open-source authorization flow requires a loopback listener and protected
-          credentials outside browser storage. This PWA cannot provide them. Remotely hosted plan
-          usage requires OpenAI approval; no hosted client registration is configured.
-        </p>
-        <a
-          href="https://developers.openai.com/siwc/token-sharing-open-source"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Official ChatGPT plan integration requirements
-        </a>
-      </details>
-    </section>
-  );
-}
 
 export function GeneratePack() {
   const { packs, words } = useApp();
@@ -226,10 +199,10 @@ export function GeneratePack() {
             </p>
             <div className="generation-entries">
               {entries.map((entry, i) => (
-                <details key={i} className="panel">
-                  <summary>
+                <section key={i} className="panel stack">
+                  <h3>
                     {entry.japanese} · {entry.reading} · {entry.meanings.join(' / ')}
-                  </summary>
+                  </h3>
                   <label className="check-line">
                     <input
                       type="checkbox"
@@ -242,31 +215,40 @@ export function GeneratePack() {
                     />
                     Import / regenerate entry {i + 1}
                   </label>
-                  {(
-                    ['japanese', 'reading', 'meanings', 'sentence', 'translation', 'notes'] as const
-                  ).map((key) => (
-                    <Field key={key} label={`${key} · entry ${i + 1}`}>
-                      <textarea
-                        value={key === 'meanings' ? entry.meanings.join('\n') : entry[key]}
-                        onChange={(e) =>
-                          setEntries(
-                            entries.map((value, n) =>
-                              n === i
-                                ? {
-                                    ...value,
-                                    [key]:
-                                      key === 'meanings'
-                                        ? e.target.value.split('\n')
-                                        : e.target.value,
-                                  }
-                                : value,
-                            ),
-                          )
-                        }
-                      />
-                    </Field>
-                  ))}
-                </details>
+                  <ActionDialog title={`Edit entry ${i + 1}`} label="Edit entry">
+                    {(
+                      [
+                        'japanese',
+                        'reading',
+                        'meanings',
+                        'sentence',
+                        'translation',
+                        'notes',
+                      ] as const
+                    ).map((key) => (
+                      <Field key={key} label={`${key} · entry ${i + 1}`}>
+                        <textarea
+                          value={key === 'meanings' ? entry.meanings.join('\n') : entry[key]}
+                          onChange={(e) =>
+                            setEntries(
+                              entries.map((value, n) =>
+                                n === i
+                                  ? {
+                                      ...value,
+                                      [key]:
+                                        key === 'meanings'
+                                          ? e.target.value.split('\n')
+                                          : e.target.value,
+                                    }
+                                  : value,
+                              ),
+                            )
+                          }
+                        />
+                      </Field>
+                    ))}
+                  </ActionDialog>
+                </section>
               ))}
             </div>
             <Button

@@ -116,6 +116,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(page.getByRole('button', { name: 'Take final exam', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Take final exam', exact: true }).click();
   for (let index = 0; index < 2; index++) {
+    await expect(page.getByLabel('Your answer')).toBeVisible();
+    await expect(page.getByLabel('Your answer')).toHaveValue('');
+    await expect(page.locator('.feedback-saved')).toBeHidden();
     const expected = await page.evaluate(
       () =>
         new Promise<string>((resolve) => {

@@ -89,8 +89,7 @@ export function LearningPreferences({
           Include earlier vocabulary
         </label>
         <p className="muted">
-          Group size changes apply to future groups. Active questions keep their saved settings.
-          Counts and selection weights are engineering defaults, not a validated memory model.
+          Group size applies to future groups. Current questions stay unchanged.
         </p>
       </div>
     </div>

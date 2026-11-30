@@ -17,7 +17,7 @@ export function SyncAttention() {
       {state.phase === 'conflict'
         ? 'Synchronization needs a conflict decision.'
         : 'Progress could not synchronize.'}{' '}
-      <Link to="/settings">Open Account & synchronization</Link>
+      <Link to="/settings?section=account">Open Account & synchronization</Link>
     </p>
   ) : null;
 }
@@ -89,8 +89,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       <h2>Account & synchronization</h2>
       {!cloud ? (
         <p>
-          Cloud synchronization is not configured. See SETUP.md; local practice and backups remain
-          available.
+          Cloud sync is not configured. Local practice and backups work offline. Setup: SETUP.md.
         </p>
       ) : (
         <>
@@ -222,8 +221,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
           {(state.message || message) && <p role="status">{state.message || message}</p>}
           {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
           <p className="muted">
-            Sync runs while Kotoba is open. Offline changes remain on this device until
-            reconnection.
+            Sync runs while Kotoba is open. Offline changes upload after reconnection.
           </p>
         </>
       )}

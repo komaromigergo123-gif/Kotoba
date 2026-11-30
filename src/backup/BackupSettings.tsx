@@ -25,7 +25,7 @@ export function useAutomaticBackups() {
             /failed|permission required|Choose a backup folder/i.test(status)
           ) {
             warned = true;
-            notify('Automatic backup needs attention. See Settings → Backups.');
+            notify('Automatic backup needs attention. See Settings → Data & backups.');
           }
         })
         .catch(() => {
@@ -75,7 +75,7 @@ export function BackupSettings() {
     });
   return (
     <section className="panel stack">
-      <h2>Backups</h2>
+      <h2>Automatic backups</h2>
       {!supported && (
         <p>Folder backups are unavailable in this browser. Use Download full backup.</p>
       )}
@@ -150,21 +150,13 @@ export function BackupSettings() {
         Back up now
       </Button>
       <p>
-        Last successful backup:{' '}
-        {state?.lastSuccess ? new Date(state.lastSuccess).toLocaleString() : 'None'}
+        Last backup: {state?.lastSuccess ? new Date(state.lastSuccess).toLocaleString() : 'None'}
       </p>
-      <p role="status">
-        {state?.status ?? 'Automatic backups are off until enabled and a folder is chosen.'}
+      <p role="status">{state?.status ?? 'Choose a folder and enable backups to start.'}</p>
+      <p className="muted">
+        Runs while Kotoba is open with folder access. Retention removes only verified Kotoba
+        backups. Choose the folder again after restoring.
       </p>
-      <details>
-        <summary>Backup permissions and retention</summary>
-        <p>
-          Backups run only while Kotoba is open and folder access is granted. Changed data is
-          checked every minute; large additions can trigger an earlier backup. Only verified files
-          created in this folder are eligible for retention cleanup. Other files are left alone.
-          Restoring a backup disconnects the device-specific folder; choose it again.
-        </p>
-      </details>
     </section>
   );
 }

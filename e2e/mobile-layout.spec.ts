@@ -36,7 +36,7 @@ for (const width of [360, 390, 412, 430])
       .scrollIntoViewIfNeeded();
     await page.getByRole('button', { name: 'Close generation', exact: true }).click();
     await page.setViewportSize({ width, height: 844 });
-    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+    await page.goto('/settings?section=data');
     await page
       .getByRole('button', { name: 'Add optional starter collection · 60 words', exact: true })
       .click();

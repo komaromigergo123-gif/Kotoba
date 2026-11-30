@@ -36,7 +36,7 @@ export function InstallSettings() {
   }, []);
   return (
     <section className="panel stack">
-      <h2>Application installation</h2>
+      <h2>Install & update</h2>
       {prompt && (
         <Button
           onClick={() => {
@@ -52,13 +52,9 @@ export function InstallSettings() {
           Install Kotoba
         </Button>
       )}
-      <p>
-        Android Chrome: menu → Install app. iPhone/iPad Safari: Share → Add to Home Screen → Open as
-        Web App.
-      </p>
+      <p>Chrome: menu → Install app. Safari: Share → Add to Home Screen → Open as Web App.</p>
       <p className="muted">
-        Open once online to cache the application. Keep site storage to retain offline learning and
-        pending changes.
+        Open once online for offline use. Keep site data to preserve your progress.
       </p>
       {waiting && (
         <Button

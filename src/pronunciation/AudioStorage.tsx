@@ -64,8 +64,8 @@ export function AudioStorage() {
         <p>Audio storage information unavailable.</p>
       )}
       <p className="muted">
-        Recordings stay on this device and are excluded from sync and learning backups. Larger
-        storage does not increase generation quotas.
+        Audio stays on this device, outside sync and backups. Cache size does not change generation
+        quotas.
       </p>
       {cloud && (
         <>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../app/context';
-import { Button } from './ui';
+import { Button, ActionDialog } from './ui';
 import type { Objective } from '../domain/models';
 import { startSession } from '../practice/engine';
 
@@ -61,8 +61,7 @@ export function KnowledgeOverview() {
       >
         Practice weaknesses for this objective
       </Button>
-      <details>
-        <summary>How knowledge labels work</summary>
+      <ActionDialog title="How knowledge labels work">
         <p>
           Recent evidence is evaluated separately for each skill, without time decay. Familiar needs
           at least 3 eligible checks and 75% recorded accuracy, with at most 25% difficulty
@@ -77,7 +76,7 @@ export function KnowledgeOverview() {
           These thresholds and selection weights are conservative engineering hypotheses, not memory
           probabilities. Self-assessment and reading assistance are reported separately.
         </p>
-      </details>
+      </ActionDialog>
     </section>
   );
 }

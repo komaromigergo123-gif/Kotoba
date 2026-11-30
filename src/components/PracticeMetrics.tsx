@@ -1,3 +1,4 @@
+import { ActionDialog } from './ui';
 import { percent, summarize } from '../analytics/metrics';
 import type { Attempt } from '../domain/models';
 import { dimension, selfAssessmentEvidence } from '../analytics/metrics';
@@ -17,8 +18,7 @@ export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
         {self.known} known · {self.partial} partially known · {self.unknown} unknown · {self.total}{' '}
         completed self-assessments
       </p>
-      <details>
-        <summary>Recall details</summary>
+      <ActionDialog title="Recall details">
         <small>
           Self-assessed full recall = Knew it / completed self-assessments. Separate from
           objectively checked recall.
@@ -42,15 +42,14 @@ export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
             </p>
           );
         })}
-      </details>
+      </ActionDialog>
     </div>
   );
 }
 export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
   const m = summarize(attempts);
   return (
-    <details className="panel metric-breakdown">
-      <summary>Checked answer details</summary>
+    <ActionDialog title="Checked answer details">
       <p>
         Independent recall: {percent(m.recallAccuracy)} · {m.recallTotal} eligible initial answers
       </p>
@@ -70,6 +69,6 @@ export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
         {m.introductions} introductions · {m.overrides} overrides · {m.equivalents} valid
         equivalents
       </small>
-    </details>
+    </ActionDialog>
   );
 }
