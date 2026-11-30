@@ -195,7 +195,7 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
     vocabularyId: q.targets[0].id,
     distractorId: q.targets[1].id,
   });
-  await page.getByText('Checked answer details', { exact: true }).click();
+  await page.getByText('Answer details', { exact: true }).click();
   await expect(
     page.getByText('Corrective success: 100% · 1 unassisted checked retries'),
   ).toBeVisible();
@@ -243,12 +243,11 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
       })
       .toBeTruthy();
   }
-  await expect(page.getByText('33% full recall', { exact: true })).toBeVisible();
+  await expect(page.locator('.results-metrics')).toContainText('Mental recall');
+  await page.getByText('Answer details', { exact: true }).click();
   await expect(
-    page.getByText('1 known · 1 partially known · 1 unknown · 3 completed self-assessments'),
+    page.getByText('Mental recall: 1 Knew it · 1 Partially knew · 1 Did not know', { exact: true }),
   ).toBeVisible();
-  await expect(page.locator('.results-metrics')).toContainText('Self-assessed recall');
-  await page.getByText('Checked answer details', { exact: true }).click();
   await expect(
     page.getByText('Independent recall: Not assessed · 0 eligible initial answers'),
   ).toBeVisible();

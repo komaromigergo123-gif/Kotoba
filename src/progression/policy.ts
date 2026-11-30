@@ -1,23 +1,9 @@
 import { independent, type Attempt, type Config, type Session, type Word } from '../domain/models';
-import { dimension, groupAttempts } from '../analytics/metrics';
+import { groupAttempts } from '../analytics/metrics';
 import { assessmentPreset } from '../practice/assessmentPolicy';
 
-/** Four durable milestones, with no clock, decay, or self-rating credit. */
-export function preparation(attempts: Attempt[]) {
-  const checked = attempts.filter(independent);
-  const meaning = checked.some((a) => dimension(a) === 'meaning');
-  const production = checked.some((a) => dimension(a) === 'production');
-  const recall = checked.filter((a) => ['meaning', 'production'].includes(dimension(a)));
-  const repeated = new Set(recall.map((a) => a.sessionId)).size >= 2;
-  return {
-    percent:
-      25 * (Number(checked.length > 0) + Number(meaning) + Number(production) + Number(repeated)),
-    meaning,
-    production,
-    repeated,
-    selfAssessed: attempts.filter((a) => a.result === 'self-assessed').length,
-  };
-}
+import { weightedPreparation, PREPARATION_SELECTION } from './weights';
+export const preparation = weightedPreparation;
 export function packPreparation(words: Word[], attempts: Attempt[]) {
   const grouped = groupAttempts(attempts);
   const entries = words.map((word) => ({ word, ...preparation(grouped.get(word.id) ?? []) }));
@@ -49,16 +35,19 @@ export function preparationConfig(
     count: Math.max(1, targets.length),
     unlimited: false,
     mode: 'practice',
-    adaptive: false,
+    adaptive: true,
+    preparation: true,
+    feedbackMode: 'immediate',
+    contextualVariant: 'translation',
+    mentalDirection: 'meaning',
     retrieval: 'typed',
     readingDisplay: 'hidden',
     furigana: false,
-    exercises: ['ja-en-type', 'en-ja-type'],
+    exercises: Object.keys(PREPARATION_SELECTION) as Config['exercises'],
     selection: 'mixed',
     weakSkill: undefined,
-    preferredExercises: Object.fromEntries(
-      targets.map((entry) => [entry.word.id, !entry.meaning ? 'ja-en-type' : 'en-ja-type']),
-    ),
+    preferredExercises: undefined,
+    preferredRecallDirections: undefined,
     maxRetries: 1,
   };
 }
@@ -80,6 +69,7 @@ export function packContents(words: Word[]) {
 export function finalExamConfig(base: Config, packId: string, words: Word[]): Config {
   return {
     ...assessmentPreset(base, 'balanced'),
+    preparation: undefined,
     packIds: [packId],
     wordIds: words.map((w) => w.id),
     count: words.length,

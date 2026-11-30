@@ -229,7 +229,7 @@ test('production mental reveal attaches word audio to Japanese feedback, never t
   await mockSpeech(page);
   const session = await seed(page, 'mental', { mentalDirection: 'production' });
   await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
-  await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+  await page.getByRole('button', { name: /Reveal answer/ }).click();
   await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
   const row = page.locator('.recall-answer .learning-reading');
   await expect(row).toContainText(session.questions[0].targets[0].japanese);

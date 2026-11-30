@@ -130,8 +130,7 @@ for (const exercise of [
   }) => {
     const s = await seed(page, exercise);
     const q = s.questions[0];
-    if (exercise === 'mental')
-      await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+    if (exercise === 'mental') await page.getByRole('button', { name: /Reveal answer/ }).click();
     else if (q.choices.length)
       await page
         .locator('.answer-card')
@@ -509,7 +508,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
     return { entries, backup: JSON.parse(await (await file.getFile()).text()) };
   });
   expect(files.entries).toHaveLength(1);
-  expect(files.backup.version).toBe(6);
+  expect(files.backup.version).toBe(7);
   expect(files.backup).not.toHaveProperty('deviceState');
 });
 test('unsupported folder backups retain manual downloads', async ({ page }) => {
@@ -521,4 +520,69 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Download full backup', exact: true }),
   ).toBeEnabled();
+});
+
+test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protected exams', async ({
+  page,
+}) => {
+  await seed(page, 'ja-en-type');
+  const input = page.getByLabel('Your answer');
+  await input.focus();
+  await page.keyboard.press('r');
+  await expect(input).toHaveValue('r');
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await page.locator('h2').first().click();
+  await page.locator('body').dispatchEvent('compositionstart');
+  await page.keyboard.press('r');
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await page.locator('body').dispatchEvent('compositionend');
+  await page.keyboard.press('r');
+  await expect(page.locator('.feedback-revealed')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await expect(page.getByText('Elapsed session time', { exact: true })).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(/self-assess|self-rating/i);
+  expect(
+    await page
+      .locator('.results-metrics')
+      .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
+  ).toBe(2);
+  await page.screenshot({ path: 'artifacts/v073-results-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('button', { name: /Repeat session/ }).locator('kbd')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'artifacts/v073-results-mobile.png', fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByText('Answer details', { exact: true }).click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('heading', { name: 'Session results', exact: true }).click();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Your answer')).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await rows<Session>(page, 'sessions')).filter((s) => s.status === 'active').length,
+    )
+    .toBe(1);
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await seed(page, 'ja-en-type', { mode: 'assessment', feedbackMode: 'deferred' });
+  await page.locator('h2').first().click();
+  await page.keyboard.press('r');
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await seed(page, 'ja-en-type', {}, { shortcuts: { reveal: ['KeyQ'], repeat: ['KeyK'] } });
+  await page.locator('h2').first().click();
+  await page.keyboard.press('q');
+  await expect(page.locator('.feedback-revealed')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await page.keyboard.press('k');
+  await expect(page.getByLabel('Your answer')).toBeVisible();
 });

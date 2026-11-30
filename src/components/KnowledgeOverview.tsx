@@ -69,12 +69,12 @@ export function KnowledgeOverview() {
           least 3 sessions, 85% accuracy and at most 15% difficulty evidence. Objective Strong
           requires 6 observations and 4 initial recall successes across 3 sessions. Successful
           meaning recall in 3 sessions is required for Comprehension, Japanese production in 3
-          sessions for Production, and both for Balanced. Recognition alone, corrections and
-          self-ratings never establish Strong. Untested skills remain Not assessed.
+          sessions for Production, and both for Balanced. Recognition alone, corrections and mental
+          recall ratings never establish Strong. Untested skills remain Not assessed.
         </p>
         <p>
           These thresholds and selection weights are conservative engineering hypotheses, not memory
-          probabilities. Self-assessment and reading assistance are reported separately.
+          probabilities. Mental recall ratings preserve their outcome and assistance details.
         </p>
       </ActionDialog>
     </section>

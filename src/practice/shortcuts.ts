@@ -43,7 +43,7 @@ function dispatch(e: KeyboardEvent) {
     );
   });
   // Shared primary keys submit in typing context; reveal remains available on other keys.
-  if (matches.some(([action]) => action === 'submit'))
+  if (['Enter', 'Space'].includes(key) && matches.some(([action]) => action === 'submit'))
     matches = matches.filter(([action]) => action !== 'reveal');
   if (matches.length !== 1) return;
   const [action, handler] = matches[0];

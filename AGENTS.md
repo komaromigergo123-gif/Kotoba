@@ -116,7 +116,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 ## v0.7.0 progression and efficient verification
 
-- Pack progression is Introduction → Preparation → Final exam. Preparation derives from shared checked attempts. Recognition alone, self-ratings, assistance, corrective retries, reveals and skips cannot satisfy independent recall milestones. No waiting, decay or spaced repetition.
+- Pack progression is Introduction → Preparation → Final exam. Preparation derives from shared historical attempts using the v0.7.3 weighted policy below. Recognition alone, assistance, corrective retries, reveals and skips cannot maximize preparation. Mental ratings contribute preparation without becoming independent correctness. No waiting, decay or spaced repetition.
 - Official final exams use deferred objective assessment, stable question snapshots and equal per-word scoring. Incomplete submissions receive zero for unanswered targets and cannot become official completed best scores or mark packs learned. Preserve historical contents fingerprints and interrupted exams across backups/sync.
 - Main database version 8 protects optional officialExam metadata. Backups write format 7 and read formats 1–7. Deploy 202611300001_progression_v070.sql after both earlier migrations before new-client synchronization. v7 snapshots reject older RPC writers.
 - Automated tests must be silent. Use e2e/fixtures.ts for browser tests, mocked SpeechSynthesis and HTMLMediaElement playback, and mocked neural audio HTTP requests. Never invoke live Azure synthesis or spend allowance. Real voice and live-service checks require a separate explicit manual task.
@@ -139,3 +139,11 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Keep Settings concise, predictable and responsive: visible category buttons on mobile; a sticky category rail and wider readable controls on desktop. Keep category navigation distinct from the six main pages. Account/sync alerts link directly to the Account section.
 - Keep practice preferences, pack preferences and Japanese input together; audio cache with pronunciation; backup download/restore, automatic backups and storage under Data & backups. Destructive actions retain explicit confirmation and synchronization warnings. Do not reintroduce the nonfunctional ChatGPT sign-in explanation card.
 - Preserve form fields inside their owning form when removing a disclosure. Secondary editors that use controlled values may use dialogs. Large group vocabulary lists render only when their explicit dialog opens, without learning writes or audio.
+
+## v0.7.3 weighted progression invariants
+
+- Centralize preparation and selection weights in `src/progression/weights.ts`; these are separate policies. Recognition caps at 25%, first skill/session observations prevent grinding and failed-initial laundering, legitimate separate sessions count without waiting. Preserve prior 100% milestone readiness and official exams.
+- Mental Knew it and Partially knew contribute full/half direction weights when explicitly unassisted; keep provenance and historical unknown assistance internal. Mental responses never become checked accuracy or official scoring. Use normal recall outcome labels, with evidence details in existing views.
+- Preparation uses mixed adaptive eligible exercises, no mandatory skill renderer, no context requirement and no third consecutive renderer where alternatives exist. Preserve difficulty priority, coverage, introduced boundaries, saved snapshots and ordinary practice defaults.
+- Shared customizable Reveal answer (R plus legacy context keys) and Repeat session (Enter on results) respect inputs, native IME, dialogs, held keys and exam protection. No mobile or matching-card shortcut badges.
+- Hide elapsed session and answer duration in learner interfaces; retain internal timing fields, timestamps, backup/sync formats and audio caches. No migration for this release.

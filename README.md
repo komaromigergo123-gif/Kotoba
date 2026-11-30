@@ -1,4 +1,4 @@
-# Kotoba v0.7.2
+# Kotoba v0.7.3
 
 Settings now has Appearance, Learning, Audio, Keyboard, Data & backups and Account categories, with larger desktop controls and a compact mobile category grid. Related cards stay together, descriptions are shorter, and expandable disclosures are removed throughout the app. Essential evidence, history and entry editing use named dialogs. Existing preferences, learning and data formats are preserved.
 
@@ -14,9 +14,11 @@ Ordinary and guided practice use Reveal answer for unanswered questions. Reveals
 
 # Kotoba v0.7.0
 
-Packs progress through Introduction, Preparation and Final exam. Existing guided groups and learning evidence remain available. Preparation awards four 25-point milestones per word for checked recognition or recall, independent meaning recall, Japanese production, and successful meaning/production recall in two separate sessions. Self-assessments are shown separately. There are no waiting periods or decay. Manual difficulty prioritizes incomplete words.
+Packs progress through Introduction, Preparation and Final exam. Existing guided groups and learning evidence remain available. Preparation derives from historical attempts: matching and multiple choice 5 points, reading recall 15, meaning recall 20, Japanese production 25, meaning in context 20, sentence completion 25. Mental Knew it earns the corresponding direction weight; Partially knew earns half. Combined recognition is capped at 25 points. Only the first initial observation per skill/word/session counts, including failed observations; assistance, corrective/followup retries, equivalents, manual overrides, explicit reveals and skips earn zero. Mental recall’s inherent reveal is expected, but historical unknown assistance earns no invented unassisted credit. Separate sessions count immediately, without waiting or decay. Previously completed four-milestone readiness stays at 100% using only legacy attempts; new attempts carry an optional weighted policy provenance marker and cannot earn the legacy shortcut. Official exam history and scoring remain intact. No database or backup format migration is required.
 
-Continue practice targets up to 20 incomplete words and their missing recall direction. Every introduced, fully prepared active word unlocks a final objective exam. Each word receives one independent retrieval question with equal scoring weight. Deferred feedback, saved snapshots and interrupted sessions use the existing assessment engine. Unanswered targets score zero. Only fully answered completed official exams contribute to latest/best scores and learned status, requiring at least 90%. Grades use the unrounded score, S ≥95, A ≥90, B ≥80, C ≥70, D ≥60, otherwise F. Word edits or membership changes distinguish historical results through saved contents fingerprints.
+Continue practice uses adaptive weighted selection: meaning recall 20%, production 20%, mental recall 20%, reading 15%, matching 10%, multiple choice 5%, context meaning 5% and sentence completion 5%. These are question-selection weights, independent of progression points. Ineligible renderers are excluded and remaining weights renormalize; failure evidence increases relevant weights, recognition is reduced as preparation grows, and a third consecutive renderer is avoided when alternatives exist. Mental directions vary across eligible meaning, production and reading. Manual difficulty and remaining preparation prioritize up to 20 incomplete words; vocabulary coverage precedes cycling. Missing examples never block ordinary recall. These are engineering hypotheses, not a validated memory model.
+
+Continue practice targets up to 20 incomplete words with varied eligible exercises. Every introduced, fully prepared active word unlocks a final objective exam. Each word receives one independent retrieval question with equal scoring weight. Deferred feedback, saved snapshots and interrupted sessions use the existing assessment engine. Unanswered targets score zero. Only fully answered completed official exams contribute to latest/best scores and learned status, requiring at least 90%. Grades use the unrounded score, S ≥95, A ≥90, B ≥80, C ≥70, D ≥60, otherwise F. Word edits or membership changes distinguish historical results through saved contents fingerprints.
 
 Practice offers Mixed practice, Difficult words, Exam and Specific exercise with collection/pack scope. Ordinary exams are unrestricted and contribute valid evidence without official pack completion. Session length and objective are persistent Settings preferences. Save & exit preserves progress. Finish session concludes submitted work with confirmation. Global Quick add and its shortcut are removed. Pack and Vocabulary creation remain available.
 
@@ -164,7 +166,7 @@ Vocabulary and Statistics additionally show objective-specific and per-skill kno
 
 Statistics shows sample sizes, assistance/retry/self-assessment counts, repeated incorrect alternative selections, and weak-dimension practice. These are conservative descriptions of observed performance, not memory probabilities.
 
-Results include distinct vocabulary practiced, initial independent retrieval/check counts and successes, separate corrective evidence, and honestly labeled elapsed wall-clock time. Active interaction duration is not inferred from historical answer timers.
+Results show practiced vocabulary, checked accuracy and recall outcomes. Elapsed session time and answer duration are hidden; timestamps and timing fields remain internal for compatibility.
 
 ## Vocabulary, imports and backups
 

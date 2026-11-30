@@ -133,7 +133,7 @@ test('desktop pages and every exercise retain centered, readable layouts', async
       await page.locator('.answer-card').first().click();
       await expect(page.locator('.feedback')).toBeVisible();
     } else if (exercise.render === 'mental') {
-      await page.getByRole('button', { name: /Reveal for self-assessment/ }).click();
+      await page.getByRole('button', { name: /Reveal answer/ }).click();
       await expect(page.locator('.learning-meaning')).toBeVisible();
     }
     if (before) expect((await prompt.boundingBox())!.y).toBe(before.y);

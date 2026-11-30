@@ -286,7 +286,13 @@ describe('content and preferences', () => {
     expect(shortcutConflicts({ ...defaultShortcuts, known: ['Digit2'] })).toContain(
       'Partially knew / Already knew / Knew it',
     );
-    const shortcuts = { reveal: ['KeyQ', 'Shift+KeyQ'], submit: ['Ctrl+Enter'] };
+    expect(shortcutConflicts({ ...defaultShortcuts, repeat: ['Ctrl+KeyZ'] })).toContain(
+      'Repeat session / Undo last answer',
+    );
+    expect(
+      shortcutConflicts({ ...defaultShortcuts, reveal: ['KeyR'], submit: ['KeyR'] }),
+    ).toContain('Submit typed answer / Reveal answer');
+    const shortcuts = { reveal: ['KeyQ', 'Shift+KeyQ'], submit: ['Ctrl+Enter'], repeat: ['KeyK'] };
     await db.settings.update('user', { shortcuts });
     await restoreBackup(await createBackup());
     expect((await db.settings.get('user'))!.shortcuts).toEqual(shortcuts);

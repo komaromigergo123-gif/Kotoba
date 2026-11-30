@@ -1,3 +1,4 @@
+import { useShortcuts, useShortcutLabel } from '../practice/shortcuts';
 import { examResult } from '../progression/policy';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
@@ -8,7 +9,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty, ActionDialog } from '../components/ui';
-import { SelfAssessmentSummary, ObjectiveBreakdown } from '../components/PracticeMetrics';
+import { ObjectiveBreakdown } from '../components/PracticeMetrics';
 import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
 import { startSession, missedPractice } from '../practice/engine';
@@ -206,18 +207,24 @@ function Results({
 }: {
   session: Session;
   attempts: Attempt[];
-  onRepeat: () => void;
+  onRepeat: () => void | Promise<void>;
   onMissed: () => void;
   onConfigure: () => void;
 }) {
   const navigate = useNavigate();
   const m = summarize(attempts);
-  const duration = Math.max(
-    0,
-    Math.round(
-      (Date.parse(session.endedAt ?? session.startedAt) - Date.parse(session.startedAt)) / 1000,
-    ),
-  );
+  const [repeating, setRepeating] = useState(false);
+  const key = useShortcutLabel();
+  const repeat = async () => {
+    if (repeating) return;
+    setRepeating(true);
+    try {
+      await onRepeat();
+    } finally {
+      setRepeating(false);
+    }
+  };
+  useShortcuts({ repeat: repeating ? undefined : () => void repeat() });
   return (
     <>
       <div className="results-heading">
@@ -248,14 +255,16 @@ function Results({
                     : 'Completed'}
               </p>
               <Button onClick={onMissed}>Practice missed words</Button>
-              <Button onClick={onRepeat}>Retake exam</Button>
+              <Button disabled={repeating} onClick={() => void repeat()}>
+                Retake exam
+              </Button>
             </section>
           );
         })()}
       <div className="metrics-grid results-metrics">
         <div>
           <span>
-            {!m.objectiveTotal && m.self.total ? 'Self-assessed recall' : 'Independent accuracy'}
+            {!m.objectiveTotal && m.self.total ? 'Mental recall' : 'Independent accuracy'}
           </span>
           <strong>
             {percent(!m.objectiveTotal && m.self.total ? m.self.fullRate : m.accuracy)}
@@ -264,7 +273,7 @@ function Results({
             {m.objectiveTotal
               ? `${m.correct} correct / ${m.objectiveTotal} eligible initial answers`
               : m.self.total
-                ? `${m.self.known} known / ${m.self.total} self-assessments`
+                ? `${m.self.known} known / ${m.self.total} recall ratings`
                 : 'No eligible initial checked answers'}
           </small>
         </div>
@@ -275,19 +284,12 @@ function Results({
             {m.incorrect} incorrect · {m.skipped} skipped · {m.assisted} assisted
           </small>
         </div>
-        <div>
-          <span>Elapsed session time</span>
-          <strong>
-            {Math.floor(duration / 60)}m {duration % 60}s
-          </strong>
-          <small>Wall-clock duration, including interruptions</small>
-        </div>
       </div>
       {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       <div className="results-actions">
-        <Button onClick={onRepeat}>
+        <Button disabled={repeating} onClick={() => void repeat()}>
           <RotateCcw size={16} />
-          Repeat session
+          Repeat session <kbd>{key('repeat')}</kbd>
         </Button>
         <Button variant="secondary" disabled={!m.missed} onClick={onMissed}>
           Practice missed words
@@ -299,14 +301,13 @@ function Results({
           Return home
         </Button>
       </div>
-      <SelfAssessmentSummary attempts={attempts} />
       <ObjectiveBreakdown attempts={attempts} />
       {session.config.mode === 'assessment' && (
         <AssessmentComparison session={session} attempts={attempts} />
       )}
       <p className="muted">
-        Accuracy counts unassisted initial checks. Retries, assistance and self-assessment are
-        reported separately.
+        Independent accuracy counts unassisted initial checked answers. Mental recall uses Knew it,
+        Partially knew and Did not know.
       </p>
       <div className="skill-grid">
         {(
@@ -329,14 +330,15 @@ function Results({
                 <strong>{skillLabels[skill]}</strong>
                 <p>
                   {percent(rate(objectiveEvidence(sample)))} · {objectiveEvidence(sample).length}{' '}
-                  checked attempts · {sample.filter((a) => a.assessment).length} self-assessed
+                  checked attempts · {sample.filter((a) => a.assessment).length} mental recall
+                  outcomes
                 </p>
               </div>
             );
           })}
       </div>
       <p className="muted">
-        {m.initial} initial attempts · {m.corrective} retries · {m.selfAssessed} self-assessments ·{' '}
+        {m.initial} initial attempts · {m.corrective} retries · {m.selfAssessed} recall ratings ·{' '}
         {m.overrides} manual overrides.
       </p>
       <div className="panel">
@@ -351,7 +353,7 @@ function Results({
                 <span>{a.length} attempts</span>
                 <strong>
                   {e.id === 'mental'
-                    ? `${percent(summarize(a).self.fullRate)} self-assessed`
+                    ? `${percent(summarize(a).self.fullRate)} Knew it`
                     : percent(rate(a))}
                 </strong>
               </div>
@@ -430,14 +432,13 @@ export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
                   {a.reveal && !a.assessment && a.phase !== 'introduction' && (
                     <small>Answer revealed</small>
                   )}
-                  {a.assessment && <small>Self-assessed recall</small>}
+                  {a.assessment && <small>Mental recall</small>}
                   {a.readingAssisted && <small>Reading assistance</small>}
                   {a.audioAssisted && <small>Audio assistance</small>}
                   {a.contextualVariant && <small>Context: {a.contextualVariant}</small>}
                   {a.phase === 'followup' && <small>Introduction follow-up</small>}
                   {a.phase === 'corrective' && <small>Corrective retry</small>}
                   {a.equivalent && <small>Equivalent · target untested</small>}
-                  <small>{(a.durationMs / 1000).toFixed(1)}s</small>
                 </td>
               </tr>
             );

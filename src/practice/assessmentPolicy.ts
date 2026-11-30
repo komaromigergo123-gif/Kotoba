@@ -10,6 +10,7 @@ export function assessmentPreset(config: Config, focus: string, selfAssessed = f
   return {
     ...config,
     mode: 'assessment',
+    preparation: undefined,
     assessmentKind: selfAssessed ? 'self-assessed' : 'objective',
     adaptive: false,
     exercises: selfAssessed ? ['mental'] : (assessmentFocus[focus] ?? assessmentFocus.balanced),

@@ -4,6 +4,7 @@ const numbered = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
 export const actionIds = [
   'reveal',
+  'repeat',
   'submit',
   'next',
   'unknown',
@@ -23,7 +24,8 @@ export type ShortcutAction = (typeof actionIds)[number];
 export const shortcutSchema = z.record(z.string(), z.array(z.string().min(1).max(80)).max(8));
 export type Shortcuts = z.infer<typeof shortcutSchema>;
 export const defaultShortcuts: Shortcuts = {
-  reveal: ['Enter', 'Space'],
+  reveal: ['Enter', 'Space', 'KeyR'],
+  repeat: ['Enter'],
   submit: ['Enter'],
   next: ['Enter', 'Space'],
   unknown: ['Digit1'],
@@ -44,6 +46,7 @@ export const defaultShortcuts: Shortcuts = {
 export const actionLabel = (action: string) =>
   ({
     reveal: 'Reveal answer',
+    repeat: 'Repeat session',
     submit: 'Submit typed answer',
     next: 'Next question',
     unknown: 'New to me / Did not know',
@@ -91,7 +94,8 @@ export function reservedBinding(key: string) {
 // Only simultaneous contexts conflict. Reveal, typing, ratings and feedback are exclusive.
 const contexts = [
   ['reveal', 'skip', 'reading', 'audio', 'undo'],
-  ['submit', 'skip', 'reading', 'audio', 'undo'],
+  ['repeat', 'undo'],
+  ['submit', 'reveal', 'skip', 'reading', 'audio', 'undo'],
   ['next', 'audio', 'undo'],
   ['unknown', 'partial', 'known', 'audio', 'undo'],
   ['study', 'alreadyKnown', 'audio', 'undo'],
@@ -104,7 +108,17 @@ export function shortcutConflicts(settings: Shortcuts) {
     for (let i = 0; i < context.length; i++)
       for (const b of context.slice(i + 1)) {
         const a = context[i];
-        if (bindings(settings, a).some((key) => bindings(settings, b).includes(key)))
+        if (
+          bindings(settings, a).some(
+            (key) =>
+              bindings(settings, b).includes(key) &&
+              !(
+                [a, b].includes('submit') &&
+                [a, b].includes('reveal') &&
+                ['Enter', 'Space'].includes(key)
+              ),
+          )
+        )
           conflicts.add(`${actionLabel(a)} / ${actionLabel(b)}`);
       }
   return [...conflicts];

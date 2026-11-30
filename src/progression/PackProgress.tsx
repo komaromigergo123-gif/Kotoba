@@ -98,14 +98,13 @@ export function PackProgress({
       )}
       <ActionDialog title="Word preparation">
         <p className="muted">
-          25% each for checked recognition or recall, independent meaning recall, Japanese
-          production, and successful recall in two sessions. Self-ratings grant no checked credit.
+          Successful recall builds preparation; recognition contributes up to 25%. Each skill
+          contributes once per session. Mental recall counts, with half credit for partial recall.
         </p>
         {progress.entries.map((entry) => (
           <div key={entry.word.id} className="stack">
             <span>
               {entry.word.japanese} · {entry.percent}%
-              {entry.selfAssessed ? ` · ${entry.selfAssessed} self-ratings` : ''}
             </span>
             <progress
               aria-label={`${entry.word.japanese} preparation`}

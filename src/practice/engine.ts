@@ -200,6 +200,14 @@ export function generateQuestions(
       throw new Error(
         'This vocabulary selection needs an even question count or another exercise to avoid a one-pair matching round.',
       );
+    if (
+      config.preparation &&
+      questions.length >= 2 &&
+      questions.at(-1)?.exercise === questions.at(-2)?.exercise
+    ) {
+      const alternatives = ids.filter((id) => id !== questions.at(-1)?.exercise);
+      if (alternatives.length) ids = alternatives;
+    }
     const preferred = config.preferredExercises?.[w.id];
     const fallback = preferred === 'sentence-completion' ? 'en-ja-type' : 'ja-en-type';
     let id = preferred
@@ -222,6 +230,19 @@ export function generateQuestions(
       id === 'mental' && config.preferredRecallDirections?.[w.id]
         ? { ...config, mentalDirection: config.preferredRecallDirections[w.id] }
         : config;
+    if (config.preparation && id === 'mental') {
+      const directions = [
+        'meaning',
+        'production',
+        ...(registry.reading.eligible(w, pool) ? ['reading'] : []),
+      ] as const;
+      questionConfig = {
+        ...config,
+        mentalDirection: directions[
+          Math.floor(rng() * directions.length)
+        ] as Config['mentalDirection'],
+      };
+    }
     if (
       adaptive &&
       ['ja-en-type', 'en-ja-type', 'reading'].includes(id) &&
@@ -346,7 +367,7 @@ export async function startSession(
   const questions = generateQuestions(pool, config, seed, undefined, {
     attempts,
     examples,
-    answerWords: words.filter((w) => !w.archived),
+    answerWords: config.preparation ? pool : words.filter((w) => !w.archived),
   });
   const session: Session = {
     id: uid(),
@@ -448,6 +469,7 @@ export async function submitAnswer(
       vocabularyId: targetId,
       questionId: q.id,
       exercise: q.exercise,
+      progressionPolicy: 'weighted-v1',
       variant: q.recallDirection ? `mental-${q.recallDirection}` : q.exercise,
       recallDirection: q.recallDirection,
       skill: q.skill,

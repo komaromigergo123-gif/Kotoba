@@ -43,7 +43,7 @@ export function PracticePoolSummary({ config }: { config: Config }) {
     <p className="muted" role="status">
       {pool.length} selected active words · {available} eligible for these exercises
       {config.mode === 'assessment'
-        ? ` · up to ${Math.min(config.count, available)} distinct questions · ${config.assessmentKind === 'self-assessed' ? 'self-assessed' : 'objectively checked'}`
+        ? ` · up to ${Math.min(config.count, available)} distinct questions · ${config.assessmentKind === 'self-assessed' ? 'mental recall' : 'objectively checked'}`
         : ` · ${config.adaptive ? 'adaptive' : 'manual'} practice`}
       .{' '}
       {available < pool.length &&

@@ -1543,6 +1543,7 @@ kbd {
   margin: 0 auto 22px;
 }
 .results-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-bottom: 14px;
 }
 .results-actions {

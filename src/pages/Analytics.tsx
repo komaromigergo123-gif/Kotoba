@@ -16,7 +16,6 @@ import { dimensions, skillLabels } from '../domain/models';
 import { dimension, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
 import { Button, Field, ActionDialog } from '../components/ui';
 import { DifficultyButton } from '../components/DifficultyButton';
-import { SelfAssessmentSummary } from '../components/PracticeMetrics';
 import { startSession } from '../practice/engine';
 import { learningDashboard } from '../analytics/dashboard';
 
@@ -144,8 +143,8 @@ export function StatisticsPage() {
           </div>
         ))}
         <p className="muted">
-          Knowledge uses all recorded evidence. Introductions and self-ratings are separate from
-          checked recall.
+          Knowledge uses all recorded evidence. Strong recall requires successful checked answers
+          across separate sessions.
         </p>
       </section>
       <h2>Performance by skill</h2>
@@ -154,7 +153,7 @@ export function StatisticsPage() {
         active words.
       </p>
       <div className="skill-grid">
-        {bySkill.map(({ skill, sample, summary: m }) => (
+        {bySkill.map(({ skill, summary: m }) => (
           <section className="panel stack" key={skill}>
             <h3>{skillLabels[skill]}</h3>
             <strong>{percent(m.accuracy)}</strong>
@@ -167,7 +166,12 @@ export function StatisticsPage() {
               {m.correct} / {m.objectiveTotal} independent initial checks
             </p>
             <ActionDialog title="Other evidence">
-              <SelfAssessmentSummary attempts={sample} />
+              {!!m.self.total && (
+                <p>
+                  Mental recall: {m.self.known} Knew it · {m.self.partial} Partially knew ·{' '}
+                  {m.self.unknown} Did not know
+                </p>
+              )}
               <p>
                 Assisted checked: {percent(m.assistedRate)} ({m.assistedChecked}). Corrective
                 checked: {percent(m.correctiveRate)} ({m.correctiveTotal}). These do not enter

@@ -10,7 +10,7 @@ import { Button, Dialog, Empty } from '../components/ui';
 import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { wordMetrics, percent, outcomeLabel, effectiveDifficulty } from '../analytics/metrics';
-import { SelfAssessmentSummary } from '../components/PracticeMetrics';
+import { ObjectiveBreakdown } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
@@ -578,7 +578,7 @@ export function VocabularyPage() {
             <DifficultyButton wordId={detail.id} />
             <WordExamples wordId={detail.id} />
             <h3>Performance by skill</h3>
-            <SelfAssessmentSummary attempts={attemptsByWord.get(detail.id) ?? []} />
+            <ObjectiveBreakdown attempts={attemptsByWord.get(detail.id) ?? []} />
             {Object.entries(metrics.get(detail.id)!.profiles)
               .filter(([skill]) => !['recall', 'context'].includes(skill))
               .map(([skill, profile]) => (

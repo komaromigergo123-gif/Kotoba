@@ -4,7 +4,7 @@ import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { useEffect, useRef, useState } from 'react';
-import { Eye, SkipForward, LogOut, Clock } from 'lucide-react';
+import { Eye, SkipForward, LogOut } from 'lucide-react';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts, useShortcutLabel } from './shortcuts';
@@ -42,7 +42,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   const started = useRef(performance.now());
   const composing = useRef(false);
   const input = useRef<HTMLInputElement>(null);
-  const [elapsed, setElapsed] = useState(0);
   const lock = useRef(false);
   const feedback = s.feedback;
   const deferred =
@@ -119,14 +118,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     const timer = setTimeout(() => setMatchFlash(undefined), 450);
     return () => clearTimeout(timer);
   }, [matchFlash?.id]);
-  useEffect(() => {
-    if (!s.config.timer) return;
-    const timer = setInterval(
-      () => setElapsed(Math.floor((Date.now() - Date.parse(s.startedAt)) / 1000)),
-      1000,
-    );
-    return () => clearInterval(timer);
-  }, [s.config.timer, s.startedAt]);
   async function submit(
     value: string,
     id = target.id,
@@ -302,12 +293,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             </span>
           ) : (
             <UndoButton scope={undoScope(s)} disabled={busy || editing} />
-          )}
-          {s.config.timer && (
-            <span>
-              <Clock size={15} />
-              {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, '0')}
-            </span>
           )}
           {!s.guided && (
             <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
@@ -655,7 +640,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               <div>
                 <strong>
                   {feedback.assessment
-                    ? `Self-assessment: ${assessmentLabels[feedback.assessment]}`
+                    ? assessmentLabels[feedback.assessment]
                     : feedback.known !== undefined
                       ? 'Word studied'
                       : feedback.result === 'correct'

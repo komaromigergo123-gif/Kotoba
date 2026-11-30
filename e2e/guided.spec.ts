@@ -119,7 +119,9 @@ async function phase(
     expect(q.exercise).not.toBe('matching');
     if (expected === 'check') {
       expect(q.choices).toHaveLength(0);
-      await expect(page.getByRole('button', { name: /Show reading|Reveal answer/ })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
+      if (q.exercise !== 'mental')
+        await expect(page.getByRole('button', { name: /Reveal answer/ })).toHaveCount(0);
       await expect(page.getByText('Review words in this group', { exact: true })).toHaveCount(0);
     }
     if (s.feedback) await page.getByRole('button', { name: /Next question|See results/ }).click();
@@ -187,7 +189,7 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
   await phase(page, 'practice');
   await phase(page, 'check', true);
   await expect(page.getByRole('region', { name: 'Group results', exact: true })).toBeVisible();
-  await expect(page.getByText(/Self-assessed recall:/)).toBeVisible();
+  await expect(page.getByText(/Mental recall:/)).toBeVisible();
   await page.screenshot({ path: info.outputPath('guided-results-desktop.png'), fullPage: true });
   await page.reload();
   await page.getByRole('button', { name: 'Practice difficult words again', exact: true }).click();
@@ -215,7 +217,7 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
   }
   expect((await journey(page)).groups).toHaveLength(5);
   await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
-  await card.getByRole('button', { name: 'Practice this pack', exact: true }).waitFor();
+  await card.getByRole('button', { name: 'Continue practice', exact: true }).waitFor();
   expect((await rows<Settings>(page, 'settings'))[0]).toEqual(f.settings);
   expect(
     (await rows<Attempt>(page, 'attempts')).filter((a) => a.id.startsWith('guided-evidence-')),
@@ -226,7 +228,7 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
     familiarity: undefined,
   });
   await page.reload();
-  await card.getByRole('button', { name: 'Learn new words', exact: true }).click();
+  await card.getByRole('button', { name: 'Continue introduction', exact: true }).click();
   expect((await journey(page)).groups.at(-1)!.wordIds).toEqual(['added-to-completed-pack']);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
@@ -273,7 +275,7 @@ for (const size of [1, 5, 13, 220])
       }
     } else {
       await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
-      await card.getByRole('button', { name: 'Practice this pack', exact: true }).waitFor();
+      await card.getByRole('button', { name: 'Continue practice', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
       await card.getByRole('button', { name: 'Custom practice', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
@@ -471,13 +473,13 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await phase(page, 'practice');
   await page.getByRole('button', { name: 'Skip recall check', exact: true }).click();
   await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
-  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
   const ordinary = (await rows<Session>(page, 'sessions')).find(
     (s) => s.status === 'active' && !s.guided,
   )!;
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs');
-  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
   expect(
     (await rows<Session>(page, 'sessions'))
       .filter((s) => s.status === 'active' && !s.guided)
@@ -493,7 +495,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     config: { ...ordinary.config, packIds: ['shared-pack'] },
   });
   await page.goto('/packs');
-  await card.getByRole('button', { name: 'Practice this pack', exact: true }).click();
+  await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Interrupted practice' })).toContainText(
     'Shared synthetic vocabulary',
   );

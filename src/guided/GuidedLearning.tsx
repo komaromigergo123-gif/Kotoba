@@ -295,9 +295,8 @@ export function GuidedLearningPage() {
                 eligible independent checks. {checked.length ? '' : 'Not assessed.'}
               </p>
               <p>
-                <strong>Self-assessed recall:</strong>{' '}
-                {self.filter((a) => a.assessment === 'knew').length} full ·{' '}
-                {self.filter((a) => a.assessment === 'partial').length} partial ·{' '}
+                <strong>Mental recall:</strong> {self.filter((a) => a.assessment === 'knew').length}{' '}
+                full · {self.filter((a) => a.assessment === 'partial').length} partial ·{' '}
                 {self.filter((a) => a.assessment === 'did-not-know').length} did not know /{' '}
                 {self.length} ratings.
               </p>

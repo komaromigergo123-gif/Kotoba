@@ -34,7 +34,7 @@ export function AssessmentComparison({
       <h2>Assessment evidence</h2>
       <p>
         {session.config.assessmentKind === 'self-assessed'
-          ? 'Self-assessed recall; no objectively checked score.'
+          ? 'Mental recall; no objectively checked score.'
           : 'Objectively checked answers; recognition and retrieval remain separate.'}
       </p>
       <p>

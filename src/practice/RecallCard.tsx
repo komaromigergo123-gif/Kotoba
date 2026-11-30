@@ -35,7 +35,7 @@ export function RecallCard({
     <div className="recall-answer stack">
       {!revealed ? (
         <Button disabled={busy} onClick={onReveal}>
-          {discovery ? 'Reveal word' : 'Reveal for self-assessment'} <kbd>{key('reveal')}</kbd>
+          {discovery ? 'Reveal word' : 'Reveal answer'} <kbd>{key('reveal')}</kbd>
         </Button>
       ) : (
         <>

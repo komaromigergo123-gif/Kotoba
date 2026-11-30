@@ -1,55 +1,17 @@
 import { ActionDialog } from './ui';
 import { percent, summarize } from '../analytics/metrics';
 import type { Attempt } from '../domain/models';
-import { dimension, selfAssessmentEvidence } from '../analytics/metrics';
-import { skillLabels } from '../domain/models';
 
-export function SelfAssessmentSummary({ attempts }: { attempts: Attempt[] }) {
-  const self = summarize(attempts).self;
-  if (!self.total) return null;
-  return (
-    <div className="panel self-assessment-summary">
-      <h2>Self-assessed recall</h2>
-      <p>
-        <strong>{percent(self.fullRate)} full recall</strong> · {percent(self.partialRate)} partial
-        recall · {percent(self.unknownRate)} unknown
-      </p>
-      <p>
-        {self.known} known · {self.partial} partially known · {self.unknown} unknown · {self.total}{' '}
-        completed self-assessments
-      </p>
-      <ActionDialog title="Recall details">
-        <small>
-          Self-assessed full recall = Knew it / completed self-assessments. Separate from
-          objectively checked recall.
-        </small>
-        {(['meaning', 'production', 'reading'] as const).map((skill) => {
-          const evidence = selfAssessmentEvidence(attempts.filter((a) => dimension(a) === skill));
-          if (
-            !evidence.unassisted.total &&
-            !evidence.readingAssisted.total &&
-            !evidence.otherAssisted.total &&
-            !evidence.unknownAssistance.total
-          )
-            return null;
-          return (
-            <p key={skill}>
-              {skillLabels[skill]}: {evidence.unassisted.known}/{evidence.unassisted.total}{' '}
-              unassisted full recall · {evidence.readingAssisted.known}/
-              {evidence.readingAssisted.total} reading-assisted full recall ·{' '}
-              {evidence.otherAssisted.total} other assisted · {evidence.unknownAssistance.total}{' '}
-              assistance unknown (historical)
-            </p>
-          );
-        })}
-      </ActionDialog>
-    </div>
-  );
-}
 export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
   const m = summarize(attempts);
   return (
-    <ActionDialog title="Checked answer details">
+    <ActionDialog title="Answer details">
+      {!!m.self.total && (
+        <p>
+          Mental recall: {m.self.known} Knew it · {m.self.partial} Partially knew · {m.self.unknown}{' '}
+          Did not know
+        </p>
+      )}
       <p>
         Independent recall: {percent(m.recallAccuracy)} · {m.recallTotal} eligible initial answers
       </p>
