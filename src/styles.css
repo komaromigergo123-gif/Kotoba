@@ -3645,11 +3645,6 @@ progress::-moz-progress-bar {
   }
 }
 
-.pack-organization {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 20px;
-}
 @media (max-width: 600px) {
   .pack-card {
     gap: 10px;
@@ -3659,41 +3654,94 @@ progress::-moz-progress-bar {
   }
 }
 .pack-primary-actions,
-.pack-folder-actions {
+.folder-breadcrumb {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
-.pack-folders {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: end;
-  gap: 8px;
+.folder-breadcrumb {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
-.pack-organization .field {
-  min-width: 0;
+.packs-search {
+  max-width: 30rem;
+  margin-bottom: 16px;
+}
+.packs-search .field {
   margin: 0;
 }
-.pack-organization :is(.btn, input, select) {
+.packs-search input,
+.packs-heading .btn {
   min-height: 44px;
 }
-.pack-exclusion-export {
-  justify-self: start;
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 12px;
 }
-@media (min-width: 1100px) {
-  .pack-organization {
-    grid-template-columns: minmax(14rem, 1fr) minmax(16rem, 1fr) max-content;
-    align-items: end;
-  }
-  .pack-primary-actions {
-    grid-column: 1 / -1;
-  }
-  .pack-exclusion-export {
-    grid-column: 3;
-    grid-row: 2;
-  }
-  .pack-folder-actions {
-    grid-column: 2 / -1;
+.folder-card {
+  position: relative;
+  min-width: 0;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.folder-card:has(h2 a:is(:hover, :focus-visible)) {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+}
+.folder-card-top,
+.folder-open {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.folder-card-top {
+  min-height: 36px;
+  margin-bottom: 8px;
+}
+.folder-card .row-actions button {
+  position: relative;
+  z-index: 1;
+}
+.folder-card h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.folder-card h2 a {
+  color: var(--text);
+  text-decoration: none;
+}
+.folder-card h2 a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.folder-card p {
+  margin: 2px 0 10px;
+  font-size: 0.875rem;
+}
+.folder-icon,
+.folder-open {
+  color: var(--accent);
+}
+.folder-open {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  font-size: 0.8125rem;
+}
+.pack-exclusion-export {
+  margin-top: 12px;
+  color: var(--muted);
+}
+@media (pointer: coarse) {
+  :is(.folder-card, .pack-card) .row-actions button {
+    min-width: 40px;
+    min-height: 40px;
   }
 }
 
@@ -3825,5 +3873,77 @@ progress::-moz-progress-bar {
   }
   .results-actions {
     margin-block: 16px;
+  }
+}
+
+.tooltip-trigger {
+  display: contents;
+}
+.action-tooltip {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  padding: 0.3rem 0.55rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 3px 14px #0003;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+  max-width: min(18rem, calc(100vw - 16px));
+  overflow-wrap: anywhere;
+}
+
+.shortcut-key {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  padding: 1px 5px;
+  line-height: 1.4;
+}
+@media (min-width: 641px) and (pointer: fine) {
+  .match-card > .shortcut-key {
+    position: absolute;
+    bottom: 3px;
+    left: 8px;
+  }
+  .match-card:has(> small:not(.sr-only)) > .shortcut-key {
+    left: auto;
+    right: 8px;
+  }
+  .answer-card > .shortcut-key {
+    margin-inline-start: 8px;
+  }
+  .pronunciation-button:has(.shortcut-key) {
+    width: auto;
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .match-audio .pronunciation-button:has(.shortcut-key) {
+    width: 32px;
+    flex-direction: column;
+  }
+  .match-audio .shortcut-key {
+    font-size: 0.625rem;
+    padding-inline: 2px;
+  }
+  .word-building-tiles .btn {
+    position: relative;
+  }
+  .word-building-answer-tiles {
+    align-items: center;
+  }
+  .word-building-tiles .shortcut-key {
+    position: absolute;
+    right: 1px;
+    bottom: 1px;
+    font-size: 0.625rem;
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 640px), (pointer: coarse) {
+  .shortcut-key {
+    display: none;
   }
 }

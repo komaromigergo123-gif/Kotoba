@@ -1,3 +1,4 @@
+import { ShortcutKey } from './ShortcutKey';
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../components/ui';
 
@@ -46,9 +47,10 @@ export function WordBuilding({
               disabled={disabled}
               onClick={() => onRemove(index)}
             >
-              {tileText(tiles[index])}
+              <span className="word-building-character">{tileText(tiles[index])}</span>
             </Button>
           ))}
+          <ShortcutKey action="removeTile" active={!disabled && !!selected.length} />
         </div>
       </div>
       <div className="word-building-tiles" role="group" aria-label="Character tiles">
@@ -64,14 +66,15 @@ export function WordBuilding({
               disabled={disabled}
               onClick={() => onSelect(index)}
             >
-              {tileText(tile)}
+              <span className="word-building-character">{tileText(tile)}</span>
+              <ShortcutKey action={`tile${index + 1}`} active={!disabled && !used && index < 10} />
             </Button>
           );
         })}
       </div>
       <div className="word-building-actions">
         <Button type="button" disabled={disabled || !selected.length} onClick={onCheck}>
-          Check answer
+          Check answer <ShortcutKey action="submit" active={!disabled} />
         </Button>
         <Button
           type="button"

@@ -1,3 +1,4 @@
+import { characters } from '../src/domain/characters';
 import { chromium, expect, test, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import type { Attempt, Session, Settings, Word } from '../src/domain/models';
@@ -69,7 +70,7 @@ async function seed(page: Page, size = 50, evidence = true) {
       }),
     fixture,
   );
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   return fixture;
 }
 const journey = async (page: Page) =>
@@ -130,6 +131,20 @@ async function phase(
       await page.keyboard.press('Enter');
       await page.getByRole('button', { name: /Knew it/ }).waitFor();
       await page.keyboard.press(failFirst && count === 0 ? '2' : '3');
+    } else if (q.exercise === 'word-building') {
+      const tiles = [...q.tiles!];
+      const choices = page.locator('.word-building-tiles button');
+      if (failFirst && count === 0) {
+        await choices.nth(tiles.findIndex((tile) => !q.expected.includes(tile))).click();
+      } else {
+        for (const part of characters(q.expected[0])) {
+          const index = tiles.indexOf(part);
+          await choices.nth(index).click();
+          tiles[index] = '';
+        }
+      }
+      await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+      await page.getByRole('button', { name: /Next question|See results/ }).click();
     } else if (q.choices.length) {
       await page
         .getByRole('button')
@@ -248,7 +263,7 @@ for (const size of [1, 5, 13, 220])
     await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
     await page.getByLabel('Recall interaction').selectOption('mental');
     await page.getByLabel('Learning objective', { exact: true }).selectOption('comprehension');
-    await page.goto('/packs');
+    await page.goto('/packs/folders');
     await card.getByRole('button', { name: 'Start learning', exact: true }).click();
     await expect(page.getByRole('button', { name: /Reveal word/ })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
@@ -300,7 +315,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
     await seed(page, 13, false);
     await page.goto('/settings?section=learning');
     await page.getByLabel('Recall interaction').selectOption('typed');
-    await page.goto('/packs');
+    await page.goto('/packs/folders');
     await page
       .locator('.pack-card')
       .filter({ has: page.getByRole('heading', { name: 'Synthetic 13-word pack', exact: true }) })
@@ -467,7 +482,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page).toHaveURL(/\/packs$/);
+  await expect(page).toHaveURL(/\/packs\/folders$/);
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await phase(page, 'practice');
@@ -478,7 +493,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     (s) => s.status === 'active' && !s.guided,
   )!;
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
   expect(
     (await rows<Session>(page, 'sessions'))
@@ -494,7 +509,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     ...ordinary,
     config: { ...ordinary.config, packIds: ['shared-pack'] },
   });
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Interrupted practice' })).toContainText(
     'Shared synthetic vocabulary',

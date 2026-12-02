@@ -97,7 +97,16 @@ test.describe('desktop answer shortcuts', () => {
     const shortcuts = page.locator('.practice-active').locator('kbd, .key-hint, .keyboard-note');
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');
-    await expect(shortcuts).toHaveCount(0);
+    await expect(shortcuts.first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Check answer' }).locator('kbd')).toHaveText(
+      'Enter',
+    );
+    await expect(page.getByRole('button', { name: 'Reveal answer' }).locator('kbd')).toHaveText(
+      'Alt+R',
+    );
+    await expect(page.getByRole('button', { name: 'Show reading' }).locator('kbd')).toHaveText(
+      'Alt+Shift+F',
+    );
     await page.keyboard.press('Alt+r');
     await expect(page.locator('.feedback-revealed')).toBeVisible();
 
@@ -179,7 +188,7 @@ test.describe('desktop answer shortcuts', () => {
 });
 
 for (const width of [360, 412])
-  for (const exercise of ['ja-en-type', 'en-ja-type', 'reading', 'sentence-completion'] as const) {
+  for (const exercise of ['ja-en-type', 'reading', 'sentence-completion'] as const) {
     test(`${width}px ${exercise} keyboard resize, submission, feedback and reveal`, async ({
       page,
     }, info) => {
@@ -203,7 +212,9 @@ for (const width of [360, 412])
       );
       await expect(input).toBeFocused();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
-      await input.fill(q.expected[0]);
+      await input.fill(
+        exercise === 'sentence-completion' && width === 412 ? 'たべます' : q.expected[0],
+      );
       expect((await input.boundingBox())!.y).toBeCloseTo(resized.y, 0);
       expect(await page.evaluate(() => scrollY)).toBe(0);
       if (exercise === 'ja-en-type') await check.tap();
@@ -294,6 +305,7 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   const question = page.locator('.discovery-question .question-prompt');
   await expect(question).toBeVisible();

@@ -1,3 +1,4 @@
+import { IconButton } from '../components/ui';
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
@@ -71,9 +72,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {message && (
         <div className="toast" role="status">
           <span>{message}</span>
-          <button aria-label="Dismiss notification" onClick={() => setMessage('')}>
+          <IconButton
+            tooltip="Dismiss notification"
+            aria-label="Dismiss notification"
+            onClick={() => setMessage('')}
+          >
             ×
-          </button>
+          </IconButton>
         </div>
       )}
     </Context.Provider>

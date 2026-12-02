@@ -15,7 +15,15 @@ import { content, checkedSnapshot } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
 import { refreshFutureQuestions } from './editing';
 import { registry, seeded } from './exercises';
-import { advance, generateQuestions, startSession, submitAnswer } from './engine';
+import {
+  advance,
+  finishSession,
+  generateQuestions,
+  resumeLegacyPractice,
+  startSession,
+  submitAnswer,
+} from './engine';
+import { checkpointAnswer, sealSession, undoAnswer } from './undo';
 import { bindings, canCaptureBinding, conflictingActions } from './shortcutPolicy';
 import { canShowReading } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
@@ -145,32 +153,97 @@ describe('saved construction and typing', () => {
     expect(future.targets[0].notes).toBe('An updated note');
   });
 
-  it('preserves old typing on restore and normalizes its saved preference only for a new session', async () => {
-    const legacy = { ...config, count: 2, exercises: ['en-ja-type'] as const, acceptKana: false };
+  it('repairs unanswered restored typing while preserving submitted feedback, evidence and undo', async () => {
+    const savedConfig: Config = {
+      ...config,
+      count: 2,
+      exercises: ['en-ja-type'],
+      acceptKana: false,
+    };
     const s = await startSession({ ...config, count: 2 });
-    const savedConfig = { ...legacy, exercises: [...legacy.exercises] };
     const questions = [1, 2].map((seed) =>
       registry['en-ja-type'].generate(w, [], seeded(seed), savedConfig, 1),
     );
-    await db.sessions.update(s.id, { config: savedConfig, questions });
+    const legacy = { ...s, config: savedConfig, questions };
+    const feedback = attempt(1, {
+      vocabularyId: w.id,
+      questionId: questions[0].id,
+      sessionId: s.id,
+      exercise: 'en-ja-type',
+      skill: 'production',
+      result: 'correct',
+    });
+    const answered = { ...legacy, feedback, resolved: [w.id] };
+    await db.attempts.add(feedback);
+    await db.sessions.put(answered);
     const backup = await createBackup();
     const old = { ...backup, version: 9 as const };
     expect(content(backup)).toBe(content(old));
     await restoreBackup(old);
     expect((await db.sessions.get(s.id))?.questions).toEqual(questions);
-    expect(await submitAnswer(s.id, w.id, w.japanese, options)).toMatchObject({
-      exercise: 'en-ja-type',
-      skill: 'production',
-      result: 'correct',
-    });
+    await checkpointAnswer(legacy, feedback.id);
+    await sealSession(answered);
+
+    await resumeLegacyPractice(s.id);
+    const repaired = (await db.sessions.get(s.id))!;
+    expect(repaired.feedback).toEqual(feedback);
+    expect(repaired.questions[0]).toEqual(questions[0]);
+    expect(repaired.questions[1]).toMatchObject({ exercise: 'word-building', id: questions[1].id });
+    expect(repaired.planned).toBe(legacy.planned);
+    expect(questionSchema.parse(repaired.questions[1])).toEqual(repaired.questions[1]);
+    expect(await db.attempts.get(feedback.id)).toEqual(feedback);
     await advance(s.id);
-    expect((await db.sessions.get(s.id))?.questions[1]).toEqual(questions[1]);
-    await submitAnswer(s.id, w.id, w.japanese, options);
-    await advance(s.id);
-    expect(
-      (await startSession(savedConfig)).questions.every((q) => q.exercise === 'word-building'),
-    ).toBe(true);
+    expect(await undoAnswer('practice')).toBe(true);
+    await resumeLegacyPractice(s.id);
+    const undone = (await db.sessions.get(s.id))!;
+    expect(undone.questions.map((q) => q.exercise)).toEqual(['word-building', 'word-building']);
+    expect(undone.index).toBe(0);
+    expect(await db.attempts.get(feedback.id)).toBeUndefined();
+    await finishSession(s.id);
+    expect((await startSession(savedConfig)).questions.map((q) => q.exercise)).toEqual([
+      'word-building',
+      'word-building',
+    ]);
   });
+
+  it('prevents a paused adaptive configuration from generating obsolete questions', async () => {
+    const configWithWeakness: Config = {
+      ...config,
+      count: 2,
+      adaptive: true,
+      retrieval: 'typed',
+      weakSkill: 'production',
+      exercises: ['en-ja-type'],
+    };
+    const s = await startSession({ ...config, count: 2, exercises: ['ja-en-type'] });
+    await db.sessions.update(s.id, { config: configWithWeakness });
+    await submitAnswer(s.id, w.id, w.meanings[0], options);
+    await advance(s.id);
+    const next = (await db.sessions.get(s.id))!.questions[1];
+    expect(next).toMatchObject({ exercise: 'mental', recallDirection: 'production' });
+  });
+
+  it.each(['exam', 'assessment'] as const)(
+    'keeps already-started %s questions and evidence intact',
+    async (mode) => {
+      const s = await startSession(config);
+      const savedConfig: Config = {
+        ...config,
+        mode,
+        exercises: ['en-ja-type'],
+        feedbackMode: 'deferred',
+      };
+      const question = registry['en-ja-type'].generate(w, [], seeded(1), savedConfig, 1);
+      await db.sessions.update(s.id, { config: savedConfig, questions: [question] });
+      await resumeLegacyPractice(s.id);
+      expect((await db.sessions.get(s.id))?.questions).toEqual([question]);
+      expect(await submitAnswer(s.id, w.id, w.japanese, options)).toMatchObject({
+        exercise: 'en-ja-type',
+        skill: 'production',
+        result: 'correct',
+      });
+    },
+  );
 
   it('reveals only in practice and records incorrect or deferred checked answers without assistance', async () => {
     const s = await startSession({ ...config, count: 2 });

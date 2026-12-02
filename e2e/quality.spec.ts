@@ -119,7 +119,6 @@ test.afterEach(async ({ page }) => {
 for (const exercise of [
   'reading',
   'ja-en-type',
-  'en-ja-type',
   'context-meaning',
   'sentence-completion',
   'ja-en-choice',
@@ -137,9 +136,7 @@ for (const exercise of [
         .nth(q.choices.findIndex((c) => c.id === q.targets[0].id))
         .click();
     else {
-      await page
-        .getByLabel('Your answer')
-        .fill(exercise === 'en-ja-type' ? 'wrong' : q.expected[0]);
+      await page.getByLabel('Your answer').fill(q.expected[0]);
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     }
     const content = page.locator('.vocabulary-feedback');
@@ -150,9 +147,7 @@ for (const exercise of [
     );
     await expect(content.locator('.learning-reading')).toHaveCount(1);
     await expect(content.getByRole('button', { name: 'Pronounce word', exact: true })).toHaveCount(
-      ['reading', 'en-ja-type', 'context-meaning', 'sentence-completion'].includes(exercise)
-        ? 1
-        : 0,
+      ['reading', 'context-meaning', 'sentence-completion'].includes(exercise) ? 1 : 0,
     );
     await expect(
       content.getByRole('button', { name: 'Pronounce sentence', exact: true }),
@@ -258,7 +253,7 @@ test('long feedback wraps in both themes on mobile', async ({ page }) => {
     await page.screenshot({ path: `artifacts/quality-long-${theme}-390.png`, fullPage: true });
   }
 });
-test('custom mental, choice and matching keys retain context without exercise hints', async ({
+test('custom mental, choice and matching keys display their active bindings and retain context', async ({
   page,
 }) => {
   await seed(
@@ -281,7 +276,7 @@ test('custom mental, choice and matching keys retain context without exercise hi
   );
   const n =
     choice.questions[0].choices.findIndex((c) => c.id === choice.questions[0].targets[0].id) + 1;
-  await expect(page.locator('.answer-card kbd')).toHaveCount(0);
+  await expect(page.locator('.answer-card kbd').nth(n - 1)).toHaveText('Alt+' + n);
   await page.keyboard.press('Alt+' + n);
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.getByRole('button', { name: /See results/ }).click();
@@ -326,7 +321,7 @@ test('quick capture repeats, handles duplicate restoration and defaults to the l
   page,
 }) => {
   await seed(page, 'ja-en-type');
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page
     .getByRole('button', { name: 'Quick add to Synthetic refinement collection', exact: true })
     .click();
@@ -385,7 +380,7 @@ test('guided final discovery undo returns to the same group without familiarity 
       }),
     f,
   );
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page
     .locator('.pack-card')
     .filter({ hasText: 'Synthetic 1-word pack' })

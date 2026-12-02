@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Dialog } from '../components/ui';
+import { Button, Dialog, IconButton } from '../components/ui';
 import { WordForm } from '../components/WordForm';
 import { SentenceForm } from '../components/SentenceForm';
 import type { Session } from '../domain/models';
@@ -34,14 +34,20 @@ export function PracticeEditor({
   };
   return (
     <div className="inline practice-edit">
-      <Button
-        variant="ghost"
-        aria-label={compact ? `Edit ${word.japanese}` : 'Edit vocabulary'}
-        onClick={() => open('word')}
-      >
-        <Pencil size={16} />
-        {!compact && 'Edit word'}
-      </Button>
+      {compact ? (
+        <IconButton
+          className="btn btn-ghost"
+          tooltip="Edit word"
+          aria-label={`Edit ${word.japanese}`}
+          onClick={() => open('word')}
+        >
+          <Pencil size={16} />
+        </IconButton>
+      ) : (
+        <Button variant="ghost" aria-label="Edit vocabulary" onClick={() => open('word')}>
+          <Pencil size={16} /> Edit word
+        </Button>
+      )}
       {example && (
         <Button variant="ghost" onClick={() => open('sentence')}>
           Edit example

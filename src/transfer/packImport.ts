@@ -253,12 +253,14 @@ function addMeanings(word: Word, senses: PackEntry['meanings'], examples: Exampl
   return wordSchema.parse({ ...word, meanings, meaningDetails: details, updatedAt: now() });
 }
 
-export async function importPack(preview: PackPreview) {
+export async function importPack(preview: PackPreview, folderId?: string) {
   const name = preview.name.trim();
   if (!name) throw new Error('Enter a pack name.');
   if (preview.rows.some((row) => row.status === 'invalid' && !row.excluded))
     throw new Error('Correct or exclude invalid rows first.');
-  return db.transaction('rw', [db.packs, db.words, db.examples], async () => {
+  return db.transaction('rw', [db.packs, db.words, db.examples, db.folders], async () => {
+    if (folderId && !(await db.folders.get(folderId)))
+      throw new Error('This folder was removed. Choose another destination.');
     const active = preview.rows;
     const entries = active.map((row) => row.raw);
     const library = await db.words.toArray();
@@ -330,6 +332,7 @@ export async function importPack(preview: PackPreview) {
       id: packId,
       name,
       description: preview.description,
+      folderId,
       starter: false,
       wordOrder: [...order],
     });

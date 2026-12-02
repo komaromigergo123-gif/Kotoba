@@ -5,6 +5,7 @@ import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
 const historicalBuilds = {
+  v0101: [['v0100-base', '94dd6d6']],
   v0100: [['v092-base', '8845418']],
   v091: [['v090-base', 'v0.9.0']],
   v090: [['v081', '124f38c']],

@@ -1,3 +1,16 @@
+# v0.10.1 folder navigation, interface usability and weighted progression
+
+- The maintained Vitest suite passed 293 tests and skipped two opt-in benchmarks. The production TypeScript, Vite and PWA build passed. Tests covered folder counts and transactional assignment, contextual written and kana answers, legacy repair and undo, weighted totals and session attribution, historical exam access and independent evidence.
+- All 38 selected Playwright journeys passed in muted Chromium. Desktop and mobile inspection covered folder cards and breadcrumb navigation, hover and focus tooltips, saved location across tabs and reloads, folder destination defaults and overrides, customized keycaps, contextual kana, protected exams and weighted results. The wider historical browser run also encountered stale selectors for retired Practice setup and audio settings, and stopped at its failure limit.
+- The installed Chromium fixture upgraded v0.10.0 to v0.10.1 with the same vocabulary, submitted evidence, guided progress, cached audio and pending synchronization. It also checked offline launch, missing-asset recovery and conversion of unanswered legacy typing after resume. The fixture uses synthetic data and mocked audio and synchronization.
+
+```sh
+node scripts/prepare-pwa-upgrade.mjs --v0101-only
+node scripts/test-pwa-upgrade.mjs --v0101-only
+```
+
+- A separate v0.10.0 reproduction confirmed that advancing a session with an older saved adaptive configuration could create written-form typing. The original report after starting a fresh session remains unconfirmed. Restore and upgrade tests cover the saved configuration path.
+
 # v0.10.0 Word building and session results — 2026-12-02
 
 - The maintained Vitest suite passed 285 tests. Two opt-in benchmark tests were skipped. Coverage includes grapheme tiles, accepted forms, old typing, preparation attribution, backup round trips and the Supabase format-9 to format-10 transition in PGlite.

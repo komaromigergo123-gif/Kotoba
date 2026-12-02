@@ -1,7 +1,8 @@
+import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { introducedIds } from '../guided/policy';
-import { useShortcuts, useShortcutLabel } from '../practice/shortcuts';
+import { useShortcuts } from '../practice/shortcuts';
 import {
   examResult,
   packExamUnlocked,
@@ -271,7 +272,6 @@ function Results({
   const exam = session.config.mode && session.config.mode !== 'practice';
   const result = exam ? examResult(session, attempts) : undefined;
   const [busy, setBusy] = useState(false);
-  const shortcut = useShortcutLabel();
   const start = async (action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true);
@@ -338,7 +338,8 @@ function Results({
       <div className="results-actions">
         <Button disabled={!canRestart || busy} onClick={() => void start(onNew)}>
           <RotateCcw size={16} />
-          {exam ? 'Retake exam' : 'New session'} <kbd>{shortcut('repeat')}</kbd>
+          {exam ? 'Retake exam' : 'New session'}{' '}
+          <ShortcutKey action="repeat" active={canRestart && !busy} />
         </Button>
         <Button
           variant="secondary"

@@ -11,7 +11,9 @@ import {
 import { meaningAnswers } from '../domain/meanings';
 import { exercises, registry, replacementExercise } from '../practice/exercises';
 
-export const packExercises = exercises.filter((e) => e.id !== 'introduction').map((e) => e.id);
+export const packExercises = exercises.flatMap(({ id }) =>
+  id === 'introduction' || id === 'en-ja-type' ? [] : [id],
+);
 
 export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
   const written = new Map<string, Word[]>();
@@ -97,6 +99,20 @@ export function skillProgress(attempts: Attempt[]) {
   return completed;
 }
 
+// These weights balance preparation credit. Selection and difficulty have their own policies.
+export const preparationWeights = {
+  'ja-en-type': 16,
+  reading: 16,
+  'word-building': 15,
+  'sentence-completion': 13,
+  'context-meaning': 11,
+  mental: 10,
+  'ja-en-choice': 5,
+  'en-ja-choice': 5,
+  matching: 5,
+  'sentence-choice': 4,
+} satisfies Record<Exclude<ExerciseId, 'introduction' | 'en-ja-type'>, number>;
+
 export function preparationSkills(
   word: Word,
   attempts: Attempt[],
@@ -106,12 +122,12 @@ export function preparationSkills(
   const applicable = packExercises.filter((id) => eligible(id, word, examples));
   const complete = skillProgress(attempts);
   const remaining = applicable.filter((id) => !complete.has(id));
+  const total = applicable.reduce((sum, id) => sum + preparationWeights[id], 0);
+  const incomplete = remaining.reduce((sum, id) => sum + preparationWeights[id], 0);
   return {
     applicable: applicable.length,
     remaining,
-    percent: applicable.length
-      ? ((applicable.length - remaining.length) / applicable.length) * 100
-      : 100,
+    percent: total ? (100 * (total - incomplete)) / total : 100,
   };
 }
 

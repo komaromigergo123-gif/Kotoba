@@ -100,7 +100,7 @@ test('pack preparation and evidence dialogs replace disclosures without changing
 }, info) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Word preparation', exact: true }).first().click();
   await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText('水 · 0%');
   await contained(page);

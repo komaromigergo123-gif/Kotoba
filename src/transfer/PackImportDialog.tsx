@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { FolderOptions } from '../components/FolderOptions';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
 import { db } from '../db/database';
@@ -25,11 +27,15 @@ const statuses = {
 export function PackImportDialog({
   onClose,
   workbook,
+  defaultFolderId,
 }: {
   onClose: () => void;
   workbook?: boolean;
+  defaultFolderId?: string;
 }) {
   const { notify } = useApp();
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const [folderId, setFolderId] = useState(defaultFolderId ?? '');
   const [preview, setPreview] = useState<PackPreview>();
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState('');
@@ -130,6 +136,11 @@ export function PackImportDialog({
         )}
         {preview && (
           <fieldset className="stack" disabled={busy}>
+            <Field label="Destination folder">
+              <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+                <FolderOptions folders={folders} />
+              </select>
+            </Field>
             <Field label="Pack name">
               <input
                 value={preview.name}
@@ -385,7 +396,7 @@ export function PackImportDialog({
                   setBusy(true);
                   setError('');
                   try {
-                    await importPack(preview);
+                    await importPack(preview, folderId || undefined);
                     notify('Pack imported.');
                     onClose();
                   } catch (reason) {

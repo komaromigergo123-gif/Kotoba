@@ -382,10 +382,18 @@ for (const [id, name, skill] of [
       );
       const e = candidates[Math.floor(rng() * candidates.length)];
       if (!e) throw new Error('No authored contextual sentence available.');
-      const expected =
-        id === 'context-meaning'
-          ? contextualAnswers(w, e)
-          : e.segments.find((s) => s.blank)!.acceptedAnswers;
+      const blank = e.segments.find((segment) => segment.blank);
+      let expected: string[];
+      if (id === 'context-meaning') expected = contextualAnswers(w, e);
+      else {
+        expected = [...blank!.acceptedAnswers];
+        if (id === 'sentence-completion') {
+          expected.push(blank!.text);
+          // The word's authored reading is valid only for the same written form.
+          // Authors can list contextual inflections and their readings explicitly.
+          if (japanese(blank!.text) === japanese(w.japanese)) expected.push(w.reading);
+        }
+      }
       const choices =
         id === 'sentence-choice'
           ? shuffle(
@@ -415,9 +423,9 @@ for (const [id, name, skill] of [
           id === 'context-meaning'
             ? e.japanese
             : e.segments.map((s) => (s.blank ? '＿＿＿' : s.text)).join(''),
-        expected: [...expected],
+        expected: [...new Set(expected)],
         choices,
-        acceptKana: config.acceptKana,
+        acceptKana: id === 'sentence-completion' || config.acceptKana,
         example: structuredClone(e),
         contextualVariant:
           id === 'context-meaning' ? undefined : (config.contextualVariant ?? 'translation'),

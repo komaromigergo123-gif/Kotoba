@@ -5,7 +5,11 @@ import { speech } from './speech';
 import { vocabularySpeech } from './policy';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 
-export function useIntroductionAudio(word: Word | undefined, revealed: boolean, example?: Example) {
+export function useIntroductionAudio(
+  word: Word | undefined,
+  revealed: boolean,
+  { example, showShortcut = true }: { example?: Example; showShortcut?: boolean } = {},
+) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const play = () => {
@@ -40,6 +44,7 @@ export function useIntroductionAudio(word: Word | undefined, revealed: boolean, 
   return (text: string, kind: 'word' | 'sentence') => (
     <PronunciationButton
       text={text}
+      shortcut={showShortcut && kind === 'word' && !!word}
       source={kind === 'word' && word ? { text: word.japanese, reading: word.reading } : undefined}
       audioKey={kind === 'word' ? word?.id : example?.id}
       label={kind === 'word' ? 'Pronounce word' : 'Pronounce sentence'}

@@ -2,6 +2,7 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { Tooltip } from './Tooltip';
 import { X } from 'lucide-react';
 import {
   cloneElement,
@@ -33,6 +34,16 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>) {
   return <button className={cn(buttonVariants({ variant }), className)} {...props} />;
 }
+export function IconButton({
+  tooltip,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tooltip: string; 'aria-label': string }) {
+  return (
+    <Tooltip label={tooltip}>
+      <button type="button" {...props} />
+    </Tooltip>
+  );
+}
 export function Dialog({
   open,
   onOpenChange,
@@ -56,9 +67,11 @@ export function Dialog({
         >
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-            <DialogPrimitive.Close className="icon-button" aria-label="Close">
-              <X size={20} />
-            </DialogPrimitive.Close>
+            <Tooltip label="Close">
+              <DialogPrimitive.Close className="icon-button" aria-label="Close">
+                <X size={20} />
+              </DialogPrimitive.Close>
+            </Tooltip>
           </div>
           {children}
         </DialogPrimitive.Content>

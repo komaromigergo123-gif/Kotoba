@@ -1,3 +1,4 @@
+import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
@@ -14,7 +15,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
   const [revealed, setRevealed] = useState(false);
   const lock = useRef(false);
   const word = words[index];
-  const audio = useIntroductionAudio(word, revealed);
+  const audio = useIntroductionAudio(word, revealed, { showShortcut: false });
   async function mark(familiarity: Word['familiarity']) {
     if (!word || !revealed || lock.current) return;
     lock.current = true;
@@ -65,7 +66,8 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               <div className="inline">
                 {(['unfamiliar', 'partial', 'familiar'] as const).map((value, i) => (
                   <Button key={value} onClick={() => mark(value)}>
-                    {['Unfamiliar', 'Partially familiar', 'Already familiar'][i]}
+                    {['Unfamiliar', 'Partially familiar', 'Already familiar'][i]}{' '}
+                    <ShortcutKey action={['unknown', 'partial', 'known'][i]} />
                   </Button>
                 ))}
               </div>
@@ -74,7 +76,9 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               </Button>
             </>
           ) : (
-            <Button onClick={() => setRevealed(true)}>Show reading & meaning</Button>
+            <Button onClick={() => setRevealed(true)}>
+              Show reading & meaning <ShortcutKey action="reveal" />
+            </Button>
           )}
           <Button
             variant="ghost"
@@ -83,7 +87,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               setRevealed(false);
             }}
           >
-            Skip without changing
+            Skip without changing <ShortcutKey action="skip" />
           </Button>
         </div>
       ) : (

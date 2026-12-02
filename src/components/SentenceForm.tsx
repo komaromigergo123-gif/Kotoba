@@ -243,7 +243,7 @@ export function SentenceForm({
                 defaultValue={example?.contextMeanings?.join('\n')}
               />
             </Field>
-            <Field label="Accepted blank answers · one per line">
+            <Field label="Accepted blank answers · include contextual kana, one per line">
               <textarea
                 name="answers"
                 required

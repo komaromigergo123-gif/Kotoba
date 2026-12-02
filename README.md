@@ -1,4 +1,13 @@
-# Kotoba v0.10.0
+# Kotoba v0.10.1
+
+- Packs opens to searchable folder cards with unique active word counts. Open a folder to find its packs, create or import into it, or move packs with the new folder control. Kotoba remembers the open folder on this device.
+- Desktop buttons show active keyboard bindings, including custom bindings. Icon-only controls explain their actions on hover and keyboard focus.
+- Interrupted ordinary practice converts unanswered written-form typing questions to Word building. Submitted answers, historical production evidence and already-started protected assessments keep their original format.
+- Sentence completion accepts authored written and contextual kana answers. For inflections, include the required kana form in the example’s accepted answers.
+- Exam preparation gives more credit to recall and construction while requiring one eligible success per applicable exercise. Results show the current weighted percentage and the change earned in that session. Existing preparation evidence and exam access carry forward.
+- Update in place. v0.10.1 uses the existing v0.10.0 database and synchronization formats. Hosted installations upgrading from an earlier release still need the [v0.10.0 migration](SETUP.md#upgrading-to-v0100).
+
+## v0.10.0 — Word building and session results
 
 - **Word building** prompts with an English meaning and lets you assemble the Japanese word from shuffled character tiles. Select the first ten tiles with **1–9, 0**, remove the last character with **Backspace**, check with **Enter**, or reveal with **Alt+R** during practice. The Keyboard settings let you change these bindings.
 - Word building replaces required written-form typing in new practice and applicable exams. Earlier typing attempts keep their original evidence and earn the same preparation credit. Interrupted typing sessions and prior exam results remain available. New official exam scores are compared within the new exam format.

@@ -56,7 +56,7 @@ export function packPreparation(
       {
         word: entry.word,
         percent: entry.percent,
-        change: Math.round(entry.percent - before.percent),
+        change: entry.percent - before.percent,
       },
     ];
   });
@@ -110,7 +110,8 @@ export function preparationConfig(
   );
   entries.sort(
     (a, b) =>
-      Number(difficult.has(b.word.id)) - Number(difficult.has(a.word.id)) || a.percent - b.percent,
+      Number(difficult.has(b.word.id)) - Number(difficult.has(a.word.id)) ||
+      b.remaining.length / b.applicable - a.remaining.length / a.applicable,
   );
   const targets = entries.slice(0, 20);
   return {

@@ -403,12 +403,32 @@ describe('familiarity, corrections, alternatives and backups', () => {
         acceptKana: false,
       };
       const s = await startSession(config);
+      const alternative = exercise === 'reading' ? 'おみず' : 'お水';
       if (exercise === 'en-ja-type') {
         const saved = registry[exercise].generate(words[0], words, seeded(1), config, 1);
-        await db.sessions.update(s.id, { config, questions: [saved] });
+        const feedback = attempt(1, {
+          sessionId: s.id,
+          vocabularyId: words[0].id,
+          questionId: saved.id,
+          prompt: saved.prompt,
+          expected: saved.expected,
+          exercise,
+          variant: exercise,
+          skill: 'production',
+          answer: alternative,
+          result: 'incorrect',
+          automaticResult: 'incorrect',
+        });
+        await db.attempts.add(feedback);
+        await db.sessions.update(s.id, {
+          config,
+          questions: [saved],
+          feedback,
+          resolved: [words[0].id],
+        });
+      } else {
+        await submitAnswer(s.id, words[0].id, alternative, options);
       }
-      const alternative = exercise === 'reading' ? 'おみず' : 'お水';
-      await submitAnswer(s.id, words[0].id, alternative, options);
       await acceptManually(s.id, alternative);
       const word = (await db.words.get(words[0].id))!;
       expect(exercise === 'reading' ? word.readings : word.acceptedJapanese).toContain(alternative);

@@ -1,3 +1,4 @@
+import { folderHref } from '../pages/packFolders';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
@@ -32,7 +33,7 @@ export function LearningOverviewPage() {
           <h1>{pack.name}</h1>
           <p>Learning overview</p>
         </div>
-        <Link to="/packs">Back to packs</Link>
+        <Link to={folderHref(pack.folderId)}>Back to packs</Link>
         <Button
           disabled={!members.length}
           onClick={() =>

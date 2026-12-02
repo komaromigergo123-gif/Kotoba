@@ -26,6 +26,7 @@ for (const width of [360, 390, 412, 430])
     await page.goto('/');
     await checkNavigation(page, 24);
     await page.getByRole('link', { name: 'Packs', exact: true }).click();
+    await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
     await page.getByRole('button', { name: 'Import pack', exact: true }).click();
     await page.getByLabel('Paste pack JSON').fill('A long input '.repeat(100));
     await page.setViewportSize({ width, height: 430 });

@@ -1,3 +1,4 @@
+import { IconButton } from './ui';
 import { useLayoutEffect, useRef, type InputHTMLAttributes, type RefObject } from 'react';
 import { toKana } from 'wanakana';
 
@@ -86,8 +87,7 @@ export function JapaneseInput({
         }}
       />
       {showToggle && (
-        <button
-          type="button"
+        <IconButton
           className="kana-toggle"
           aria-label="Convert romaji to kana"
           aria-pressed={enabled}
@@ -96,10 +96,10 @@ export function JapaneseInput({
             onToggle();
             inputRef.current?.focus();
           }}
-          title="Lowercase → hiragana · UPPERCASE → katakana. Kana only; use your system IME for kanji."
+          tooltip="Convert romaji to kana"
         >
           <span lang="ja">あ</span> / A
-        </button>
+        </IconButton>
       )}
     </div>
   );

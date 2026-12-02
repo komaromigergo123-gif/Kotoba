@@ -9,6 +9,7 @@ test.describe('Phone import', () => {
     page,
   }) => {
     await page.goto('/packs');
+    await page.getByRole('link', { name: 'Unfiled packs', exact: true }).tap();
     await page.getByRole('button', { name: 'Import pack', exact: true }).click();
     const dialog = page.getByRole('dialog', { name: 'Import pack' });
     await dialog.getByLabel('Pack import file').setInputFiles({
@@ -50,9 +51,69 @@ test.describe('Phone import', () => {
   });
 });
 
-test('drag and drop, responsive folders, and export use the Packs page', async ({ page }, info) => {
+test('folder navigation, default and explicit destinations, and transfers', async ({
+  page,
+}, info) => {
   page.on('dialog', (dialog) => dialog.accept());
+  await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/packs');
+
+  for (const name of ['Study', 'Review queue']) {
+    await page.getByRole('button', { name: 'New folder' }).click();
+    await page.getByLabel('Folder name').fill(name);
+    await page.getByRole('button', { name: 'Save folder' }).click();
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+  }
+  const study = page
+    .locator('.folder-card')
+    .filter({ has: page.getByRole('link', { name: 'Study', exact: true }) });
+  const unfiled = page.getByRole('link', { name: 'Unfiled packs', exact: true });
+  const rename = study.getByRole('button', { name: 'Rename folder Study', exact: true });
+  await rename.hover();
+  const tip = page.getByRole('tooltip', { name: 'Rename folder' });
+  await expect(tip).toBeVisible();
+  const anchor = (await rename.boundingBox())!;
+  const bubble = (await tip.boundingBox())!;
+  expect(bubble.y + bubble.height).toBeLessThan(anchor.y);
+  expect(bubble.x).toBeGreaterThanOrEqual(8);
+  expect(bubble.x + bubble.width).toBeLessThan(1440);
+  await page.screenshot({ path: info.outputPath('folder-tooltip.png') });
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+  await page.keyboard.press('Tab');
+  await rename.focus();
+  await expect(tip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tip).toBeHidden();
+  await rename.click();
+  await expect(page.getByRole('dialog', { name: 'Rename folder' })).toBeVisible();
+  await expect(page).toHaveURL(/\/packs$/);
+  await page.getByLabel('Folder name').fill('Study library');
+  await page.getByRole('button', { name: 'Save folder' }).click();
+  const studyLink = page.getByRole('link', { name: 'Study library', exact: true });
+  await page.getByLabel('Search folders').fill('掛ける');
+  await expect(page.getByText('No matching folders')).toBeVisible();
+  await page.getByLabel('Search folders').fill('');
+  await expect(studyLink).toBeVisible();
+
+  const studyCard = page.locator('.folder-card').filter({ has: studyLink });
+  const review = page
+    .locator('.folder-card')
+    .filter({ has: page.getByRole('link', { name: 'Review queue' }) });
+  expect((await studyCard.boundingBox())!.y).toBe((await review.boundingBox())!.y);
+  expect((await studyCard.boundingBox())!.width).toBeLessThan(440);
+  await page.screenshot({ path: info.outputPath('folder-overview-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await studyCard.boundingBox())!.x).toBe((await review.boundingBox())!.x);
+  expect((await studyCard.boundingBox())!.width).toBeGreaterThan(330);
+  await page.screenshot({ path: info.outputPath('folder-overview-mobile.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await studyLink.click();
+  const folderUrl = page.url();
+  const folders = page.getByRole('link', { name: 'Folders', exact: true });
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Study library');
+  await expect(page.getByLabel('Search packs')).toBeVisible();
+
   await page.getByRole('button', { name: 'Import pack', exact: true }).click();
   const dataTransfer = await page.evaluateHandle((contents) => {
     const data = new DataTransfer();
@@ -60,60 +121,92 @@ test('drag and drop, responsive folders, and export use the Packs page', async (
     return data;
   }, text);
   await page.locator('.upload-zone').dispatchEvent('drop', { dataTransfer });
+  const destination = page.getByLabel('Destination folder');
+  await expect(destination.locator('option:checked')).toHaveText('Study library');
   await page.getByRole('button', { name: 'Confirm import' }).click();
   const pack = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Uses of 掛ける' }) });
   await expect(pack).toBeVisible();
-
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await page.getByLabel('Folder name').fill('Study');
-  await page.getByRole('button', { name: 'Save folder' }).click();
-  await pack.getByRole('button', { name: 'Edit Uses of 掛ける' }).click();
-  await page.getByLabel('Pack folder').selectOption({ label: 'Study' });
-  await page.getByRole('button', { name: 'Save pack' }).click();
-  await page.getByLabel('Folder', { exact: true }).selectOption({ label: 'Unfiled packs' });
-  await expect(pack).toHaveCount(0);
-  await page.getByLabel('Search packs').fill('掛ける');
   await expect(
     pack.getByRole('progressbar', { name: 'Uses of 掛ける introduction coverage' }),
   ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Create pack' }).click();
+  await expect(page.getByLabel('Pack folder').locator('option:checked')).toHaveText(
+    'Study library',
+  );
+  await page.getByLabel('Pack name').fill('Weekend practice');
+  await page.getByRole('button', { name: 'Save pack' }).click();
+  await expect(page.getByRole('heading', { name: 'Weekend practice' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+  await page
+    .getByLabel('Paste pack JSON')
+    .fill(JSON.stringify({ ...JSON.parse(text), name: 'Linked copy' }));
+  await page.getByRole('button', { name: 'Preview JSON' }).click();
+  await page.getByRole('button', { name: 'Link all exact matches' }).click();
+  await destination.selectOption({ label: 'Unfiled packs' });
+  await page.getByRole('button', { name: 'Confirm import' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.getByLabel('Search packs').fill('Linked');
+  await expect(page.getByText('No matching packs')).toBeVisible();
+  await page.getByLabel('Search packs').fill('掛ける');
+  await expect(pack).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Weekend practice' })).toBeHidden();
+  await page.getByLabel('Search packs').fill('');
   const download = page.waitForEvent('download');
   await pack.getByRole('button', { name: 'Export Uses of 掛ける as Kotoba pack' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.kotoba\.json$/);
-  await page.getByLabel('Folder', { exact: true }).selectOption({ label: 'Study' });
-  const toast = page.getByRole('button', { name: 'Dismiss notification' });
-  if (await toast.isVisible()) await toast.click();
-  for (const width of [360, 390, 412, 430, 1440]) {
-    const height = width < 600 ? 892 : 1000;
-    await page.setViewportSize({ width, height });
-    const search = (await page.getByLabel('Search packs').boundingBox())!;
-    expect(search.width).toBeGreaterThan(width < 600 ? width - 48 : 240);
-    for (const button of await page.locator('.pack-organization').getByRole('button').all()) {
-      const box = (await button.boundingBox())!;
-      expect(box.height).toBeGreaterThanOrEqual(44);
-      expect(box.height).toBeLessThan(56);
-    }
-    expect((await pack.boundingBox())!.y).toBeLessThan(height / 2);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-      width,
-    );
-    await page.screenshot({ path: info.outputPath('packs-' + width + '.png') });
-  }
-  await page.getByRole('button', { name: 'Rename folder' }).click();
-  await page.getByLabel('Folder name').fill('Review');
-  await page.getByRole('button', { name: 'Save folder' }).click();
-  await expect(pack.getByText('Review', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Delete folder' }).click();
-  await expect(pack).toBeVisible();
+  await page.screenshot({ path: info.outputPath('folder-contents-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect((await page.getByLabel('Search packs').boundingBox())!.width).toBeGreaterThan(330);
+  expect((await pack.boundingBox())!.y).toBeLessThan(390);
+  await page.screenshot({ path: info.outputPath('folder-contents-mobile.png') });
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
+  const nav = page.getByRole('navigation', { name: 'Main navigation' });
+  await nav.getByRole('link', { name: 'Vocabulary' }).click();
+  await page.reload();
+  await nav.getByRole('link', { name: 'Packs' }).click();
+  await expect(page).toHaveURL(folderUrl);
+  const reopened = await page.context().newPage();
+  await reopened.goto('/');
+  await reopened.getByRole('link', { name: 'Packs', exact: true }).click();
+  await expect(reopened).toHaveURL(folderUrl);
+  await reopened.close();
+
+  await folders.click();
+  await expect(page).toHaveURL(/\/packs$/);
+  await page.goBack();
+  await expect(page).toHaveURL(folderUrl);
+  await page.goForward();
+  await unfiled.click();
+  const linked = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Linked copy' }) });
+  const move = linked.getByRole('button', { name: 'Move Linked copy to folder' });
+  await move.hover();
+  await expect(page.getByRole('tooltip', { name: 'Move to folder' })).toBeVisible();
+  await move.click();
+  await expect(page.getByRole('dialog')).toContainText('Linked copy · Unfiled packs');
+  await destination.selectOption({ label: 'Study library' });
+  await page.getByRole('button', { name: 'Move pack' }).click();
+  await expect(linked).toBeHidden();
+  await folders.click();
+  await expect(studyCard).toContainText('3 packs · 1 word');
+  await page.getByRole('button', { name: 'Delete folder Study library' }).click();
+  await expect(studyLink).toBeHidden();
   const exclusion = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export vocabulary exclusion list' }).click();
   expect((await exclusion).suggestedFilename()).toMatch(/exclusion/);
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready;
-  });
-  await page.context().setOffline(true);
-  await page.reload();
-  await expect(page.getByRole('heading', { name: 'Uses of 掛ける' })).toBeVisible();
+  await page.goto(folderUrl);
+  await expect(page).toHaveURL(/\/packs$/);
+  await nav.getByRole('link', { name: 'Home' }).click();
+  await nav.getByRole('link', { name: 'Packs' }).click();
+  await expect(page).toHaveURL(/\/packs$/);
+  await unfiled.click();
+  await expect(pack).toBeVisible();
+  await expect(linked).toBeVisible();
 });

@@ -6,7 +6,7 @@ import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useState, useMemo } from 'react';
 import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Dialog, Empty } from '../components/ui';
+import { IconButton, Button, Dialog, Empty } from '../components/ui';
 import { meaningsOf } from '../domain/meanings';
 import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
@@ -481,10 +481,15 @@ export function VocabularyPage() {
                       <td>
                         <div className="row-actions">
                           <DifficultyButton wordId={w.id} />
-                          <button aria-label={`Edit ${w.japanese}`} onClick={() => setForm(w)}>
+                          <IconButton
+                            tooltip="Edit word"
+                            aria-label={`Edit ${w.japanese}`}
+                            onClick={() => setForm(w)}
+                          >
                             <Pencil size={16} />
-                          </button>
-                          <button
+                          </IconButton>
+                          <IconButton
+                            tooltip={w.archived ? 'Restore word' : 'Archive word'}
                             aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
                             onClick={() => {
                               if (confirm(`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`))
@@ -492,8 +497,9 @@ export function VocabularyPage() {
                             }}
                           >
                             <Archive size={16} />
-                          </button>
-                          <button
+                          </IconButton>
+                          <IconButton
+                            tooltip="Permanently delete word"
                             aria-label={`Permanently delete ${w.japanese}`}
                             onClick={() => {
                               if (confirm(deletionConfirmation(w.japanese)))
@@ -507,7 +513,7 @@ export function VocabularyPage() {
                             }}
                           >
                             <Trash2 size={16} />
-                          </button>
+                          </IconButton>
                         </div>
                       </td>
                     </tr>

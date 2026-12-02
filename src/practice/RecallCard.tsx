@@ -1,3 +1,4 @@
+import { ShortcutKey } from './ShortcutKey';
 import { Button } from '../components/ui';
 import type { Example, RecallDirection, Word } from '../domain/models';
 import type { ReactNode } from 'react';
@@ -35,7 +36,8 @@ export function RecallCard({
     <div className="recall-answer stack">
       {!revealed ? (
         <Button disabled={busy} onClick={onReveal}>
-          {discovery ? 'Reveal word' : 'Reveal answer'}
+          {discovery ? 'Reveal word' : 'Reveal answer'}{' '}
+          <ShortcutKey action="reveal" active={!busy} />
         </Button>
       ) : (
         <>
@@ -67,7 +69,7 @@ export function RecallCard({
                 disabled={busy}
                 onClick={() => onRate(i as 0 | 1 | 2)}
               >
-                {label}
+                {label} <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
               </Button>
             ))}
           </div>

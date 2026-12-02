@@ -7,6 +7,7 @@ import { Eye, SkipForward, LogOut } from 'lucide-react';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts } from './shortcuts';
+import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
 import { undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
@@ -15,7 +16,15 @@ import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
 import { skillLabels, type Session, type Attempt, type InputCategory } from '../domain/models';
 import { registry } from './exercises';
-import { submitAnswer, advance, finishSession, acceptManually, revealReading } from './engine';
+import {
+  submitAnswer,
+  advance,
+  finishSession,
+  acceptManually,
+  revealReading,
+  hasLegacyPracticeQuestions,
+  resumeLegacyPractice,
+} from './engine';
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { assessmentLabels } from '../analytics/metrics';
 import { WordBuilding } from './WordBuilding';
@@ -23,7 +32,27 @@ import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
-export function ActiveSession({ session: s, onPause }: { session: Session; onPause?: () => void }) {
+export function ActiveSession(props: { session: Session; onPause?: () => void }) {
+  const { run } = useApp();
+  const { session } = props;
+  const needsRepair = hasLegacyPracticeQuestions(session);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (needsRepair) void run(() => resumeLegacyPractice(session.id));
+  }, [session.id, session.revision, needsRepair, retry]);
+  if (needsRepair)
+    return (
+      <div className="stack">
+        <p role="status">Updating saved questions…</p>
+        <Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>
+          Retry
+        </Button>
+      </div>
+    );
+  return <SessionQuestion {...props} />;
+}
+
+function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: () => void }) {
   useImmersiveLearning();
   const navigate = useNavigate();
   const { run, settings } = useApp();
@@ -200,6 +229,16 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     void submit(finalized);
   };
   const available = !busy && !feedback && !editing;
+  const typing = exercise.render === 'typing';
+  const building = exercise.render === 'word-building';
+  const shortcut = (action: string, active = available) => (
+    <ShortcutKey
+      action={action}
+      active={active}
+      answerInput={typing}
+      submitActive={typing || building}
+    />
+  );
   const tiles = q.tiles ?? [];
   const setTiles = (indices: number[]) => setConstruction({ questionId: q.id, tiles: indices });
   const selectTile = (i: number) => {
@@ -380,14 +419,14 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   aria-label="Study this word"
                   onClick={() => submit('', target.id, undefined, undefined, false)}
                 >
-                  Study this word
+                  Study this word {shortcut('study')}
                 </Button>
                 <Button
                   disabled={busy}
                   variant="secondary"
                   onClick={() => submit('', target.id, undefined, undefined, true)}
                 >
-                  I already know this word
+                  I already know this word {shortcut('alreadyKnown')}
                 </Button>
               </div>
             )}
@@ -397,7 +436,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             <p className="muted">Select a Japanese word, then its English meaning.</p>
             <div className="matching-board">
               <div>
-                {q.targets.map((w) => (
+                {q.targets.map((w, index) => (
                   <div className="match-item" key={w.id}>
                     <button
                       className={`match-card japanese-card ${left === w.id ? 'selected' : ''} ${matchingStyle(s.resolved.includes(w.id), s.matchingResults?.[w.id]?.result)} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.vocabularyId === w.id ? 'incorrect-choice' : ''}`}
@@ -405,6 +444,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                       onClick={() => setLeft(left === w.id ? '' : w.id)}
                     >
                       <span lang="ja">{w.japanese}</span>
+                      {shortcut(`left${index + 1}`, available && !s.resolved.includes(w.id))}
                       {s.resolved.includes(w.id) &&
                         (!deferred && s.matchingResults?.[w.id]?.result === 'correct' ? (
                           <small className="sr-only">Correct pair</small>
@@ -421,7 +461,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 ))}
               </div>
               <div>
-                {q.choices.map((c) => (
+                {q.choices.map((c, index) => (
                   <button
                     key={c.id}
                     className={`match-card ${matchingStyle(rightResolved(c.id), rightResult(c.id))} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.distractorId === c.id ? 'incorrect-choice' : ''}`}
@@ -429,6 +469,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                     onClick={() => submit(c.id, left)}
                   >
                     <span className="match-meaning">{c.label}</span>
+                    {shortcut(`right${index + 1}`, available && !!left && !rightResolved(c.id))}
                     {rightResolved(c.id) &&
                       (!deferred && rightResult(c.id) === 'correct' ? (
                         <small className="sr-only">Correct pair</small>
@@ -555,7 +596,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 <WordBuilding
                   tiles={tiles}
                   selected={selectedTiles}
-                  disabled={busy}
+                  disabled={!available}
                   onSelect={selectTile}
                   onRemove={(index) => setTiles(selectedTiles.filter((i) => i !== index))}
                   onClear={() => setTiles([])}
@@ -564,7 +605,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               )
             ) : exercise.render === 'choice' ? (
               <div className="answer-options">
-                {q.choices.map((c) => (
+                {q.choices.map((c, index) => (
                   <div className="choice-item" key={c.id}>
                     <button
                       className={`answer-card ${!deferred && feedback && c.id === target.id ? 'correct-choice' : ''} ${!deferred && feedback?.distractorId === c.id ? 'incorrect-choice' : ''}`}
@@ -572,6 +613,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                       onClick={() => submit(c.id)}
                     >
                       <span lang={q.exercise === 'en-ja-choice' ? 'ja' : 'en'}>{c.label}</span>
+                      {shortcut(`choice${index + 1}`)}
                     </button>
                     {q.exercise === 'en-ja-choice' &&
                       audio.button(c.reading || c.label, target.id, 'option')}
@@ -621,7 +663,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   }}
                 />
                 <Button type="submit" disabled={busy || !!feedback || !answer.trim()}>
-                  Check answer
+                  Check answer {shortcut('submit')}
                 </Button>
               </form>
             )}
@@ -644,7 +686,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             )}
             {!readingVisible && (
               <Button variant="ghost" disabled={busy} onClick={() => showReading()}>
-                Show reading
+                Show reading {shortcut('reading')}
               </Button>
             )}
           </div>
@@ -759,7 +801,8 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 ? 'See results'
                 : exercise.render === 'matching' && s.resolved.length < q.targets.length
                   ? 'Continue matching'
-                  : 'Next question'}
+                  : 'Next question'}{' '}
+              {shortcut('next', !busy)}
             </Button>
           </div>
         ) : exercise.render === 'introduction' || exercise.render === 'mental' ? null : (
@@ -771,7 +814,8 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               hidden={!assessment && !deferred}
             >
               <SkipForward size={16} />
-              Skip{exercise.render === 'matching' ? ' a pair' : ''}
+              Skip{exercise.render === 'matching' ? ' a pair' : ''}{' '}
+              {shortcut('skip', available && !!nextTarget)}
             </Button>
             <Button
               variant="ghost"
@@ -780,7 +824,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               hidden={assessment || deferred}
             >
               <Eye size={16} />
-              Reveal answer
+              Reveal answer {shortcut('reveal', available && !!nextTarget)}
             </Button>
           </div>
         )}

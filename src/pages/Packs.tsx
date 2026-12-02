@@ -5,51 +5,131 @@ import { openQuickCapture } from '../capture/QuickCapture';
 import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportPack, exportExclusionList } from '../transfer/packFormat';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
-import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Layers3, Plus, Pencil, Trash2, Play, Download, FolderPlus } from 'lucide-react';
+import {
+  Layers3,
+  Plus,
+  Pencil,
+  Trash2,
+  Play,
+  Download,
+  FolderPlus,
+  Folder,
+  FolderInput,
+  ChevronRight,
+} from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Dialog, Field, Empty } from '../components/ui';
+import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { db, deletePack } from '../db/database';
 import { packSchema, uid, type Pack, type PackFolder, type Session } from '../domain/models';
 import { finishSession } from '../practice/engine';
 import { orderedMembers } from '../guided/policy';
 import { learningProgress, startLearning } from '../guided/service';
-export function PacksPage() {
+import { FolderOptions } from '../components/FolderOptions';
+import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
+
+export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, examples, attempts, attemptsBySession, sessions, settings, run } = useApp();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const [conflict, setConflict] = useState<() => Promise<Session>>();
-  const { packId } = useParams();
+  const { packId, folderId } = useParams();
+  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
-  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const [folder, setFolder] = useState('');
-  const [search, setSearch] = useState('');
+  const folderRows = useLiveQuery(() => db.folders.toArray(), []);
+  const folders = useMemo(() => folderRows ?? [], [folderRows]);
+  const [search, setSearch] = useState({ pathname, value: '' });
   const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
-  const selectedFolder = folders.find((item) => item.id === folder);
-  const query = search.trim().toLocaleLowerCase();
+  const [moving, setMoving] = useState<string>();
+  const folder = folders.find((item) => item.id === folderId);
+  const title = folder?.name ?? unfiledName;
+  const directPack = packs.find((pack) => pack.id === packId);
+  const overview = !packId && !insideFolder;
+  const query = (search.pathname === pathname ? search.value : '').trim().toLocaleLowerCase();
+  const searchField = (label: string) => (
+    <Field label={label}>
+      <input
+        type="search"
+        value={search.pathname === pathname ? search.value : ''}
+        onChange={(event) => setSearch({ pathname, value: event.target.value })}
+      />
+    </Field>
+  );
   const importing = params.has('import');
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
   const navigate = useNavigate();
-  const visiblePacks = packId
-    ? packs.filter((pack) => pack.id === packId)
-    : recentPacks(packs, sessions, attempts).filter((pack) =>
-        query
-          ? pack.name.toLocaleLowerCase().includes(query)
-          : folder === 'root'
-            ? !pack.folderId
-            : !selectedFolder || pack.folderId === selectedFolder.id,
+  const directFolder = folders.find((item) => item.id === directPack?.folderId);
+  const summaries = useMemo(
+    () => (overview ? folderSummaries(folders, packs, words) : undefined),
+    [overview, folders, packs, words],
+  );
+  const movingPack = packs.find((pack) => pack.id === moving);
+  useEffect(() => {
+    setSearch({ pathname, value: '' });
+  }, [pathname]);
+  useEffect(() => {
+    if (overview) rememberPacks('/packs');
+    else if (folderRows && (directPack || insideFolder))
+      rememberPacks(
+        insideFolder && folderId && !folder
+          ? '/packs'
+          : folderHref(directPack ? directFolder?.id : folder?.id),
       );
+  }, [overview, folderRows, directPack, insideFolder, folderId, folder, directFolder]);
+  if (!folderRows) return <p>Opening packs…</p>;
+  if (insideFolder && folderId && !folder) return <Navigate to="/packs" replace />;
+  const visiblePacks = packId
+    ? directPack
+      ? [directPack]
+      : []
+    : insideFolder
+      ? recentPacks(packs, sessions, attempts).filter(
+          (pack) =>
+            (folder
+              ? pack.folderId === folder.id
+              : !folders.some((item) => item.id === pack.folderId)) &&
+            pack.name.toLocaleLowerCase().includes(query),
+        )
+      : [];
+  const visibleFolders = overview
+    ? [...folders]
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .concat({ id: '', name: unfiledName })
+        .filter((item) => item.name.toLocaleLowerCase().includes(query))
+    : [];
   return (
     <>
-      <div className={packId ? 'page-heading heading-actions' : 'page-heading'}>
-        <h1>{packId ? (visiblePacks[0]?.name ?? 'Pack unavailable') : 'Vocabulary packs'}</h1>
-        {packId && <Link to="/packs">All packs</Link>}
-      </div>
-      {!packId && (
-        <div className="pack-organization">
+      {!overview && (
+        <nav className="folder-breadcrumb" aria-label="Breadcrumb">
+          <Link to="/packs">Folders</Link>
+          <ChevronRight size={14} aria-hidden="true" />
+          {packId && directPack ? (
+            <Link to={folderHref(directFolder?.id)}>{directFolder?.name ?? unfiledName}</Link>
+          ) : (
+            <span aria-current="page">{insideFolder ? title : 'Pack unavailable'}</span>
+          )}
+        </nav>
+      )}
+      <div className="page-heading heading-actions packs-heading">
+        <h1>
+          {overview ? 'Packs' : insideFolder ? title : (directPack?.name ?? 'Pack unavailable')}
+        </h1>
+        {overview && (
+          <Button onClick={() => setFolderEditor('new')}>
+            <FolderPlus size={16} /> New folder
+          </Button>
+        )}
+        {insideFolder && (
           <div className="pack-primary-actions">
             <Button onClick={() => setEdit('new')}>
               <Plus size={17} /> Create pack
@@ -58,66 +138,72 @@ export function PacksPage() {
               Import pack
             </Button>
           </div>
-          <Field label="Search packs">
-            <input value={search} onChange={(event) => setSearch(event.target.value)} />
-          </Field>
-          <div className="pack-folders">
-            <Field label="Folder">
-              <select
-                value={selectedFolder?.id ?? (folder === 'root' ? 'root' : '')}
-                onChange={(event) => {
-                  setFolder(event.target.value);
-                  setSearch('');
-                }}
-              >
-                <option value="">All packs</option>
-                <option value="root">Unfiled packs</option>
-                {[...folders]
-                  .sort((a, b) => a.name.localeCompare(b.name))
-                  .map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Button variant="secondary" onClick={() => setFolderEditor('new')}>
-              <FolderPlus size={16} /> New folder
-            </Button>
-          </div>
-          {selectedFolder && (
-            <div className="pack-folder-actions">
-              <Button variant="ghost" onClick={() => setFolderEditor(selectedFolder)}>
-                Rename folder
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  if (
-                    confirm(
-                      `Delete folder “${selectedFolder.name}”? Its packs will move to Unfiled packs.`,
-                    )
-                  )
-                    void run(async () => {
-                      await deleteFolder(selectedFolder.id);
-                      setFolder('');
-                    });
-                }}
-              >
-                Delete folder
-              </Button>
+        )}
+      </div>
+      {overview && (
+        <>
+          <div className="packs-search">{searchField('Search folders')}</div>
+          {visibleFolders.length ? (
+            <div className="folder-grid">
+              {visibleFolders.map((item) => {
+                const { packs: total, words } = summaries!.get(item.id || undefined)!;
+                return (
+                  <section className="folder-card" key={item.id}>
+                    <div className="folder-card-top">
+                      <Folder size={22} className="folder-icon" aria-hidden="true" />
+                      {item.id && (
+                        <div className="row-actions">
+                          <IconButton
+                            tooltip="Rename folder"
+                            aria-label={`Rename folder ${item.name}`}
+                            onClick={() => setFolderEditor(item)}
+                          >
+                            <Pencil size={16} />
+                          </IconButton>
+                          <IconButton
+                            tooltip="Delete folder"
+                            aria-label={`Delete folder ${item.name}`}
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  `Delete folder “${item.name}”? Its packs will move to Unfiled packs.`,
+                                )
+                              )
+                                void run(() => deleteFolder(item.id));
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </IconButton>
+                        </div>
+                      )}
+                    </div>
+                    <h2>
+                      <Link to={folderHref(item.id)}>{item.name}</Link>
+                    </h2>
+                    <p className="muted">
+                      {total} {total === 1 ? 'pack' : 'packs'} · {words.size}{' '}
+                      {words.size === 1 ? 'word' : 'words'}
+                    </p>
+                    <div className="folder-open" aria-hidden="true">
+                      Open folder <ChevronRight size={16} />
+                    </div>
+                  </section>
+                );
+              })}
             </div>
+          ) : (
+            <Empty title="No matching folders" />
           )}
           <Button
             className="pack-exclusion-export"
             variant="ghost"
             onClick={() => run(exportExclusionList)}
           >
-            <Download size={16} />
-            Export vocabulary exclusion list
+            <Download size={16} /> Export vocabulary exclusion list
           </Button>
-        </div>
+        </>
       )}
+      {insideFolder && <div className="packs-search">{searchField('Search packs')}</div>}
       {visiblePacks.length ? (
         <div className="packs-grid">
           {visiblePacks.map((p) => {
@@ -137,28 +223,41 @@ export function PacksPage() {
                   (s.status === 'active' || s.id === group.resumeSessionId) &&
                   s.guided?.groupId === group.id,
               );
-
             return (
               <section className="panel pack-card" key={p.id}>
                 <div className="pack-top">
                   <Layers3 size={25} />
                   <div className="row-actions">
-                    <button
+                    <IconButton
+                      tooltip="Add word"
                       aria-label={`Quick add to ${p.name}`}
                       onClick={() => openQuickCapture(p.id)}
                     >
                       <Plus size={16} />
-                    </button>
-                    <button
+                    </IconButton>
+                    <IconButton
+                      tooltip="Move to folder"
+                      aria-label={`Move ${p.name} to folder`}
+                      onClick={() => setMoving(p.id)}
+                    >
+                      <FolderInput size={16} />
+                    </IconButton>
+                    <IconButton
+                      tooltip="Export pack"
                       aria-label={`Export ${p.name} as Kotoba pack`}
                       onClick={() => run(() => exportPack(p))}
                     >
                       <Download size={16} />
-                    </button>
-                    <button aria-label={`Edit ${p.name}`} onClick={() => setEdit(p)}>
+                    </IconButton>
+                    <IconButton
+                      tooltip="Edit pack"
+                      aria-label={`Edit ${p.name}`}
+                      onClick={() => setEdit(p)}
+                    >
                       <Pencil size={16} />
-                    </button>
-                    <button
+                    </IconButton>
+                    <IconButton
+                      tooltip="Delete pack"
                       aria-label={`Delete ${p.name}`}
                       onClick={() => {
                         if (
@@ -170,18 +269,12 @@ export function PacksPage() {
                       }}
                     >
                       <Trash2 size={16} />
-                    </button>
+                    </IconButton>
                   </div>
                 </div>
                 {p.starter && <span className="eyebrow">STARTER COLLECTION</span>}
                 <h2>{p.name}</h2>
                 {p.description && <p>{p.description}</p>}
-                {p.folderId && (
-                  <span className="muted">
-                    {folders.find((item) => item.id === p.folderId)?.name}
-                  </span>
-                )}
-
                 <div className="pack-stats">
                   <span>{members.length} words</span>
                 </div>
@@ -279,11 +372,36 @@ export function PacksPage() {
             );
           })}
         </div>
-      ) : (
-        <Empty title={packs.length ? 'No matching packs' : 'No vocabulary packs'}>
-          {!packs.length && <p>Create or import a pack to get started.</p>}
-        </Empty>
+      ) : overview ? null : (
+        <Empty title={query ? 'No matching packs' : 'No packs in this folder'} />
       )}
+      <Dialog title="Move to folder" open={!!movingPack} onOpenChange={() => setMoving(undefined)}>
+        {movingPack && (
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const destination =
+                String(new FormData(event.currentTarget).get('folder') || '') || undefined;
+              void run(async () => {
+                await movePack(movingPack.id, destination);
+                setMoving(undefined);
+              });
+            }}
+          >
+            <p className="muted">
+              {movingPack.name} ·{' '}
+              {folders.find((item) => item.id === movingPack.folderId)?.name ?? unfiledName}
+            </p>
+            <Field label="Destination folder">
+              <select name="folder" defaultValue={movingPack.folderId ?? ''}>
+                <FolderOptions folders={folders} />
+              </select>
+            </Field>
+            <Button type="submit">Move pack</Button>
+          </form>
+        )}
+      </Dialog>
       <Dialog
         open={!!conflict && !!interrupted}
         onOpenChange={() => setConflict(undefined)}
@@ -349,7 +467,7 @@ export function PacksPage() {
                   description: String(f.get('description')),
                 });
                 const id = edit === 'new' ? uid() : edit.id;
-                await db.transaction('rw', [db.packs, db.folders], async () => {
+                await db.transaction('rw', db.tables, async () => {
                   if (edit === 'new') await db.packs.add({ id, ...fields, starter: false });
                   else if (!(await db.packs.update(id, fields)))
                     throw new Error('This pack was removed.');
@@ -368,14 +486,9 @@ export function PacksPage() {
             <Field label="Pack folder">
               <select
                 name="folder"
-                defaultValue={edit === 'new' ? (selectedFolder?.id ?? '') : (edit.folderId ?? '')}
+                defaultValue={edit === 'new' ? (folder?.id ?? '') : (edit.folderId ?? '')}
               >
-                <option value="">Unfiled packs</option>
-                {folders.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
+                <FolderOptions folders={folders} />
               </select>
             </Field>
             <p className="muted">
@@ -413,7 +526,12 @@ export function PacksPage() {
           </form>
         )}
       </Dialog>
-      {importing && <PackImportDialog onClose={() => setParams({})} />}
+      {importing && (
+        <PackImportDialog
+          defaultFolderId={folder?.id}
+          onClose={() => setParams({}, { replace: true })}
+        />
+      )}
     </>
   );
 }

@@ -26,10 +26,10 @@ export function WordProgress({
                 className={
                   change > 0 ? 'result-correct' : change < 0 ? 'result-incorrect' : 'muted'
                 }
-                aria-label={`Session change ${change} percentage points`}
+                aria-label={`Session change ${Math.round(change)} percentage points`}
               >
                 {change > 0 ? '+' : ''}
-                {change}%
+                {Math.round(change)}%
               </span>
             </div>
           </li>

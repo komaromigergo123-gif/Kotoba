@@ -369,9 +369,9 @@ for (const width of [360, 390, 430, 1440])
       const q = session.questions[0];
       const left = page.locator('.japanese-card');
       const right = page.locator('.matching-board > div').nth(1).locator('button');
-      await expect(
-        page.locator('.matching-board kbd, .practice-active .keyboard-note'),
-      ).toHaveCount(0);
+      await expect(page.locator('.practice-active .keyboard-note')).toHaveCount(0);
+      if (width === 1440) await expect(left.first().locator('kbd')).toHaveText('1');
+      else await expect(page.locator('.matching-board kbd:visible')).toHaveCount(0);
       for (let i = 0; i < q.targets.length; i++) {
         await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
         await expect(left.nth(i).locator('small')).toHaveCount(0);

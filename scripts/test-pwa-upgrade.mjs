@@ -13,13 +13,16 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v0101 = process.argv.includes('--v0101-only');
 const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const currentAudioCache = v061 || v080 || v090 || v091 || v0100;
+const applicationSettings = v091 || v0100 || v0101;
+const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
-  '0.10.0': path.resolve('artifacts/upgrade/v0100'),
+  '0.10.1': path.resolve('artifacts/upgrade/v0101'),
+  '0.10.0': path.resolve(v0101 ? 'artifacts/upgrade/v0100-base/dist' : 'artifacts/upgrade/v0100'),
   '0.9.2': path.resolve('artifacts/upgrade/v092-base/dist'),
   '0.9.1': path.resolve('artifacts/upgrade/v091'),
   '0.8.1': path.resolve('artifacts/upgrade/v081/dist'),
@@ -33,28 +36,32 @@ const roots = {
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
-const fromRelease = v0100
-  ? '0.9.2'
-  : v091
-    ? '0.9.0'
-    : v090
-      ? '0.8.1'
-      : v080
-        ? '0.7.3'
-        : v061
-          ? '0.6.0'
-          : '0.5.3';
-const toRelease = v0100
+const fromRelease = v0101
   ? '0.10.0'
-  : v091
-    ? '0.9.1'
-    : v090
+  : v0100
+    ? '0.9.2'
+    : v091
       ? '0.9.0'
-      : v080
-        ? '0.8.0'
-        : v061
-          ? '0.6.1'
-          : '0.6.0';
+      : v090
+        ? '0.8.1'
+        : v080
+          ? '0.7.3'
+          : v061
+            ? '0.6.0'
+            : '0.5.3';
+const toRelease = v0101
+  ? '0.10.1'
+  : v0100
+    ? '0.10.0'
+    : v091
+      ? '0.9.1'
+      : v090
+        ? '0.9.0'
+        : v080
+          ? '0.8.0'
+          : v061
+            ? '0.6.1'
+            : '0.6.0';
 for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
   await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
@@ -256,6 +263,45 @@ try {
     .fill('synthetic incorrect response');
   await page.getByRole('button', { name: /Check answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
+  if (v0101) {
+    // v0.10.0 could carry a legacy session forward from a restore or an earlier release.
+    await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const db = open.result;
+            const tx = db.transaction('sessions', 'readwrite');
+            const first = tx.objectStore('sessions').openCursor();
+            first.onsuccess = () => {
+              const cursor = first.result;
+              const session = cursor.value;
+              cursor.update({
+                ...session,
+                config: { ...session.config, exercises: ['en-ja-type'] },
+                questions: session.questions.map((question, i) =>
+                  i === 0
+                    ? question
+                    : {
+                        ...question,
+                        exercise: 'en-ja-type',
+                        skill: 'production',
+                        prompt: question.targets[0].meanings[0],
+                        expected: [question.targets[0].japanese],
+                        acceptKana: false,
+                      },
+                ),
+              });
+            };
+            tx.oncomplete = () => {
+              db.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+    );
+  }
   if (v080) {
     await page.evaluate(async () => {
       const open = indexedDB.open('kotoba');
@@ -524,7 +570,8 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
-    if (v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
+    if (v0100 || v0101)
+      await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + fromRelease, { exact: true })).toBeVisible();
     version = toRelease;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
@@ -540,14 +587,16 @@ try {
     // after the actual new worker finishes so its update button targets that worker.
     await page.reload();
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
-    if (v091 || v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
+    if (applicationSettings)
+      await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
-    if (v080 || v090 || v091 || v0100)
+    if (v080 || v090 || applicationSettings)
       await page.getByRole('button', { name: 'Audio', exact: true }).click();
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
-    if (v091 || v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
+    if (applicationSettings)
+      await page.getByRole('button', { name: 'Application', exact: true }).click();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
@@ -581,6 +630,27 @@ try {
     await expect(page.locator('.feedback-incorrect')).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     await checkpoint('The v0.9.2 Japanese typing question and submitted feedback resume unchanged');
+  }
+  if (v0101) {
+    await page.goto(url + '#/practice?session=' + before.sessions[0].id);
+    await expect(page.locator('.feedback-incorrect')).toBeVisible();
+    await expect
+      .poll(async () => (await snapshot(page)).sessions[0].questions[1].exercise)
+      .toBe('word-building');
+    const repaired = await snapshot(page);
+    const original = before.sessions[0];
+    assert.deepEqual(repaired.attempts, before.attempts);
+    assert.deepEqual(repaired.sessions[0].questions[0], original.questions[0]);
+    assert.deepEqual(repaired.sessions[0].feedback, original.feedback);
+    assert.deepEqual(
+      repaired.sessions[0].questions.map((q) => [q.id, q.targets]),
+      original.questions.map((q) => [q.id, q.targets]),
+    );
+    await page.getByRole('button', { name: 'Next question', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Word building', exact: true })).toBeVisible();
+    await checkpoint(
+      'Resume preserves submitted feedback and converts unanswered legacy typing after the installed upgrade',
+    );
   }
   if (v091) {
     const application = url + '#/settings?section=app';
@@ -654,19 +724,21 @@ try {
     );
   }
   await writeFile(
-    v0100
-      ? 'artifacts/upgrade/results-v0100.json'
-      : v091
-        ? 'artifacts/upgrade/results-v091.json'
-        : v090
-          ? 'artifacts/upgrade/results-v090.json'
-          : v080
-            ? 'artifacts/upgrade/results-v080.json'
-            : v061
-              ? 'artifacts/upgrade/results-v061.json'
-              : releaseOnly
-                ? 'artifacts/upgrade/results-v060.json'
-                : 'artifacts/upgrade/results.json',
+    v0101
+      ? 'artifacts/upgrade/results-v0101.json'
+      : v0100
+        ? 'artifacts/upgrade/results-v0100.json'
+        : v091
+          ? 'artifacts/upgrade/results-v091.json'
+          : v090
+            ? 'artifacts/upgrade/results-v090.json'
+            : v080
+              ? 'artifacts/upgrade/results-v080.json'
+              : v061
+                ? 'artifacts/upgrade/results-v061.json'
+                : releaseOnly
+                  ? 'artifacts/upgrade/results-v060.json'
+                  : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

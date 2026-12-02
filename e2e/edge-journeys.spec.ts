@@ -96,6 +96,7 @@ test('packs can be created, edited, assigned, and deleted without deleting words
 }) => {
   await starter(page);
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.getByRole('button', { name: 'Create pack', exact: true }).click();
   await page.getByLabel('Pack name').fill('My collection');
   await page

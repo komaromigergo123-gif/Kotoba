@@ -58,7 +58,7 @@ export function GuidedLearningPage() {
   const discoveryAudio = useIntroductionAudio(
     group?.phase === 'discover' && !active && !review ? discovery : undefined,
     revealed,
-    discoveryExample,
+    { example: discoveryExample },
   );
   async function work(action: () => Promise<unknown>) {
     if (lock.current) return;

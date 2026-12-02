@@ -1,3 +1,4 @@
+import { folderHref, rememberPacks, useRememberedPacks } from '../pages/packFolders';
 import { QuickCapture } from '../capture/QuickCapture';
 import { SyncAttention } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
@@ -34,8 +35,16 @@ const links = [
   ['/settings', 'Settings', Settings],
 ] as const;
 export default function App() {
-  const { settings, ready } = useApp();
+  const { settings, ready, packs } = useApp();
   const location = useLocation();
+  const packsHref = useRememberedPacks();
+  const activityPackId = /^\/packs\/([^/]+)\/(?:learn|overview|session)$/.exec(
+    location.pathname,
+  )?.[1];
+  const activityPack = packs.find((pack) => pack.id === activityPackId);
+  useEffect(() => {
+    if (activityPack) rememberPacks(folderHref(activityPack.folderId));
+  }, [activityPack]);
   const updateStatus = useAppUpdateStatus();
   const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
@@ -99,7 +108,16 @@ export default function App() {
           {links.map(([to, label, Icon]) => (
             <NavLink
               key={to}
-              to={to === '/settings' && updateAvailable ? '/settings?section=app' : to}
+              to={
+                to === '/packs'
+                  ? packsHref
+                  : to === '/settings' && updateAvailable
+                    ? '/settings?section=app'
+                    : to
+              }
+              className={
+                to === '/packs' && location.pathname.startsWith('/packs') ? 'active' : undefined
+              }
               end={to === '/'}
               aria-description={
                 to === '/settings' && updateAvailable ? 'Application update available' : undefined
@@ -126,6 +144,7 @@ export default function App() {
                 <Route path="/vocabulary" element={<VocabularyPage />} />
                 <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
                 <Route path="/packs" element={<PacksPage />} />
+                <Route path="/packs/folders/:folderId?" element={<PacksPage insideFolder />} />
                 <Route path="/packs/:packId" element={<PacksPage />} />
                 <Route path="/packs/:packId/session" element={<PracticePage />} />
                 <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />

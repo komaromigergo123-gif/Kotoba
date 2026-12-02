@@ -1,6 +1,6 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useApp } from '../app/context';
-import { Button } from '../components/ui';
+import { IconButton, Button } from '../components/ui';
 import { db } from '../db/database';
 import {
   actionIds,
@@ -91,8 +91,9 @@ export function ShortcutSettings() {
                       ? 'Press keys…'
                       : keyLabel(key)}
                   </Button>
-                  <Button
-                    variant="ghost"
+                  <IconButton
+                    className="btn btn-ghost"
+                    tooltip="Remove binding"
                     aria-label={`Remove ${keyLabel(key)} from ${actionLabel(action)}`}
                     onClick={() => {
                       save({
@@ -104,7 +105,7 @@ export function ShortcutSettings() {
                     }}
                   >
                     ×
-                  </Button>
+                  </IconButton>
                 </span>
               ))}
               <Button

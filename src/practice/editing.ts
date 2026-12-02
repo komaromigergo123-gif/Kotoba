@@ -1,6 +1,6 @@
 import { db } from '../db/database';
 import { now, type Word } from '../domain/models';
-import { registry, seeded } from './exercises';
+import { registry, replacementExercise, seeded } from './exercises';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
 import { exerciseEligible } from './engine';
@@ -17,7 +17,7 @@ export async function refreshFutureQuestions() {
       sessions.length ? (await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String) : [],
     );
     for (const s of sessions) {
-      if (protectedAnswers(s.config)) continue;
+      if (protectedAnswers(s.config) || s.officialExam || s.config.mode === 'exam') continue;
       const pool = s.guided
         ? words.filter((w) =>
             s.questions.some(
@@ -68,8 +68,9 @@ export async function refreshFutureQuestions() {
           ...s.config,
           mentalDirection: q.recallDirection ?? s.config.mentalDirection,
         };
-        const id = exerciseEligible(q.exercise, target, pool, config, authored)
-          ? q.exercise
+        const current = replacementExercise(q.exercise);
+        const id = exerciseEligible(current, target, pool, config, authored)
+          ? current
           : permittedExercises(config).find(
               (id) => id !== 'matching' && exerciseEligible(id, target, pool, config, authored),
             );

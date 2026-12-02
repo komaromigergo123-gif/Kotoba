@@ -1,3 +1,4 @@
+import { ShortcutKey } from './ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Undo2 } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -31,7 +32,7 @@ export function UndoButton({ scope, disabled = false }: { scope: string; disable
       onClick={undo}
     >
       <Undo2 size={16} />
-      Undo
+      Undo <ShortcutKey action="undo" active={!disabled && checkpoint.available} answerInput />
     </Button>
   );
 }

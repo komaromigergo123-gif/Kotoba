@@ -123,6 +123,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
     ]);
   }
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
+  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   const card = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Synthetic contextual pack', exact: true }) });
@@ -197,7 +198,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const download = await downloadPromise;
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;
-  expect(backup.version).toBe(9);
+  expect(backup.version).toBe(10);
   await page.getByLabel('Restore backup file').setInputFiles({
     name: 'synthetic-backup.json',
     mimeType: 'application/json',

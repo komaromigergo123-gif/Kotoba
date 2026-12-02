@@ -252,12 +252,7 @@ test('reading, writing and completion protect hidden answers; post-answer autopl
   page,
 }) => {
   await mockSpeech(page);
-  for (const exercise of [
-    'reading',
-    'en-ja-type',
-    'word-building',
-    'sentence-completion',
-  ] as const) {
+  for (const exercise of ['reading', 'word-building', 'sentence-completion'] as const) {
     const s = await seed(page, exercise, {}, true);
     await expect(page.getByRole('button', { name: 'Pronounce word', exact: true })).toHaveCount(0);
     await page.keyboard.press('Alt+p');

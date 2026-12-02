@@ -4,6 +4,8 @@ import { db } from '../db/database';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { defaultConfig, defaultSettings, type Word } from '../domain/models';
 import { startSession, submitAnswer } from '../practice/engine';
+import { canUndo } from '../practice/undo';
+import { folderSummaries } from '../pages/packFolders';
 import { content, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from './files';
 import { makeNativePack } from './packFormat';
@@ -171,6 +173,51 @@ it('moves, renames, syncs and removes folders while preserving pack recency and 
   await restoreBackup(grouped);
   expect(await db.folders.get('folder')).toEqual({ id: 'folder', name: 'After' });
   expect((await db.packs.get(pack))?.folderId).toBe('folder');
+});
+
+it('counts active vocabulary once per folder while retaining every pack count', () => {
+  const folders = [{ id: 'study', name: 'Study' }];
+  const pack = { name: 'Pack', description: '', starter: false };
+  const packs = [
+    { ...pack, id: 'first', folderId: 'study' },
+    { ...pack, id: 'duplicate', folderId: 'study' },
+    { ...pack, id: 'unfiled' },
+  ];
+  const words = [
+    { id: 'shared', packIds: ['first', 'duplicate', 'unfiled'], archived: false },
+    { id: 'archived', packIds: ['duplicate'], archived: true },
+  ];
+  const summary = folderSummaries(folders, packs, words);
+  expect(summary.get('study')).toEqual({ packs: 2, words: new Set(['shared']) });
+  expect(summary.get(undefined)).toEqual({ packs: 1, words: new Set(['shared']) });
+});
+
+it('validates import destinations atomically and preserves interrupted learning and undo on moves', async () => {
+  const preview = review([first]);
+  await expect(importPack(preview, 'removed')).rejects.toThrow(/choose another destination/i);
+  expect(await db.packs.count()).toBe(0);
+  expect(await db.words.count()).toBe(0);
+  await saveFolder('Study', 'study');
+  const id = await importPack(preview, 'study');
+  const [word] = await db.words.toArray();
+  expect((await db.packs.get(id))?.folderId).toBe('study');
+  const session = await startSession({
+    ...defaultConfig,
+    packIds: [id],
+    exercises: ['ja-en-type'],
+    adaptive: false,
+    count: 2,
+  });
+  await submitAnswer(session.id, word.id, word.meanings[0], { hint: false, durationMs: 1 });
+  const before = await createBackup();
+  await movePack(id);
+  const moved = await createBackup();
+  expect(moved.sessions).toEqual(before.sessions);
+  expect(moved.attempts).toEqual(before.attempts);
+  expect(moved.words).toEqual(before.words);
+  expect(moved.settings).toEqual(before.settings);
+  expect((await db.packs.get(id))?.folderId).toBeUndefined();
+  expect(await canUndo((await db.undoCheckpoints.get('practice'))!)).toBe(true);
 });
 
 it('combines same-form rows explicitly while keeping different readings separate', async () => {

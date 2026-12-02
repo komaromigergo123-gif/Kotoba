@@ -1,3 +1,5 @@
+import { IconButton } from '../components/ui';
+import { ShortcutKey } from '../practice/ShortcutKey';
 import { useEffect, useSyncExternalStore } from 'react';
 import { Volume2 } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -15,6 +17,7 @@ export function PronunciationButton({
   onStart,
   play,
   source,
+  shortcut = false,
 }: {
   text: string;
   label?: string;
@@ -23,6 +26,7 @@ export function PronunciationButton({
   onStart?: () => void;
   play?: () => void;
   source?: AudioSource;
+  shortcut?: boolean;
 }) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
@@ -30,13 +34,12 @@ export function PronunciationButton({
   if (!preferences.enabled || !allowed()) return null;
   const available = preferences.provider !== 'local' || (state.supported && !!state.voices.length);
   return (
-    <button
-      type="button"
+    <IconButton
       className={`pronunciation-button ${state.active === audioKey ? 'playing' : ''}`}
       aria-label={label}
       aria-pressed={state.active === audioKey}
       disabled={!available}
-      title={available ? label : 'No local Japanese voice. See Settings → Pronunciation.'}
+      tooltip={available ? label : 'No local Japanese voice. See Settings → Pronunciation.'}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -45,7 +48,8 @@ export function PronunciationButton({
       }}
     >
       <Volume2 size={19} />
-    </button>
+      <ShortcutKey action="audio" active={shortcut && available} answerInput />
+    </IconButton>
   );
 }
 

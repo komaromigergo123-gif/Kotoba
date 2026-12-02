@@ -13,7 +13,7 @@ import {
 import { defaultConfig, type Attempt, type Session, type Example } from '../domain/models';
 import { effectiveDifficulty, manualDifficulty, wordMetrics } from '../analytics/metrics';
 import { guidedFixture } from '../guided/fixture';
-import { packExercises, skillProgress } from './skills';
+import { packExercises, preparationWeights, skillProgress } from './skills';
 import { checkedSnapshot, content, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
 import { db } from '../db/database';
@@ -67,13 +67,25 @@ const success = (exercise: Attempt['exercise'], changes: Partial<Attempt> = {}) 
   });
 
 describe('pack preparation', () => {
+  it('renormalizes against only applicable exercises and keeps full precision', () => {
+    const noScaffold = { ...example, distractors: undefined };
+    const [entry] = packPreparation(words, [success('ja-en-type')], [noScaffold]).entries;
+    expect(entry.applicable).toBe(9);
+    expect(entry.percent).toBe(1600 / 96);
+    const all = packExercises.map((id) => success(id));
+    expect(packPreparation(words, all, [noScaffold]).entries[0].percent).toBe(100);
+  });
+
   it.each(packExercises)(
     'requires its own valid %s evidence, including historical successes',
     (exercise) => {
       const all = packExercises.map((id) => success(id));
       const missing = all.filter((a) => a.exercise !== exercise);
       expect(packPreparation(words, all, [example]).entries[0].percent).toBe(100);
-      expect(packPreparation(words, missing, [example]).entries[0].remaining).toEqual([exercise]);
+      expect(packPreparation(words, missing, [example]).entries[0]).toMatchObject({
+        remaining: [exercise],
+        percent: 100 - preparationWeights[exercise],
+      });
       expect(
         packPreparation(words, [...missing, ...missing], [example]).entries[0].percent,
       ).toBeLessThan(100);
@@ -138,10 +150,7 @@ describe('pack preparation', () => {
   it('targets incomplete combinations, uses real matching support when necessary and samples finished packs uniformly', () => {
     const history = words.flatMap((w) =>
       packExercises
-        .filter(
-          (id) =>
-            id !== 'introduction' && ((w.id === word.id && id !== 'matching') || w.id !== word.id),
-        )
+        .filter((id) => w.id !== word.id || id !== 'matching')
         .map((id) => success(id, { vocabularyId: w.id })),
     );
     const config = preparationConfig(defaultConfig, packId, words, history, [example]);
@@ -377,7 +386,7 @@ it('attributes progress only to current session evidence under the same eligibil
     sessionId,
   );
   expect(result.wordProgress.map(({ word, change }) => [word.id, change])).toEqual([
-    [word.id, Math.round(100 / packExercises.length)],
+    [word.id, 16],
     [zero.id, 0],
   ]);
   expect(result.wordProgress[0].percent).toBe(result.entries[0].percent);

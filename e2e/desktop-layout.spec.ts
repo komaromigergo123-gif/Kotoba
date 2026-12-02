@@ -152,7 +152,7 @@ test('desktop pages and every exercise retain centered, readable layouts', async
   guided.words[0].japanese = fixture.words[0].japanese;
   await install(page, guided);
   await page.setViewportSize(viewports[0]);
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   await page.getByRole('button', { name: /Reveal word/ }).click();
   await expect(page.locator('.learning-meaning')).toBeVisible();

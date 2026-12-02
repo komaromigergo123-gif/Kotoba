@@ -133,7 +133,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     contents: packContents(fixture.words),
   };
   await seedPack(page, fixture);
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
@@ -152,7 +152,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.setViewportSize({ width: 2560, height: 1440 });
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Resume final exam' }).click();
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -160,7 +160,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(
     page.getByText(`0 correct · 0 incorrect · ${count} unanswered`, { exact: true }),
   ).toBeVisible();
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const retake = (await rows<Session>(page, 'sessions')).find(
@@ -192,7 +192,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
       .click();
   }
   await expect(page.getByText('Pack learned for these contents', { exact: true })).toBeVisible();
-  await page.goto('/packs');
+  await page.goto('/packs/folders');
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText(/Best 100.0%/)).toBeVisible();
@@ -426,27 +426,27 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   const select = (i: number) => page.keyboard.press(String((i + 1) % 10));
   const indices = q.tiles!.flatMap((tile, i) => (tile === 'ま' ? [i] : []));
   await expect(page.getByRole('heading', { name: 'Word building', exact: true })).toBeVisible();
-  await expect(tiles).toHaveText(q.tiles!);
+  await expect(tiles.locator('.word-building-character')).toHaveText(q.tiles!);
   await expect(page.getByLabel('Your answer')).toHaveCount(0);
   expect((await tiles.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await select(indices[0]);
-  await expect(answer).toHaveText('ま');
+  await expect(answer.locator('.word-building-character')).toHaveText(['ま']);
   await select(indices[0]);
-  await expect(answer).toHaveText('ま');
+  await expect(answer.locator('.word-building-character')).toHaveText(['ま']);
   await select(indices[1]);
-  await expect(answer).toHaveText('まま');
+  await expect(answer.locator('.word-building-character')).toHaveText(['ま', 'ま']);
   await page.screenshot({ path: info.outputPath('word-building-desktop.png') });
   await page.keyboard.press('Backspace');
-  await expect(answer).toHaveText('ま');
+  await expect(answer.locator('.word-building-character')).toHaveText(['ま']);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await expect(page).toHaveURL(new RegExp(`/packs/${packId}$`));
   await page.goto(url);
-  await expect(tiles).toHaveText(q.tiles!);
+  await expect(tiles.locator('.word-building-character')).toHaveText(q.tiles!);
   await page.keyboard.press('Alt+r');
   await expect(page.locator('.feedback-revealed')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pronounce word' })).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(tiles).toHaveText(q.tiles!);
+  await expect(tiles.locator('.word-building-character')).toHaveText(q.tiles!);
   for (const index of indices) await select(index);
   await page.keyboard.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
@@ -466,7 +466,9 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
     progress.filter({ hasText: fixture.words[0].japanese }).locator('.muted'),
   ).toHaveText('0%');
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
-  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toBeVisible();
+  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
+    '+27%',
+  );
   const row1 = (await progress.nth(0).boundingBox())!;
   const row2 = (await progress.nth(1).boundingBox())!;
   expect(row1.y).toBe(row2.y);
@@ -485,7 +487,9 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.screenshot({ path: info.outputPath('word-progress-mobile.png') });
   await page.reload();
   await expect(progress).toHaveCount(12);
-  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toBeVisible();
+  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
+    '+27%',
+  );
 });
 
 test.describe('touch Word building', () => {
@@ -525,7 +529,8 @@ test.describe('touch Word building', () => {
       await tiles.nth(i).tap();
       available[i] = '';
     }
-    await expect(answer).toHaveText(word.japanese);
+    await expect(answer.locator('.word-building-character')).toHaveText(characters(word.japanese));
+    await expect(page.locator('.practice-active kbd:visible')).toHaveCount(0);
     expect((await first.boundingBox())!).toEqual(tileBox);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
@@ -533,7 +538,9 @@ test.describe('touch Word building', () => {
     await expect(page.getByLabel('Your answer')).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('word-building-mobile.png') });
     await answer.getByRole('button', { name: 'Remove す' }).tap();
-    await expect(answer).toHaveText(word.japanese.slice(0, -1));
+    await expect(answer.locator('.word-building-character')).toHaveText(
+      characters(word.japanese).slice(0, -1),
+    );
     await page.getByRole('button', { name: 'Clear answer' }).tap();
     await expect(answer.getByRole('button')).toHaveCount(0);
     await expect(check).toBeDisabled();

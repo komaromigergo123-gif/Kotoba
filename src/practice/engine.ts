@@ -43,11 +43,11 @@ import {
   nextContextExamples,
   plannedContextKey,
 } from './contextRotation';
-import { eligibleTileWords } from './wordBuilding';
+import { eligibleTileWords, wordTiles } from './wordBuilding';
 import { currentExercises, registry, replacementExercise, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
-import { checkpointAnswer, sealSession } from './undo';
+import { checkpointAnswer, sealSession, undoScope, canUndo, undoAllowed } from './undo';
 
 export function selectPool(
   words: Word[],
@@ -552,6 +552,83 @@ export async function startSession(
   });
   return session;
 }
+function replaceLegacyQuestion(
+  q: Question,
+  rng: ReturnType<typeof seeded>,
+  tileWords: Word[],
+  writtenForms: ReadonlySet<string>,
+) {
+  const target = q.targets[0];
+  const authored = [target.japanese, ...target.acceptedJapanese].filter((answer) =>
+    japanese(answer),
+  );
+  const alternatives = q.equivalents?.filter(
+    (answer) => !q.acceptKana || writtenForms.has(japanese(answer)),
+  );
+  const expected = [...new Set([...authored, ...(alternatives ?? [])])];
+  return {
+    ...q,
+    exercise: 'word-building' as const,
+    skill: 'construction' as const,
+    expected,
+    equivalents: alternatives,
+    acceptKana: false,
+    tiles: wordTiles(expected, tileWords, rng),
+  };
+}
+
+const firstUnanswered = (s: Session) => s.index + Number(!!s.feedback || !!s.resolved.length);
+
+export function hasLegacyPracticeQuestions(s: Session) {
+  return (
+    s.status === 'active' &&
+    !s.officialExam &&
+    undoAllowed(s) &&
+    s.questions.some((q, index) => index >= firstUnanswered(s) && q.exercise === 'en-ja-type')
+  );
+}
+
+/** Repair local, restored and synchronized ordinary sessions at the same resume boundary. */
+export async function resumeLegacyPractice(id: string) {
+  await db.transaction('rw', db.tables, async () => {
+    const s = await db.sessions.get(id);
+    if (!s || !hasLegacyPracticeQuestions(s)) return;
+    const checkpoint = await db.undoCheckpoints.get(undoScope(s));
+    const preserveUndo = checkpoint?.session?.id === id && (await canUndo(checkpoint));
+    const pool = [...new Map(s.questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values()];
+    const practiced = new Set(
+      (
+        await db.attempts
+          .where('vocabularyId')
+          .anyOf(pool.map((w) => w.id))
+          .uniqueKeys()
+      ).map(String),
+    );
+    const tileWords = eligibleTileWords(pool, practiced);
+    const start = firstUnanswered(s);
+    const needsAuthoredForms = s.questions
+      .slice(start)
+      .some((q) => q.exercise === 'en-ja-type' && q.acceptKana && q.equivalents?.length);
+    const writtenForms = new Set(
+      needsAuthoredForms
+        ? (await db.words.toArray()).flatMap((word) =>
+            [word.japanese, ...word.acceptedJapanese].map((answer) => japanese(answer)),
+          )
+        : [],
+    );
+    await db.sessions.update(id, {
+      config: currentExercises(s.config),
+      questions: s.questions.map((q, index) =>
+        index >= start && q.exercise === 'en-ja-type'
+          ? replaceLegacyQuestion(q, seeded(s.seed + index), tileWords, writtenForms)
+          : q,
+      ),
+      revision: (s.revision ?? 0) + 1,
+    });
+    if (preserveUndo) await sealSession(s);
+  });
+}
+
 export async function submitAnswer(
   sessionId: string,
   targetId: string,
@@ -571,6 +648,10 @@ export async function submitAnswer(
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || s.feedback || s.resolved.includes(targetId)) return;
     const q = s.questions[s.index];
+    if (q.exercise === 'en-ja-type' && hasLegacyPracticeQuestions(s)) {
+      await resumeLegacyPractice(s.id);
+      return;
+    }
     if (
       (options.questionId && options.questionId !== q.id) ||
       (options.revision !== undefined && options.revision !== (s.revision ?? 0))
@@ -725,6 +806,7 @@ export async function submitAnswer(
       additionAvailable &&
       q.exercise !== 'matching' &&
       q.exercise !== 'introduction' &&
+      q.exercise !== 'en-ja-type' &&
       difficulty(attempt) &&
       (s.config.maxRetries ?? 0) > 0
     ) {
@@ -857,7 +939,9 @@ async function advanceSaved(s: Session) {
         });
         if (
           targets.length === entries.length &&
-          entries.every((entry) => entry.remaining.includes(replacementExercise(next.exercise)))
+          entries.every((entry) =>
+            entry.remaining.some((id) => id === replacementExercise(next.exercise)),
+          )
         )
           break;
         const suitable = entries.map((entry) => entry.word);
@@ -888,6 +972,7 @@ async function advanceSaved(s: Session) {
     if (
       s.config.adaptive &&
       !s.config.preparation &&
+      !s.config.guidedCheck &&
       next.exercise !== 'word-building' &&
       next.exercise !== 'en-ja-type' &&
       (!s.config.mode || s.config.mode === 'practice') &&
@@ -901,12 +986,12 @@ async function advanceSaved(s: Session) {
           ...new Map(questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values(),
         ];
         const examples = await db.examples.where('vocabularyIds').equals(target.id).toArray();
-        const savedTyping = s.config.exercises.includes('en-ja-type');
-        const adaptiveConfig =
-          s.config.weakSkill === 'production' && !savedTyping
-            ? { ...s.config, mentalDirection: 'production' as const }
-            : s.config;
-        const ids = permittedExercises(adaptiveConfig, savedTyping).filter(
+        const adaptiveConfig = currentExercises(
+          s.config.weakSkill === 'production'
+            ? { ...s.config, mentalDirection: 'production' }
+            : s.config,
+        );
+        const ids = permittedExercises(adaptiveConfig).filter(
           (id) =>
             id !== 'matching' &&
             id !== 'introduction' &&
@@ -921,17 +1006,18 @@ async function advanceSaved(s: Session) {
         let nextConfig = adaptiveConfig;
         if (
           chosen &&
-          ['ja-en-type', 'word-building', 'en-ja-type', 'reading'].includes(chosen) &&
+          ['ja-en-type', 'word-building', 'reading'].includes(chosen) &&
           (s.config.retrieval === 'mental' ||
             (s.config.retrieval === 'mixed' && seeded(s.seed + s.index + 2)() < 0.5))
         ) {
           nextConfig = {
             ...s.config,
-            mentalDirection: ['word-building', 'en-ja-type'].includes(chosen)
-              ? 'production'
-              : chosen === 'reading'
-                ? 'reading'
-                : 'meaning',
+            mentalDirection:
+              chosen === 'word-building'
+                ? 'production'
+                : chosen === 'reading'
+                  ? 'reading'
+                  : 'meaning',
           };
           chosen = 'mental';
         }

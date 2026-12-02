@@ -1,5 +1,5 @@
 ﻿import { describe, it, expect } from 'vitest';
-import { english, japanese, defaultConfig as adaptiveDefaults } from './models';
+import { english, japanese, defaultConfig as adaptiveDefaults, type Example } from './models';
 import { starterWords } from './starter';
 import { registry, seeded, distractors } from '../practice/exercises';
 const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
@@ -29,6 +29,49 @@ describe('answer policies', () => {
     const kana = { ...q, acceptKana: true, expected: [...q.expected, 'たべる'] };
     expect(registry['en-ja-type'].evaluate(kana, 'タベル')).toBe(true);
   });
+  it.each([
+    ['食べる', [], 'たべる', 'たべました'],
+    ['食べました', ['たべました', '食べた'], 'たべました', 'たべる'],
+  ] as const)(
+    'uses the exact contextual kana answer for %s',
+    (surface, alternatives, kana, wrong) => {
+      const word = words[18];
+      const exercise = registry['sentence-completion'];
+      const example: Example = {
+        id: 'authored',
+        japanese: surface + '。',
+        translation: 'An example.',
+        vocabularyIds: [word.id],
+        targetVocabularyId: word.id,
+        targetSurface: surface,
+        contextMeanings: ['eat'],
+        segments: [
+          { text: surface, blank: true, acceptedAnswers: [surface, ...alternatives] },
+          { text: '。', blank: false, acceptedAnswers: [] },
+        ],
+      };
+      const q = exercise.generate(
+        word,
+        words,
+        seeded(1),
+        { ...defaultConfig, acceptKana: false },
+        1,
+        [example],
+      );
+      for (const answer of [surface, kana, ...alternatives])
+        expect(exercise.evaluate(q, answer)).toBe(true);
+      expect(exercise.evaluate(q, wrong)).toBe(false);
+      expect(exercise.evaluate(q, kana + 'よ')).toBe(false);
+      if (surface !== word.japanese) {
+        example.segments[0].acceptedAnswers = [surface];
+        const withoutReading = exercise.generate(word, words, seeded(1), defaultConfig, 1, [
+          example,
+        ]);
+        expect(exercise.evaluate(withoutReading, kana)).toBe(false);
+        expect(exercise.evaluate(q, kana)).toBe(true);
+      }
+    },
+  );
   it('accepts explicit alternate readings and excludes kana-only reading prompts', () => {
     const w = { ...words[10], readings: ['あす'] };
     const q = registry.reading.generate(w, words, seeded(1), defaultConfig, 1);

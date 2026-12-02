@@ -4,7 +4,7 @@ import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { now } from '../domain/models';
 import { manualDifficulty } from '../analytics/metrics';
-import { Button, Dialog } from './ui';
+import { Button, Dialog, IconButton } from './ui';
 
 export function DifficultyButton({ wordId }: { wordId: string }) {
   const { words, metrics, run } = useApp();
@@ -25,20 +25,19 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
   };
   return (
     <>
-      <Button
-        variant="ghost"
-        className="difficulty-toggle"
+      <IconButton
+        className="btn btn-ghost difficulty-toggle"
         aria-label={
           marked
             ? `Remove difficult marking for ${word.japanese}`
             : `Mark ${word.japanese} as difficult`
         }
         aria-pressed={marked}
-        title={marked ? 'Remove difficult marking' : 'Mark as difficult'}
+        tooltip={marked ? 'Remove difficult marking' : 'Mark as difficult'}
         onClick={() => (marked ? update() : setChoosing(true))}
       >
         <Flag size={18} fill={marked ? 'currentColor' : 'none'} />
-      </Button>
+      </IconButton>
       <Dialog
         open={choosing}
         onOpenChange={setChoosing}

@@ -108,6 +108,32 @@ export function nativeEditingBinding(key: string) {
     /(?:^|\+)(?:Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+)$/.test(key)
   );
 }
+export function answerInputBinding(action: string, key: string) {
+  if (nativeEditingBinding(key)) return false;
+  const modified = /(?:^|\+)(?:Alt|Ctrl)\+/.test(key);
+  return (
+    (action === 'submit' && (key.endsWith('Enter') || modified)) ||
+    (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))
+  );
+}
+
+export function preferredShortcut(
+  settings: Shortcuts | undefined,
+  action: string,
+  { answerInput = false, submitActive = false } = {},
+) {
+  const keys = bindings(settings, action).filter(
+    (key) =>
+      (key === 'Backspace' ? action === 'removeTile' : !reservedBinding(key)) &&
+      !(action === 'reveal' && submitActive && ['Enter', 'Space'].includes(key)),
+  );
+  const fallback = keys[0];
+  const key = answerInput
+    ? (keys.find((key) => answerInputBinding(action, key)) ?? fallback)
+    : fallback;
+  return key ? keyLabel(key) : undefined;
+}
+
 export function canCaptureBinding(key: string, action?: string) {
   if (key === 'Backspace' && action === 'removeTile') return true;
   return (

@@ -39,9 +39,9 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     context: 0,
   },
 };
-export function permittedExercises(config: Config, savedTyping = false): ExerciseId[] {
-  if (!savedTyping) config = currentExercises(config);
-  if (config.adaptive && config.weakSkill === 'production' && !savedTyping) return ['mental'];
+export function permittedExercises(config: Config): ExerciseId[] {
+  config = currentExercises(config);
+  if (config.adaptive && config.weakSkill === 'production') return ['mental'];
   const ids: ExerciseId[] =
     config.preparation || !config.adaptive || (config.mode && config.mode !== 'practice')
       ? config.exercises
@@ -49,7 +49,7 @@ export function permittedExercises(config: Config, savedTyping = false): Exercis
           'introduction',
           'ja-en-choice',
           'ja-en-type',
-          savedTyping ? 'en-ja-type' : 'word-building',
+          'word-building',
           'reading',
           'context-meaning',
           'sentence-completion',

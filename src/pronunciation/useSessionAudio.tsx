@@ -75,6 +75,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
               ? 'Pronounce option'
               : 'Pronounce word'
         }
+        shortcut={kind === 'word' && id === primaryTarget?.id}
         allowed={() => canPlay(id, kind)}
         play={() => play(text, id, kind)}
       />
