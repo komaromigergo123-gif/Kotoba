@@ -88,6 +88,96 @@ async function seed(page: Page, exercise: ExerciseId, protectedExam = false) {
   await page.goto('/practice?session=keyboard');
   return question;
 }
+test.describe('desktop answer shortcuts', () => {
+  test.use({ hasTouch: false });
+
+  test('reveal, undo, reading and Enter work from the autofocus field', async ({ page }) => {
+    const q = await seed(page, 'ja-en-type');
+    const input = page.getByLabel('Your answer');
+    const shortcuts = page.locator('.practice-active').locator('kbd, .key-hint, .keyboard-note');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+    await expect(shortcuts).toHaveCount(0);
+    await page.keyboard.press('Alt+r');
+    await expect(page.locator('.feedback-revealed')).toBeVisible();
+
+    await page.keyboard.down('Enter');
+    await expect(input).toBeFocused();
+    await page.keyboard.press('r');
+    await page.keyboard.down('Enter'); // A held continue key must not submit the next answer.
+    await page.keyboard.up('Enter');
+    await expect(input).toHaveValue('r');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await expect(page.locator('.progress-caption')).toContainText('1 of 2');
+
+    await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+    await input.dispatchEvent('compositionstart');
+    await input.fill('composing');
+    await page.keyboard.press('Alt+z');
+    await page.keyboard.press('Alt+r');
+    await expect(input).toHaveValue('composing');
+    await expect(page.locator('.progress-caption')).toContainText('1 of 2');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await input.dispatchEvent('compositionend');
+    await page.keyboard.press('Alt+z');
+    await expect(page.locator('.progress-caption')).toContainText('0 of 2');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
+
+    await page.keyboard.type('r a');
+    await page.keyboard.press('Shift+ArrowLeft');
+    await page.keyboard.press('Alt+Shift+f');
+    await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveText(
+      q.targets[0].reading,
+    );
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('r a');
+    expect(
+      await input.evaluate((element: HTMLInputElement) => [
+        element.selectionStart,
+        element.selectionEnd,
+      ]),
+    ).toEqual([2, 3]);
+    await page.keyboard.press('Control+z');
+    await expect(input).not.toHaveValue('r a');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await input.fill('');
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('partial answer'));
+    await page.keyboard.press('Control+v');
+    await expect(input).toHaveValue('partial answer');
+
+    // An unrelated editor outside a dialog must also keep its own keyboard input.
+    await page.evaluate(() => {
+      const editor = document.createElement('textarea');
+      editor.setAttribute('aria-label', 'Unrelated editor');
+      document.body.append(editor);
+      editor.focus();
+    });
+    await page.keyboard.press('Alt+r');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await page
+      .getByRole('textbox', { name: 'Unrelated editor' })
+      .evaluate((element) => element.remove());
+    await input.focus();
+    await page.keyboard.press('Alt+r');
+    await expect(page.locator('.feedback-revealed')).toBeVisible();
+    await page.getByRole('button', { name: 'Edit vocabulary', exact: true }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.keyboard.press('Alt+z');
+    await expect(page.locator('.feedback-revealed')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Next question', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(input).toBeFocused();
+    await input.fill(q.expected[0]);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.feedback-correct')).toBeVisible();
+  });
+});
+
 for (const width of [360, 412])
   for (const exercise of ['ja-en-type', 'en-ja-type', 'reading', 'sentence-completion'] as const) {
     test(`${width}px ${exercise} keyboard resize, submission, feedback and reveal`, async ({
@@ -99,6 +189,7 @@ for (const width of [360, 412])
       const check = page.getByRole('button', { name: 'Check answer', exact: true });
       const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
       await expect(input).toBeVisible();
+      await expect(input).not.toBeFocused();
       const promptY = await expectCenteredPrompt(page);
       if (width === 412) await page.screenshot({ path: info.outputPath('question.png') });
       await expectAction(check);
@@ -222,6 +313,12 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
 
 test('protected assessment skips without revealing an answer', async ({ page }) => {
   const q = await seed(page, 'ja-en-type', true);
+  const input = page.getByLabel('Your answer');
+  await input.focus();
+  await page.keyboard.type('partial');
+  for (const key of ['Alt+r', 'Alt+Shift+f', 'Alt+z']) await page.keyboard.press(key);
+  await expect(input).toHaveValue('partial');
+  await expect(page.locator('.feedback, .question-area rt')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await expect(page.locator('.feedback-saved')).toBeVisible();
@@ -231,9 +328,15 @@ test('native IME Enter commits composition before submitting', async ({ page }) 
   const q = await seed(page, 'reading');
   const input = page.getByLabel('Your answer');
   await input.tap();
+  await input.pressSequentially('neko');
+  await expect(input).toHaveValue('ねこ');
+  await input.press('Alt+Shift+f');
+  await expect(input).toHaveValue('ねこ');
+  await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveCount(0);
   await input.dispatchEvent('compositionstart');
   await input.fill(q.expected[0]);
   await input.press('Enter');
+  await input.press('Alt+r');
   await expect(page.locator('.feedback')).toHaveCount(0);
   await input.dispatchEvent('compositionend');
   await input.press('Enter');

@@ -1,3 +1,9 @@
+# v0.9.2 focused answer shortcuts — 2026-12-02
+
+- The focused Vitest run passed 39 tests. The maintained suite passed 268 tests with two opt-in benchmarks skipped. The TypeScript, Vite and PWA production build passed with existing nonfatal Zod annotation warnings.
+- All 26 selected Playwright journeys passed against the production build in installed Chromium, with mocked and muted audio. The desktop journey sent real keyboard events to the focused answer field and covered empty and partial reveals, reading eligibility, session and native undo, selection, clipboard paste, held Enter, next-question autofocus, unrelated editors and dialogs. The mobile journeys covered touch focus, simulated keyboard resizing, WanaKana and simulated IME composition. Separate journeys checked custom bindings, conflict rejection, reset, deferred assessment protection and pronunciation. The desktop journey also passed on its own after adding the clipboard assertion.
+- The older `experience.spec.ts` run stopped at a stale Settings setup selector. The passing keyboard and quality journeys cover the applicable behavior with current fixtures. Physical-device IME and system-level shortcut interception were outside this browser run. No database or synchronization migration is required.
+
 # v0.8.1 pack practice and mobile verification — 2026-12-02
 
 - The maintained Vitest suite passed 259 tests, with two opt-in benchmarks skipped. The focused engine and progression suites passed 46 tests after the final adjustment. Regression coverage includes fresh selection, matching support, follow-ups, corrective retries, saved continuation, and pack-filtered standalone Practice.

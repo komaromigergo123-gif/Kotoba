@@ -1369,23 +1369,8 @@ kbd {
   font-size: 11px;
   padding-left: 0;
 }
-.key-hint {
-  font-size: 9px;
-  border: 1px solid #ffffff35;
-  border-radius: 3px;
-  padding: 2px 4px;
-  margin-left: 4px;
-}
-.keyboard-note {
-  text-align: center;
-  font-size: 11px;
-  margin: 22px 0 0;
-}
 @media (pointer: coarse) {
-  .dialog-content kbd,
-  .main kbd,
-  .main .key-hint,
-  .main .keyboard-note {
+  .main kbd {
     display: none;
   }
 }
@@ -2109,10 +2094,6 @@ details p {
   .japanese-card > span {
     font-size: 19px;
   }
-  .match-card kbd {
-    font-size: 8px;
-    padding: 2px 4px;
-  }
   .match-card svg {
     display: none;
   }
@@ -2124,9 +2105,6 @@ details p {
   }
   .results-metrics small {
     font-size: 8px;
-  }
-  .keyboard-note {
-    font-size: 10px;
   }
   .results-actions {
     gap: 8px;
@@ -2860,10 +2838,7 @@ progress {
     min-height: 52px;
     width: 100%;
   }
-  .dialog-content kbd,
-  .main kbd,
-  .main .key-hint,
-  .main .keyboard-note {
+  .main kbd {
     display: none;
   }
   .choice-grid {
@@ -3604,8 +3579,7 @@ progress::-moz-progress-bar {
   .practice-active .question-area > .muted:empty:not([role='status']),
   .practice-active .question-area > .eyebrow:empty,
   .practice-active .question-area:has(.feedback) > .answer-form,
-  .practice-active .reading-control:empty,
-  .practice-active .keyboard-note {
+  .practice-active .reading-control:empty {
     display: none;
   }
   .practice-active .answer-options {

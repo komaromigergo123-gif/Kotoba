@@ -40,10 +40,10 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       await contained(page);
       if (name === 'Appearance') {
         await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
-        await expect(page.getByText('Kotoba v0.9.1')).toHaveCount(0);
+        await expect(page.getByText('Kotoba v0.9.2')).toHaveCount(0);
       }
       if (name === 'Application') {
-        await expect(page.getByText('Kotoba v0.9.1')).toBeVisible();
+        await expect(page.getByText('Kotoba v0.9.2')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Apply available update' })).toHaveCount(0);
         await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);

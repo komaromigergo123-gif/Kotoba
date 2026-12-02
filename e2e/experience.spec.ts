@@ -61,7 +61,7 @@ test('readings default to introductions only, reveal per question and save readi
   await start(page);
   s = await current(page);
   await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveCount(0);
-  await page.keyboard.press('Alt+r');
+  await page.keyboard.press('Alt+Shift+f');
   await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveText(
     s.questions[0].targets[0].reading,
   );
@@ -286,7 +286,7 @@ test('deferred matching and reading assessment protect answers and do not alter 
       .getByRole('checkbox')
       .setChecked((await label.locator('h3').textContent()) === 'Kanji reading');
   await start(page);
-  await page.keyboard.press('Alt+r');
+  await page.keyboard.press('Alt+Shift+f');
   await expect(page.locator('rt')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
   const assessment = await current(page);

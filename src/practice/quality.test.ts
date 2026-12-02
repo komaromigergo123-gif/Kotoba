@@ -21,7 +21,13 @@ import {
 } from '../guided/service';
 import { savePracticeWord } from './editing';
 import { captureCandidates, saveCapture } from '../capture/service';
-import { defaultShortcuts, shortcutConflicts, shortcutLabel } from './shortcutPolicy';
+import {
+  bindings,
+  conflictingActions,
+  defaultShortcuts,
+  shortcutConflicts,
+  shortcutLabel,
+} from './shortcutPolicy';
 import { usefulExplanation } from './VocabularyFeedback';
 
 const starter = starterWords();
@@ -297,6 +303,19 @@ describe('content and preferences', () => {
     await restoreBackup(await createBackup());
     expect((await db.settings.get('user'))!.shortcuts).toEqual(shortcuts);
     expect(shortcutLabel(shortcuts, 'reveal')).toBe('Q / Shift+Q');
+  });
+  it('keeps explicit legacy bindings and yields only the default keys they claim', () => {
+    const saved = { reading: ['Alt+KeyR'], undo: ['Ctrl+KeyZ'], skip: [], hint: ['KeyH'] };
+    expect(bindings(saved, 'reading')).toEqual(['Alt+KeyR']);
+    expect(bindings(saved, 'reveal')).toEqual(['KeyR', 'Enter', 'Space']);
+    expect(bindings(saved, 'undo')).toEqual(['Ctrl+KeyZ']);
+    expect(bindings(saved, 'skip')).toEqual([]);
+    expect(shortcutConflicts(saved)).toEqual([]);
+    expect(conflictingActions(saved, 'reveal', 'Alt+KeyR')).toEqual(['Show reading']);
+    expect(conflictingActions({}, 'reveal', 'Alt+KeyZ')).toEqual(['Undo last answer']);
+    expect(conflictingActions({}, 'submit', 'Enter')).toEqual([]);
+    expect(bindings({ reveal: [] }, 'reveal')).toEqual([]);
+    expect(bindings({}, 'reading')).toEqual(['Alt+Shift+KeyF']);
   });
   it('suppresses exact redundant definitions while retaining useful authored explanations', () => {
     expect(

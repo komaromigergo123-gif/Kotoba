@@ -1,4 +1,9 @@
-# Kotoba v0.9.1
+# Kotoba v0.9.2
+
+- Use **Alt+R** to reveal, **Alt+Z** to undo and **Alt+Shift+F** to show an eligible reading while an answer field is focused. **R** reveals outside text fields, and **Enter** submits or continues.
+- Change or reset bindings in **Settings → Keyboard**. Saved custom bindings take priority over conflicting defaults. This update requires no database or synchronization migration.
+
+## v0.9.1 — Mobile layout, updates and pack management
 
 - Settings → Application shows the installed version, installation instructions and update controls. Kotoba checks on opening online, when returning to the foreground and after reconnecting. Apply an available update explicitly when ready to reload.
 - Mobile question positioning stays consistent through answer feedback. Session controls remain near the bottom when space permits, with scrolling for longer questions and smaller keyboard viewports.
@@ -135,7 +140,7 @@ Use **Edit word** or **Edit example** after reveal/submission to open the existi
 
 **Undo** reverses the latest eligible interaction, including mental ratings, skips/reveals, a matching pair and natural session completion. Guided discovery can return across its transition into practice. It restores the previous question/group and familiarity, removes the active attempt and generated follow-ups, and retains the invalidated attempt in a separate correction audit. Only one step is available, persisted across reload/full backup. Protected assessments/exams disable undo. Revealing or requesting assistance on the next question disables the previous checkpoint so assistance evidence cannot be erased. Content edits, membership changes, a new session or other conflicting operations can also disable it; explicitly finishing/abandoning a session prevents stale restoration.
 
-**Settings → Keyboard shortcuts → Customize controls** supports multiple bindings, direct key capture, removal, per-action reset and reset-all. The existing keys below are defaults; desktop shortcut labels follow your bindings; matching does not display bindings and mobile practice hides keyboard labels. Context-exclusive actions may share keys. Simultaneous conflicts are shown and inactive; browser/text editing shortcuts, IME composition and held keys are protected. The optional Quick add shortcut starts unbound. Ctrl+Z defaults to Undo outside text fields; native editing undo remains available inside them.
+**Settings → Keyboard** supports multiple bindings, direct key capture, removal and resets. Actions that can run together cannot be assigned the same chord. If you previously saved **Alt+R** for Show reading, it keeps that assignment. Reset Show reading, then reset Reveal answer to adopt both new defaults, or use **Reset all to defaults**. Use **Ctrl+Z** for native editing undo in a text field and session undo outside text fields. Browser and system shortcuts may take priority.
 
 ## Folder backups
 
@@ -161,7 +166,7 @@ Mental recall supports meaning (Japanese ? English), Japanese production (Englis
 
 Matching needs only card selection: choose a Japanese card and its meaning, or use **1–6 / A–F**. Correct pairs stay completed with a check; incorrect cards briefly say “Try again” and stay available. No confirmation is required between pairs or at the end of a round. Attempts and progress save atomically; reload resumes completed pairs. Exams record each target once, with neutral Saved styling for deferred feedback.
 
-Reading display has three preferences: **Hidden until requested**, **Show during new-word introductions only** (default), and **Always show where appropriate**. Ordinary practice starts without readings even for migrated users who enabled the old furigana setting. **Show reading / Alt+R** reveals only the current word/question and records reading assistance. Matching and reverse-choice cards never show readings automatically. Reading recall, Japanese answer prompts and protected assessments never expose the answer. Post-answer feedback includes readings.
+Reading display has three preferences: **Hidden until requested**, **Show during new-word introductions only** (default), and **Always show where appropriate**. Ordinary practice starts without readings even for migrated users who enabled the old furigana setting. **Show reading / Alt+Shift+F** reveals only the current word/question and records reading assistance. Matching and reverse-choice cards never show readings automatically. Reading recall, Japanese answer prompts and protected assessments never expose the answer. Post-answer feedback includes readings.
 
 Japanese answer fields offer a local **あ / A** toggle, enabled by default separately for production, reading and completion. [WanaKana](https://wanakana.com/docs/global.html) converts lowercase romaji to hiragana and uppercase to katakana while preserving incomplete syllables; submission finalizes a trailing n. English fields never convert. Toggle preferences survive reload. This is kana conversion only; use your system IME for required kanji. Accepted answers and kana policies remain unchanged.
 

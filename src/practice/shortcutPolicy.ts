@@ -24,7 +24,7 @@ export type ShortcutAction = (typeof actionIds)[number];
 export const shortcutSchema = z.record(z.string(), z.array(z.string().min(1).max(80)).max(8));
 export type Shortcuts = z.infer<typeof shortcutSchema>;
 export const defaultShortcuts: Shortcuts = {
-  reveal: ['Enter', 'Space', 'KeyR'],
+  reveal: ['Alt+KeyR', 'KeyR', 'Enter', 'Space'],
   repeat: ['Enter'],
   submit: ['Enter'],
   next: ['Enter', 'Space'],
@@ -33,9 +33,9 @@ export const defaultShortcuts: Shortcuts = {
   known: ['Digit3'],
   study: ['Enter', 'Space', 'Digit1'],
   alreadyKnown: ['Digit2'],
-  reading: ['Alt+KeyR'],
+  reading: ['Alt+Shift+KeyF'],
   audio: ['Alt+KeyP'],
-  undo: ['Ctrl+KeyZ'],
+  undo: ['Alt+KeyZ', 'Ctrl+KeyZ'],
   skip: [],
   ...Object.fromEntries(numbered('choice', 4).map((a, i) => [a, [`Digit${i + 1}`]])),
   ...Object.fromEntries(numbered('left', 6).map((a, i) => [a, [`Digit${i + 1}`]])),
@@ -64,20 +64,25 @@ export const actionLabel = (action: string) =>
     (_, family: string, n: string) =>
       `${family === 'choice' ? 'Choice answer' : family === 'left' ? 'Japanese matching card' : 'English matching card'} ${n}`,
   );
-export const bindings = (settings: Shortcuts | undefined, action: string) =>
-  settings?.[action] ?? defaultShortcuts[action] ?? [];
+export function bindings(settings: Shortcuts | undefined, action: string) {
+  const saved = settings?.[action];
+  if (saved) return saved;
+  return (defaultShortcuts[action] ?? []).filter(
+    (key) => !settings || !bindingConflicts(action, key, (other) => settings[other] ?? []).length,
+  );
+}
 export const keyLabel = (key: string) => key.replace(/Key|Digit/g, '').replace('Arrow', '');
 export const shortcutLabel = (settings: Shortcuts | undefined, action: string) =>
   bindings(settings, action).map(keyLabel).join(' / ');
 export function eventBinding(
-  e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
+  e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
 ) {
   return [
     e.ctrlKey && 'Ctrl',
     e.altKey && 'Alt',
     e.shiftKey && 'Shift',
     e.metaKey && 'Meta',
-    e.code,
+    e.code || (e.key === 'Enter' ? 'Enter' : ''),
   ]
     .filter(Boolean)
     .join('+');
@@ -91,6 +96,19 @@ export function reservedBinding(key: string) {
       key !== 'Ctrl+KeyZ')
   );
 }
+export function nativeEditingBinding(key: string) {
+  return (
+    key === 'Ctrl+KeyZ' ||
+    /(?:^|\+)(?:Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+)$/.test(key)
+  );
+}
+export function canCaptureBinding(key: string) {
+  return (
+    !reservedBinding(key) &&
+    (key === 'Ctrl+KeyZ' || !nativeEditingBinding(key)) &&
+    key !== 'Alt+KeyF'
+  );
+}
 // Only simultaneous contexts conflict. Reveal, typing, ratings and feedback are exclusive.
 const contexts = [
   ['reveal', 'skip', 'reading', 'audio', 'undo'],
@@ -98,27 +116,37 @@ const contexts = [
   ['submit', 'reveal', 'skip', 'reading', 'audio', 'undo'],
   ['next', 'audio', 'undo'],
   ['unknown', 'partial', 'known', 'audio', 'undo'],
-  ['study', 'alreadyKnown', 'audio', 'undo'],
+  ['study', 'alreadyKnown', 'reading', 'audio', 'undo'],
   [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'undo'],
   [...numbered('left', 6), ...numbered('right', 6), 'skip', 'reveal', 'reading', 'audio', 'undo'],
 ];
+
+function sharedPrimary(a: string, b: string, key: string) {
+  return [a, b].includes('submit') && [a, b].includes('reveal') && ['Enter', 'Space'].includes(key);
+}
+
+function bindingConflicts(action: string, key: string, getBindings: (action: string) => string[]) {
+  const others = new Set(contexts.filter((c) => c.includes(action)).flat());
+  others.delete(action);
+  return [...others].filter(
+    (other) => getBindings(other).includes(key) && !sharedPrimary(action, other, key),
+  );
+}
+
+export function conflictingActions(settings: Shortcuts, action: string, key: string) {
+  return bindingConflicts(action, key, (other) => bindings(settings, other)).map(actionLabel);
+}
+
 export function shortcutConflicts(settings: Shortcuts) {
   const conflicts = new Set<string>();
+  const effective = Object.fromEntries(
+    actionIds.map((action) => [action, bindings(settings, action)]),
+  );
   for (const context of contexts)
     for (let i = 0; i < context.length; i++)
       for (const b of context.slice(i + 1)) {
         const a = context[i];
-        if (
-          bindings(settings, a).some(
-            (key) =>
-              bindings(settings, b).includes(key) &&
-              !(
-                [a, b].includes('submit') &&
-                [a, b].includes('reveal') &&
-                ['Enter', 'Space'].includes(key)
-              ),
-          )
-        )
+        if (effective[a].some((key) => effective[b].includes(key) && !sharedPrimary(a, b, key)))
           conflicts.add(`${actionLabel(a)} / ${actionLabel(b)}`);
       }
   return [...conflicts];

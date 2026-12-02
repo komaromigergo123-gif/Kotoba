@@ -6,10 +6,11 @@ import {
   actionIds,
   actionLabel,
   bindings,
+  canCaptureBinding,
+  conflictingActions,
   defaultShortcuts,
   eventBinding,
   keyLabel,
-  reservedBinding,
   shortcutConflicts,
 } from './shortcutPolicy';
 
@@ -21,38 +22,56 @@ export function ShortcutSettings() {
   const save = (next: typeof value) =>
     void run(() => db.settings.update('user', { shortcuts: next }));
   const conflicts = shortcutConflicts(value);
+  function saveBindings(action: string, keys: string[], changed: string[]) {
+    for (const key of changed) {
+      const actions = conflictingActions(value, action, key);
+      if (actions.length) {
+        setError(
+          `Conflicting actions. ${keyLabel(key)} is already assigned to ${actions.join(', ')}.`,
+        );
+        return;
+      }
+    }
+    save({ ...value, [action]: keys });
+    setError('');
+    setEditing(undefined);
+  }
   function capture(e: KeyboardEvent<HTMLButtonElement>, action: string, index?: number) {
     if (editing?.action !== action || editing.index !== index) return;
     e.preventDefault();
     e.stopPropagation();
     if (
       e.nativeEvent.isComposing ||
+      e.nativeEvent.keyCode === 229 ||
+      e.getModifierState('AltGraph') ||
       e.repeat ||
       ['Control', 'Alt', 'Shift', 'Meta'].includes(e.key)
     )
       return;
     if (e.key === 'Escape') {
       setEditing(undefined);
+      setError('');
       return;
     }
     const key = eventBinding(e.nativeEvent);
-    if (reservedBinding(key)) {
+    if (!e.code || !canCaptureBinding(key)) {
       setError('Choose a key that preserves browser and text controls.');
       return;
     }
     const next = [...bindings(value, action)];
     if (index === undefined) next.push(key);
     else next[index] = key;
-    save({ ...value, [action]: [...new Set(next)] });
-    setEditing(undefined);
+    saveBindings(action, [...new Set(next)], [key]);
   }
   return (
     <section className="panel stack shortcut-settings">
       <h2>Keyboard shortcuts</h2>
 
       <p className="muted">
-        Choose Add binding, then press the keys. Browser shortcuts and Japanese input keep priority.
+        Choose Add binding, then press the keys. Use Alt or Ctrl combinations for shortcuts while
+        typing an answer. Browser and text-editing keys keep priority.
       </p>
+      {error && <p role="alert">{error}</p>}
       <div className="shortcut-rows">
         {actionIds.map((action) => (
           <div className="shortcut-row" key={action}>
@@ -81,6 +100,7 @@ export function ShortcutSettings() {
                         [action]: bindings(value, action).filter((b) => b !== key),
                       });
                       setEditing(undefined);
+                      setError('');
                     }}
                   >
                     ×
@@ -104,7 +124,10 @@ export function ShortcutSettings() {
               <Button
                 variant="ghost"
                 aria-label={`Reset ${actionLabel(action)}`}
-                onClick={() => save({ ...value, [action]: defaultShortcuts[action] ?? [] })}
+                onClick={() => {
+                  const defaults = defaultShortcuts[action] ?? [];
+                  saveBindings(action, defaults, defaults);
+                }}
               >
                 Reset
               </Button>
@@ -112,7 +135,6 @@ export function ShortcutSettings() {
           </div>
         ))}
       </div>
-      {error && <p role="alert">{error}</p>}
       {!!conflicts.length && (
         <p role="alert">
           Conflicting actions: {conflicts.join('; ')}. Conflicting keys are inactive when both
@@ -124,6 +146,7 @@ export function ShortcutSettings() {
         onClick={() => {
           save({});
           setEditing(undefined);
+          setError('');
         }}
       >
         Reset all to defaults

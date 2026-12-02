@@ -3,7 +3,7 @@ import { Undo2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { Button } from '../components/ui';
-import { useShortcuts, useShortcutLabel } from './shortcuts';
+import { useShortcuts } from './shortcuts';
 import { undoAnswer, canUndo } from './undo';
 import { speech } from '../pronunciation/speech';
 
@@ -13,7 +13,6 @@ export function UndoButton({ scope, disabled = false }: { scope: string; disable
     const value = await db.undoCheckpoints.get(scope);
     return value ? { value, available: await canUndo(value) } : undefined;
   }, [scope]);
-  const key = useShortcutLabel();
   const undo = () =>
     void run(async () => {
       speech.cancel();
@@ -32,7 +31,7 @@ export function UndoButton({ scope, disabled = false }: { scope: string; disable
       onClick={undo}
     >
       <Undo2 size={16} />
-      Undo <span className="key-hint">{key('undo')}</span>
+      Undo
     </Button>
   );
 }

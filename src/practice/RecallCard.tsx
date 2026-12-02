@@ -2,7 +2,6 @@ import { Button } from '../components/ui';
 import type { Example, RecallDirection, Word } from '../domain/models';
 import type { ReactNode } from 'react';
 import { VocabularyFeedback } from './VocabularyFeedback';
-import { useShortcutLabel } from './shortcuts';
 
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
@@ -32,12 +31,11 @@ export function RecallCard({
   direction?: RecallDirection;
   audio?: (text: string, kind: 'word' | 'sentence') => ReactNode;
 }) {
-  const key = useShortcutLabel();
   return (
     <div className="recall-answer stack">
       {!revealed ? (
         <Button disabled={busy} onClick={onReveal}>
-          {discovery ? 'Reveal word' : 'Reveal answer'} <kbd>{key('reveal')}</kbd>
+          {discovery ? 'Reveal word' : 'Reveal answer'}
         </Button>
       ) : (
         <>
@@ -69,7 +67,6 @@ export function RecallCard({
                 disabled={busy}
                 onClick={() => onRate(i as 0 | 1 | 2)}
               >
-                <kbd>{key(['unknown', 'partial', 'known'][i])}</kbd>
                 {label}
               </Button>
             ))}

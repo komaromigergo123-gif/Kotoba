@@ -1,4 +1,4 @@
-import { useShortcuts, useShortcutLabel } from './shortcuts';
+import { useShortcuts } from './shortcuts';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
@@ -10,7 +10,6 @@ import { useApp } from '../app/context';
 
 export function Familiarization({ words, onClose }: { words: Word[]; onClose: () => void }) {
   const { run } = useApp();
-  const key = useShortcutLabel();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const lock = useRef(false);
@@ -66,7 +65,6 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               <div className="inline">
                 {(['unfamiliar', 'partial', 'familiar'] as const).map((value, i) => (
                   <Button key={value} onClick={() => mark(value)}>
-                    <kbd>{key(['unknown', 'partial', 'known'][i])}</kbd>
                     {['Unfamiliar', 'Partially familiar', 'Already familiar'][i]}
                   </Button>
                 ))}
@@ -76,9 +74,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               </Button>
             </>
           ) : (
-            <Button onClick={() => setRevealed(true)}>
-              Show reading & meaning <kbd>{key('reveal')}</kbd>
-            </Button>
+            <Button onClick={() => setRevealed(true)}>Show reading & meaning</Button>
           )}
           <Button
             variant="ghost"

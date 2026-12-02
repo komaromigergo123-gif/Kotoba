@@ -1,5 +1,4 @@
 import { packSessionId, touchPackActivity } from '../guided/activity';
-import { bindings, eventBinding } from './shortcutPolicy';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
@@ -7,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eye, SkipForward, LogOut } from 'lucide-react';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
-import { useShortcuts, useShortcutLabel } from './shortcuts';
+import { useShortcuts } from './shortcuts';
 import { UndoButton } from './UndoButton';
 import { undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
@@ -30,7 +29,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   useEffect(() => {
     if (packId) void run(() => touchPackActivity([packId]));
   }, [s.id]);
-  const key = useShortcutLabel();
   const [editing, setEditing] = useState(false);
   const q = s.questions[s.index];
   const exercise = registry[q.exercise];
@@ -108,12 +106,20 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     setAnswer('');
     setLeft('');
     setMatchFlash(undefined);
+    composing.current = false;
     started.current = performance.now();
     // A new question owns its scroll position. Touch keyboards open on explicit input taps.
     if (matchMedia('(max-width: 640px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
-    if (!feedback && !matchMedia('(pointer: coarse)').matches)
+  }, [s.id, q.id]);
+  useEffect(() => {
+    if (
+      !feedback &&
+      !busy &&
+      !matchMedia('(pointer: coarse)').matches &&
+      !document.querySelector('[role="dialog"]')
+    )
       input.current?.focus({ preventScroll: true });
-  }, [q.id]);
+  }, [s.id, q.id, feedback?.id, busy]);
   useEffect(() => {
     if (!matchFlash) return;
     const timer = setTimeout(() => setMatchFlash(undefined), 450);
@@ -223,7 +229,11 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           ? () => void submit('', target.id, undefined, undefined, true)
           : undefined,
       reading:
-        available && !mentalRevealed && canShowReading(q, s.config)
+        available &&
+        !mentalRevealed &&
+        readingTarget &&
+        !readingVisible &&
+        canShowReading(q, s.config)
           ? () => void showReading()
           : undefined,
       skip:
@@ -336,7 +346,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   aria-label="Study this word"
                   onClick={() => submit('', target.id, undefined, undefined, false)}
                 >
-                  Study this word <kbd>{key('study')}</kbd>
+                  Study this word
                 </Button>
                 <Button
                   disabled={busy}
@@ -508,14 +518,13 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
               />
             ) : exercise.render === 'choice' ? (
               <div className="answer-options">
-                {q.choices.map((c, i) => (
+                {q.choices.map((c) => (
                   <div className="choice-item" key={c.id}>
                     <button
                       className={`answer-card ${!deferred && feedback && c.id === target.id ? 'correct-choice' : ''} ${!deferred && feedback?.distractorId === c.id ? 'incorrect-choice' : ''}`}
                       disabled={busy || !!feedback}
                       onClick={() => submit(c.id)}
                     >
-                      <kbd>{key('choice' + (i + 1))}</kbd>
                       <span lang={q.exercise === 'en-ja-choice' ? 'ja' : 'en'}>{c.label}</span>
                     </button>
                     {q.exercise === 'en-ja-choice' &&
@@ -528,11 +537,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 className="answer-form"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (!composing.current && answer.trim() && !feedback) {
-                    const finalized = finalizeKana(input.current?.value ?? answer, kanaEnabled);
-                    setAnswer(finalized);
-                    void submit(finalized);
-                  }
+                  submitTyped();
                 }}
               >
                 <JapaneseInput
@@ -553,6 +558,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                       );
                   }}
                   aria-label="Your answer"
+                  data-practice-answer
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
@@ -566,19 +572,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   }}
                   onCompositionEnd={() => {
                     composing.current = false;
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === 'Enter' &&
-                      (!bindings(settings.shortcuts, 'submit').includes(
-                        eventBinding(e.nativeEvent),
-                      ) ||
-                        e.nativeEvent.isComposing ||
-                        e.nativeEvent.keyCode === 229 ||
-                        composing.current ||
-                        e.repeat)
-                    )
-                      e.preventDefault();
                   }}
                 />
                 <Button type="submit" disabled={busy || !!feedback || !answer.trim()}>
@@ -605,7 +598,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             )}
             {!readingVisible && (
               <Button variant="ghost" disabled={busy} onClick={() => showReading()}>
-                Show reading <span className="key-hint">{key('reading')}</span>
+                Show reading
               </Button>
             )}
           </div>
@@ -720,7 +713,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 : exercise.render === 'matching' && s.resolved.length < q.targets.length
                   ? 'Continue matching'
                   : 'Next question'}
-              <span className="key-hint">{key('next')}</span>
             </Button>
           </div>
         ) : exercise.render === 'introduction' || exercise.render === 'mental' ? null : (
@@ -766,25 +758,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           </Button>
         )}
       </div>
-      {exercise.render !== 'matching' && (
-        <p className="keyboard-note">
-          {exercise.render === 'typing'
-            ? key('submit') + ' checks your answer'
-            : exercise.render === 'mental'
-              ? key('reveal') +
-                ' reveals \u00b7 ' +
-                key('unknown') +
-                ' Did not know \u00b7 ' +
-                key('partial') +
-                ' Partially knew \u00b7 ' +
-                key('known') +
-                ' Knew it'
-              : exercise.render === 'choice'
-                ? q.choices.map((_, i) => key('choice' + (i + 1))).join(', ') + ' selects an answer'
-                : key('study') + ' studies and continues'}{' '}
-          {'\u00b7'} {key('next')} continues after feedback
-        </p>
-      )}
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useApp } from '../app/context';
 import {
   bindings,
   eventBinding,
+  nativeEditingBinding,
   reservedBinding,
   shortcutLabel,
   type Shortcuts,
@@ -15,38 +16,51 @@ interface Registration {
   dialog?: boolean;
   composing?: () => boolean;
 }
-const registrations = new Set<Registration>();
-let composing = false;
-const start = () => {
-  composing = true;
+const registrations = new Set<RefObject<Registration>>();
+let compositionTarget: EventTarget | null = null;
+const start = (e: CompositionEvent) => {
+  compositionTarget = e.target;
 };
-const end = () => {
-  composing = false;
+const end = (e: Event) => {
+  if (compositionTarget === e.target) compositionTarget = null;
 };
 function dispatch(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || composing) return;
-  const element = e.target as HTMLElement;
-  const editable = !!element.closest('input,textarea,select,[contenteditable="true"]');
-  const key = eventBinding(e);
-  if (reservedBinding(key) || (editable && (key === 'Ctrl+KeyZ' || key === 'Ctrl+Shift+KeyZ')))
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target === compositionTarget)
     return;
+  const element = e.target;
+  if (!(element instanceof HTMLElement)) return;
+  const answer =
+    element instanceof HTMLInputElement && element.hasAttribute('data-practice-answer');
+  const editable =
+    answer || element.isContentEditable || !!element.closest('input,textarea,select');
+  if (editable && !answer) return;
+  const key = eventBinding(e);
+  // The dispatcher handles keyboard submission; the form still handles button and mobile submits.
+  if (answer && e.key === 'Enter') e.preventDefault();
+  if (
+    e.getModifierState('AltGraph') ||
+    reservedBinding(key) ||
+    (answer && nativeEditingBinding(key))
+  )
+    return;
+  const modified = e.altKey || e.ctrlKey;
   const dialog = !!document.querySelector('[role="dialog"]');
-  let matches = [...registrations].flatMap((entry) => {
+  let matches = [...registrations].flatMap(({ current: entry }) => {
     if (entry.composing?.() || (dialog && !entry.dialog)) return [];
     return Object.entries(entry.handlers).filter(
       ([action, handler]) =>
         handler &&
-        bindings(entry.settings, action).includes(key) &&
-        (!editable ||
-          (action === 'submit' && (e.code === 'Enter' || e.ctrlKey || e.altKey)) ||
-          (['audio', 'reading'].includes(action) && (e.altKey || e.ctrlKey))),
+        (!answer ||
+          (action === 'submit' && (e.key === 'Enter' || modified)) ||
+          (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))) &&
+        bindings(entry.settings, action).includes(key),
     );
   });
   // Shared primary keys submit in typing context; reveal remains available on other keys.
   if (['Enter', 'Space'].includes(key) && matches.some(([action]) => action === 'submit'))
     matches = matches.filter(([action]) => action !== 'reveal');
   if (matches.length !== 1) return;
-  const [action, handler] = matches[0];
+  const [, handler] = matches[0];
   if (e.repeat) {
     e.preventDefault();
     return;
@@ -57,14 +71,8 @@ function dispatch(e: KeyboardEvent) {
     !element.closest('[data-practice-primary]')
   )
     return;
-  if (
-    editable &&
-    action === 'submit' &&
-    !(element instanceof HTMLInputElement && element.getAttribute('aria-label') === 'Your answer')
-  )
-    return;
   e.preventDefault();
-  if (!e.repeat) handler?.();
+  handler?.();
 }
 export function useShortcutLabel() {
   const { settings } = useApp();
@@ -76,12 +84,16 @@ export function useShortcuts(
   options: { dialog?: boolean; composing?: () => boolean } = {},
 ) {
   const { settings } = useApp();
+  const entry = useRef<Registration>({ handlers, settings: settings.shortcuts, ...options });
   useEffect(() => {
-    const entry = { handlers, settings: settings.shortcuts, ...options };
+    entry.current = { handlers, settings: settings.shortcuts, ...options };
+  });
+  useEffect(() => {
     if (!registrations.size) {
       window.addEventListener('keydown', dispatch);
       window.addEventListener('compositionstart', start);
       window.addEventListener('compositionend', end);
+      window.addEventListener('focusout', end);
     }
     registrations.add(entry);
     return () => {
@@ -90,8 +102,9 @@ export function useShortcuts(
         window.removeEventListener('keydown', dispatch);
         window.removeEventListener('compositionstart', start);
         window.removeEventListener('compositionend', end);
-        composing = false;
+        window.removeEventListener('focusout', end);
+        compositionTarget = null;
       }
     };
-  });
+  }, []);
 }

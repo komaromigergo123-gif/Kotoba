@@ -203,7 +203,8 @@ test('custom submit and multiple bindings preserve spaces, IME, undo and reload'
   await page.keyboard.press('n');
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /Undo Ctrl/ }).click();
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  await page.keyboard.press('Control+z');
   await expect(page.getByLabel('Your answer')).toBeVisible();
   expect(await rows(page, 'attempts')).toHaveLength(0);
   expect(await rows(page, 'corrections')).toHaveLength(1);
@@ -215,29 +216,31 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await page.goto('/settings?section=keyboard');
   const edit = page.getByRole('button', { name: 'Edit Reveal answer', exact: true });
   await edit.click();
-  await edit.press('Shift+q');
-  await expect(edit.locator('..')).toContainText('Shift+Q');
+  await edit.press('Alt+q');
+  await expect(edit.locator('..')).toContainText('Alt+Q');
   const binding = page
     .locator('.shortcut-row')
     .first()
-    .getByRole('button', { name: 'Shift+Q', exact: true });
+    .getByRole('button', { name: 'Alt+Q', exact: true });
   await binding.click();
-  await page.keyboard.press('Shift+w');
-  await page
-    .getByRole('button', { name: 'Remove Shift+W from Reveal answer', exact: true })
-    .click();
-  await expect(page.locator('.shortcut-row').first()).not.toContainText('Shift+W');
+  await page.keyboard.press('Alt+w');
+  await page.getByRole('button', { name: 'Remove Alt+W from Reveal answer', exact: true }).click();
+  await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+W');
   await edit.click();
-  await edit.press('Shift+q');
+  await edit.press('Alt+q');
   await page.reload();
 
-  await expect(page.locator('.shortcut-row').first()).toContainText('Shift+Q');
+  await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
   await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).click();
   await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).press('3');
   await expect(page.getByRole('alert')).toContainText('Conflicting actions');
+  expect((await rows<Settings>(page, 'settings'))[0].shortcuts?.partial).toBeUndefined();
+  await expect(page.getByRole('button', { name: 'Remove 2 from Partially knew' })).toBeVisible();
   await page.getByRole('button', { name: 'Reset all to defaults', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.shortcut-row').first()).not.toContainText('Shift+Q');
+  await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+Q');
+  for (const key of ['Alt+R', 'Alt+Z', 'Alt+Shift+F'])
+    await expect(page.getByRole('button', { name: key, exact: true })).toBeVisible();
 });
 test('long feedback wraps in both themes on mobile', async ({ page }) => {
   const s = await seed(page, 'ja-en-type', {}, {}, true);
@@ -255,7 +258,7 @@ test('long feedback wraps in both themes on mobile', async ({ page }) => {
     await page.screenshot({ path: `artifacts/quality-long-${theme}-390.png`, fullPage: true });
   }
 });
-test('custom mental, choice and matching keys retain context and dynamic hints', async ({
+test('custom mental, choice and matching keys retain context without exercise hints', async ({
   page,
 }) => {
   await seed(
@@ -278,12 +281,7 @@ test('custom mental, choice and matching keys retain context and dynamic hints',
   );
   const n =
     choice.questions[0].choices.findIndex((c) => c.id === choice.questions[0].targets[0].id) + 1;
-  await expect(
-    page
-      .locator('.answer-card')
-      .nth(n - 1)
-      .locator('kbd'),
-  ).toHaveText('Alt+' + n);
+  await expect(page.locator('.answer-card kbd')).toHaveCount(0);
   await page.keyboard.press('Alt+' + n);
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.getByRole('button', { name: /See results/ }).click();
@@ -360,7 +358,7 @@ test('matching undo reverses one recorded pair', async ({ page }) => {
     .nth(q.choices.findIndex((c) => c.id === w.id))
     .click();
   await expect(page.locator('.japanese-card').first()).toHaveClass(/matched/);
-  await page.getByRole('button', { name: /Undo Ctrl/ }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.locator('.japanese-card').first()).not.toHaveClass(/matched/);
   expect(await rows(page, 'attempts')).toHaveLength(0);
 });
@@ -397,7 +395,7 @@ test('guided final discovery undo returns to the same group without familiarity 
   await expect(page.getByRole('button', { name: /New to me/ })).toBeEnabled();
   await page.keyboard.press('1');
   await expect(page.locator('.practice-active')).toBeVisible();
-  await page.getByRole('button', { name: /Undo Ctrl/ }).click();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.getByRole('button', { name: /New to me/ })).toBeVisible();
   expect(await rows(page, 'attempts')).toHaveLength(0);
 });
@@ -412,7 +410,7 @@ test('protected deferred assessments expose no editor, undo, quick capture or an
   await expect(page.locator('.feedback')).toContainText('Answer saved');
   await expect(page.locator('.vocabulary-feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit vocabulary' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Undo Ctrl/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 });
 test('native browser filesystem streams, handle persistence, retention and multi-tab locking in an isolated OPFS test directory', async ({
   page,
@@ -573,9 +571,18 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
-  await seed(page, 'ja-en-type', {}, { shortcuts: { reveal: ['KeyQ'], repeat: ['KeyK'] } });
-  await page.locator('h2').first().click();
+  await seed(
+    page,
+    'ja-en-type',
+    {},
+    { shortcuts: { reveal: ['KeyQ', 'Alt+KeyQ'], repeat: ['KeyK'] } },
+  );
+  await expect(input).toBeFocused();
   await page.keyboard.press('q');
+  await expect(input).toHaveValue('q');
+  await page.keyboard.press('Alt+r');
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await page.keyboard.press('Alt+q');
   await expect(page.locator('.feedback-revealed')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
