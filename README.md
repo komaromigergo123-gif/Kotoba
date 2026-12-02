@@ -1,3 +1,8 @@
+# Kotoba v0.8.1
+
+- Pack practice sessions use up to 10 eligible vocabulary words, including any matching partners. A word can appear in several exercise types, follow-ups or retries. New sessions choose from current eligible words, and resumed sessions continue with their saved selection. Final exams cover the full pack.
+- On phones, active exercises use available screen height to bring answer actions within thumb reach. Titles and progress stay near the top, and long content can scroll when space is limited.
+
 # Kotoba v0.8.0
 
 - **Packs** now prepare vocabulary by exercise. Continue practice targets unfinished exercises and difficult words. Once the final exam unlocks, Practice this pack gives unlimited, randomized coverage of the pack with all applicable exercises available. The final exam remains available after mistakes. Practice difficult words continues to use current difficulty.

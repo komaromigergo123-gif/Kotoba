@@ -93,7 +93,14 @@ export interface GenerationEvidence {
   answerWords?: Word[];
   covered?: string[];
   packWords?: Word[];
+  savedPackWordIds?: ReadonlySet<string>;
 }
+const PACK_PRACTICE_WORD_LIMIT = 10;
+
+function sessionWordIds(questions: Question[]) {
+  return new Set(questions.flatMap((question) => question.targets.map((word) => word.id)));
+}
+
 export const adaptiveExercise = chooseAdaptive;
 export function exerciseEligible(
   id: ExerciseId,
@@ -145,11 +152,12 @@ export function generateQuestions(
       else examplesByWord.set(id, [example]);
     }
   const packWords = evidence.packWords ?? pool;
+  const packPractice =
+    (!config.mode || config.mode === 'practice') && (config.preparation || isPackPractice(config));
   const groups = groupAttempts(evidence.attempts ?? []);
-  const packEligible =
-    config.preparation || isPackPractice(config)
-      ? packExerciseEligibility(packWords, config.acceptKana)
-      : undefined;
+  const packEligible = packPractice
+    ? packExerciseEligibility(packWords, config.acceptKana)
+    : undefined;
   const metrics = metricsByWord(evidence.attempts ?? []);
   const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
   const requested = permittedExercises(config).filter(
@@ -179,7 +187,7 @@ export function generateQuestions(
     }),
   );
   const targetIds = evidence.targetIds ? new Set(evidence.targetIds) : undefined;
-  const usable = pool.filter(
+  let usable = pool.filter(
     (w) => (!targetIds || targetIds.has(w.id)) && eligible.get(w.id)!.length,
   );
   if (!usable.length)
@@ -200,6 +208,54 @@ export function generateQuestions(
       : config.count;
   if (config.unlimited && (config.selection === 'weak' || config.selection === 'unpracticed'))
     count = Math.min(count, usable.length);
+  const weightedOrder = (words: Word[]) =>
+    words
+      .map((word) => ({
+        word,
+        priority:
+          -Math.log(Math.max(Number.MIN_VALUE, rng())) /
+          vocabularyWeight(word, metrics.get(word.id), config),
+      }))
+      .sort((a, b) => a.priority - b.priority)
+      .map(({ word }) => word);
+  let matchingWords = packWords;
+  if (packPractice) {
+    let selectedIds = evidence.savedPackWordIds;
+    if (!selectedIds) {
+      const selected = new Map<string, Word>();
+      const limit = Math.min(PACK_PRACTICE_WORD_LIMIT, count);
+      const ranked = usable.length > limit ? weightedOrder(usable) : usable;
+      const partners = config.preparation ? packWords : ranked;
+      for (const word of ranked) {
+        if (selected.has(word.id)) continue;
+        if (selected.size >= limit) break;
+        if (
+          eligible.get(word.id)!.every((id) => id === 'matching') &&
+          !registry.matching.eligible(word, [...selected.values()])
+        ) {
+          // A matching-only target needs a second word within the same session limit.
+          if (selected.size + 2 > limit) continue;
+          const partner = partners.find((other) => registry.matching.eligible(word, [other]));
+          if (!partner) continue;
+          selected.set(partner.id, partner);
+        }
+        selected.set(word.id, word);
+      }
+      selectedIds = new Set(selected.keys());
+    }
+    matchingWords = packWords.filter((word) => selectedIds.has(word.id));
+    usable = usable.filter((word) => {
+      if (!selectedIds.has(word.id)) return false;
+      const ids = eligible.get(word.id)!;
+      if (ids.includes('matching') && !registry.matching.eligible(word, matchingWords))
+        eligible.set(
+          word.id,
+          ids.filter((id) => id !== 'matching'),
+        );
+      return !!eligible.get(word.id)!.length;
+    });
+    if (!usable.length) throw new Error('No eligible words remain in this pack practice session.');
+  }
   let covered = new Set(evidence.covered ?? []);
   let queue: Word[] = [];
   const questions: Question[] = [];
@@ -209,15 +265,7 @@ export function generateQuestions(
     if (!queue.length) {
       if (config.preparation && covered.size) break;
       if (usable.every((w) => covered.has(w.id))) covered = new Set();
-      queue = usable
-        .filter((w) => !covered.has(w.id))
-        .map((w) => {
-          const m = metrics.get(w.id);
-          const weight = vocabularyWeight(w, m, config);
-          return { w, priority: -Math.log(Math.max(Number.MIN_VALUE, rng())) / weight };
-        })
-        .sort((a, b) => a.priority - b.priority)
-        .map((x) => x.w);
+      queue = weightedOrder(usable.filter((word) => !covered.has(word.id)));
       if (queue.length > 1 && queue[0].id === previous) [queue[0], queue[1]] = [queue[1], queue[0]];
     }
     const w = queue.shift()!;
@@ -292,13 +340,12 @@ export function generateQuestions(
       : [
           w,
           ...queue.filter(
-            (candidate) =>
-              !isPackPractice(config) || eligible.get(candidate.id)?.includes('matching'),
+            (candidate) => !packPractice || eligible.get(candidate.id)?.includes('matching'),
           ),
         ];
     // A sole matching exercise may need a new coverage cycle to fill a meaningful round.
     if (
-      !isPackPractice(config) &&
+      !packPractice &&
       !config.preparation &&
       id === 'matching' &&
       matchingPool.length < 2 &&
@@ -321,7 +368,7 @@ export function generateQuestions(
     );
     if (id === 'matching' && q.targets.length < 2) {
       if (config.preparation && ids.every((candidate) => candidate === 'matching')) {
-        q = registry.matching.generate(w, packWords, rng, config, 2, examples);
+        q = registry.matching.generate(w, matchingWords, rng, config, 2, examples);
         q.matchingSupportIds = q.targets.slice(1).map((partner) => partner.id);
       }
       const fallback = q.targets.length < 2 ? ids.find((x) => x !== 'matching') : undefined;
@@ -329,7 +376,7 @@ export function generateQuestions(
         id = fallback;
         q = registry[id].generate(w, packWords, rng, config, 1, wordExamples);
       } else if (!assessment && q.targets.length < 2)
-        q = registry.matching.generate(w, packWords, rng, config, limit, examples);
+        q = registry.matching.generate(w, matchingWords, rng, config, limit, examples);
     }
     if (id === 'matching' && count - total - q.targets.length === 1 && requested.length === 1) {
       if (q.targets.length <= 2)
@@ -724,11 +771,13 @@ async function advanceSaved(s: Session) {
     let questions = s.questions;
     let next = questions[s.index + 1];
     if (s.config.preparation) {
+      const savedPackWordIds = sessionWordIds(questions);
       const packWords = (
         await db.words.where('packIds').equals(s.config.packIds[0]).toArray()
       ).filter((word) => !word.archived);
       const members = new Map(packWords.map((word) => [word.id, word]));
       const eligible = packExerciseEligibility(packWords, s.config.acceptKana);
+      const matchingWords = packWords.filter((word) => savedPackWordIds.has(word.id));
       const prefix = questions.slice(0, s.index + 1);
       const pending = questions.slice(s.index + 1);
       while (pending.length) {
@@ -746,7 +795,10 @@ async function advanceSaved(s: Session) {
           const word = members.get(id);
           if (!word) return [];
           const progress = preparationSkills(word, grouped.get(id) ?? [], examples, eligible);
-          return progress.remaining.length ? [{ word, ...progress }] : [];
+          const remaining = progress.remaining.filter(
+            (id) => id !== 'matching' || registry.matching.eligible(word, matchingWords),
+          );
+          return remaining.length ? [{ word, remaining }] : [];
         });
         if (
           targets.length === entries.length &&
@@ -762,7 +814,7 @@ async function advanceSaved(s: Session) {
               { ...s.config, count: suitable.length + 1 },
               s.seed + s.index + 1,
               undefined,
-              { attempts, examples, packWords, answerWords: packWords },
+              { attempts, examples, packWords, answerWords: packWords, savedPackWordIds },
             ),
           );
           break;
@@ -865,7 +917,10 @@ async function advanceSaved(s: Session) {
       await finishSession(s.id);
       return;
     }
-    const usableIds = new Set(pool.map((w) => w.id));
+    const savedPackWordIds = isPackPractice(s.config) ? sessionWordIds(s.questions) : undefined;
+    const usableIds = new Set(
+      pool.filter((w) => !savedPackWordIds || savedPackWordIds.has(w.id)).map((w) => w.id),
+    );
     // Only carry the unfinished coverage cycle into the next batch.
     const covered = new Set<string>();
     for (const question of s.questions)
@@ -884,6 +939,7 @@ async function advanceSaved(s: Session) {
         {
           attempts,
           examples,
+          savedPackWordIds,
           covered: [...covered],
           packWords: isPackPractice(s.config)
             ? words.filter((w) => !w.archived && w.packIds.includes(s.config.packIds[0]))

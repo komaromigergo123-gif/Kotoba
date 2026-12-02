@@ -1,17 +1,32 @@
 ﻿import { beforeEach, describe, it, expect } from 'vitest';
+import { vi } from 'vitest';
 import { db } from '../db/database';
-import { defaultConfig as adaptiveDefaults, defaultSettings } from '../domain/models';
+import {
+  defaultConfig as adaptiveDefaults,
+  defaultSettings,
+  type Config,
+  type Session,
+} from '../domain/models';
 import { starterWords } from '../domain/starter';
 import {
   generateQuestions,
   startSession,
   submitAnswer,
   advance,
+  finishSession,
   selectPool,
   acceptManually,
 } from './engine';
 const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 const words = starterWords();
+const packWords = words.slice(0, 24).map((w) => ({ ...w, packIds: ['practice-pack'] }));
+const packConfig: Config = {
+  ...defaultConfig,
+  packIds: ['practice-pack'],
+  packActivity: 'practice',
+  count: 18,
+};
+const targetIds = (s: Session) => new Set(s.questions.flatMap((q) => q.targets.map((w) => w.id)));
 beforeEach(async () => {
   await db.delete();
   await db.open();
@@ -19,6 +34,90 @@ beforeEach(async () => {
   await db.settings.put(defaultSettings);
 });
 describe('session engine', () => {
+  it('chooses up to ten eligible pack words before generating multiple exercise types', async () => {
+    await db.words.bulkPut(packWords);
+    const config = { ...packConfig, exercises: ['ja-en-type', 'en-ja-type', 'matching'] } as const;
+    const random = vi.spyOn(Math, 'random');
+    try {
+      random.mockReturnValueOnce(0.1);
+      const session = await startSession({ ...config, exercises: [...config.exercises] });
+      expect(targetIds(session).size).toBe(10);
+      expect(session.planned).toBe(18);
+      expect(new Set(session.questions.map((q) => q.exercise)).size).toBeGreaterThan(1);
+      await finishSession(session.id);
+      random.mockReturnValueOnce(0.7);
+      const fresh = await startSession(session.config);
+      expect(targetIds(fresh)).not.toEqual(targetIds(session));
+      await finishSession(fresh.id);
+    } finally {
+      random.mockRestore();
+    }
+
+    const standalone = await startSession({
+      ...packConfig,
+      packActivity: undefined,
+      exercises: ['ja-en-type'],
+    });
+    expect(targetIds(standalone).size).toBe(18);
+    await finishSession(standalone.id);
+
+    await db.words.bulkPut(packWords.slice(0, 8).map((w) => ({ ...w, japanese: w.reading })));
+    const readingOnly = await startSession({
+      ...packConfig,
+      exercises: ['reading'],
+      wordIds: packWords.slice(0, 12).map((w) => w.id),
+    });
+    expect(targetIds(readingOnly)).toEqual(new Set(packWords.slice(8, 12).map((w) => w.id)));
+  });
+
+  it('keeps follow-ups and corrective retries within the original word selection', async () => {
+    await db.words.bulkPut(packWords);
+    const practice = await startSession({ ...packConfig, adaptive: true, mode: 'practice' });
+    const first = practice.questions[0];
+    expect(first.exercise).toBe('introduction');
+    await submitAnswer(practice.id, first.targets[0].id, '', { hint: false, durationMs: 1 });
+    const followed = (await db.sessions.get(practice.id))!;
+    expect(followed.questions.find((q) => q.phase === 'followup')?.targets[0].id).toBe(
+      first.targets[0].id,
+    );
+    expect(targetIds(followed)).toEqual(targetIds(practice));
+    await finishSession(practice.id);
+
+    const recall = await startSession({ ...packConfig, exercises: ['ja-en-type'], maxRetries: 1 });
+    const failed = recall.questions[0];
+    await submitAnswer(recall.id, failed.targets[0].id, 'wrong', { hint: false, durationMs: 1 });
+    const retried = (await db.sessions.get(recall.id))!;
+    expect(retried.questions.find((q) => q.phase === 'corrective')?.targets[0].id).toBe(
+      failed.targets[0].id,
+    );
+    expect(targetIds(retried)).toEqual(targetIds(recall));
+  });
+
+  it('resumes saved targets and reuses them when an unlimited pack session adds a batch', async () => {
+    await db.words.bulkPut(packWords);
+    const practice = await startSession({
+      ...packConfig,
+      unlimited: true,
+      exercises: ['ja-en-type'],
+    });
+    const options = { hint: false, durationMs: 1 };
+    const first = practice.questions[0];
+    await submitAnswer(practice.id, first.targets[0].id, first.expected[0], options);
+    db.close();
+    await db.open();
+    const resumed = (await db.sessions.get(practice.id))!;
+    expect(resumed.questions).toEqual(practice.questions);
+    expect(resumed.feedback?.vocabularyId).toBe(first.targets[0].id);
+    await advance(practice.id);
+    for (const q of resumed.questions.slice(1)) {
+      await submitAnswer(practice.id, q.targets[0].id, q.expected[0], options);
+      await advance(practice.id);
+    }
+    const extended = (await db.sessions.get(practice.id))!;
+    expect(extended.planned).toBeGreaterThan(practice.planned);
+    expect(targetIds(extended)).toEqual(targetIds(practice));
+  });
+
   it('rejects insufficient eligible vocabulary instead of fabricating choices', () => {
     expect(() =>
       generateQuestions([words[0]], { ...defaultConfig, exercises: ['matching'] }, 1),

@@ -1,9 +1,29 @@
 import { test, expect, type Page } from './fixtures';
+import type { Locator } from '@playwright/test';
 import { refinementFixture } from './refinement-fixture';
 import { defaultConfig, type ExerciseId, type Session, type Config } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
 
 test.use({ hasTouch: true });
+
+const phoneHeight = 892;
+const navigationInset = 24;
+const keyboardHeight = 430;
+
+async function setPhone(page: Page, width = 412) {
+  await page.setViewportSize({ width, height: phoneHeight });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: navigationInset } });
+}
+
+async function expectThumbReach(control: Locator, height = phoneHeight) {
+  await expect(control).toBeVisible();
+  const box = (await control.boundingBox())!;
+  const usable = height - navigationInset;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.y + box.height / 2).toBeGreaterThanOrEqual((usable * 2) / 3);
+  expect(box.y + box.height).toBeLessThanOrEqual(usable);
+}
 
 async function seed(page: Page, exercise: ExerciseId, protectedExam = false) {
   const fixture = refinementFixture();
@@ -64,29 +84,40 @@ for (const width of [360, 412])
     test(`${width}px ${exercise} keyboard resize, submission, feedback and reveal`, async ({
       page,
     }) => {
-      await page.setViewportSize({ width, height: 844 });
+      await setPhone(page, width);
       const q = await seed(page, exercise);
       const input = page.getByLabel('Your answer');
+      const check = page.getByRole('button', { name: 'Check answer', exact: true });
+      const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
       await expect(input).toBeVisible();
-      const before = (await input.boundingBox())!;
+      await expectThumbReach(check);
+      await expectThumbReach(reveal);
       await input.tap();
-      await page.setViewportSize({ width, height: 430 });
-      const after = (await input.boundingBox())!;
-      expect(Math.abs(before.y - after.y)).toBeLessThan(2);
-      expect(after.y + after.height).toBeLessThan(430);
+      await page.setViewportSize({ width, height: keyboardHeight });
+      const resized = (await input.boundingBox())!;
+      expect(resized.y + resized.height).toBeLessThan(keyboardHeight - navigationInset);
+      expect((await check.boundingBox())!.y + (await check.boundingBox())!.height).toBeLessThan(
+        keyboardHeight - navigationInset,
+      );
+      await expect(input).toBeFocused();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
       await input.fill(q.expected[0]);
-      await input.press('Enter');
+      expect((await input.boundingBox())!.y).toBeCloseTo(resized.y, 0);
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      if (exercise === 'ja-en-type') await check.tap();
+      else await input.press('Enter');
       await expect(page.locator('.feedback')).toBeVisible();
       await expect(input).not.toBeFocused();
-      await page.setViewportSize({ width, height: 844 });
-      await page.getByRole('button', { name: /Next question/ }).click();
+      await page.setViewportSize({ width, height: phoneHeight });
+      const next = page.getByRole('button', { name: /Next question/ });
+      await expectThumbReach(next);
+      await next.tap();
       await expect(input).toHaveValue('');
       await expect(input).not.toBeFocused();
       expect(await page.evaluate(() => scrollY)).toBe(0);
       await input.tap();
-      await page.setViewportSize({ width, height: 430 });
-      await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
+      await page.setViewportSize({ width, height: keyboardHeight });
+      await reveal.tap();
       await expect(page.locator('.feedback')).toContainText(q.expected[0]);
       await expect(input).not.toBeFocused();
       expect(
@@ -94,13 +125,49 @@ for (const width of [360, 412])
       ).toBeLessThanOrEqual(1);
     });
   }
+
+test('mental recall reveal, reading and ratings sit in the lower third', async ({ page }) => {
+  await setPhone(page);
+  await seed(page, 'mental');
+  const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+  const reading = page.getByRole('button', { name: 'Show reading', exact: true });
+  await expectThumbReach(reveal);
+  await expectThumbReach(reading);
+  await reading.tap();
+  await reveal.tap();
+  for (const rating of ['Did not know', 'Partially knew', 'Knew it'])
+    await expectThumbReach(page.getByRole('button', { name: rating, exact: true }));
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
+for (const exercise of ['ja-en-choice', 'en-ja-choice', 'sentence-choice'] as const)
+  test(`${exercise} choices and feedback use the lower part of a tall phone`, async ({ page }) => {
+    await setPhone(page);
+    await seed(page, exercise);
+    const choice = page.locator('.answer-card').last();
+    await expectThumbReach(choice);
+    await choice.tap();
+    await expectThumbReach(page.getByRole('button', { name: /Next question/ }));
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
 test('matching reveal resolves one target and undo restores the pair', async ({ page }) => {
+  await setPhone(page);
   await seed(page, 'matching');
+  const card = page.locator('.matching-board .japanese-card').first();
+  const initial = await card.boundingBox();
+  await card.tap();
+  expect(await card.boundingBox()).toEqual(initial);
+  await card.tap();
   await expect(page.getByRole('button', { name: /Skip/ })).toBeHidden();
-  await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
+  const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+  await expectThumbReach(reveal);
+  await reveal.tap();
   await expect(page.locator('.feedback')).toBeVisible();
+  await expectThumbReach(page.getByRole('button', { name: /Continue matching/ }));
   await page.getByRole('button', { name: /Undo/ }).first().click();
   await expect(page.locator('.feedback')).toBeHidden();
+  expect(await card.boundingBox()).toEqual(initial);
 });
 
 test('protected assessment skips without revealing an answer', async ({ page }) => {

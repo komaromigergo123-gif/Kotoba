@@ -100,7 +100,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.8.0</div>
+        <div className="sidebar-bottom">v0.8.1</div>
       </aside>
       <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>
         <SyncAttention />

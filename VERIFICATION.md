@@ -1,3 +1,9 @@
+# v0.8.1 pack practice and mobile verification — 2026-12-02
+
+- The maintained Vitest suite passed 259 tests, with two opt-in benchmarks skipped. The focused engine and progression suites passed 46 tests after the final adjustment. Regression coverage includes fresh selection, matching support, follow-ups, corrective retries, saved continuation, and pack-filtered standalone Practice.
+- TypeScript checking and the Vite/PWA production build passed. The patch uses the existing database, backup and synchronization formats.
+- Chromium journeys covered every active exercise renderer, a 12-word final exam, and saved pack preparation. Phone checks used a 412 × 892 viewport with a simulated 24 px navigation inset and a 430 px keyboard-resized viewport. They verified lower-third controls, stable matching selection, focused input and submission, feedback, and IME handling. This verification used browser emulation.
+
 # v0.8.0 skill-based learning verification — 2026-12-02
 
 - The maintained Vitest run collected 257 tests. It passed 253 and skipped two opt-in benchmarks. The only failures were a stale database-version assertion and an expected SQL array order. The affected migration and SQL suites passed all 28 cases after those assertions were fixed. A later focused shortcut check passed all 20 cases after renaming its action to New session.

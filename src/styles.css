@@ -3544,9 +3544,77 @@ progress::-moz-progress-bar {
   min-width: 72px;
 }
 @media (max-width: 640px) {
-  /* Width-based spacing stays put when the keyboard shrinks the viewport. */
-  .practice-active .question-area,
-  .guided-learning .question-area {
+  .main:has(.practice-active) {
+    --practice-top-inset: max(12px, env(safe-area-inset-top, 0px));
+    --practice-bottom-inset: max(12px, env(safe-area-inset-bottom, 0px));
+    padding-block: var(--practice-top-inset) var(--practice-bottom-inset);
+  }
+  .practice-active,
+  .guided-learning:has(> .practice-active) {
+    min-height: calc(100dvh - var(--practice-top-inset) - var(--practice-bottom-inset));
+  }
+  .practice-active {
+    display: flex;
+    flex-direction: column;
+  }
+  .guided-learning > .practice-active {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+  .practice-active .practice-top {
+    margin-bottom: 8px;
+  }
+  .practice-active .question-area {
+    margin-top: auto;
+    padding: 12px 6px 6px;
+  }
+  .practice-active .question-prompt {
+    margin-block: 8px;
+  }
+  .practice-active .question-area > .answer-form,
+  .practice-active .question-area > .recall-answer {
+    margin: 12px auto 0;
+  }
+  .practice-active .answer-form {
+    gap: 8px;
+  }
+  .practice-active .question-area > .muted {
+    margin-bottom: 8px;
+  }
+  .practice-active .question-area > .muted:empty:not([role='status']),
+  .practice-active .question-area > .eyebrow:empty,
+  .practice-active .question-area:has(.feedback) > .answer-form,
+  .practice-active .reading-control:empty,
+  .practice-active .keyboard-note {
+    display: none;
+  }
+  .practice-active .answer-options {
+    margin-block: 12px 0;
+  }
+  .practice-active .reading-control,
+  .practice-active .question-actions {
+    margin-block: 4px 0;
+  }
+  .practice-active .question-area:has(.matching-board) {
+    display: block;
+  }
+  .practice-active .question-area:has(.matching-board) > .reading-control,
+  .practice-active .question-area:has(.matching-board) > .question-actions {
+    display: inline-flex;
+    vertical-align: middle;
+  }
+  .practice-active .matching-board + [role='status'] {
+    min-height: 1lh;
+  }
+  .practice-active .feedback {
+    margin-top: 12px;
+    padding: 12px;
+  }
+  .practice-active .feedback > .btn {
+    margin-top: 8px;
+  }
+  .guided-learning > .question-area {
     margin-top: clamp(28px, 12vw, 56px);
     min-height: 0;
   }
@@ -3560,5 +3628,18 @@ progress::-moz-progress-bar {
   .session-controls .btn {
     min-height: 44px;
     padding-inline: 9px;
+  }
+  .practice-active > .session-controls {
+    margin-block: 6px 0;
+  }
+}
+
+@media (max-width: 640px) and (max-height: 520px) {
+  .practice-active .question-area {
+    padding-block-start: 4px;
+  }
+  .practice-active .question-prompt,
+  .practice-active .context-translation {
+    margin-block: 4px;
   }
 }

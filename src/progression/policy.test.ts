@@ -176,6 +176,26 @@ describe('pack preparation', () => {
     ]);
   });
 
+  it('counts shared matching support toward the ten-word preparation limit', () => {
+    const members = guidedFixture(12, false).words;
+    const support = members.at(-1)!;
+    const targets = members.slice(0, -1).map((w) => ({ ...w, meanings: ['shared meaning'] }));
+    const pack = [...targets, support];
+    const history = pack.flatMap((w) =>
+      packExercises
+        .filter((id) => id !== 'matching' || w.id === support.id)
+        .map((id) => success(id, { vocabularyId: w.id })),
+    );
+    const config = preparationConfig(defaultConfig, packId, pack, history);
+    const questions = generateQuestions(targets, config, 14, undefined, {
+      attempts: history,
+      packWords: pack,
+    });
+    expect(questions).toHaveLength(9);
+    expect(questions.every((q) => q.matchingSupportIds?.[0] === support.id)).toBe(true);
+    expect(new Set(questions.flatMap((q) => q.targets.map((w) => w.id))).size).toBe(10);
+  });
+
   it('preserves old readiness and official history without granting new evidence the legacy shortcut', () => {
     const legacy = words.flatMap((w) => [
       attempt({ vocabularyId: w.id }),
