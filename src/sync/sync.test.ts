@@ -28,7 +28,8 @@ it('keeps canonical acknowledgement bytes identical without mutating nested sour
   const snapshot = await createBackup();
   snapshot.settings[0].automaticBackups = { enabled: true, frequencyHours: 1, retain: 14 };
   const original = JSON.stringify(snapshot);
-  expect(content(snapshot)).toBe(canonical({ ...portable(snapshot), version: 5 }));
+  const { folders: _emptyFolders, ...legacy } = portable(snapshot);
+  expect(content(snapshot)).toBe(canonical({ ...legacy, version: 5 }));
   expect(content(snapshot)).toBe(content({ ...snapshot, version: 5 }));
   expect(JSON.stringify(snapshot)).toBe(original);
 });

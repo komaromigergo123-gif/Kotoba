@@ -1,0 +1,42 @@
+{
+  "format": "kotoba-pack",
+  "version": 1,
+  "name": "Uses of 掛ける",
+  "description": "Three everyday uses of one Japanese verb.",
+  "vocabulary": [
+    {
+      "japanese": "掛ける",
+      "reading": "かける",
+      "acceptedJapanese": ["かける"],
+      "meanings": [
+        {
+          "meaning": "to hang",
+          "acceptedAnswers": ["hang", "hang up"],
+          "examples": [{
+            "japanese": "玄関のフックにコートを掛けた。",
+            "translation": "I hung my coat on the hook by the entrance.",
+            "targetSurface": "掛けた"
+          }]
+        },
+        {
+          "meaning": "to make a phone call",
+          "acceptedAnswers": ["to call", "phone someone"],
+          "examples": [{
+            "japanese": "駅に着いたら母に電話を掛ける。",
+            "translation": "I'll call my mother when I get to the station.",
+            "targetSurface": "掛ける"
+          }]
+        },
+        {
+          "meaning": "to put on glasses",
+          "acceptedAnswers": ["put on glasses", "wear glasses"],
+          "examples": [{
+            "japanese": "新聞を読むときは眼鏡を掛ける。",
+            "translation": "I put on my glasses when I read the newspaper.",
+            "targetSurface": "掛ける"
+          }]
+        }
+      ]
+    }
+  ]
+}

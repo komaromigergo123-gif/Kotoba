@@ -127,6 +127,13 @@ export function packContents(words: Word[]) {
         word.readings,
         word.meanings,
         word.acceptedJapanese,
+        ...(word.meaningDetails?.some((sense) => sense.acceptedAnswers.length)
+          ? [
+              word.meaningDetails
+                .filter((sense) => sense.acceptedAnswers.length)
+                .map((sense) => [sense.meaning, sense.acceptedAnswers]),
+            ]
+          : []),
       ]),
   );
 }

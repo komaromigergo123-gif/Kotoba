@@ -7,6 +7,7 @@ import { useState, useMemo } from 'react';
 import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Empty } from '../components/ui';
+import { meaningsOf } from '../domain/meanings';
 import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
 import {
@@ -17,7 +18,7 @@ import {
   manualDifficulty,
 } from '../analytics/metrics';
 import { ObjectiveBreakdown } from '../components/PracticeMetrics';
-import { ImportDialog } from '../transfer/ImportDialog';
+import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
 import { useNavigate } from 'react-router-dom';
@@ -39,6 +40,7 @@ export function VocabularyPage() {
     notify,
   } = useApp();
   const navigate = useNavigate();
+  const [importing, setImporting] = useState(false);
   const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
   const [objective, setObjective] = useState<Objective>('balanced');
   const [knowledge, setKnowledge] = useState('');
@@ -55,7 +57,6 @@ export function VocabularyPage() {
   const [archived, setArchived] = useState(false);
   const [form, setForm] = useState<Word | 'new' | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
-  const [importing, setImporting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkPack, setBulkPack] = useState('');
   const contextualIds = useMemo(
@@ -575,7 +576,16 @@ export function VocabularyPage() {
                 </span>
               ))}
             </p>
-            <h3>{detail.meanings.join(' / ')}</h3>
+            <div className="stack">
+              {meaningsOf(detail).map((sense, index) => (
+                <div key={sense.id ?? index}>
+                  <h3>{sense.meaning}</h3>
+                  {!!sense.acceptedAnswers.length && (
+                    <p className="muted">Also accepted {sense.acceptedAnswers.join(' / ')}</p>
+                  )}
+                </div>
+              ))}
+            </div>
             <p>
               {detail.partOfSpeech} {detail.jlpt}
             </p>
@@ -629,7 +639,7 @@ export function VocabularyPage() {
           </div>
         )}
       </Dialog>
-      <ImportDialog open={importing} onClose={() => setImporting(false)} />
+      {importing && <PackImportDialog workbook onClose={() => setImporting(false)} />}
       {familiarizing && (
         <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}

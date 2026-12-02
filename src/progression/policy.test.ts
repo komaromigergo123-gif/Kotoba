@@ -130,6 +130,7 @@ describe('pack preparation', () => {
     };
     const synonym = { ...words[2], meanings: word.meanings };
     expect(packPreparation([word, homograph, synonym], []).entries[0].remaining).toEqual([
+      'ja-en-type',
       'mental',
     ]);
   });

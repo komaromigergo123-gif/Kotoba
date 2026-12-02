@@ -1,14 +1,13 @@
 ﻿# Kotoba v0.5.0 setup
 
-For v0.8.0 synchronization, apply the new SQL migration before the new client writes to the existing Supabase project. Follow the [upgrade steps](ARCHITECTURE.md#upgrading-synchronized-installations). Local-only installations can update in place.
-
+For v0.9.0 synchronization, apply the latest SQL migration before the updated client writes to the existing Supabase project. Follow the [v0.9.0 upgrade steps](#upgrading-synchronization-to-v090). Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 
 ## 1. Supabase (Free plan)
 
 1. Create a Free Supabase project. Enable email/password authentication; retain email confirmation. Disable anonymous sign-ins. No service-role key is used by the browser or audio function.
-2. Apply `supabase/migrations/202611290001_mobile_sync.sql` in the project's SQL Editor, or use the CLI migration route below (choose one, not both).
+2. Apply the files in `supabase/migrations/` in timestamp order in the project's SQL Editor, or use the CLI migration route below.
 3. In Authentication → URL Configuration, set Site URL to `https://komaromigergo123-gif.github.io/Kotoba/` and allow that URL plus `http://127.0.0.1:4173`. Confirm email in the received message, then sign in manually; this application does not consume credentials from URL fragments.
 4. Copy the project URL and publishable key (the public legacy anon key also works) from Project Settings → API. Never use a secret/service-role key as frontend configuration.
 
@@ -91,3 +90,7 @@ The [OSS registration contract](https://developers.openai.com/siwc/token-sharing
 [Hosted website authorization](https://developers.openai.com/siwc/website) needs a registered exact HTTPS callback/backend and approval; identity scopes alone do not grant plan usage. Supabase could technically host callback/state, encrypted credentials and a narrow streaming proxy, but cannot eliminate approval or turn the OSS loopback flow into a mobile callback. Its free tier provides no demonstrated guarantee for that workload, and no such hosted registration is available here. The [self-hosted VM flow](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) still starts with local OAuth and protected credential transfer; it does not solve independent mobile sign-in.
 
 Kotoba therefore implements the requested prompt/validated-import fallback on both desktop and mobile, with no extra service or account. There is no nonfunctional Continue button, API-key field, browser token storage or undocumented endpoint. To revisit direct mobile authorization later requires an approved hosted plan-usage registration and a reviewed server credential lifecycle, not changes to Supabase learning identity.
+
+## Upgrading synchronization to v0.9.0
+
+Back up existing devices in Settings → Data & backups. For hosted synchronization, apply `supabase/migrations/202612020002_packs_v090.sql` after the v0.8.0 migration and upgrade each device to v0.9.0. The resulting RPC stores snapshot format 9 and prevents old clients from overwriting it. Existing snapshots remain readable. Local-only installations upgrade IndexedDB on open and can import backup formats 1–9.

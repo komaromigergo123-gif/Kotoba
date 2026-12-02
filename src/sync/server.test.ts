@@ -22,6 +22,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/202611290002_learning_v060.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202611300001_progression_v070.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020001_skills_v080.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/202612020002_packs_v090.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -198,4 +199,72 @@ it('synchronizes recovery choices and pack origin across the v7-to-v8 delta and 
         ]),
       ).rejects.toThrow('Update Kotoba');
   }
+});
+
+it('upgrades a v8 snapshot with folders and meanings, and rejects every old writer', async () => {
+  await asUser(owner);
+  const old = await pg.query<{ revision: number }>(
+    'select revision from public.learning_snapshots',
+  );
+  let revision = Number(old.rows[0]?.revision ?? 0);
+  const rpc = (version: string, payload: unknown) =>
+    pg.query(`select public.save_learning_snapshot${version}($1,$2::jsonb)`, [
+      revision,
+      JSON.stringify(payload),
+    ]);
+  await rpc('_v8', { version: 8, format: 'kotoba', words: [], packs: [{ id: 'p' }] });
+  revision++;
+  const word = {
+    id: 'w',
+    meanings: ['sample'],
+    meaningDetails: [{ id: 'sense', meaning: 'sample', acceptedAnswers: ['example'] }],
+  };
+  const delta = {
+    format: 'kotoba-delta',
+    tables: {
+      words: { upsert: [word], remove: [] },
+      folders: { upsert: [{ id: 'f', name: 'Folder' }], remove: [] },
+      packs: { upsert: [{ id: 'p', folderId: 'f' }], remove: [] },
+    },
+  };
+  await rpc('_v9', delta);
+  revision++;
+  for (const [name, version] of [
+    ['', 5],
+    ['_v6', 6],
+    ['_v7', 7],
+    ['_v8', 8],
+  ] as const) {
+    await expect(rpc(name, { version, format: 'kotoba', words: [] })).rejects.toThrow(
+      'Update Kotoba',
+    );
+    await expect(rpc(name, { format: 'kotoba-delta', tables: {} })).rejects.toThrow(
+      name ? 'Update Kotoba' : 'Invalid or oversized snapshot',
+    );
+  }
+  const saved = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(saved.rows[0].snapshot).toMatchObject({
+    version: 9,
+    folders: [{ id: 'f', name: 'Folder' }],
+    packs: [{ id: 'p', folderId: 'f' }],
+    words: [word],
+  });
+  await rpc('_v9', {
+    format: 'kotoba-delta',
+    tables: {
+      packs: { upsert: [{ id: 'p' }], remove: [] },
+      folders: { upsert: [], remove: ['f'] },
+    },
+  });
+  const unfiled = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(unfiled.rows[0].snapshot).toMatchObject({
+    version: 9,
+    folders: [],
+    packs: [{ id: 'p' }],
+    words: [word],
+  });
 });

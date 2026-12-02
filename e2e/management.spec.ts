@@ -60,18 +60,12 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.goto('/vocabulary');
   await importCsv(page, [seedRow(0)]);
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  for (const option of await page.locator('.config-exercise').all())
-    await option
-      .getByRole('checkbox')
-      .setChecked((await option.locator('h3').textContent()) === 'Meaning recall');
-  await page.getByLabel('Choose exercises adaptively').uncheck();
-  await page.getByLabel('Question count').fill('1');
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.getByLabel('Activity').selectOption({ label: 'Specific exercise' });
+  await page.getByLabel('Exercise', { exact: true }).selectOption({ label: 'Meaning recall' });
+  await page.getByRole('button', { name: 'Start', exact: true }).click();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('original meaning 0');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-  await page.getByRole('button', { name: /^See results/ }).click();
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   const history = await readTable<Attempt>(page, 'attempts');
   expect(history).toHaveLength(1);
   const session = (await readTable<Session>(page, 'sessions'))[0];
@@ -150,7 +144,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   );
   expect(await readTable<Word>(page, 'words')).toHaveLength(220);
   expect(await readTable<Example>(page, 'examples')).toHaveLength(219);
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
   const backupBytes = await readFile((await (await downloadPromise).path())!);
@@ -197,13 +191,13 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   await expect(page.locator('.word-link')).toHaveCount(0);
   expect(await readTable<Word>(page, 'words')).toHaveLength(218);
   expect(await readTable<Example>(page, 'examples')).toHaveLength(218);
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
   const download = await downloadPromise;
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;
-  expect(backup.version).toBe(5);
+  expect(backup.version).toBe(9);
   await page.getByLabel('Restore backup file').setInputFiles({
     name: 'synthetic-backup.json',
     mimeType: 'application/json',

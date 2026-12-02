@@ -3,14 +3,19 @@ import { recentPacks, packSessionId, sessionHref } from '../guided/activity';
 import { currentGroup, recoverLearning } from '../guided/lifecycle';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { GeneratePack } from '../generation/GeneratePack';
+import { PackImportDialog } from '../transfer/PackImportDialog';
+import { PackCatalogue } from '../transfer/PackCatalogue';
+import { exportPack, exportExclusionList } from '../transfer/packFormat';
+import type { PackPreview } from '../transfer/packImport';
+import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Layers3, Plus, Pencil, Trash2, Play } from 'lucide-react';
+import { Layers3, Plus, Pencil, Trash2, Play, Download, FolderPlus } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { db, deletePack } from '../db/database';
-import { uid, type Pack, type Session } from '../domain/models';
+import { packSchema, uid, type Pack, type PackFolder, type Session } from '../domain/models';
 import { finishSession } from '../practice/engine';
 import { orderedMembers } from '../guided/policy';
 import { learningProgress, startLearning } from '../guided/service';
@@ -19,13 +24,29 @@ export function PacksPage() {
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const [conflict, setConflict] = useState<() => Promise<Session>>();
   const { packId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const [folder, setFolder] = useState('');
+  const [search, setSearch] = useState('');
+  const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
+  const [catalogue, setCatalogue] = useState(false);
+  const [packPreview, setPackPreview] = useState<PackPreview>();
+  const selectedFolder = folders.find((item) => item.id === folder);
+  const query = search.trim().toLocaleLowerCase();
+  const importing = params.has('import') || !!packPreview;
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
   const navigate = useNavigate();
   const visiblePacks = packId
     ? packs.filter((pack) => pack.id === packId)
-    : recentPacks(packs, sessions, attempts);
+    : recentPacks(packs, sessions, attempts).filter((pack) =>
+        query
+          ? pack.name.toLocaleLowerCase().includes(query)
+          : folder === 'root'
+            ? !pack.folderId
+            : !selectedFolder || pack.folderId === selectedFolder.id,
+      );
   return (
     <>
       <div className="page-heading heading-actions">
@@ -37,6 +58,12 @@ export function PacksPage() {
         ) : (
           <>
             <GeneratePack />
+            <Button variant="secondary" onClick={() => setParams({ import: 'pack' })}>
+              Import pack
+            </Button>
+            <Button variant="secondary" onClick={() => setCatalogue(true)}>
+              Downloadable packs
+            </Button>
             <Button onClick={() => setEdit('new')}>
               <Plus size={17} />
               Create pack
@@ -44,6 +71,61 @@ export function PacksPage() {
           </>
         )}
       </div>
+      {!packId && (
+        <div className="toolbar pack-organization">
+          <Field label="Search packs">
+            <input value={search} onChange={(event) => setSearch(event.target.value)} />
+          </Field>
+          <Field label="Folder">
+            <select
+              value={selectedFolder?.id ?? (folder === 'root' ? 'root' : '')}
+              onChange={(event) => {
+                setFolder(event.target.value);
+                setSearch('');
+              }}
+            >
+              <option value="">All packs</option>
+              <option value="root">Unfiled packs</option>
+              {[...folders]
+                .sort((a, b) => a.name.localeCompare(b.name))
+                .map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+          <Button variant="secondary" onClick={() => setFolderEditor('new')}>
+            <FolderPlus size={16} /> New folder
+          </Button>
+          {selectedFolder && (
+            <>
+              <Button variant="ghost" onClick={() => setFolderEditor(selectedFolder)}>
+                Rename folder
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Delete folder “${selectedFolder.name}”? Its packs will move to Unfiled packs.`,
+                    )
+                  )
+                    void run(async () => {
+                      await deleteFolder(selectedFolder.id);
+                      setFolder('');
+                    });
+                }}
+              >
+                Delete folder
+              </Button>
+            </>
+          )}
+          <Button variant="ghost" onClick={() => run(exportExclusionList)}>
+            Export vocabulary exclusion list
+          </Button>
+        </div>
+      )}
       {visiblePacks.length ? (
         <div className="packs-grid">
           {visiblePacks.map((p) => {
@@ -75,6 +157,12 @@ export function PacksPage() {
                     >
                       <Plus size={16} />
                     </button>
+                    <button
+                      aria-label={`Export ${p.name} as Kotoba pack`}
+                      onClick={() => run(() => exportPack(p))}
+                    >
+                      <Download size={16} />
+                    </button>
                     <button aria-label={`Edit ${p.name}`} onClick={() => setEdit(p)}>
                       <Pencil size={16} />
                     </button>
@@ -96,6 +184,11 @@ export function PacksPage() {
                 {p.starter && <span className="eyebrow">STARTER COLLECTION</span>}
                 <h2>{p.name}</h2>
                 {p.description && <p>{p.description}</p>}
+                {p.folderId && (
+                  <span className="muted">
+                    {folders.find((item) => item.id === p.folderId)?.name}
+                  </span>
+                )}
 
                 <div className="pack-stats">
                   <span>{members.length} words</span>
@@ -195,8 +288,8 @@ export function PacksPage() {
           })}
         </div>
       ) : (
-        <Empty title="No vocabulary packs">
-          <p>Create a pack, then add words from Vocabulary.</p>
+        <Empty title={packs.length ? 'No matching packs' : 'No vocabulary packs'}>
+          {!packs.length && <p>Create or import a pack to get started.</p>}
         </Empty>
       )}
       <Dialog
@@ -259,12 +352,16 @@ export function PacksPage() {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
               void run(async () => {
-                await db.packs.put({
-                  ...(edit === 'new' ? {} : edit),
-                  id: edit === 'new' ? uid() : edit.id,
-                  name: String(f.get('name')).trim(),
+                const fields = packSchema.pick({ name: true, description: true }).parse({
+                  name: String(f.get('name')),
                   description: String(f.get('description')),
-                  starter: edit === 'new' ? false : edit.starter,
+                });
+                const id = edit === 'new' ? uid() : edit.id;
+                await db.transaction('rw', [db.packs, db.folders], async () => {
+                  if (edit === 'new') await db.packs.add({ id, ...fields, starter: false });
+                  else if (!(await db.packs.update(id, fields)))
+                    throw new Error('This pack was removed.');
+                  await movePack(id, String(f.get('folder') || '') || undefined);
                 });
                 setEdit(null);
               });
@@ -276,6 +373,19 @@ export function PacksPage() {
             <Field label="Description">
               <textarea name="description" defaultValue={edit === 'new' ? '' : edit.description} />
             </Field>
+            <Field label="Pack folder">
+              <select
+                name="folder"
+                defaultValue={edit === 'new' ? (selectedFolder?.id ?? '') : (edit.folderId ?? '')}
+              >
+                <option value="">Unfiled packs</option>
+                {folders.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
             <p className="muted">
               Assign words from Vocabulary using the bulk pack action or the word editor.
             </p>
@@ -283,6 +393,52 @@ export function PacksPage() {
           </form>
         )}
       </Dialog>
+      <Dialog
+        open={!!folderEditor}
+        onOpenChange={() => setFolderEditor(undefined)}
+        title={folderEditor === 'new' ? 'Create folder' : 'Rename folder'}
+      >
+        {folderEditor && (
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const name = String(new FormData(event.currentTarget).get('name'));
+              void run(async () => {
+                await saveFolder(name, folderEditor === 'new' ? undefined : folderEditor.id);
+                setFolderEditor(undefined);
+              });
+            }}
+          >
+            <Field label="Folder name">
+              <input
+                name="name"
+                required
+                defaultValue={folderEditor === 'new' ? '' : folderEditor.name}
+              />
+            </Field>
+            <Button type="submit">Save folder</Button>
+          </form>
+        )}
+      </Dialog>
+      {catalogue && (
+        <PackCatalogue
+          onClose={() => setCatalogue(false)}
+          onPreview={(preview) => {
+            setCatalogue(false);
+            setPackPreview(preview);
+          }}
+        />
+      )}
+      {importing && (
+        <PackImportDialog
+          initial={packPreview}
+          onClose={() => {
+            setParams({});
+            setPackPreview(undefined);
+          }}
+        />
+      )}
     </>
   );
 }

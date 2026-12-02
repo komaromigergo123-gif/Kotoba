@@ -1,4 +1,15 @@
-# Kotoba v0.8.1
+# Kotoba v0.9.0
+
+## v0.9.0 — Pack ecosystem and vocabulary improvements
+
+- Import native Kotoba packs from a file, pasted JSON, or the downloadable catalogue. Review conflicts across the whole library, link existing words, or add a new meaning while preserving their history.
+- Export any pack as portable JSON or download a vocabulary exclusion list for external pack generation. CSV and XLSX library transfer remains available.
+- Edit distinct meanings and accepted translations in Vocabulary. Context-free recall accepts applicable answers, and contextual practice rotates through authored meanings.
+- Create personal pack folders and find packs by name across the library. Pack progress and Home resume follow the same pack when it moves between folders.
+
+See the [pack format and catalogue guide](examples/KOTOBA-PACK-FORMAT.md), [ChatGPT project instructions](examples/KOTOBA-PACK-PROJECT.md), and [setup and migration instructions](SETUP.md#upgrading-synchronization-to-v090).
+
+## v0.8.1
 
 - Pack practice sessions use up to 10 eligible vocabulary words, including any matching partners. A word can appear in several exercise types, follow-ups or retries. New sessions choose from current eligible words, and resumed sessions continue with their saved selection. Final exams cover the full pack.
 - On phones, active exercises use available screen height to bring answer actions within thumb reach. Titles and progress stay near the top, and long content can scroll when space is limited.

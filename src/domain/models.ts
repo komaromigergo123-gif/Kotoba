@@ -41,12 +41,18 @@ export type Objective = (typeof objectives)[number];
 export const recallDirections = ['meaning', 'production', 'reading'] as const;
 export type RecallDirection = (typeof recallDirections)[number];
 export const familiaritySchema = z.enum(['familiar', 'partial', 'unfamiliar']);
+export const meaningDetailSchema = z.object({
+  id: z.string().min(1),
+  meaning: z.string().trim().min(1),
+  acceptedAnswers: z.array(z.string().trim().min(1)),
+});
 export const wordSchema = z.object({
   id: z.string().min(1),
   japanese: z.string().trim().min(1),
   reading: z.string().trim().min(1),
   readings: strings.default([]),
   meanings: z.array(z.string().trim().min(1)).min(1),
+  meaningDetails: z.array(meaningDetailSchema).optional(),
   acceptedJapanese: strings.default([]),
   partOfSpeech: z.string().default(''),
   jlpt: z
@@ -65,7 +71,13 @@ export const wordSchema = z.object({
   difficultyRecovery: z.object({ enabled: z.boolean(), markedAt: z.iso.datetime() }).optional(),
 });
 export type Word = z.infer<typeof wordSchema>;
+export const packFolderSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().trim().min(1),
+});
+export type PackFolder = z.infer<typeof packFolderSchema>;
 export const packSchema = z.object({
+  folderId: z.string().min(1).optional(),
   lastLearningAt: z.iso.datetime().optional(),
   id: z.string(),
   name: z.string().trim().min(1),
@@ -82,6 +94,7 @@ export const exampleSchema = z
     vocabularyIds: strings,
     segments: z.array(z.object({ text: z.string(), blank: z.boolean(), acceptedAnswers: strings })),
     tiles: strings.optional(),
+    meaningId: z.string().min(1).optional(),
     targetVocabularyId: z.string().optional(),
     targetSurface: z.string().optional(),
     contextMeanings: strings.optional(),
@@ -91,9 +104,14 @@ export const exampleSchema = z
   })
   .superRefine((e, ctx) => {
     const error = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (e.meaningId && !e.targetVocabularyId) error('A meaning-specific example needs a target.');
     if (e.targetVocabularyId && !e.vocabularyIds.includes(e.targetVocabularyId))
       error('Target must be in vocabulary references.');
-    if (e.targetVocabularyId && (!e.targetSurface?.trim() || !e.japanese.includes(e.targetSurface)))
+    if (
+      e.targetVocabularyId &&
+      (!e.meaningId || e.targetSurface || e.segments.length) &&
+      (!e.targetSurface?.trim() || !e.japanese.includes(e.targetSurface))
+    )
       error('Target surface must occur in the sentence.');
     if (
       e.targetVocabularyId &&
@@ -202,6 +220,7 @@ export const questionSchema = z.object({
   contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   retryOf: z.string().optional(),
   equivalents: strings.optional(),
+  otherMeanings: strings.optional(),
   matchingSupportIds: strings.optional(),
   recallDirection: z.enum(recallDirections).optional(),
 });
@@ -211,6 +230,7 @@ export const attemptSchema = z.object({
   sessionId: z.string(),
   vocabularyId: z.string(),
   questionId: z.string(),
+  contextKey: z.string().optional(),
   exercise: z.enum(exerciseIds),
   variant: z.string(),
   skill: skillSchema,

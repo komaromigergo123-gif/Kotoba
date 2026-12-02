@@ -5,6 +5,7 @@ const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export const portableTables = [
   'words',
   'packs',
+  'folders',
   'examples',
   'sessions',
   'attempts',
@@ -20,10 +21,12 @@ export function portable(input: Backup): Backup {
 }
 /** Canonicalization reads nested records; only sorting/preferences need copies. */
 function normalized(input: Backup): Backup {
-  const b = { ...input };
+  const b = { ...input, folders: input.folders ?? [] };
   b.exportedAt = '';
   for (const name of portableTables)
-    Object.assign(b, { [name]: [...input[name]].sort((a, b) => compare(rowId(a), rowId(b))) });
+    Object.assign(b, {
+      [name]: [...(input[name] ?? [])].sort((a, b) => compare(rowId(a), rowId(b))),
+    });
   b.settings = b.settings.map((setting) => {
     const s = {
       ...setting,
@@ -42,9 +45,9 @@ export function rowId(row: unknown): string {
 export function snapshotDelta(before: Backup, after: Backup) {
   const tables: Record<string, { upsert: unknown[]; remove: string[] }> = {};
   for (const name of portableTables) {
-    const previous = new Map(before[name].map((r) => [rowId(r), canonical(r)]));
-    const next = new Set(after[name].map(rowId));
-    const upsert = after[name].filter((r) => previous.get(rowId(r)) !== canonical(r));
+    const previous = new Map((before[name] ?? []).map((r) => [rowId(r), canonical(r)]));
+    const next = new Set((after[name] ?? []).map(rowId));
+    const upsert = (after[name] ?? []).filter((r) => previous.get(rowId(r)) !== canonical(r));
     const remove = [...previous.keys()].filter((id) => !next.has(id));
     if (upsert.length || remove.length) tables[name] = { upsert, remove };
   }
@@ -66,12 +69,14 @@ export const content = (b: Backup) =>
     // Protocol v6 adds an optional word field, not a new content representation.
     // Retain byte equality with v0.5.3's durable format-5 acknowledgement so an
     // application upgrade alone cannot invent pending edits or an offline conflict.
-    if (value.version === 6 || value.version === 7 || value.version === 8) value.version = 5;
-    return canonical(value);
+    if (value.version >= 6) value.version = 5;
+    const { folders, ...snapshot } = value;
+    return canonical(folders.length ? value : snapshot);
   });
 export const isEmpty = (b: Backup) =>
   !b.words.length &&
   !b.packs.length &&
+  !b.folders?.length &&
   !b.examples.length &&
   !b.sessions.length &&
   !b.attempts.length &&

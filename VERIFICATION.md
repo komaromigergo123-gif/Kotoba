@@ -318,3 +318,10 @@ The keyboard-sensitive layout combined a dynamic viewport minimum height, growin
 The final unit suite passed 225 tests with two opt-in benchmarks skipped. The production TypeScript/Vite/PWA build passed. Eight touch-browser journeys exercised meaning recall, Japanese production, reading recall and sentence completion at 360px and 412px widths, shrinking from 844px to 430px and restoring height around typing, Enter submission, feedback and reveal. Input position stayed stable within 2px. Additional browser checks passed native IME composition safety, matching reveal/undo, protected assessment skipping and the existing official-exam journey. Matching reveals use normal feedback and continuation while ordinary checked pairs retain automatic advancement.
 
 These are emulated touch and viewport-resize checks in silent headless Chromium. They do not establish physical Android keyboard, audible playback or live-service behavior. No additional migration is required. Existing v0.7.0 broad browser-suite limitations remain outside this focused hotfix.
+
+## v0.9.0 pack ecosystem
+
+- The maintained Vitest suite passed 272 checks. Two optional benchmarks were skipped. Focused playback, exercise ambiguity, pack handling, and mocked PostgreSQL and synchronization checks cover the new snapshot and its legacy writer barrier.
+- TypeScript checking and the production build passed. Chromium passed 22 distinct browser journeys covering keyboard and IME behavior, Excel import and backup recovery, phone file selection and import corrections, desktop drag and drop, folders, the offline catalogue import, pack preparation and full-pack exams.
+- A populated v0.8.1 Chromium PWA upgraded in place to v0.9.0. The installed app preserved an interrupted session, guided progress, cached audio, credentials and pending sync state, reopened offline, and recovered from a missing asset.
+- Browser checks used emulated phone dimensions and muted audio. Synchronization checks used local PostgreSQL and mocked transport. Applying the v0.9.0 migration to a hosted Supabase project remains a manual setup step.

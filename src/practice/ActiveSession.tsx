@@ -440,6 +440,11 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   ? audio.button(q.prompt, target.id, 'sentence')
                   : audio.button(vocabularySpeech(target)))}
             </div>
+            {q.exercise === 'context-meaning' && !q.example?.targetSurface && (
+              <p className="muted">
+                Meaning of <strong lang="ja">{target.japanese}</strong>
+              </p>
+            )}
             {readingVisible && q.example?.targetVocabularyId && (
               <p className="muted revealed-reading" lang="ja">
                 {target.reading}
@@ -481,6 +486,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 example={q.example}
                 expected={q.expected}
                 equivalents={q.equivalents}
+                otherMeanings={q.otherMeanings}
                 audio={(text, kind) => audio.button(text, target.id, kind)}
                 revealed={mentalRevealed}
                 busy={busy || !!feedback}
@@ -641,6 +647,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                 <VocabularyFeedback
                   word={q.targets.find((w) => w.id === feedback.vocabularyId) ?? target}
                   example={q.example}
+                  otherMeanings={q.otherMeanings}
                   contextual={[
                     'context-meaning',
                     'sentence-completion',

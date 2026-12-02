@@ -36,6 +36,12 @@ import {
   effectiveDifficulty,
 } from '../analytics/metrics';
 import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
+import {
+  contextualExercise,
+  contextKey,
+  nextContextExamples,
+  plannedContextKey,
+} from './contextRotation';
 import { registry, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
@@ -144,6 +150,8 @@ export function generateQuestions(
     );
   const rng = seeded(seed);
   const examples = evidence.examples ?? [];
+  const answerPool = evidence.answerWords ?? pool;
+  const plannedContexts = new Map<string, number>();
   const examplesByWord = new Map<string, Example[]>();
   for (const example of examples)
     for (const id of example.vocabularyIds) {
@@ -174,6 +182,13 @@ export function generateQuestions(
       const completed = config.preparation ? skillProgress(groups.get(word.id) ?? []) : undefined;
       const wordExamples = examplesByWord.get(word.id) ?? [];
       const ids = requested.filter((id) => {
+        if (
+          id === 'reading' ||
+          (id === 'mental' &&
+            (config.preferredRecallDirections?.[word.id] ?? config.mentalDirection) === 'reading')
+        ) {
+          if (!registry.reading.eligible(word, packWords)) return false;
+        }
         if (!packEligible) return exerciseEligible(id, word, pool, config, wordExamples);
         if (
           config.packActivity === 'difficult' &&
@@ -353,6 +368,15 @@ export function generateQuestions(
     )
       matchingPool.push(...usable.filter((x) => x.id !== w.id));
     const wordExamples = examplesByWord.get(w.id) ?? [];
+    const rotated = (exercise: ExerciseId) =>
+      nextContextExamples(
+        exercise,
+        w,
+        wordExamples,
+        groups.get(w.id) ?? [],
+        plannedContexts,
+        questionConfig.contextualVariant === 'japanese-only',
+      );
     let q = registry[id].generate(
       w,
       id === 'matching'
@@ -364,19 +388,29 @@ export function generateQuestions(
       rng,
       questionConfig,
       limit,
-      wordExamples,
+      rotated(id),
+      answerPool,
     );
+    if (
+      config.mode === 'exam' &&
+      id === 'en-ja-type' &&
+      q.equivalents?.length &&
+      ids.includes('ja-en-type')
+    ) {
+      id = 'ja-en-type';
+      q = registry[id].generate(w, packWords, rng, questionConfig, 1, wordExamples, answerPool);
+    }
     if (id === 'matching' && q.targets.length < 2) {
       if (config.preparation && ids.every((candidate) => candidate === 'matching')) {
-        q = registry.matching.generate(w, matchingWords, rng, config, 2, examples);
+        q = registry.matching.generate(w, matchingWords, rng, config, 2, examples, answerPool);
         q.matchingSupportIds = q.targets.slice(1).map((partner) => partner.id);
       }
       const fallback = q.targets.length < 2 ? ids.find((x) => x !== 'matching') : undefined;
       if (fallback) {
         id = fallback;
-        q = registry[id].generate(w, packWords, rng, config, 1, wordExamples);
+        q = registry[id].generate(w, packWords, rng, questionConfig, 1, rotated(id), answerPool);
       } else if (!assessment && q.targets.length < 2)
-        q = registry.matching.generate(w, matchingWords, rng, config, limit, examples);
+        q = registry.matching.generate(w, matchingWords, rng, config, limit, examples, answerPool);
     }
     if (id === 'matching' && count - total - q.targets.length === 1 && requested.length === 1) {
       if (q.targets.length <= 2)
@@ -394,6 +428,10 @@ export function generateQuestions(
     if (id === 'introduction') introduced.add(w.id);
     if (!q.example && id !== 'matching')
       q.example = structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
+    if (q.example && contextualExercise(q.exercise)) {
+      const key = plannedContextKey(w.id, q.example);
+      plannedContexts.set(key, (plannedContexts.get(key) ?? 0) + 1);
+    }
     questions.push(q);
     const used = new Set(
       q.targets.filter((t) => !q.matchingSupportIds?.includes(t.id)).map((t) => t.id),
@@ -461,7 +499,7 @@ export async function startSession(
     attempts,
     examples,
     packWords,
-    answerWords: packWords ?? words.filter((w) => !w.archived),
+    answerWords: words.filter((w) => !w.archived),
   });
   const session: Session = {
     id: uid(),
@@ -564,6 +602,7 @@ export async function submitAnswer(
       sessionId,
       vocabularyId: targetId,
       questionId: q.id,
+      contextKey: q.example && contextualExercise(q.exercise) ? contextKey(q.example) : undefined,
       exercise: q.exercise,
       progressionPolicy: 'skills-v1',
       preparationSupport: q.matchingSupportIds?.includes(targetId) || undefined,
@@ -886,7 +925,15 @@ async function advanceSaved(s: Session) {
             seeded(s.seed + s.index + 1),
             nextConfig,
             1,
-            examples,
+            nextContextExamples(
+              chosen,
+              target,
+              examples,
+              history,
+              new Map(),
+              nextConfig.contextualVariant === 'japanese-only',
+            ),
+            (await db.words.toArray()).filter((word) => !word.archived),
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
           replacement.retryOf = next.retryOf;

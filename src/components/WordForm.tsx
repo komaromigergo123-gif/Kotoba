@@ -2,7 +2,8 @@ import { WordExamples } from './WordExamples';
 import { useState } from 'react';
 import { useApp } from '../app/context';
 import { Button, Field } from './ui';
-import { now, uid, wordSchema, type Word } from '../domain/models';
+import { english, now, uid, wordSchema, type Word } from '../domain/models';
+import { meaningsOf } from '../domain/meanings';
 import { saveWord } from '../db/database';
 const lines = (s: string) =>
   s
@@ -22,6 +23,30 @@ export function WordForm({
   const { packs, run } = useApp();
   const [selected, setSelected] = useState(word?.packIds ?? []);
   const [error, setError] = useState('');
+  const [definitions, setDefinitions] = useState(word?.meanings.join('\n') ?? '');
+  const [alternatives, setAlternatives] = useState<Record<string, string>>({});
+  const original = word ? meaningsOf(word) : [];
+  const current = lines(definitions);
+  const remaining = original.filter(
+    (sense) => !current.some((meaning) => english(meaning) === english(sense.meaning)),
+  );
+  const newDefinitions = current.filter(
+    (meaning) => !original.some((sense) => english(sense.meaning) === english(meaning)),
+  );
+  const meaningEditor = current.map((meaning) => {
+    const saved =
+      original.find((sense) => english(sense.meaning) === english(meaning)) ??
+      (remaining.length === newDefinitions.length
+        ? remaining[newDefinitions.indexOf(meaning)]
+        : undefined);
+    const key = saved?.id ?? String(current.indexOf(meaning));
+    return {
+      meaning,
+      key,
+      id: saved?.id,
+      value: alternatives[key] ?? saved?.acceptedAnswers.join('\n') ?? '',
+    };
+  });
   return (
     <>
       {' '}
@@ -32,12 +57,20 @@ export function WordForm({
           const get = (s: string) => String(f.get(s) ?? '');
           try {
             const t = now();
+            if (new Set(current.map(english)).size !== current.length)
+              throw new Error('Each English meaning must be distinct.');
+            const meaningDetails = meaningEditor.map((sense) => ({
+              id: sense.id ?? uid(),
+              meaning: sense.meaning,
+              acceptedAnswers: lines(sense.value),
+            }));
             const next = wordSchema.parse({
               id: word?.id ?? uid(),
               japanese: get('japanese'),
               reading: get('reading'),
               readings: lines(get('readings')),
-              meanings: lines(get('meanings')),
+              meanings: current,
+              meaningDetails,
               acceptedJapanese: lines(get('variants')),
               partOfSpeech: get('pos'),
               jlpt: get('jlpt'),
@@ -72,8 +105,29 @@ export function WordForm({
           <input name="reading" required defaultValue={word?.reading} lang="ja" />
         </Field>
         <Field label="English meanings · one per line *">
-          <textarea name="meanings" required defaultValue={word?.meanings.join('\n')} />
+          <textarea
+            name="meanings"
+            required
+            value={definitions}
+            onChange={(event) => setDefinitions(event.target.value)}
+          />
         </Field>
+        {meaningEditor.length > 0 && (
+          <fieldset className="full stack">
+            <legend>Accepted English alternatives</legend>
+            {meaningEditor.map((sense, i) => (
+              <Field key={i} label={`Alternatives for “${sense.meaning}” · one per line`}>
+                <textarea
+                  rows={2}
+                  value={sense.value}
+                  onChange={(event) =>
+                    setAlternatives({ ...alternatives, [sense.key]: event.target.value })
+                  }
+                />
+              </Field>
+            ))}
+          </fieldset>
+        )}
         <Field label="Accepted Japanese variants · one per line">
           <textarea name="variants" defaultValue={word?.acceptedJapanese.join('\n')} />
         </Field>

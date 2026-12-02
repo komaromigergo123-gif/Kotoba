@@ -8,6 +8,7 @@ import {
   type ExerciseId,
   type Word,
 } from '../domain/models';
+import { meaningAnswers } from '../domain/meanings';
 import { exercises, registry } from '../practice/exercises';
 
 export const packExercises = exercises.filter((e) => e.id !== 'introduction').map((e) => e.id);
@@ -22,7 +23,7 @@ export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
   };
   for (const word of pool) {
     add(written, japanese(word.japanese), word);
-    for (const meaning of new Set(word.meanings.map(english))) add(byMeaning, meaning, word);
+    for (const meaning of new Set(meaningAnswers(word).map(english))) add(byMeaning, meaning, word);
   }
   return (id: ExerciseId, word: Word, examples: Example[]) => {
     if (!registry[id].eligible(word, pool, examples)) return false;
@@ -43,26 +44,23 @@ export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
       );
     // Identical prompts with conflicting expected answers cannot reliably check the target.
     const form = japanese(word.japanese);
-    if (['matching', 'ja-en-choice', 'ja-en-type', 'reading'].includes(id))
+    if (id === 'matching' || id === 'ja-en-choice')
       return !written
         .get(form)
         ?.some(
           (other) =>
             other.id !== word.id &&
-            (id === 'reading'
-              ? ![word.reading, ...word.readings].some((reading) =>
-                  [other.reading, ...other.readings].some(
-                    (candidate) => japanese(candidate, true) === japanese(reading, true),
-                  ),
-                )
-              : !word.meanings.some((meaning) =>
-                  other.meanings.some((candidate) => english(candidate) === english(meaning)),
-                )),
+            !word.meanings.some((meaning) =>
+              other.meanings.some((candidate) => english(candidate) === english(meaning)),
+            ),
         );
     if (id === 'en-ja-choice' || id === 'en-ja-type')
-      return !byMeaning
-        .get(english(word.meanings[0]))
-        ?.some((other) => other.id !== word.id && japanese(other.japanese) !== form);
+      return word.meanings.some(
+        (meaning) =>
+          !byMeaning
+            .get(english(meaning))
+            ?.some((other) => other.id !== word.id && japanese(other.japanese) !== form),
+      );
     return true;
   };
 }

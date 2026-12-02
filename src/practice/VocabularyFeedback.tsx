@@ -1,3 +1,4 @@
+import { contextualAnswers } from '../domain/meanings';
 import { DifficultyButton } from '../components/DifficultyButton';
 import type { ReactNode } from 'react';
 import type { Word, Example } from '../domain/models';
@@ -24,6 +25,7 @@ export function usefulExplanation(text: string | undefined, word: Word, meanings
 export function VocabularyFeedback({
   word,
   example,
+  otherMeanings,
   contextual = false,
   sentenceAudio,
   wordAudio,
@@ -34,6 +36,7 @@ export function VocabularyFeedback({
 }: {
   word: Word;
   example?: Example;
+  otherMeanings?: string[];
   contextual?: boolean;
   sentenceAudio?: ReactNode;
   wordAudio?: ReactNode;
@@ -42,8 +45,8 @@ export function VocabularyFeedback({
   notes?: boolean;
   showReading?: boolean;
 }) {
-  const meanings =
-    contextual && example?.contextMeanings?.length ? example.contextMeanings : word.meanings;
+  const context = contextual && example ? contextualAnswers(word, example) : [];
+  const meanings = context.length ? context : [...word.meanings, ...(otherMeanings ?? [])];
   const explanation = usefulExplanation(example?.explanation, word, meanings);
   const note = notes ? usefulExplanation(word.notes, word, meanings) : undefined;
   const readings = showReading

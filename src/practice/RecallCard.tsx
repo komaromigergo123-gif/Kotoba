@@ -15,6 +15,7 @@ export function RecallCard({
   discovery = false,
   expected,
   equivalents,
+  otherMeanings,
   direction = 'meaning',
   audio,
 }: {
@@ -27,6 +28,7 @@ export function RecallCard({
   discovery?: boolean;
   expected?: string[];
   equivalents?: string[];
+  otherMeanings?: string[];
   direction?: RecallDirection;
   audio?: (text: string, kind: 'word' | 'sentence') => ReactNode;
 }) {
@@ -47,6 +49,7 @@ export function RecallCard({
                 : undefined
             }
             example={example}
+            otherMeanings={otherMeanings}
             expected={
               direction === 'production'
                 ? expected?.filter((answer) => !equivalents?.includes(answer))

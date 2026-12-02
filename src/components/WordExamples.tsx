@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
+import { meaningsOf } from '../domain/meanings';
 import type { Example } from '../domain/models';
 import { SentenceForm } from './SentenceForm';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
@@ -8,7 +9,9 @@ import { refreshFutureQuestions } from '../practice/editing';
 import { Button } from './ui';
 
 export function WordExamples({ wordId }: { wordId: string }) {
-  const { examples, run } = useApp();
+  const { examples, words, run } = useApp();
+  const word = words.find((item) => item.id === wordId);
+  const meanings = word ? meaningsOf(word) : [];
   const [editing, setEditing] = useState<Example | 'new'>();
   return (
     <section className="stack word-examples">
@@ -22,6 +25,12 @@ export function WordExamples({ wordId }: { wordId: string }) {
               <PronunciationButton text={e.japanese} label="Pronounce sentence" />
             </p>
             <p>{e.translation}</p>
+            {e.meaningId && e.targetVocabularyId === wordId && (
+              <p className="muted">
+                {meanings.find((sense) => sense.id === e.meaningId)?.meaning ??
+                  'Assign this example to a current meaning'}
+              </p>
+            )}
             <div className="inline">
               <Button variant="ghost" onClick={() => setEditing(e)}>
                 Edit sentence
@@ -48,6 +57,7 @@ export function WordExamples({ wordId }: { wordId: string }) {
                             targetVocabularyId,
                             targetSurface,
                             contextMeanings,
+                            meaningId,
                             japaneseOnly,
                             ...rest
                           } = e;

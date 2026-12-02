@@ -9,6 +9,12 @@ import {
   type Config,
   type Example,
 } from '../domain/models';
+import {
+  contextualAnswers,
+  meaningAnswers,
+  meaningsOf,
+  translationReviewKey,
+} from '../domain/meanings';
 export type Random = () => number;
 export function seeded(seed: number): Random {
   return () => {
@@ -27,16 +33,57 @@ export function shuffle<T>(items: T[], rng: Random) {
   }
   return a;
 }
-export const overlaps = (a: Word, b: Word) =>
-  a.meanings.some((m) => b.meanings.some((n) => english(m) === english(n)));
+const sameWriting = (a: Word, b: Word) => japanese(a.japanese) === japanese(b.japanese);
+const answerKeys = (word: Word) => new Set(meaningAnswers(word).map(translationReviewKey));
+export const overlaps = (a: Word, b: Word) => {
+  const keys = answerKeys(a);
+  return meaningAnswers(b).some((meaning) => keys.has(translationReviewKey(meaning)));
+};
+const japaneseForms = (word: Word) => [
+  word.japanese,
+  ...word.acceptedJapanese,
+  word.reading,
+  ...word.readings,
+];
+const japaneseOverlap = (a: Word, b: Word) => {
+  const forms = new Set(japaneseForms(a).map((text) => japanese(text, true)));
+  return japaneseForms(b).some((text) => forms.has(japanese(text, true)));
+};
+const collidingReadings = (word: Word, pool: Word[]) => {
+  const expected = new Set([word.reading, ...word.readings].map((r) => japanese(r, true)));
+  return (formsByWriting(pool).get(japanese(word.japanese)) ?? []).some(
+    (other) =>
+      other.id !== word.id &&
+      [other.reading, ...other.readings].some((r) => !expected.has(japanese(r, true))),
+  );
+};
+const writingIndices = new WeakMap<Word[], Map<string, Word[]>>();
+function formsByWriting(pool: Word[]) {
+  const cached = writingIndices.get(pool);
+  if (cached) return cached;
+  const index = new Map<string, Word[]>();
+  for (const word of pool) {
+    const key = japanese(word.japanese);
+    const list = index.get(key);
+    if (list) list.push(word);
+    else index.set(key, [word]);
+  }
+  writingIndices.set(pool, index);
+  return index;
+}
+function safePair(a: Word, b: Word, indexed: Map<string, Word[]>, reverse = false) {
+  if (a.id === b.id || sameWriting(a, b) || overlaps(a, b)) return false;
+  if (reverse) return !japaneseOverlap(a, b);
+  return (
+    !indexed.get(japanese(a.japanese))?.some((word) => word.id !== a.id && overlaps(word, b)) &&
+    !indexed.get(japanese(b.japanese))?.some((word) => word.id !== b.id && overlaps(word, a))
+  );
+}
+
 export function distractors(target: Word, words: Word[], reverse = false) {
+  const indexed = formsByWriting(words);
   return words
-    .filter(
-      (w) =>
-        w.id !== target.id &&
-        !overlaps(target, w) &&
-        (!reverse || japanese(w.japanese) !== japanese(target.japanese)),
-    )
+    .filter((word) => safePair(target, word, indexed, reverse))
     .sort(
       (a, b) =>
         Number(b.partOfSpeech === target.partOfSpeech) -
@@ -57,6 +104,7 @@ export interface Exercise {
     config: Config,
     limit: number,
     examples?: Example[],
+    answerPool?: Word[],
   ) => Question;
   evaluate: (q: Question, answer: string, target?: Word) => boolean;
   render: 'matching' | 'choice' | 'typing' | 'mental' | 'introduction';
@@ -79,33 +127,57 @@ function create(
     eligible: (w, pool) =>
       id === 'reading'
         ? /\p{Script=Han}/u.test(w.japanese) &&
-          japanese(w.japanese, true) !== japanese(w.reading, true)
+          japanese(w.japanese, true) !== japanese(w.reading, true) &&
+          !collidingReadings(w, pool)
         : render === 'matching' || render === 'choice'
-          ? pool.some(
-              (other) =>
-                other.id !== w.id &&
-                !overlaps(w, other) &&
-                ((id !== 'en-ja-choice' && id !== 'matching') ||
-                  japanese(w.japanese) !== japanese(other.japanese)),
-            )
+          ? pool.some((other) => safePair(w, other, formsByWriting(pool), id === 'en-ja-choice'))
           : true,
-    generate: (w, pool, rng, config, limit, examples = []) => {
+    generate: (w, pool, rng, config, limit, examples = [], answerPool = pool) => {
       let targets = [w];
       let choices: Question['choices'] = [];
       let prompt = w.japanese;
-      let expected = w.meanings;
+      const mentalDirection = config.mentalDirection ?? 'meaning';
+      const meaningRecall =
+        id === 'ja-en-type' || (id === 'mental' && mentalDirection === 'meaning');
+      const indexed = formsByWriting(pool);
+      const applicable = meaningRecall
+        ? (formsByWriting(answerPool).get(japanese(w.japanese)) ?? []).filter(
+            (word) => word.id !== w.id,
+          )
+        : [];
+      let expected = [...new Set([w, ...applicable].flatMap(meaningAnswers))];
+      const otherMeanings = applicable.length
+        ? [...new Set(applicable.flatMap((word) => word.meanings))].filter(
+            (meaning) => !w.meanings.includes(meaning),
+          )
+        : undefined;
+      const production =
+        id === 'en-ja-type' ||
+        id === 'en-ja-choice' ||
+        (id === 'mental' && mentalDirection === 'production');
+      const senses = w.meaningDetails?.length ? meaningsOf(w) : meaningsOf(w).slice(0, 1);
+      const competing = (meaning: string) =>
+        answerPool.filter(
+          (other) =>
+            other.id !== w.id &&
+            meaningAnswers(other).some((answer) => english(answer) === english(meaning)),
+        );
+      const distinctSenses =
+        production && senses.length > 1
+          ? senses.filter(
+              (sense) => !competing(sense.meaning).some((other) => !sameWriting(w, other)),
+            )
+          : [];
+      const availableSenses = distinctSenses.length ? distinctSenses : senses;
+      const sense = production
+        ? availableSenses.length === 1
+          ? availableSenses[0]
+          : availableSenses[Math.floor(rng() * availableSenses.length)]
+        : undefined;
       if (id === 'matching') {
         for (const other of shuffle(pool, rng)) {
           if (targets.length >= Math.min(6, limit)) break;
-          if (
-            targets.every(
-              (t) =>
-                t.id !== other.id &&
-                !overlaps(t, other) &&
-                japanese(t.japanese) !== japanese(other.japanese),
-            )
-          )
-            targets.push(other);
+          if (targets.every((target) => safePair(target, other, indexed))) targets.push(other);
         }
         choices = shuffle(targets, rng).map((t) => ({ id: t.id, label: t.meanings[0] }));
         prompt = 'Match each Japanese word to its meaning';
@@ -120,12 +192,7 @@ function create(
         const options = [w];
         for (const c of candidates) {
           if (options.length === 4) break;
-          if (
-            options.every(
-              (t) => !overlaps(t, c) && (!reverse || japanese(t.japanese) !== japanese(c.japanese)),
-            )
-          )
-            options.push(c);
+          if (options.every((target) => safePair(target, c, indexed, reverse))) options.push(c);
         }
         choices = shuffle(options, rng).map((t) => ({
           id: t.id,
@@ -133,13 +200,12 @@ function create(
           ...(reverse ? { reading: t.reading } : {}),
         }));
         if (reverse) {
-          prompt = w.meanings[0];
+          prompt = sense?.meaning ?? w.meanings[0];
           expected = [w.japanese];
         }
       }
-      const mentalDirection = config.mentalDirection ?? 'meaning';
       if (id === 'en-ja-type' || (id === 'mental' && mentalDirection === 'production')) {
-        prompt = w.meanings[0];
+        prompt = sense?.meaning ?? w.meanings[0];
         expected = [
           w.japanese,
           ...w.acceptedJapanese,
@@ -147,18 +213,15 @@ function create(
         ];
         // Same authored definition may legitimately name another entry. Accept it,
         // but record equivalent responses separately from evidence for this target.
-        const equivalents = pool
-          .filter(
-            (other) =>
-              other.id !== w.id && other.meanings.some((m) => english(m) === english(prompt)),
-          )
-          .flatMap((other) => [
-            other.japanese,
-            ...other.acceptedJapanese,
-            ...(config.acceptKana ? [other.reading, ...other.readings] : []),
-          ]);
+        const equivalents = competing(prompt).flatMap((other) => [
+          other.japanese,
+          ...other.acceptedJapanese,
+          ...(config.acceptKana ? [other.reading, ...other.readings] : []),
+        ]);
         const example = examples.find(
-          (e) => e.targetVocabularyId === w.id && e.contextMeanings?.length,
+          (e) =>
+            e.targetVocabularyId === w.id &&
+            (sense?.id ? e.meaningId === sense.id : contextualAnswers(w, e).includes(prompt)),
         );
         return {
           id: uid(),
@@ -190,6 +253,7 @@ function create(
         choices,
         prompt,
         expected: [...expected],
+        otherMeanings,
         acceptKana: config.acceptKana,
       };
     },
@@ -252,10 +316,10 @@ for (const [id, name, skill] of [
     examples.filter(
       (e) =>
         e.targetVocabularyId === w.id &&
-        e.targetSurface &&
         (id === 'context-meaning'
-          ? e.contextMeanings?.length
-          : e.segments.filter((s) => s.blank).length === 1 &&
+          ? contextualAnswers(w, e).length && (e.targetSurface || e.meaningId)
+          : e.targetSurface &&
+            e.segments.filter((s) => s.blank).length === 1 &&
             e.segments.some((s) => s.blank && s.acceptedAnswers.length) &&
             (id !== 'sentence-choice' || !!e.distractors?.length)),
     );
@@ -281,7 +345,7 @@ for (const [id, name, skill] of [
       if (!e) throw new Error('No authored contextual sentence available.');
       const expected =
         id === 'context-meaning'
-          ? e.contextMeanings!
+          ? contextualAnswers(w, e)
           : e.segments.find((s) => s.blank)!.acceptedAnswers;
       const choices =
         id === 'sentence-choice'

@@ -1,0 +1,143 @@
+import { expect, it } from 'vitest';
+import { defaultConfig, type Example } from '../domain/models';
+import { starterWords } from '../domain/starter';
+import { registry, seeded } from './exercises';
+import { generateQuestions } from './engine';
+
+const [base, one, two, three] = starterWords();
+const word = {
+  ...base,
+  japanese: '掛ける',
+  reading: 'かける',
+  meanings: ['to hang', 'to make a phone call', 'to put on glasses'],
+  meaningDetails: [
+    { id: 'hang', meaning: 'to hang', acceptedAnswers: ['hang something up'] },
+    { id: 'call', meaning: 'to make a phone call', acceptedAnswers: ['phone someone'] },
+    { id: 'glasses', meaning: 'to put on glasses', acceptedAnswers: ['wear glasses'] },
+  ],
+};
+const examples: Example[] = word.meaningDetails.map((sense, i) => ({
+  id: sense.id + '-example',
+  japanese: ['コートを掛ける。', '電話を掛ける。', '眼鏡を掛ける。'][i],
+  translation: ['Hang the coat.', 'Make a phone call.', 'Put on glasses.'][i],
+  vocabularyIds: [word.id],
+  targetVocabularyId: word.id,
+  targetSurface: word.japanese,
+  meaningId: sense.id,
+  segments: [],
+}));
+
+it('snapshots ordinary recall with every accepted sense and prompts production with one distinct meaning', () => {
+  const typed = registry['ja-en-type'].generate(word, [word], seeded(1), defaultConfig, 1);
+  const mental = registry.mental.generate(
+    word,
+    [word],
+    seeded(1),
+    { ...defaultConfig, mentalDirection: 'meaning' },
+    1,
+  );
+  for (const sense of word.meaningDetails) {
+    expect(registry['ja-en-type'].evaluate(typed, sense.meaning)).toBe(true);
+    expect(registry['ja-en-type'].evaluate(typed, sense.acceptedAnswers[0])).toBe(true);
+    expect(mental.expected).toContain(sense.meaning);
+  }
+  expect(typed.prompt).toBe('掛ける');
+  expect(registry['ja-en-type'].evaluate(typed, 'glasses')).toBe(false);
+  for (const id of ['mental', 'en-ja-type'] as const) {
+    const q = registry[id].generate(
+      word,
+      [word],
+      seeded(5),
+      { ...defaultConfig, mentalDirection: 'production' },
+      1,
+    );
+    expect(word.meanings).toContain(q.prompt);
+    expect(q.expected).toContain('掛ける');
+  }
+  expect(typed.targets[0]).not.toBe(word);
+});
+
+it('rotates distinct context senses before repeating and uses only the intended answers', () => {
+  const questions = generateQuestions(
+    [word],
+    {
+      ...defaultConfig,
+      count: 6,
+      adaptive: false,
+      exercises: ['context-meaning'],
+    },
+    13,
+    undefined,
+    { examples: [...examples, { ...examples[0], id: 'second-hang' }] },
+  );
+  expect(new Set(questions.slice(0, 3).map((question) => question.example?.meaningId)).size).toBe(
+    3,
+  );
+  expect(new Set(questions.slice(3).map((question) => question.example?.meaningId)).size).toBe(3);
+  const phone = questions.find((question) => question.example?.meaningId === 'call')!;
+  expect(registry['context-meaning'].evaluate(phone, 'phone someone')).toBe(true);
+  expect(registry['context-meaning'].evaluate(phone, 'to hang')).toBe(false);
+});
+
+it('protects matching, both choice directions, reading and exam evaluation from overlapping answers', () => {
+  const alias = { ...one, meanings: ['to phone someone'] };
+  const sameForm = {
+    ...two,
+    japanese: word.japanese,
+    reading: 'かわる',
+    meanings: ['a legacy sense'],
+  };
+  const variant = { ...three, acceptedJapanese: [word.japanese] };
+  const pool = [
+    word,
+    alias,
+    sameForm,
+    variant,
+    { ...one, id: 'safe', japanese: '走る', reading: 'はしる', meanings: ['to run'] },
+  ];
+  expect(registry.reading.eligible(word, pool)).toBe(false);
+  for (const id of ['matching', 'ja-en-choice', 'en-ja-choice'] as const) {
+    const q = registry[id].generate(word, pool, seeded(1), defaultConfig, 6);
+    expect(q.choices.map((choice) => choice.id)).not.toContain(alias.id);
+    expect(q.choices.map((choice) => choice.id)).not.toContain(sameForm.id);
+    if (id === 'en-ja-choice')
+      expect(q.choices.map((choice) => choice.id)).not.toContain(variant.id);
+  }
+  const questions = generateQuestions(
+    pool,
+    {
+      ...defaultConfig,
+      mode: 'exam',
+      feedbackMode: 'deferred',
+      adaptive: false,
+      count: pool.length,
+      exercises: ['ja-en-type'],
+    },
+    9,
+  );
+  expect(questions).toHaveLength(pool.length);
+  const typed = questions.find((question) => question.targets[0].id === word.id)!;
+  expect(registry['ja-en-type'].evaluate(typed, 'a legacy sense')).toBe(true);
+  expect(registry['ja-en-type'].evaluate(typed, 'wear glasses')).toBe(true);
+});
+
+it('uses a fair meaning question in exams when a production prompt has competing Japanese answers', () => {
+  const words = [base, { ...one, meanings: base.meanings }];
+  const config = {
+    ...defaultConfig,
+    mode: 'exam' as const,
+    feedbackMode: 'deferred' as const,
+    adaptive: false,
+    count: words.length,
+    exercises: ['ja-en-type', 'en-ja-type'] as const,
+  };
+  for (const seed of [1, 2, 3]) {
+    const questions = generateQuestions(
+      words,
+      { ...config, exercises: [...config.exercises] },
+      seed,
+    );
+    expect(questions).toHaveLength(2);
+    expect(questions.every((question) => question.exercise === 'ja-en-type')).toBe(true);
+  }
+});

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "file": "cafes.kotoba.json",
+      "name": "At a Japanese café",
+      "description": "Words and expressions for ordering, asking for water, and paying at a café.",
+      "wordCount": 5
+    }
+  ]
+}

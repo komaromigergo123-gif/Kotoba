@@ -1,11 +1,12 @@
 import { isRomaji, toHiragana } from 'wanakana';
+import { meaningAnswers } from '../domain/meanings';
 import type { Word } from '../domain/models';
 export function searchIndex(words: Word[]) {
   return new Map(
     words.map((w) => [
       w.id,
       {
-        text: `${w.japanese} ${w.reading} ${w.readings.join(' ')} ${w.meanings.join(' ')} ${w.notes}`
+        text: `${w.japanese} ${w.reading} ${w.readings.join(' ')} ${meaningAnswers(w).join(' ')} ${w.notes}`
           .normalize('NFKC')
           .toLowerCase(),
         kana: [w.reading, ...w.readings].map((reading) => toHiragana(reading)),

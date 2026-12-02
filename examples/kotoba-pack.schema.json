@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "string",
+      "const": "kotoba-pack"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "vocabulary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "japanese": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reading": {
+            "type": "string",
+            "minLength": 1
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "acceptedJapanese": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "meanings": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "meaning": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "acceptedAnswers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "examples": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "japanese": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "translation": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "targetSurface": {
+                        "type": "string",
+                        "pattern": "\\S"
+                      },
+                      "contextMeanings": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "segments": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "blank": {
+                              "type": "boolean"
+                            },
+                            "acceptedAnswers": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "blank",
+                            "acceptedAnswers"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "distractors": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "japaneseOnly": {
+                        "type": "boolean"
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "japanese",
+                      "translation"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "meaning"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "japanese": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "translation": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "targetSurface": {
+                  "type": "string",
+                  "pattern": "\\S"
+                },
+                "contextMeanings": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "segments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "string"
+                      },
+                      "blank": {
+                        "type": "boolean"
+                      },
+                      "acceptedAnswers": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    },
+                    "required": [
+                      "text",
+                      "blank",
+                      "acceptedAnswers"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "distractors": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "japaneseOnly": {
+                  "type": "boolean"
+                },
+                "explanation": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "japanese",
+                "translation"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "japanese",
+          "reading",
+          "meanings"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "version",
+    "name",
+    "vocabulary"
+  ],
+  "additionalProperties": false,
+  "title": "Kotoba Pack v1"
+}

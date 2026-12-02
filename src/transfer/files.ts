@@ -10,7 +10,9 @@ import { unresolvedDuplicate } from './duplicates';
 import { packLearningSchema } from '../guided/models';
 import {
   wordSchema,
+  meaningDetailSchema,
   packSchema,
+  packFolderSchema,
   exampleSchema,
   sessionSchema,
   attemptSchema,
@@ -36,6 +38,7 @@ export const columns = [
   'source',
   'readings',
   'manually_difficult',
+  'meaning_details',
 ];
 export const sentenceColumns = [
   'id',
@@ -46,6 +49,7 @@ export const sentenceColumns = [
   'tiles',
   'target_vocabulary_id',
   'target_surface',
+  'meaning_id',
   'context_meanings',
   'distractors',
   'explanation',
@@ -82,6 +86,7 @@ const same = (a: Word, b: Word) =>
     a.reading,
     a.readings,
     a.meanings,
+    a.meaningDetails,
     a.acceptedJapanese,
     a.partOfSpeech,
     a.jlpt,
@@ -95,6 +100,7 @@ const same = (a: Word, b: Word) =>
     b.reading,
     b.readings,
     b.meanings,
+    b.meaningDetails,
     b.acceptedJapanese,
     b.partOfSpeech,
     b.jlpt,
@@ -131,6 +137,9 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
           reading: r.reading,
           readings: list(r.readings ?? ''),
           meanings: list(r.meanings ?? ''),
+          meaningDetails: r.meaning_details?.trim()
+            ? z.array(meaningDetailSchema).parse(JSON.parse(r.meaning_details))
+            : old?.meaningDetails,
           acceptedJapanese: list(r.accepted_japanese ?? ''),
           partOfSpeech: r.part_of_speech ?? '',
           jlpt: r.jlpt ?? '',
@@ -251,6 +260,7 @@ export async function readImport(file: File): Promise<Preview> {
           tiles: list(r.tiles ?? ''),
           targetVocabularyId: r.target_vocabulary_id || undefined,
           targetSurface: r.target_surface || undefined,
+          meaningId: r.meaning_id || undefined,
           contextMeanings: list(r.context_meanings ?? ''),
           distractors: list(r.distractors ?? ''),
           japaneseOnly: r.japanese_only?.trim()
@@ -373,6 +383,7 @@ function toRows(words: Word[], packs: { id: string; name: string }[]): Row[] {
     japanese: w.japanese,
     reading: w.reading,
     meanings: JSON.stringify(w.meanings),
+    meaning_details: w.meaningDetails ? JSON.stringify(w.meaningDetails) : '',
     accepted_japanese: JSON.stringify(w.acceptedJapanese),
     part_of_speech: w.partOfSpeech,
     jlpt: w.jlpt,
@@ -431,6 +442,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
         tiles: JSON.stringify(e.tiles ?? []),
         target_vocabulary_id: e.targetVocabularyId ?? '',
         target_surface: e.targetSurface ?? '',
+        meaning_id: e.meaningId ?? '',
         context_meanings: JSON.stringify(e.contextMeanings ?? []),
         distractors: JSON.stringify(e.distractors ?? []),
         explanation: e.explanation ?? '',
@@ -484,10 +496,12 @@ export const backupSchema = z.object({
     z.literal(6),
     z.literal(7),
     z.literal(8),
+    z.literal(9),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
   packs: z.array(packSchema),
+  folders: z.array(packFolderSchema).default([]),
   examples: z.array(exampleSchema),
   sessions: z.array(sessionSchema),
   attempts: z.array(attemptSchema),
@@ -502,10 +516,11 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 8 as const,
+      version: 9 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
+      folders: await db.folders.toArray(),
       examples: await db.examples.toArray(),
       sessions: await db.sessions.toArray(),
       attempts: await db.attempts.toArray(),
@@ -529,10 +544,21 @@ export async function createBackup(): Promise<Backup> {
 export function validateBackup(input: unknown) {
   const b = backupSchema.parse(input);
   b.sessions = reconcileHistoricalReviews(b.sessions, b.packLearning);
-  for (const key of ['words', 'packs', 'examples', 'sessions', 'attempts', 'settings'] as const) {
+  for (const key of [
+    'words',
+    'packs',
+    'folders',
+    'examples',
+    'sessions',
+    'attempts',
+    'settings',
+  ] as const) {
     const ids = b[key].map((r) => r.id);
     if (new Set(ids).size !== ids.length) throw new Error(`Duplicate IDs in ${key}.`);
   }
+  const folderIds = new Set(b.folders.map((folder) => folder.id));
+  if (b.packs.some((pack) => pack.folderId && !folderIds.has(pack.folderId)))
+    throw new Error('A pack references a missing folder.');
   if (new Set(b.metadata.map((r) => r.key)).size !== b.metadata.length)
     throw new Error('Duplicate metadata keys.');
   if (b.version < 7 && b.sessions.some((s) => s.officialExam))
@@ -711,6 +737,7 @@ export async function restoreBackup(input: unknown) {
       await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
       await db.words.bulkAdd(b.words);
       await db.packs.bulkAdd(b.packs);
+      await db.folders.bulkAdd(b.folders);
       await db.examples.bulkAdd(b.examples);
       await db.sessions.bulkAdd(b.sessions);
       await db.attempts.bulkAdd(b.attempts);

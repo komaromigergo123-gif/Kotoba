@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
 import { exampleSchema, uid, defaultConfig, type Example } from '../domain/models';
+import { meaningsOf } from '../domain/meanings';
 import { db } from '../db/database';
 import { registry, seeded } from '../practice/exercises';
 const lines = (s: string) =>
@@ -25,7 +26,11 @@ export function SentenceForm({
   const [targetId, setTargetId] = useState(
     example?.targetVocabularyId ?? wordId ?? example?.vocabularyIds[0] ?? '',
   );
-  const [advanced, setAdvanced] = useState(!!example?.targetVocabularyId);
+  const [advanced, setAdvanced] = useState(
+    !!example?.segments.some((part) => part.blank) ||
+      (!!example?.targetVocabularyId && !example.meaningId && !!example.contextMeanings?.length),
+  );
+  const [meaningId, setMeaningId] = useState(example?.meaningId ?? '');
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<Example>();
@@ -35,6 +40,8 @@ export function SentenceForm({
     const get = (key: string) => String(f.get(key) ?? '');
     if (!get('translation').trim() || (!advanced && !get('japanese').trim()))
       throw new Error('Japanese text and English translation are required.');
+    const assigned =
+      target && meaningsOf(target).some((sense) => sense.id === meaningId) ? meaningId : undefined;
     if (!advanced)
       return exampleSchema.parse({
         ...example,
@@ -43,9 +50,11 @@ export function SentenceForm({
         translation: get('translation').trim(),
         vocabularyIds: [...new Set([...(example?.vocabularyIds ?? []), wordId ?? targetId])],
         segments: [],
-        targetVocabularyId: undefined,
-        targetSurface: undefined,
-        contextMeanings: [],
+        targetVocabularyId: assigned ? targetId : undefined,
+        targetSurface: assigned ? get('targetSurface').trim() || undefined : undefined,
+        meaningId: assigned,
+        contextMeanings: assigned && assigned === example?.meaningId ? example.contextMeanings : [],
+        distractors: undefined,
         japaneseOnly: false,
       });
     const before = get('before'),
@@ -58,6 +67,7 @@ export function SentenceForm({
       vocabularyIds: [...new Set([...(example?.vocabularyIds ?? []), targetId])],
       targetVocabularyId: targetId,
       targetSurface: surface,
+      meaningId: assigned,
       contextMeanings: lines(get('meanings')),
       segments: [
         { text: before, blank: false, acceptedAnswers: [] },
@@ -111,7 +121,14 @@ export function SentenceForm({
             <input value={search} onChange={(e) => setSearch(e.target.value)} />
           </Field>
           <Field label="Target vocabulary">
-            <select required value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+            <select
+              required
+              value={targetId}
+              onChange={(e) => {
+                setTargetId(e.target.value);
+                setMeaningId('');
+              }}
+            >
               <option value="">Choose a word</option>
               {[
                 ...new Map(
@@ -145,6 +162,25 @@ export function SentenceForm({
       <Field label="English translation">
         <textarea name="translation" required defaultValue={example?.translation} />
       </Field>
+      {target?.meaningDetails?.length ? (
+        <Field label="Meaning shown by this sentence">
+          <select value={meaningId} onChange={(event) => setMeaningId(event.target.value)}>
+            <option value="">General example</option>
+            {meaningsOf(target)
+              .filter((sense) => sense.id)
+              .map((sense) => (
+                <option key={sense.id} value={sense.id}>
+                  {sense.meaning}
+                </option>
+              ))}
+          </select>
+        </Field>
+      ) : null}
+      {!advanced && meaningId && (
+        <Field label="Target expression in the sentence (optional)">
+          <input name="targetSurface" lang="ja" defaultValue={example?.targetSurface} />
+        </Field>
+      )}
       <fieldset className="full">
         <legend>Contextual exercises</legend>
         <label className="check-line">
@@ -203,7 +239,7 @@ export function SentenceForm({
             <Field label="Context meanings · one per line">
               <textarea
                 name="meanings"
-                required
+                required={!meaningId}
                 defaultValue={example?.contextMeanings?.join('\n')}
               />
             </Field>

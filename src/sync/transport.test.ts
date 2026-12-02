@@ -17,6 +17,7 @@ const snapshot = (id: string): Backup => ({
   exportedAt: '',
   words: [{ ...starterWords()[0], id, packIds: [] }],
   packs: [],
+  folders: [],
   examples: [],
   sessions: [],
   attempts: [],
@@ -77,13 +78,13 @@ it('does not use another account acknowledgement to skip a download', async () =
   await expect(createTransport('owner').pull(false, 7)).rejects.toThrow('Account changed');
   expect(mocks.read).not.toHaveBeenCalled();
 });
-it('reports a safe operation and server code without echoing response content', async () => {
+it('explains a missing v0.9.0 RPC without echoing response content', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
   mocks.rpc.mockResolvedValue({
     error: { code: 'PGRST202', message: 'private content', details: 'token' },
   });
   await expect(createTransport('owner').push(0, snapshot('owner'))).rejects.toThrow(
-    'Remote upload failed (code PGRST202)',
+    /^Apply the Kotoba v0.9.0 Supabase migration before syncing. Local data is preserved.$/,
   );
 });

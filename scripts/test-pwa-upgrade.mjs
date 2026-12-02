@@ -13,9 +13,12 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const currentAudioCache = v061 || v080;
+const currentAudioCache = v061 || v080 || v090;
 const roots = {
+  '0.8.1': path.resolve('artifacts/upgrade/v081/dist'),
+  '0.9.0': path.resolve('artifacts/upgrade/v090'),
   '0.7.3': path.resolve('artifacts/upgrade/v073/dist'),
   '0.8.0': path.resolve('artifacts/upgrade/v080'),
   '0.5.1': path.resolve(process.env.KOTOBA_UPGRADE_051 || 'artifacts/upgrade/v051/dist'),
@@ -24,9 +27,9 @@ const roots = {
   '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
-const releaseOnly = v061 || v080 || process.argv.includes('--v060-only');
-const fromRelease = v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
-const toRelease = v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
+const releaseOnly = v061 || v080 || v090 || process.argv.includes('--v060-only');
+const fromRelease = v090 ? '0.8.1' : v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
+const toRelease = v090 ? '0.9.0' : v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
 for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
   await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
@@ -93,6 +96,7 @@ async function snapshot(page) {
           }
           tx.oncomplete = () => {
             db.close();
+            if (rows.folders?.length === 0) delete rows.folders;
             resolve(rows);
           };
           tx.onerror = () => reject(tx.error);
@@ -496,7 +500,7 @@ try {
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
-    if (v080) await page.getByRole('button', { name: 'Audio', exact: true }).click();
+    if (v080 || v090) await page.getByRole('button', { name: 'Audio', exact: true }).click();
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
     await context.setOffline(true);
     await page.reload();
@@ -524,13 +528,15 @@ try {
     );
   }
   await writeFile(
-    v080
-      ? 'artifacts/upgrade/results-v080.json'
-      : v061
-        ? 'artifacts/upgrade/results-v061.json'
-        : releaseOnly
-          ? 'artifacts/upgrade/results-v060.json'
-          : 'artifacts/upgrade/results.json',
+    v090
+      ? 'artifacts/upgrade/results-v090.json'
+      : v080
+        ? 'artifacts/upgrade/results-v080.json'
+        : v061
+          ? 'artifacts/upgrade/results-v061.json'
+          : releaseOnly
+            ? 'artifacts/upgrade/results-v060.json'
+            : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

@@ -3643,3 +3643,27 @@ progress::-moz-progress-bar {
     margin-block: 4px;
   }
 }
+
+.pack-organization {
+  align-items: end;
+}
+
+.pack-organization .field {
+  flex: 1 1 11rem;
+}
+
+.pack-import-rows {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.pack-import-rows > li {
+  border-top: 1px solid var(--border);
+  padding-block: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.pack-import-rows select {
+  max-width: 100%;
+}

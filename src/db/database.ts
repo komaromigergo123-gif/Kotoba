@@ -8,6 +8,7 @@ import {
   configSchema,
   type Word,
   type Pack,
+  type PackFolder,
   type Example,
   type Session,
   type Attempt,
@@ -15,6 +16,7 @@ import {
 } from '../domain/models';
 export class KotobaDB extends Dexie {
   words!: Table<Word, string>;
+  folders!: Table<PackFolder, string>;
   packs!: Table<Pack, string>;
   examples!: Table<Example, string>;
   sessions!: Table<Session, string>;
@@ -84,6 +86,7 @@ export class KotobaDB extends Dexie {
     this.version(7).stores({});
     this.version(8).stores({});
     this.version(9).stores({});
+    this.version(10).stores({ folders: 'id', packs: 'id,name,folderId' });
   }
 }
 export const db = new KotobaDB();
