@@ -171,31 +171,29 @@ export function SettingsPage() {
                     Romaji → kana. Lowercase for hiragana, uppercase for katakana. Use your system
                     IME for kanji.
                   </p>
-                  {inputCategories.map((category) => (
-                    <label className="check-line" key={category}>
-                      <input
-                        type="checkbox"
-                        checked={settings.kanaInput?.[category] ?? true}
-                        onChange={(e) =>
-                          run(() =>
-                            db.settings.update('user', {
-                              kanaInput: {
-                                production: settings.kanaInput?.production ?? true,
-                                reading: settings.kanaInput?.reading ?? true,
-                                completion: settings.kanaInput?.completion ?? true,
-                                [category]: e.target.checked,
-                              },
-                            }),
-                          )
-                        }
-                      />
-                      {category === 'production'
-                        ? 'Japanese answers'
-                        : category === 'reading'
-                          ? 'Reading answers'
-                          : 'Sentence completion'}
-                    </label>
-                  ))}
+                  {inputCategories
+                    .filter((category) => category !== 'production')
+                    .map((category) => (
+                      <label className="check-line" key={category}>
+                        <input
+                          type="checkbox"
+                          checked={settings.kanaInput?.[category] ?? true}
+                          onChange={(e) =>
+                            run(() =>
+                              db.settings.update('user', {
+                                kanaInput: {
+                                  production: settings.kanaInput?.production ?? true,
+                                  reading: settings.kanaInput?.reading ?? true,
+                                  completion: settings.kanaInput?.completion ?? true,
+                                  [category]: e.target.checked,
+                                },
+                              }),
+                            )
+                          }
+                        />
+                        {category === 'reading' ? 'Reading answers' : 'Sentence completion'}
+                      </label>
+                    ))}
                 </section>
               </div>
               <PackSettings />

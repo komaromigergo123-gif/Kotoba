@@ -13,11 +13,14 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const currentAudioCache = v061 || v080 || v090 || v091;
+const currentAudioCache = v061 || v080 || v090 || v091 || v0100;
 const roots = {
+  '0.10.0': path.resolve('artifacts/upgrade/v0100'),
+  '0.9.2': path.resolve('artifacts/upgrade/v092-base/dist'),
   '0.9.1': path.resolve('artifacts/upgrade/v091'),
   '0.8.1': path.resolve('artifacts/upgrade/v081/dist'),
   '0.9.0': path.resolve(v091 ? 'artifacts/upgrade/v090-base/dist' : 'artifacts/upgrade/v090'),
@@ -30,8 +33,28 @@ const roots = {
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
-const fromRelease = v091 ? '0.9.0' : v090 ? '0.8.1' : v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
-const toRelease = v091 ? '0.9.1' : v090 ? '0.9.0' : v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
+const fromRelease = v0100
+  ? '0.9.2'
+  : v091
+    ? '0.9.0'
+    : v090
+      ? '0.8.1'
+      : v080
+        ? '0.7.3'
+        : v061
+          ? '0.6.0'
+          : '0.5.3';
+const toRelease = v0100
+  ? '0.10.0'
+  : v091
+    ? '0.9.1'
+    : v090
+      ? '0.9.0'
+      : v080
+        ? '0.8.0'
+        : v061
+          ? '0.6.1'
+          : '0.6.0';
 for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
   await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
@@ -192,7 +215,7 @@ try {
   }
   if (currentAudioCache) {
     await page.evaluate(
-      () =>
+      (exercise) =>
         new Promise((resolve, reject) => {
           const open = indexedDB.open('kotoba');
           open.onsuccess = () => {
@@ -206,7 +229,7 @@ try {
                 config: {
                   ...get.result.config,
                   adaptive: false,
-                  exercises: ['ja-en-type'],
+                  exercises: [exercise],
                   count: 10,
                 },
               });
@@ -217,6 +240,7 @@ try {
             tx.onerror = () => reject(tx.error);
           };
         }),
+      v0100 ? 'en-ja-type' : 'ja-en-type',
     );
     await page.reload();
   }
@@ -349,6 +373,7 @@ try {
   assert.equal(before.words.length, v091 ? 65 : 60);
   assert.equal(before.attempts.length, 1);
   assert.equal(before.sessions[0].status, 'active');
+  if (v0100) assert.equal(before.sessions[0].questions[0].exercise, 'en-ja-type');
   const credentials = await page.evaluate((key) => localStorage.getItem(key), key);
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const browserCdp = await context.browser().newBrowserCDPSession();
@@ -499,6 +524,7 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
+    if (v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + fromRelease, { exact: true })).toBeVisible();
     version = toRelease;
     await page.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
@@ -514,14 +540,14 @@ try {
     // after the actual new worker finishes so its update button targets that worker.
     await page.reload();
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
-    if (v091) await page.getByRole('button', { name: 'Application', exact: true }).click();
+    if (v091 || v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
-    if (v080 || v090 || v091)
+    if (v080 || v090 || v091 || v0100)
       await page.getByRole('button', { name: 'Audio', exact: true }).click();
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
-    if (v091) await page.getByRole('button', { name: 'Application', exact: true }).click();
+    if (v091 || v0100) await page.getByRole('button', { name: 'Application', exact: true }).click();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
@@ -546,6 +572,15 @@ try {
     await checkpoint(
       `v${toRelease} missing-asset startup recovers without resetting upgraded data`,
     );
+  }
+  if (v0100) {
+    await page.goto(url + '#/practice?session=' + before.sessions[0].id);
+    await expect(
+      page.getByRole('heading', { name: 'Japanese recall (typing)', exact: true }),
+    ).toBeVisible();
+    await expect(page.locator('.feedback-incorrect')).toBeVisible();
+    assert.deepEqual(await snapshot(page), before);
+    await checkpoint('The v0.9.2 Japanese typing question and submitted feedback resume unchanged');
   }
   if (v091) {
     const application = url + '#/settings?section=app';
@@ -619,17 +654,19 @@ try {
     );
   }
   await writeFile(
-    v091
-      ? 'artifacts/upgrade/results-v091.json'
-      : v090
-        ? 'artifacts/upgrade/results-v090.json'
-        : v080
-          ? 'artifacts/upgrade/results-v080.json'
-          : v061
-            ? 'artifacts/upgrade/results-v061.json'
-            : releaseOnly
-              ? 'artifacts/upgrade/results-v060.json'
-              : 'artifacts/upgrade/results.json',
+    v0100
+      ? 'artifacts/upgrade/results-v0100.json'
+      : v091
+        ? 'artifacts/upgrade/results-v091.json'
+        : v090
+          ? 'artifacts/upgrade/results-v090.json'
+          : v080
+            ? 'artifacts/upgrade/results-v080.json'
+            : v061
+              ? 'artifacts/upgrade/results-v061.json'
+              : releaseOnly
+                ? 'artifacts/upgrade/results-v060.json'
+                : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

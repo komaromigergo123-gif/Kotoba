@@ -50,13 +50,13 @@ export const createTransport = (expectedOwner: string): Transport => ({
     await checkOwner(expectedOwner);
     const payload =
       pulled?.revision === revision ? snapshotDelta(pulled.snapshot, snapshot) : snapshot;
-    const { data, error } = await cloud.rpc('save_learning_snapshot_v9', {
+    const { data, error } = await cloud.rpc('save_learning_snapshot_v10', {
       expected_revision: revision,
       payload,
     });
     if (error?.code === 'PGRST202' || error?.code === '42883')
       throw new Error(
-        'Apply the Kotoba v0.9.0 Supabase migration before syncing. Local data is preserved.',
+        'Apply the Kotoba v0.10.0 Supabase migration before syncing. Local data is preserved.',
       );
     if (error) throw remoteError(error, 'upload');
     pulled = { revision: Number(data), snapshot };

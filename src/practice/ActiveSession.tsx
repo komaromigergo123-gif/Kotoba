@@ -18,6 +18,8 @@ import { registry } from './exercises';
 import { submitAnswer, advance, finishSession, acceptManually, revealReading } from './engine';
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { assessmentLabels } from '../analytics/metrics';
+import { WordBuilding } from './WordBuilding';
+import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
@@ -33,6 +35,8 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   const q = s.questions[s.index];
   const exercise = registry[q.exercise];
   const [answer, setAnswer] = useState('');
+  const [construction, setConstruction] = useState<{ questionId: string; tiles: number[] }>();
+  const selectedTiles = construction?.questionId === q.id ? construction.tiles : [];
   const [left, setLeft] = useState('');
   const audio = useSessionAudio(s, left);
   const [busy, setBusy] = useState(false);
@@ -79,7 +83,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     s.questions.slice(0, s.index).reduce((n, q) => n + q.targets.length, 0) + s.resolved.length;
   const target = q.targets[0];
   const productionPrompt =
-    q.exercise.startsWith('en-') || (q.exercise === 'mental' && q.recallDirection === 'production');
+    q.exercise === 'word-building' ||
+    q.exercise.startsWith('en-') ||
+    (q.exercise === 'mental' && q.recallDirection === 'production');
   const category: InputCategory | undefined =
     q.exercise === 'en-ja-type'
       ? 'production'
@@ -194,10 +200,36 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     void submit(finalized);
   };
   const available = !busy && !feedback && !editing;
+  const tiles = q.tiles ?? [];
+  const setTiles = (indices: number[]) => setConstruction({ questionId: q.id, tiles: indices });
+  const selectTile = (i: number) => {
+    if (available && !selectedTiles.includes(i)) setTiles([...selectedTiles, i]);
+  };
+  const submitConstruction = () => {
+    if (available && selectedTiles.length) void submit(selectedTiles.map((i) => tiles[i]).join(''));
+  };
   useShortcuts(
     {
       next: feedback && !busy ? () => void next() : undefined,
-      submit: available && exercise.render === 'typing' ? submitTyped : undefined,
+      submit: !available
+        ? undefined
+        : exercise.render === 'typing'
+          ? submitTyped
+          : exercise.render === 'word-building'
+            ? submitConstruction
+            : undefined,
+      removeTile:
+        available && exercise.render === 'word-building' && selectedTiles.length
+          ? () => setTiles(selectedTiles.slice(0, -1))
+          : undefined,
+      ...Object.fromEntries(
+        wordTileActions.map((action, i) => [
+          action,
+          available && exercise.render === 'word-building' && i < tiles.length
+            ? () => selectTile(i)
+            : undefined,
+        ]),
+      ),
       reveal:
         available && !mentalRevealed && !assessment && !deferred
           ? exercise.render === 'mental'
@@ -291,10 +323,12 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
     <div className="practice-active">
       <div className="practice-top">
         <div>
-          <span className="eyebrow">
-            {skillLabels[q.skill].toUpperCase()}{' '}
-            {s.config.mode === 'assessment' ? 'ASSESSMENT' : 'PRACTICE'}
-          </span>
+          {exercise.render !== 'word-building' && (
+            <span className="eyebrow">
+              {skillLabels[q.skill].toUpperCase()}{' '}
+              {s.config.mode === 'assessment' ? 'ASSESSMENT' : 'PRACTICE'}
+            </span>
+          )}
           <h2>{exercise.name}</h2>
         </div>
       </div>
@@ -516,6 +550,18 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   )
                 }
               />
+            ) : exercise.render === 'word-building' ? (
+              !feedback && (
+                <WordBuilding
+                  tiles={tiles}
+                  selected={selectedTiles}
+                  disabled={busy}
+                  onSelect={selectTile}
+                  onRemove={(index) => setTiles(selectedTiles.filter((i) => i !== index))}
+                  onClear={() => setTiles([])}
+                  onCheck={submitConstruction}
+                />
+              )
             ) : exercise.render === 'choice' ? (
               <div className="answer-options">
                 {q.choices.map((c) => (
@@ -603,7 +649,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             )}
           </div>
         )}
-        {productionPrompt && !!q.equivalents?.length && !feedback && (
+        {productionPrompt && !!q.equivalents?.length && !feedback && !assessment && !deferred && (
           <p className="muted">
             This meaning also names other entries. Stored alternatives are accepted; they do not
             verify the selected target.
@@ -649,6 +695,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
                   submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
                   wordAudio={
                     q.exercise === 'en-ja-type' ||
+                    q.exercise === 'word-building' ||
                     (q.exercise === 'mental' && productionPrompt) ||
                     q.exercise === 'reading' ||
                     ['sentence-completion', 'sentence-choice', 'context-meaning'].includes(

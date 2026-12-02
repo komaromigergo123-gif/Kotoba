@@ -119,7 +119,7 @@ describe('pack preparation', () => {
     const kana = { ...word, japanese: 'ねこ', reading: 'ねこ' };
     expect(packPreparation([kana], []).entries[0].remaining).toEqual([
       'ja-en-type',
-      'en-ja-type',
+      'word-building',
       'mental',
     ]);
     const homograph = {
@@ -314,4 +314,80 @@ it('distinguishes edited contents while ignoring pack word order', () => {
   expect(packContents(words)).not.toBe(
     packContents([{ ...word, meanings: ['Changed'] }, ...words.slice(1)]),
   );
+});
+
+it('credits earlier typing toward the replacement without merging the performance evidence', () => {
+  const historical = success('en-ja-type', { sessionId: 'earlier' });
+  const building = success('word-building', { sessionId: 'current' });
+  expect(packPreparation(words, [historical]).entries[0]).toEqual(
+    packPreparation(words, [building]).entries[0],
+  );
+  expect(packPreparation(words, [historical, building]).entries[0]).toEqual(
+    packPreparation(words, [historical]).entries[0],
+  );
+  const misses = [0, 1].map((i) =>
+    attempt(
+      {
+        exercise: 'en-ja-type',
+        skill: 'production',
+        result: 'incorrect',
+      },
+      i,
+    ),
+  );
+  const results = [
+    ...misses,
+    ...[2, 3, 4].map((i) =>
+      attempt(
+        {
+          exercise: 'word-building',
+          skill: 'construction',
+          sessionId: 'build-' + i,
+        },
+        i,
+      ),
+    ),
+  ];
+  const metrics = wordMetrics(results);
+  expect(metrics.profiles.production.accuracy).toBe(0);
+  expect(metrics.profiles.construction.accuracy).toBe(1);
+  expect(metrics.weakSkills.production).toBe(true);
+  expect(metrics.weak).toBe(true);
+  expect(metrics.recoveryStartedAt).toBeUndefined();
+});
+
+it('attributes progress only to current session evidence under the same eligibility', () => {
+  const [, zero, untouched] = words;
+  const sessionId = 'result';
+  const base = [
+    attempt({ exercise: 'reading', vocabularyId: word.id, sessionId: 'synced' }, 1),
+    attempt(
+      { exercise: 'matching', vocabularyId: untouched.id, preparationSupport: true, sessionId },
+      2,
+    ),
+  ];
+  const first = attempt({ vocabularyId: word.id, sessionId }, 3);
+  const failure = attempt({ vocabularyId: zero.id, sessionId, result: 'incorrect' }, 4);
+  const retry = attempt({ vocabularyId: zero.id, sessionId, phase: 'corrective' }, 5);
+  const repeat = attempt({ vocabularyId: word.id, sessionId }, 6);
+  const result = packPreparation(
+    words,
+    [...base, first, failure, retry, repeat],
+    [example],
+    sessionId,
+  );
+  expect(result.wordProgress.map(({ word, change }) => [word.id, change])).toEqual([
+    [word.id, Math.round(100 / packExercises.length)],
+    [zero.id, 0],
+  ]);
+  expect(result.wordProgress[0].percent).toBe(result.entries[0].percent);
+  expect(
+    packPreparation(words, [...base, failure, retry], [example], sessionId).wordProgress.map(
+      ({ word }) => word.id,
+    ),
+  ).toEqual([zero.id]);
+  expect(
+    packPreparation(words, [...base, first, failure], [example], sessionId).wordProgress,
+  ).toEqual(result.wordProgress);
+  expect(result.entries.find((entry) => entry.word.id === untouched.id)?.percent).toBe(0);
 });

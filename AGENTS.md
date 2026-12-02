@@ -4,7 +4,7 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 
 ## Product invariants
 
-- Prioritize active retrieval, useful corrective feedback, authored context, weak-skill practice and minimal interaction overhead. Kotoba is not a minigame collection or gamification platform.
+- Prioritize vocabulary recognition, comprehension and recall that directly facilitate Japanese immersion. Use active retrieval, useful corrective feedback, authored context, weak-skill practice and minimal interaction overhead. Kotoba is not a minigame collection or gamification platform.
 - Guided pack learning is the primary acquisition workflow: stable small groups (default 10; optional 5/15), hidden-answer discovery, retrieval practice, a short optional recall check and honest group results. Continue voluntarily without a passing score; ordinary custom practice always remains available.
 - Keep guided progress pack-specific and resumable while vocabulary identities, familiarity and attempts remain globally shared. Use existing evidence to avoid redundant discovery. Never target or use distractors/equivalents from unintroduced future groups. A small evidence-based share of earlier vocabulary is optional, never scheduled.
 - Discovery ratings after revealing are editable familiarity, not retrieval attempts. Collection coverage and workflow completion never imply mastery or retention. Preserve active group ordering when preferences or pack membership change; reconcile archive/restore/removal/deletion without losing historical evidence. Full backups must retain interrupted guided journeys.
@@ -33,7 +33,7 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 - Assessments use the shared session engine, distinct vocabulary, no corrective repetition, and no hints or reveals before submission. Deferred feedback must not leak answers or correctness through rendering.
 - No fuzzy/substring English acceptance. Japanese kana folding is policy-controlled. Preserve IME composition safety. Distractors and matching pairs must be unambiguous.
 - Submitted attempts and session progress must save atomically. Prevent duplicate submissions and preserve interrupted sessions. A matching target counts as one planned question; retries count as attempts. Never emit a one-pair matching round.
-- Sentence segmentation, blanks, accepted answers, and tiles must be explicit, never inferred using unreliable Japanese heuristics.
+- Sentence segmentation, blanks and accepted answers must be authored explicitly. Word building generates character tiles from authored vocabulary forms and eligible distractors.
 - Sentence targets, surface forms, context meanings, blank answers and optional distractors are authored. Resolve every imported sentence reference through duplicate-resolution ID mappings transactionally. Keep v0.1 backups readable.
 - Confirm destructive actions. Support separate archive/restore and explicit permanent vocabulary deletion. Permanent deletion removes library entries and relevant live sentence references, retains immutable attempts/snapshots and declares deleted historical IDs, and ends affected active sessions transactionally. Deleting packs never deletes words. Validate imports/backups before mutation and use transactions to prevent partial changes.
 - Treat imported content as text. Reject XLSX formula cells and keep CSV protection reversible. Preserve Unicode and multi-value round trips.
@@ -153,6 +153,13 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Centralize recent difficulty and recovery. Manual Yes uses a later eligible recovery streak and No stays marked. A legacy manual mark stays persistent. Persist the per-word choice and timestamp in portable data. Dexie v9 is a no-rewrite barrier. Backups read 1–8 and write 8. Deploy `202612020001_skills_v080.sql` before using the v8 synchronization RPC.
 - Inspect relevant files once and reuse findings, code and fixtures. Use parameterized rule tests and a few representative integrated journeys. Remove obsolete assertions and consolidate duplicate behavior without dropping meaningful scoring, learning, audio, compatibility or recovery coverage. Keep benchmarks, exhaustive browser matrices and live-service tests opt-in. Mock outbound synthesis and mute all automated audio.
 - During development run only focused affected checks. At the end run the full maintained unit suite and production build once. Rerun affected checks after failures. For database, synchronization, service worker or startup changes, run the relevant historical upgrade fixture. State which checks used local browser emulation or mocked services and which used actual hardware or live services.
+
+## v0.10.0 Word building and results
+
+- Word building replaces required written-form typing. Character-based word construction is an approved vocabulary exercise. Handwriting, stroke order and general sentence-building games are outside the roadmap.
+- Keep construction evidence separate from unaided recall. Historical typing retains its renderer, evidence and preparation credit. Ordinary incorrect attempts never remove earned preparation. Preserve saved tile arrangements, protected exams and historical scores. Compare official scores within their exam configuration.
+- Per-word progress in pack practice results is experimental and subject to usability feedback. Derive changes by removing the current session’s attempts under identical eligibility. Exclude matching support pairs from independent preparation credit.
+- Dexie 11 protects the new question snapshots without rewriting data. Full backups write format 10 and read formats 1–10. Apply `202612020003_word_building_v0100.sql` before deploying the format-10 synchronization client.
 
 ## Persistent project context
 

@@ -1,3 +1,6 @@
+import { starterWords } from '../src/domain/starter';
+import { characters } from '../src/domain/characters';
+import { packContents } from '../src/progression/policy';
 import { packExercises } from '../src/progression/skills';
 import { test, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
@@ -113,7 +116,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
         vocabularyId: q.targets[0].id,
         questionId: q.id,
         exercise,
-        variant: q.variant,
+        variant: exercise,
         skill: q.skill,
         prompt: q.prompt,
         expected: q.expected,
@@ -125,14 +128,24 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
         timestamp: fixture.words[0].createdAt,
       });
   }
+  fixture.sessions[0].officialExam = {
+    packId: fixture.packs[0].id,
+    contents: packContents(fixture.words),
+  };
   await seedPack(page, fixture);
   await page.goto('/packs');
-  await expect(page.getByRole('button', { name: 'Take final exam', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Take final exam', exact: true }).click();
-  await expect(page.getByLabel('Your answer')).toBeVisible();
+  await expect(page.getByText('Learned', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
+  await expect(page.getByText(/Earlier exam format/)).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
   const exam = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
+  expect(exam.officialExam?.configuration).toBe('word-building-v1');
+  expect(exam.questions.some((q) => q.exercise === 'word-building')).toBe(true);
   expect(new Set(exam.questions.flatMap((q) => q.targets.map((word) => word.id)))).toEqual(
     new Set(fixture.words.map((word) => word.id)),
   );
@@ -148,29 +161,30 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     page.getByText(`0 correct · 0 incorrect · ${count} unanswered`, { exact: true }),
   ).toBeVisible();
   await page.goto('/packs');
-  await expect(page.getByRole('button', { name: 'Take final exam', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Take final exam', exact: true }).click();
-  for (let index = 0; index < count; index++) {
-    await expect(page.getByLabel('Your answer')).toBeVisible();
-    await expect(page.getByLabel('Your answer')).toHaveValue('');
+  await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
+  const retake = (await rows<Session>(page, 'sessions')).find(
+    (session) => session.status === 'active',
+  )!;
+  for (const [index, q] of retake.questions.entries()) {
     await expect(page.locator('.feedback-saved')).toBeHidden();
-    const expected = await page.evaluate(
-      () =>
-        new Promise<string>((resolve) => {
-          const open = indexedDB.open('kotoba');
-          open.onsuccess = () => {
-            const db = open.result;
-            const tx = db.transaction('sessions');
-            const get = tx.objectStore('sessions').getAll();
-            get.onsuccess = () => {
-              const active = get.result.find((s) => s.status === 'active');
-              resolve(active.questions[active.index].expected[0]);
-            };
-            tx.oncomplete = () => db.close();
-          };
-        }),
-    );
-    await page.getByLabel('Your answer').fill(expected);
+    if (q.exercise === 'word-building') {
+      await expect(page.getByLabel('Your answer')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Pronounce word' })).toHaveCount(0);
+      await page.keyboard.press('Alt+r');
+      await expect(page.locator('.feedback')).toHaveCount(0);
+      const tiles = page.locator('.word-building-tiles button');
+      const available = [...q.tiles!];
+      for (const part of characters(q.expected[0])) {
+        const i = available.indexOf(part);
+        await tiles.nth(i).click();
+        available[i] = '';
+      }
+    } else {
+      await expect(page.getByLabel('Your answer')).toHaveValue('');
+      await page.getByLabel('Your answer').fill(q.expected[0]);
+    }
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await expect(page.locator('.feedback-saved')).toBeVisible();
     await page
@@ -180,7 +194,8 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(page.getByText('Pack learned for these contents', { exact: true })).toBeVisible();
   await page.goto('/packs');
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
-  await expect(page.getByText(/Learned · Best 100.0%/)).toBeVisible();
+  await expect(page.getByText('Learned', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Best 100.0%/)).toBeVisible();
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack\/session/);
@@ -310,7 +325,13 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.getByRole('button', { name: 'See results', exact: false }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
-  await expect(page.getByText('Pack preparation', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.results-metrics').getByText('Exam preparation', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
+  await expect(page.locator('.word-progress-row')).toHaveCount(1);
+  await expect(page.locator('.word-progress-row')).toContainText(first.japanese);
+  await expect(page.locator('.word-progress-row .result-correct')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Return to pack' })).toHaveAttribute(
     'href',
     '/packs/synthetic-pack',
@@ -330,4 +351,194 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
   expect(fresh.questions[0].id).not.toBe(
     sessions.find((session) => original.endsWith(session.id))!.questions[0].id,
   );
+});
+
+test('desktop Word building uses shortcuts and keeps session actions above long progress results', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = refinementFixture();
+  const packId = fixture.packs[0].id;
+  fixture.words = starterWords()
+    .slice(0, 13)
+    .map((w) => ({ ...w, packIds: [packId] }));
+  fixture.words[0].manuallyDifficult = true;
+  const current = {
+    ...fixture.words[11],
+    japanese: 'まま',
+    reading: 'まま',
+    meanings: ['As it is'],
+  };
+  fixture.words[11] = current;
+  fixture.attempts = [];
+  const config = {
+    ...defaultConfig,
+    adaptive: false,
+    count: fixture.words.length,
+    packIds: [packId],
+    packActivity: 'practice' as const,
+    exercises: ['word-building' as const],
+    maxRetries: 0,
+  };
+  const id = 'desktop-word-building';
+  const questions = fixture.words.map((word, i) =>
+    registry['word-building'].generate(word, [], seeded(i + 1), config, 1),
+  );
+  for (const q of questions.slice(0, 11))
+    fixture.attempts.push({
+      id: q.id,
+      sessionId: id,
+      vocabularyId: q.targets[0].id,
+      questionId: q.id,
+      exercise: q.exercise,
+      variant: q.exercise,
+      skill: q.skill,
+      prompt: q.prompt,
+      expected: q.expected,
+      answer: q.expected[0],
+      result: q === questions[0] ? 'incorrect' : 'correct',
+      phase: 'initial',
+      hint: false,
+      reveal: false,
+      durationMs: 1,
+      timestamp: fixture.words[0].createdAt,
+    });
+  fixture.sessions = [
+    {
+      id,
+      config,
+      questions,
+      seed: 1,
+      startedAt: fixture.words[0].createdAt,
+      status: 'active',
+      index: 11,
+      resolved: [],
+      hintedQuestionIds: [],
+      planned: questions.length,
+    },
+  ];
+  await seedPack(page, fixture);
+  const url = '/packs/' + packId + '/session?session=' + id;
+  await page.goto(url);
+  const q = questions[11];
+  const tiles = page.locator('.word-building-tiles button');
+  const answer = page.locator('.word-building-answer');
+  const select = (i: number) => page.keyboard.press(String((i + 1) % 10));
+  const indices = q.tiles!.flatMap((tile, i) => (tile === 'ま' ? [i] : []));
+  await expect(page.getByRole('heading', { name: 'Word building', exact: true })).toBeVisible();
+  await expect(tiles).toHaveText(q.tiles!);
+  await expect(page.getByLabel('Your answer')).toHaveCount(0);
+  expect((await tiles.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await select(indices[0]);
+  await expect(answer).toHaveText('ま');
+  await select(indices[0]);
+  await expect(answer).toHaveText('ま');
+  await select(indices[1]);
+  await expect(answer).toHaveText('まま');
+  await page.screenshot({ path: info.outputPath('word-building-desktop.png') });
+  await page.keyboard.press('Backspace');
+  await expect(answer).toHaveText('ま');
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(page).toHaveURL(new RegExp(`/packs/${packId}$`));
+  await page.goto(url);
+  await expect(tiles).toHaveText(q.tiles!);
+  await page.keyboard.press('Alt+r');
+  await expect(page.locator('.feedback-revealed')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Pronounce word' })).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(tiles).toHaveText(q.tiles!);
+  for (const index of indices) await select(index);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  const metrics = page.locator('.results-metrics > div');
+  await expect(metrics).toHaveCount(3);
+  const metricBoxes = await Promise.all([0, 1, 2].map((i) => metrics.nth(i).boundingBox()));
+  expect(metricBoxes.map((box) => box!.y)).toEqual(Array(3).fill(metricBoxes[0]!.y));
+  expect(metricBoxes.map((box) => box!.width)).toEqual(Array(3).fill(metricBoxes[0]!.width));
+
+  const progress = page.locator('.word-progress-row');
+  await expect(progress).toHaveCount(12);
+  await expect(
+    progress.filter({ hasText: fixture.words[0].japanese }).locator('.muted'),
+  ).toHaveText('0%');
+  await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
+  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toBeVisible();
+  const row1 = (await progress.nth(0).boundingBox())!;
+  const row2 = (await progress.nth(1).boundingBox())!;
+  expect(row1.y).toBe(row2.y);
+  expect(row1.x).toBeLessThan(row2.x);
+  await page.screenshot({ path: info.outputPath('word-progress-desktop.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(progress).toHaveCount(12);
+  const narrow1 = (await progress.nth(0).boundingBox())!;
+  const narrow2 = (await progress.nth(1).boundingBox())!;
+  expect(narrow1.x).toBe(narrow2.x);
+  expect(narrow1.y).toBeLessThan(narrow2.y);
+  const actions = (await page.locator('.results-actions').boundingBox())!;
+  expect(actions.y + actions.height).toBeLessThan(narrow1.y);
+  expect(actions.y + actions.height).toBeLessThan(844);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('word-progress-mobile.png') });
+  await page.reload();
+  await expect(progress).toHaveCount(12);
+  await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toBeVisible();
+});
+
+test.describe('touch Word building', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+
+  test('keeps tile geometry stable through selection, removal and clearing', async ({
+    page,
+  }, info) => {
+    const fixture = refinementFixture();
+    const word = {
+      ...fixture.words[0],
+      japanese: 'このままで取り戻す',
+      meanings: ['Recover it as it is'],
+    };
+    fixture.words = [word];
+    fixture.sessions = [];
+    fixture.attempts = [];
+    await seedPack(page, fixture);
+    await page.goto('/practice');
+    await page.getByLabel('Activity').selectOption('specific');
+    await page.getByLabel('Exercise').selectOption('word-building');
+    await page.getByRole('button', { name: 'Start', exact: true }).tap();
+    const tiles = page.locator('.word-building-tiles button');
+    const answer = page.locator('.word-building-answer');
+    const check = page.getByRole('button', { name: 'Check answer', exact: true });
+    const first = tiles.first();
+    await expect(first).toBeVisible();
+    const tileBox = (await first.boundingBox())!;
+    expect(tileBox.height).toBeGreaterThanOrEqual(44);
+    expect(tileBox.width).toBeGreaterThanOrEqual(44);
+    await expect(check).toBeDisabled();
+    const active = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
+    const q = active.questions[0];
+    const available = [...q.tiles!];
+    for (const part of characters(word.japanese)) {
+      const i = available.indexOf(part);
+      await tiles.nth(i).tap();
+      available[i] = '';
+    }
+    await expect(answer).toHaveText(word.japanese);
+    expect((await first.boundingBox())!).toEqual(tileBox);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await expect(page.getByLabel('Your answer')).toHaveCount(0);
+    await page.screenshot({ path: info.outputPath('word-building-mobile.png') });
+    await answer.getByRole('button', { name: 'Remove す' }).tap();
+    await expect(answer).toHaveText(word.japanese.slice(0, -1));
+    await page.getByRole('button', { name: 'Clear answer' }).tap();
+    await expect(answer.getByRole('button')).toHaveCount(0);
+    await expect(check).toBeDisabled();
+    await first.tap();
+    await check.tap();
+    await expect(page.locator('.feedback-incorrect')).toBeVisible();
+  });
 });

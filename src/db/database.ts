@@ -87,6 +87,8 @@ export class KotobaDB extends Dexie {
     this.version(8).stores({});
     this.version(9).stores({});
     this.version(10).stores({ folders: 'id', packs: 'id,name,folderId' });
+    // Older clients cannot render saved word-building questions.
+    this.version(11).stores({});
   }
 }
 export const db = new KotobaDB();

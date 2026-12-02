@@ -1,3 +1,16 @@
+# v0.10.0 Word building and session results — 2026-12-02
+
+- The maintained Vitest suite passed 285 tests. Two opt-in benchmark tests were skipped. Coverage includes grapheme tiles, accepted forms, old typing, preparation attribution, backup round trips and the Supabase format-9 to format-10 transition in PGlite.
+- The production build passed. Silent Chromium journeys exercised Word building shortcuts and touch interactions, reading IME, mixed practice, deferred exams, and save, resume and undo. Desktop and mobile screenshots and geometry checks covered stable tile positions, three desktop metrics in one row, one- and two-column word progress, and session actions above a 12-word list.
+- The installed v0.9.2 PWA upgraded to v0.10.0. Offline reload and missing-asset recovery preserved the interrupted typing question and feedback, guided progress, pending sync, test credentials and cached audio. These checks used isolated Chromium profiles and synthetic data. Physical phones and live Supabase were outside this verification run.
+
+Reproduce the installed upgrade with the historical fixture.
+
+```sh
+node scripts/prepare-pwa-upgrade.mjs --v0100-only
+node scripts/test-pwa-upgrade.mjs --v0100-only
+```
+
 # v0.9.2 focused answer shortcuts — 2026-12-02
 
 - The focused Vitest run passed 39 tests. The maintained suite passed 268 tests with two opt-in benchmarks skipped. The TypeScript, Vite and PWA production build passed with existing nonfatal Zod annotation warnings.

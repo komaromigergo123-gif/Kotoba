@@ -497,6 +497,7 @@ export const backupSchema = z.object({
     z.literal(7),
     z.literal(8),
     z.literal(9),
+    z.literal(10),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -516,7 +517,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 9 as const,
+      version: 10 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),

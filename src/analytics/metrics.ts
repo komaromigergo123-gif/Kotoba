@@ -44,7 +44,11 @@ function difficultyState(sorted: Attempt[]) {
       state.weak = false;
       state.recent = [];
       const start = state.successes.shift()!;
-      if (skill !== 'recognition' && (!recoveryStartedAt || start > recoveryStartedAt))
+      if (
+        skill !== 'recognition' &&
+        skill !== 'construction' &&
+        (!recoveryStartedAt || start > recoveryStartedAt)
+      )
         recoveryStartedAt = start;
     } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
     skills.set(skill, state);
@@ -62,6 +66,7 @@ export const RULES = {
 };
 export type Status = 'Unpracticed' | 'Learning' | 'Struggling' | 'Familiar' | 'Strong';
 export function dimension(a: Attempt): Skill {
+  if (a.exercise === 'word-building') return 'construction';
   if (a.exercise === 'mental') return a.recallDirection ?? 'meaning';
   if (a.skill === 'recall')
     return a.exercise === 'ja-en-type'
@@ -350,6 +355,8 @@ export function wordMetrics(attempts: Attempt[]) {
 }
 export function summarize(attempts: Attempt[]) {
   const objective = objectiveEvidence(attempts);
+  const recall = objective.filter((a) => !['recognition', 'construction'].includes(dimension(a)));
+  const construction = objective.filter((a) => dimension(a) === 'construction');
   const corrective = attempts.filter(
     (a) =>
       a.phase === 'corrective' &&
@@ -385,8 +392,10 @@ export function summarize(attempts: Attempt[]) {
     ).length,
     equivalents: attempts.filter((a) => a.equivalent).length,
     objectiveTotal: objective.length,
-    recallAccuracy: rate(objective.filter((a) => dimension(a) !== 'recognition')),
-    recallTotal: objective.filter((a) => dimension(a) !== 'recognition').length,
+    recallAccuracy: rate(recall),
+    recallTotal: recall.length,
+    constructionAccuracy: rate(construction),
+    constructionTotal: construction.length,
     recognitionAccuracy: rate(objective.filter((a) => dimension(a) === 'recognition')),
     recognitionTotal: objective.filter((a) => dimension(a) === 'recognition').length,
     correctiveTotal: corrective.length,

@@ -297,7 +297,7 @@ describe('content and preferences', () => {
     );
     expect(
       shortcutConflicts({ ...defaultShortcuts, reveal: ['KeyR'], submit: ['KeyR'] }),
-    ).toContain('Submit typed answer / Reveal answer');
+    ).toContain('Check answer / Reveal answer');
     const shortcuts = { reveal: ['KeyQ', 'Shift+KeyQ'], submit: ['Ctrl+Enter'], repeat: ['KeyK'] };
     await db.settings.update('user', { shortcuts });
     await restoreBackup(await createBackup());

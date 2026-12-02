@@ -1,10 +1,12 @@
 import { test, expect, type Page } from './fixtures';
+import { characters } from '../src/domain/characters';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
   defaultPronunciation,
   type Attempt,
   type ExerciseId,
+  type Question,
   type Session,
 } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
@@ -147,6 +149,15 @@ async function seed(
   await page.locator('.question-area').waitFor();
   return session;
 }
+async function answerWordBuilding(page: Page, question: Question) {
+  const available = [...question.tiles!];
+  for (const part of characters(question.expected[0])) {
+    const i = available.indexOf(part);
+    await page.locator('.word-building-tiles button').nth(i).click();
+    available[i] = '';
+  }
+}
+
 async function audioState(page: Page) {
   return page.evaluate(
     () =>
@@ -237,16 +248,22 @@ test('production mental reveal attaches word audio to Japanese feedback, never t
   expect((await audioState(page)).spoken).toEqual([session.questions[0].targets[0].reading]);
   expect(await attempts(page)).toHaveLength(0);
 });
-test('reading, production and completion protect hidden answers; post-answer autoplay never adds assistance', async ({
+test('reading, writing and completion protect hidden answers; post-answer autoplay never adds assistance', async ({
   page,
 }) => {
   await mockSpeech(page);
-  for (const exercise of ['reading', 'en-ja-type', 'sentence-completion'] as const) {
+  for (const exercise of [
+    'reading',
+    'en-ja-type',
+    'word-building',
+    'sentence-completion',
+  ] as const) {
     const s = await seed(page, exercise, {}, true);
     await expect(page.getByRole('button', { name: 'Pronounce word', exact: true })).toHaveCount(0);
     await page.keyboard.press('Alt+p');
     expect((await audioState(page)).spoken).toHaveLength(0);
-    await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
+    if (exercise === 'word-building') await answerWordBuilding(page, s.questions[0]);
+    else await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
     await page.getByRole('button', { name: 'Check answer' }).click();
     await expect(page.locator('.feedback')).toBeVisible();
     await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
@@ -279,18 +296,23 @@ test('deferred assessments cannot play answers through buttons, shortcuts or aut
   page,
 }) => {
   await mockSpeech(page);
-  const s = await seed(page, 'ja-en-type', { mode: 'assessment', feedbackMode: 'deferred' }, true);
+  const s = await seed(
+    page,
+    'word-building',
+    { mode: 'assessment', feedbackMode: 'deferred' },
+    true,
+  );
   await expect(page.locator('.pronunciation-button')).toHaveCount(0);
   await page.keyboard.press('Alt+p');
-  await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
+  await answerWordBuilding(page, s.questions[0]);
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.locator('.feedback')).toContainText('Answer saved');
   await page.keyboard.press('Alt+p');
   expect((await audioState(page)).spoken).toHaveLength(0);
   await expect(page.locator('.pronunciation-button')).toHaveCount(0);
   await page.getByRole('button', { name: /See results/ }).click();
-  await page.getByRole('button', { name: 'Pronounce word', exact: true }).click();
-  expect((await audioState(page)).spoken).toEqual([s.questions[0].targets[0].reading]);
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  expect((await audioState(page)).spoken).toHaveLength(0);
 });
 test('missing and failing speech never prevent practice; settings persist across reload', async ({
   page,

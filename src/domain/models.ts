@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { canBuild, characters } from './characters';
 import { shortcutSchema } from '../practice/shortcutPolicy';
 export const exerciseIds = [
   'matching',
@@ -6,6 +7,7 @@ export const exerciseIds = [
   'en-ja-choice',
   'ja-en-type',
   'en-ja-type',
+  'word-building',
   'reading',
   'mental',
   'context-meaning',
@@ -18,6 +20,7 @@ export const dimensions = [
   'recognition',
   'meaning',
   'production',
+  'construction',
   'reading',
   'understanding',
   'contextual',
@@ -29,6 +32,7 @@ export const skillLabels: Record<Skill, string> = {
   recognition: 'Recognition',
   meaning: 'Meaning recall',
   production: 'Japanese production',
+  construction: 'Word building',
   reading: 'Reading recall',
   understanding: 'Contextual understanding',
   contextual: 'Contextual recall',
@@ -189,7 +193,7 @@ export const defaultConfig: Config = {
   selection: 'mixed',
   count: 12,
   unlimited: false,
-  exercises: ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'en-ja-type', 'reading'],
+  exercises: ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'word-building', 'reading'],
   furigana: false,
   readingDisplay: 'introductions',
   contextualVariant: 'translation',
@@ -206,24 +210,39 @@ export const defaultConfig: Config = {
   mentalDirection: 'meaning',
   mixedNew: 'balanced',
 };
-export const questionSchema = z.object({
-  id: z.string(),
-  exercise: z.enum(exerciseIds),
-  skill: skillSchema,
-  targets: z.array(wordSchema).min(1),
-  prompt: z.string(),
-  expected: strings,
-  choices: z.array(z.object({ id: z.string(), label: z.string(), reading: z.string().optional() })),
-  acceptKana: z.boolean(),
-  example: exampleSchema.optional(),
-  phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
-  contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
-  retryOf: z.string().optional(),
-  equivalents: strings.optional(),
-  otherMeanings: strings.optional(),
-  matchingSupportIds: strings.optional(),
-  recallDirection: z.enum(recallDirections).optional(),
-});
+export const questionSchema = z
+  .object({
+    id: z.string(),
+    exercise: z.enum(exerciseIds),
+    skill: skillSchema,
+    targets: z.array(wordSchema).min(1),
+    prompt: z.string(),
+    expected: strings,
+    choices: z.array(
+      z.object({ id: z.string(), label: z.string(), reading: z.string().optional() }),
+    ),
+    acceptKana: z.boolean(),
+    tiles: z.array(z.string().refine((tile) => characters(tile).length === 1)).optional(),
+    example: exampleSchema.optional(),
+    phase: z.enum(['initial', 'corrective', 'introduction', 'followup']).optional(),
+    contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
+    retryOf: z.string().optional(),
+    equivalents: strings.optional(),
+    otherMeanings: strings.optional(),
+    matchingSupportIds: strings.optional(),
+    recallDirection: z.enum(recallDirections).optional(),
+  })
+  .refine(
+    (q) =>
+      q.exercise !== 'word-building' ||
+      (q.skill === 'construction' &&
+        q.targets.length === 1 &&
+        q.choices.length === 0 &&
+        !!q.tiles &&
+        q.expected.length > 0 &&
+        q.expected.every((answer) => canBuild(q.tiles!, japanese(answer)))),
+    'Word building needs a buildable answer and a valid tile arrangement.',
+  );
 export type Question = z.infer<typeof questionSchema>;
 export const attemptSchema = z.object({
   id: z.string(),
@@ -274,7 +293,13 @@ export const sessionSchema = z.object({
       phase: z.enum(['practice', 'check', 'difficult']),
     })
     .optional(),
-  officialExam: z.object({ packId: z.string(), contents: z.string() }).optional(),
+  officialExam: z
+    .object({
+      packId: z.string(),
+      contents: z.string(),
+      configuration: z.literal('word-building-v1').optional(),
+    })
+    .optional(),
   config: configSchema,
   seed: z.number(),
   startedAt: z.iso.datetime(),

@@ -38,7 +38,10 @@ export function encountered(word: Word, attempts: Attempt[], sharedIntroductions
         (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
     ) ||
     attempts.filter(
-      (a) => eligibleIndependent(a) && a.result === 'correct' && dimension(a) !== 'recognition',
+      (a) =>
+        eligibleIndependent(a) &&
+        a.result === 'correct' &&
+        !['recognition', 'construction'].includes(dimension(a)),
     ).length >= 2
   );
 }
@@ -86,7 +89,7 @@ export function guidedConfig(
     wordIds: ids,
     selection: 'random',
     count: Math.max(1, ids.length),
-    exercises: ['ja-en-type', 'en-ja-type', 'reading'],
+    exercises: ['ja-en-type', 'word-building', 'reading'],
     unlimited: false,
     furigana: false,
     readingDisplay: 'hidden',
@@ -169,11 +172,12 @@ export function planGuidedQuestions(
     for (const word of targets) {
       const recall =
         preferences.objective === 'production'
-          ? (['en-ja-type'] as const)
+          ? (['word-building'] as const)
           : preferences.objective === 'comprehension'
             ? (['ja-en-type', 'reading'] as const)
-            : (['ja-en-type', 'en-ja-type', 'reading'] as const);
-      const ids = recall.filter((id) => registry[id].eligible(word, pool));
+            : (['ja-en-type', 'word-building', 'reading'] as const);
+      const eligible = recall.filter((id) => registry[id].eligible(word, pool));
+      const ids = eligible.length ? eligible : (['ja-en-type'] as const);
       const chosen =
         scaffold && registry['ja-en-choice'].eligible(word, pool)
           ? 'ja-en-choice'
@@ -183,11 +187,11 @@ export function planGuidedQuestions(
         (preferences.retrieval === 'mental' || (preferences.retrieval === 'mixed' && rng() < 0.5));
       preferredExercises[word.id] = mental ? 'mental' : chosen;
       preferredRecallDirections[word.id] =
-        chosen === 'en-ja-type' ? 'production' : chosen === 'reading' ? 'reading' : 'meaning';
+        chosen === 'word-building' ? 'production' : chosen === 'reading' ? 'reading' : 'meaning';
     }
     const batch: Config = {
       ...config,
-      exercises: ['ja-en-choice', 'ja-en-type', 'en-ja-type', 'reading', 'mental'],
+      exercises: ['ja-en-choice', 'ja-en-type', 'word-building', 'reading', 'mental'],
       count: targets.length,
       preferredExercises,
       preferredRecallDirections,
@@ -197,6 +201,7 @@ export function planGuidedQuestions(
         attempts: poolAttempts,
         examples: poolExamples,
         answerWords: [...current, ...previous],
+        tileWords: [...current, ...previous],
         targetIds: targets.map((w) => w.id),
       }),
     );

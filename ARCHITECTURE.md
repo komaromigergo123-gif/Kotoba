@@ -313,3 +313,14 @@ Dexie v10 adds `folders` and indexes the optional pack `folderId`. Folder remova
 A word retains its stable ID and canonical `meanings` list. Optional meaning details hold accepted English answers and a stable reference for examples. Older same-form rows remain independent historical identities. Context-free written prompts use all applicable stored answers in the question snapshot, while contextual recall uses the referenced meaning. The engine rotates meanings by prior contextual attempts and scheduled questions. Progression still aggregates evidence at the word and skill level.
 
 The native transfer format is separate from backups. Pack imports classify candidates across the whole library and recheck them inside the write transaction.
+
+
+## v0.10.0 Word building and session results
+
+Word building has a separate exercise ID and evidence dimension, `word-building` and `construction`. Every question saves its shuffled grapheme tiles in the ordinary question snapshot. Generation includes the required multiplicities for the target and authored alternatives. It prefers visually related kanji and eligible learned vocabulary, then fills from local character lists. Guided use restricts the source pool to introduced words. The check validates both the tile multiset and the accepted written answer. English meaning disambiguation and equivalent-answer handling use the vocabulary exercise rules. Protected exams defer feedback and disable reads, pronunciation, reveals and undo.
+
+New configurations map the legacy written-form typing ID to Word building. The historical registry entry still renders and evaluates saved typing questions. The preparation policy credits eligible initial typing or Word building success toward the same requirement. Attempts keep their original IDs and skill evidence. Word building can establish or recover its own automatic difficulty, while manual recovery and unaided recall continue to use their existing evidence rules. Final pack exams save the current configuration identifier. Earlier scores stay in history and retain pack unlock and learned status for matching contents.
+
+Word progress in pack results uses the same eligibility context, attempts and requirements as the pack bar. For each non-support target with recorded session evidence and a current pack preparation value, it evaluates the full evidence and then evaluates that evidence with the session removed. Undo and synchronization therefore use the same live policy. Word changes are rounded to whole percentage points.
+
+Dexie 11 adds a compatibility barrier without rewriting rows. Backup format 10 accepts formats 1–10. Supabase uses `save_learning_snapshot_v10` and protects accounts that have written format 10 from legacy RPCs. The version bump preserves content fingerprints when the library is unchanged. Deployment steps are in [SETUP.md](SETUP.md#upgrading-to-v0100).

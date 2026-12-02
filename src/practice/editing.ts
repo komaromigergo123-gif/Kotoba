@@ -4,6 +4,7 @@ import { registry, seeded } from './exercises';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
 import { exerciseEligible } from './engine';
+import { eligibleTileWords } from './wordBuilding';
 
 /** Only unanswered future snapshots can change. Submitted/revealed prompts stay immutable. */
 export async function refreshFutureQuestions() {
@@ -11,7 +12,11 @@ export async function refreshFutureQuestions() {
     const words = (await db.words.toArray()).filter((w) => !w.archived);
     const byId = new Map(words.map((w) => [w.id, w]));
     const examples = await db.examples.toArray();
-    for (const s of await db.sessions.where('status').equals('active').toArray()) {
+    const sessions = await db.sessions.where('status').equals('active').toArray();
+    const practiced = new Set(
+      sessions.length ? (await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String) : [],
+    );
+    for (const s of sessions) {
       if (protectedAnswers(s.config)) continue;
       const pool = s.guided
         ? words.filter((w) =>
@@ -20,11 +25,15 @@ export async function refreshFutureQuestions() {
             ),
           )
         : words;
+      const tileWords = s.guided ? pool : eligibleTileWords(pool, practiced);
       const questions = s.questions.flatMap((q, i) => {
         if (
           i < s.index ||
           (i === s.index &&
-            (s.feedback || s.mentalRevealedIds?.includes(q.id) || s.resolved.length))
+            (q.exercise === 'word-building' ||
+              s.feedback ||
+              s.mentalRevealedIds?.includes(q.id) ||
+              s.resolved.length))
         )
           return [q];
         const target = byId.get(q.targets[0].id);
@@ -67,12 +76,19 @@ export async function refreshFutureQuestions() {
         if (!id) return [];
         const replacement = registry[id].generate(
           target,
-          pool,
+          id === 'word-building' ? tileWords : pool,
           seeded(s.seed + i),
           config,
           1,
           authored,
+          pool,
         );
+        if (
+          id === 'word-building' &&
+          q.tiles &&
+          JSON.stringify(replacement.expected) === JSON.stringify(q.expected)
+        )
+          replacement.tiles = q.tiles;
         return [
           {
             ...replacement,

@@ -15,6 +15,12 @@ export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
       <p>
         Independent recall: {percent(m.recallAccuracy)} · {m.recallTotal} eligible initial answers
       </p>
+      {m.constructionTotal > 0 && (
+        <p>
+          Word building accuracy {percent(m.constructionAccuracy)} · {m.constructionTotal} checked
+          answers
+        </p>
+      )}
       <p>
         Recognition: {percent(m.recognitionAccuracy)} · {m.recognitionTotal} eligible initial
         answers

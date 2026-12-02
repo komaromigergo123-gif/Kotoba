@@ -8,6 +8,7 @@ import {
   packPracticeConfig,
   packPreparation,
   preparationConfig,
+  WORD_BUILDING_EXAM,
 } from '../progression/policy';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
@@ -19,7 +20,8 @@ import { Play, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty, ActionDialog } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
-import { exercises, registry } from '../practice/exercises';
+import { WordProgress } from '../progression/WordProgress';
+import { currentExercises, exercises, registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize, outcomeLabel } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
@@ -32,14 +34,16 @@ export function PracticePage() {
   const location = useLocation();
   const [params] = useSearchParams();
   const [config, setConfig] = useState<Config>(() =>
-    params.get('pack')
-      ? {
-          ...settings.config,
-          packIds: [params.get('pack')!],
-          wordIds: undefined,
-          weakSkill: undefined,
-        }
-      : settings.config,
+    currentExercises(
+      params.get('pack')
+        ? {
+            ...settings.config,
+            packIds: [params.get('pack')!],
+            wordIds: undefined,
+            weakSkill: undefined,
+          }
+        : settings.config,
+    ),
   );
   const [activity, setActivity] = useState('mixed');
   const [busy, setBusy] = useState(false);
@@ -90,7 +94,11 @@ export function PracticePage() {
     const packId = packSessionId(session);
     const pack = packs.find((p) => p.id === packId);
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
-    const preparation = pack ? packPreparation(members, attempts, examples) : undefined;
+    const packPractice =
+      members.length && (!session.config.mode || session.config.mode === 'practice');
+    const preparation = packPractice
+      ? packPreparation(members, attempts, examples, session.id)
+      : undefined;
     const difficultConfig: Config = pack
       ? packPracticeConfig(settings.config, pack.id, true)
       : {
@@ -106,7 +114,7 @@ export function PracticePage() {
         };
     const next =
       pack && (session.config.preparation || session.config.packActivity === 'practice')
-        ? packExamUnlocked(pack.id, members, attempts, sessions, true, preparation!.ready)
+        ? packExamUnlocked(pack.id, members, attempts, sessions, true, preparation?.ready ?? 0)
           ? packPracticeConfig(settings.config, pack.id, false)
           : preparationConfig(settings.config, pack.id, members, attempts, examples)
         : session.config;
@@ -126,7 +134,7 @@ export function PracticePage() {
         key={session.id}
         session={session}
         attempts={attempts.filter((a) => a.sessionId === session.id)}
-        preparation={preparation?.percent}
+        preparation={preparation}
         back={back}
         canRestart={
           !interrupted &&
@@ -228,7 +236,7 @@ export function PracticePage() {
                         exercises:
                           activity === 'specific'
                             ? [config.exercises[0]]
-                            : ['ja-en-type', 'en-ja-type', 'ja-en-choice', 'reading'],
+                            : ['ja-en-type', 'word-building', 'ja-en-choice', 'reading'],
                       },
                 ),
               )
@@ -253,7 +261,7 @@ function Results({
 }: {
   session: Session;
   attempts: Attempt[];
-  preparation?: number;
+  preparation?: ReturnType<typeof packPreparation>;
   back: string;
   canRestart: boolean;
   onNew: () => Promise<unknown>;
@@ -282,6 +290,9 @@ function Results({
       {result ? (
         <section className="panel">
           <h2>{session.officialExam ? 'Final pack exam' : 'Exam'}</h2>
+          {session.officialExam && session.officialExam.configuration !== WORD_BUILDING_EXAM && (
+            <p className="muted">Earlier exam format</p>
+          )}
           <strong>
             {m.objectiveTotal || session.officialExam
               ? `${result.score.toFixed(1)}% · Grade ${result.grade}`
@@ -304,7 +315,7 @@ function Results({
       ) : (
         <div className="metrics-grid results-metrics">
           <div>
-            <span>Independent accuracy</span>
+            <span>Accuracy</span>
             <strong>{m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}</strong>
           </div>
           <div>
@@ -318,8 +329,8 @@ function Results({
           </div>
           {preparation !== undefined && (
             <div>
-              <span>Pack preparation</span>
-              <strong>{Math.round(preparation)}%</strong>
+              <span>Exam preparation</span>
+              <strong>{Math.round(preparation.percent)}%</strong>
             </div>
           )}
         </div>
@@ -341,6 +352,7 @@ function Results({
         </Link>
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
+      {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}
       {session.config.mode === 'assessment' && (
         <AssessmentComparison session={session} attempts={attempts} />
       )}

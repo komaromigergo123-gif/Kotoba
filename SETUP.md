@@ -1,6 +1,6 @@
-﻿# Kotoba v0.5.0 setup
+# Kotoba setup
 
-For v0.9.0 synchronization, apply the latest SQL migration before the updated client writes to the existing Supabase project. Follow the [v0.9.0 upgrade steps](#upgrading-synchronization-to-v090). Local-only installations update in place.
+For v0.10.0 synchronization, apply the latest SQL migration before deploying the updated client. Follow the [v0.10.0 upgrade steps](#upgrading-to-v0100). Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 
@@ -58,7 +58,7 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 - Independent offline changes produce a conflict. Both complete snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library. No unsafe field-wise merge is guessed. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
 - Sync requires Web Locks (current Chrome/Safari). It runs while the application is open, not as guaranteed iOS/Android background work. Network or expired-login failures retain local changes. An offline device remains usable with its connected local library; reauthenticate online if required.
 - Logout requires synchronized data and confirmation, then clears the connected local library, device handles, recovery copies and audio cache. A library not yet connected remains local. Account switching never silently uploads a previous library. Download backups before clearing browser storage.
-- Full backups validate formats 1–6 and write format 6, including manual difficulty. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
+- Full backups validate formats 1–10 and write format 10. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
 - The client caps compact snapshots at 48 MiB; PostgreSQL caps expanded JSON at 64 MiB. Oversized data fails visibly without replacing local data. Existing full-backup imports cap files at 50 MiB. A synthetic complete 5,000-word/50,000-attempt snapshot measured 46,388,457 bytes; content length varies. Supabase's 1,000-row default response cap does not truncate the single private snapshot row. Actual project API/time/egress limits must be checked after configuration; no live-capacity claim is made.
 - Neural audio is generated on demand, cached on this device (10,000 recordings / 500 MiB LRU), then played from cache offline. Authored primary readings are spoken for isolated words; sentences remain intact. No pitch-accent guarantee is made. Autoplay can be blocked by mobile browser policy; tap the speaker. Local fallback uses only available local Japanese voices.
 - Apply application updates from **Settings → Application → Apply available update**. Submitted progress and pending synchronization stay in IndexedDB. Finish any unsubmitted answer before accepting a reload.
@@ -90,3 +90,13 @@ Back up existing devices in Settings → Data & backups. For hosted synchronizat
 ## Updating to v0.9.1
 
 This release uses the v0.9.0 database and synchronization contracts. Open Settings → Application to check for or apply updates. On v0.9.0, use Settings → Appearance for the initial upgrade if needed.
+
+
+## Upgrading to v0.10.0
+
+1. Download a full backup from Settings → Data & backups on each device with pending changes. Save and exit any active session.
+2. For hosted synchronization, open the existing Supabase project. After `202612020002_packs_v090.sql`, run the full [v0.10.0 migration](supabase/migrations/202612020003_word_building_v0100.sql) in the SQL Editor. Alternatively, if the existing project is linked and its migration history is tracked by the CLI, run `npx supabase db push` from the repository root. The migration adds the format-10 writer and prevents older clients from overwriting a format-10 snapshot. Existing snapshots are upgraded on their next write.
+3. For GitHub Pages, merge the release commit into `main` after applying the SQL migration. A push to `main` starts the Deploy Kotoba workflow. Retain the existing public configuration variables and wait for the Pages deployment to succeed. Desktop installations can pull the release, run `npm ci` and `npm run build`, then launch with the same Chrome profile at `http://127.0.0.1:4173`.
+4. Update every syncing device before resuming synchronization. In the installed PWA, use Settings → Application → Apply available update, verify v0.10.0, and run Sync now if a retry is needed. Resume an interrupted session from its usual entry point.
+
+Local-only installations can skip Supabase. IndexedDB opens at version 11 without rewriting existing records. Backups written by v0.10.0 use format 10. The pronunciation Edge Function uses the existing deployment and settings.

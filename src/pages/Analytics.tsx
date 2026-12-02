@@ -89,6 +89,11 @@ export function StatisticsPage() {
         packIds: packId ? [packId] : [],
         selection: skill ? 'random' : 'weak',
         weakSkill: skill,
+        ...(skill === 'production'
+          ? { exercises: ['mental'], mentalDirection: 'production', adaptive: false }
+          : skill === 'construction'
+            ? { exercises: ['word-building'], adaptive: false }
+            : {}),
       });
       navigate('/practice');
     });
@@ -167,7 +172,7 @@ export function StatisticsPage() {
             <progress
               max={1}
               value={m.accuracy ?? 0}
-              aria-label={`${skillLabels[skill]} independent accuracy`}
+              aria-label={`${skillLabels[skill]} accuracy`}
             />
             <p>
               {m.correct} / {m.objectiveTotal} independent initial checks
@@ -182,7 +187,7 @@ export function StatisticsPage() {
               <p>
                 Assisted checked: {percent(m.assistedRate)} ({m.assistedChecked}). Corrective
                 checked: {percent(m.correctiveRate)} ({m.correctiveTotal}). These do not enter
-                independent accuracy.
+                accuracy.
               </p>
             </ActionDialog>
             {weakSkills.some((s) => s.skill === skill) && (

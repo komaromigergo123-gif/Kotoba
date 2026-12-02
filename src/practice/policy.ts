@@ -1,7 +1,7 @@
 import { difficulty } from '../analytics/metrics';
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
 import { dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
-import { registry, seeded, type Random } from './exercises';
+import { currentExercises, registry, seeded, type Random } from './exercises';
 
 // Engineering hypotheses, not an optimized or validated memory model.
 export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
@@ -11,6 +11,7 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     reading: 4,
     understanding: 4,
     production: 0,
+    construction: 0,
     contextual: 0,
     recall: 0,
     context: 0,
@@ -21,6 +22,7 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     reading: 3,
     understanding: 0.5,
     production: 8,
+    construction: 8,
     contextual: 5,
     recall: 0,
     context: 0,
@@ -31,12 +33,15 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     reading: 3,
     understanding: 3,
     production: 5,
+    construction: 5,
     contextual: 3,
     recall: 0,
     context: 0,
   },
 };
-export function permittedExercises(config: Config): ExerciseId[] {
+export function permittedExercises(config: Config, savedTyping = false): ExerciseId[] {
+  if (!savedTyping) config = currentExercises(config);
+  if (config.adaptive && config.weakSkill === 'production' && !savedTyping) return ['mental'];
   const ids: ExerciseId[] =
     config.preparation || !config.adaptive || (config.mode && config.mode !== 'practice')
       ? config.exercises
@@ -44,7 +49,7 @@ export function permittedExercises(config: Config): ExerciseId[] {
           'introduction',
           'ja-en-choice',
           'ja-en-type',
-          'en-ja-type',
+          savedTyping ? 'en-ja-type' : 'word-building',
           'reading',
           'context-meaning',
           'sentence-completion',

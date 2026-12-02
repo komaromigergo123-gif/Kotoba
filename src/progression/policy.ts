@@ -12,7 +12,12 @@ import { assessmentPreset } from '../practice/assessmentPolicy';
 import { weightedPreparation } from './weights';
 import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
 
-export function packPreparation(words: Word[], attempts: Attempt[], examples: Example[] = []) {
+export function packPreparation(
+  words: Word[],
+  attempts: Attempt[],
+  examples: Example[] = [],
+  sessionId?: string,
+) {
   const grouped = groupAttempts(attempts);
   const authored = new Map<string, Example[]>();
   for (const example of examples) {
@@ -23,12 +28,41 @@ export function packPreparation(words: Word[], attempts: Attempt[], examples: Ex
     authored.set(id, entries);
   }
   const eligible = packExerciseEligibility(words, false);
-  const entries = words.map((word) => ({
-    word,
-    ...preparationSkills(word, grouped.get(word.id) ?? [], authored.get(word.id) ?? [], eligible),
-  }));
+  const entries = words.map((word) => {
+    const evidence = grouped.get(word.id) ?? [];
+    const examples = authored.get(word.id) ?? [];
+    const progress = preparationSkills(word, evidence, examples, eligible);
+    return { word, ...progress };
+  });
+  const byId = sessionId ? new Map(entries.map((entry) => [entry.word.id, entry])) : undefined;
+  const practiced = new Set(
+    sessionId
+      ? attempts
+          .filter((a) => a.sessionId === sessionId && !a.preparationSupport)
+          .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
+          .map((a) => a.vocabularyId)
+      : [],
+  );
+  const wordProgress = [...practiced].flatMap((id) => {
+    const entry = byId?.get(id);
+    if (!entry || !entry.applicable) return [];
+    const before = preparationSkills(
+      entry.word,
+      (grouped.get(id) ?? []).filter((a) => a.sessionId !== sessionId),
+      authored.get(id) ?? [],
+      eligible,
+    );
+    return [
+      {
+        word: entry.word,
+        percent: entry.percent,
+        change: Math.round(entry.percent - before.percent),
+      },
+    ];
+  });
   return {
     entries,
+    wordProgress,
     percent: entries.length
       ? entries.reduce((sum, entry) => sum + entry.percent, 0) / entries.length
       : 0,
@@ -137,6 +171,8 @@ export function packContents(words: Word[]) {
       ]),
   );
 }
+export const WORD_BUILDING_EXAM = 'word-building-v1';
+
 export function finalExamConfig(base: Config, packId: string, words: Word[]): Config {
   return {
     ...assessmentPreset(base, 'balanced'),
@@ -145,7 +181,7 @@ export function finalExamConfig(base: Config, packId: string, words: Word[]): Co
     packIds: [packId],
     wordIds: words.map((w) => w.id),
     count: words.length,
-    exercises: ['ja-en-type', 'en-ja-type'],
+    exercises: ['ja-en-type', 'word-building'],
     retrieval: 'typed',
     preferredExercises: undefined,
     weakSkill: undefined,

@@ -23,6 +23,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/202611300001_progression_v070.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020001_skills_v080.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020002_packs_v090.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/202612020003_word_building_v0100.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -266,5 +267,45 @@ it('upgrades a v8 snapshot with folders and meanings, and rejects every old writ
     folders: [],
     packs: [{ id: 'p' }],
     words: [word],
+  });
+});
+
+it('upgrades a v9 snapshot by delta and protects saved tiles from older writers', async () => {
+  await asUser(other);
+  const old = await pg.query<{ revision: number }>(
+    'select revision from public.learning_snapshots',
+  );
+  const revision = Number(old.rows[0]?.revision ?? 0);
+  const historical = { id: 'legacy', questions: [{ exercise: 'en-ja-type' }] };
+  const current = {
+    id: 'tiles',
+    questions: [{ exercise: 'word-building', tiles: ['羽', '択', '選'] }],
+  };
+  const snapshot = { format: 'kotoba', version: 9, sessions: [historical], folders: [] };
+  await pg.query('select public.save_learning_snapshot_v9($1,$2::jsonb)', [
+    revision,
+    JSON.stringify(snapshot),
+  ]);
+  const delta = { format: 'kotoba-delta', tables: { sessions: { upsert: [current], remove: [] } } };
+  await pg.query('select public.save_learning_snapshot_v10($1,$2::jsonb)', [
+    revision + 1,
+    JSON.stringify(delta),
+  ]);
+  for (const [rpc, payload] of [
+    ['save_learning_snapshot_v9', delta],
+    ['save_learning_snapshot_v9', snapshot],
+    ['save_learning_snapshot_v8', { ...snapshot, version: 8 }],
+  ] as const)
+    await expect(
+      pg.query(`select public.${rpc}($1,$2::jsonb)`, [revision + 2, JSON.stringify(payload)]),
+    ).rejects.toThrow('Update Kotoba');
+
+  const saved = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(saved.rows[0].snapshot).toEqual({
+    ...snapshot,
+    version: 10,
+    sessions: [historical, current],
   });
 });

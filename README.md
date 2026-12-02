@@ -1,4 +1,11 @@
-# Kotoba v0.9.2
+# Kotoba v0.10.0
+
+- **Word building** prompts with an English meaning and lets you assemble the Japanese word from shuffled character tiles. Select the first ten tiles with **1–9, 0**, remove the last character with **Backspace**, check with **Enter**, or reveal with **Alt+R** during practice. The Keyboard settings let you change these bindings.
+- Word building replaces required written-form typing in new practice and applicable exams. Earlier typing attempts keep their original evidence and earn the same preparation credit. Interrupted typing sessions and prior exam results remain available. New official exam scores are compared within the new exam format.
+- Pack practice results show Accuracy, Words practiced, and Exam preparation. The experimental Word progress section shows each practiced word’s current preparation and the percentage points earned in that session.
+- Update existing installations in place. Hosted synchronization requires the [v0.10.0 Supabase migration](SETUP.md#upgrading-to-v0100).
+
+## v0.9.2 — Focused-answer shortcuts
 
 - Use **Alt+R** to reveal, **Alt+Z** to undo and **Alt+Shift+F** to show an eligible reading while an answer field is focused. **R** reveals outside text fields, and **Enter** submits or continues.
 - Change or reset bindings in **Settings → Keyboard**. Saved custom bindings take priority over conflicting defaults. This update requires no database or synchronization migration.

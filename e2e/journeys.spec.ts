@@ -1,3 +1,4 @@
+import { characters } from '../src/domain/characters';
 import { generateQuestions } from '../src/practice/engine';
 import { defaultConfig } from '../src/domain/models';
 import { test, expect, type Page } from './fixtures';
@@ -91,6 +92,15 @@ async function answerQuestion(page: Page, q: Question, resolved: string[]) {
     await page.locator('.japanese-card').filter({ hasText: target.japanese }).click();
     const index = q.choices.findIndex((c) => c.id === target.id);
     await page.locator('.matching-board>div').nth(1).locator('button').nth(index).click();
+  } else if (q.exercise === 'word-building') {
+    const tiles = page.locator('.word-building-tiles button');
+    const available = [...q.tiles!];
+    for (const part of characters(q.expected[0])) {
+      const i = available.indexOf(part);
+      await tiles.nth(i).click();
+      available[i] = '';
+    }
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   } else if (q.choices.length) {
     const idx = q.choices.findIndex((c) => c.id === q.targets[0].id);
     await page.keyboard.press(String(idx + 1));
@@ -175,9 +185,9 @@ test('both multiple-choice variants work with keyboard controls', async ({ page 
   await complete(page);
   await expect(page.getByText('4 correct / 4 eligible initial answers')).toBeVisible();
 });
-test('typing accepts alternatives and respects Japanese IME Enter', async ({ page }) => {
+test('reading accepts kana answers and respects Japanese IME Enter', async ({ page }) => {
   await starter(page);
-  await configure(page, ['en-ja-type'], 1);
+  await configure(page, ['reading'], 1);
   const input = page.getByRole('textbox', { name: 'Your answer' });
   const s = (await sessions(page)).find((s) => s.status === 'active')!;
   await input.fill(s.questions[0].expected[0]);
@@ -195,17 +205,17 @@ test('typing accepts alternatives and respects Japanese IME Enter', async ({ pag
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.keyboard.press('Tab');
   await page.getByRole('button', { name: 'See results' }).click();
-  await expect(page.getByText('1 correct / 1 eligible initial answers')).toBeVisible();
+  await expect(page.locator('.results-metrics').getByText('100%', { exact: true })).toBeVisible();
 });
 test('mixed session completes and reports actual results', async ({ page }) => {
   await starter(page);
   await configure(
     page,
-    ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'en-ja-type', 'reading'],
+    ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'word-building', 'reading'],
     12,
   );
   await complete(page);
-  await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+  await expect(page.locator('.results-metrics').getByText('100%', { exact: true })).toBeVisible();
   const saved = (await sessions(page))[0];
   expect(saved.status).toBe('completed');
   expect(saved.planned).toBe(12);

@@ -2,9 +2,9 @@ import type { Config, ExerciseId } from '../domain/models';
 export const assessmentFocus: Record<string, ExerciseId[]> = {
   meaning: ['ja-en-type'],
   reading: ['reading'],
-  production: ['en-ja-type'],
+  production: ['word-building'],
   receptive: ['ja-en-type', 'reading', 'context-meaning'],
-  balanced: ['ja-en-type', 'en-ja-type', 'reading', 'context-meaning', 'sentence-completion'],
+  balanced: ['ja-en-type', 'word-building', 'reading', 'context-meaning', 'sentence-completion'],
 };
 export function assessmentPreset(config: Config, focus: string, selfAssessed = false): Config {
   return {

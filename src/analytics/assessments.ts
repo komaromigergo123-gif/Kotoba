@@ -24,6 +24,7 @@ export function compareAssessments(
         [...a.expected].sort(),
         q.acceptKana,
         q.contextualVariant ?? 'translation',
+        q.tiles ? [...q.tiles].sort() : undefined,
       ]);
       result.set(key, a);
     }

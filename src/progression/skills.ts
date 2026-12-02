@@ -9,7 +9,7 @@ import {
   type Word,
 } from '../domain/models';
 import { meaningAnswers } from '../domain/meanings';
-import { exercises, registry } from '../practice/exercises';
+import { exercises, registry, replacementExercise } from '../practice/exercises';
 
 export const packExercises = exercises.filter((e) => e.id !== 'introduction').map((e) => e.id);
 
@@ -54,7 +54,7 @@ export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
               other.meanings.some((candidate) => english(candidate) === english(meaning)),
             ),
         );
-    if (id === 'en-ja-choice' || id === 'en-ja-type')
+    if (id === 'en-ja-choice' || id === 'en-ja-type' || id === 'word-building')
       return word.meanings.some(
         (meaning) =>
           !byMeaning
@@ -92,7 +92,7 @@ export function skillProgress(attempts: Attempt[]) {
           (a.result === 'self-assessed' || a.result === 'revealed')
         : independent(a)
     )
-      completed.add(a.exercise);
+      completed.add(replacementExercise(a.exercise));
   }
   return completed;
 }
@@ -107,6 +107,7 @@ export function preparationSkills(
   const complete = skillProgress(attempts);
   const remaining = applicable.filter((id) => !complete.has(id));
   return {
+    applicable: applicable.length,
     remaining,
     percent: applicable.length
       ? ((applicable.length - remaining.length) / applicable.length) * 100

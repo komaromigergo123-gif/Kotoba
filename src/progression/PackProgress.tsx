@@ -10,6 +10,7 @@ import {
   preparationConfig,
   packPracticeConfig,
   packExamUnlocked,
+  WORD_BUILDING_EXAM,
 } from './policy';
 import { startSession } from '../practice/engine';
 
@@ -40,8 +41,10 @@ export function PackProgress({
   const completed = history.filter(
     (s) => s.officialExam?.contents === contents && examResult(s, attempts).complete,
   );
-  const latest = completed[0];
-  const best = [...completed].sort(
+  const current = completed.filter((s) => s.officialExam?.configuration === WORD_BUILDING_EXAM);
+  const learned = completed.some((s) => examResult(s, attempts).score >= 90);
+  const latest = current[0];
+  const best = [...current].sort(
     (a, b) => examResult(b, attempts).score - examResult(a, attempts).score,
   )[0];
   const paused = sessions.find((s) => s.status === 'active' && s.officialExam?.packId === packId);
@@ -56,18 +59,18 @@ export function PackProgress({
     <div className="stack">
       <span>Introduction → Preparation → Final exam</span>
       <label>
-        Preparation {Math.round(progress.percent)}% · {progress.ready} / {words.length} ready
+        Exam preparation {Math.round(progress.percent)}% · {progress.ready} / {words.length} ready
       </label>
       <progress
-        aria-label="Pack preparation"
+        aria-label="Exam preparation"
         max={100}
         value={progress.percent}
         style={{ width: '100%' }}
       />
+      {learned && <span>Learned</span>}
       {best && (
         <span>
-          {examResult(best, attempts).score >= 90 ? 'Learned · ' : ''}Best{' '}
-          {examResult(best, attempts).score.toFixed(1)}% · {examResult(best, attempts).grade} ·{' '}
+          Best {examResult(best, attempts).score.toFixed(1)}% · {examResult(best, attempts).grade} ·{' '}
           {new Date(best.endedAt!).toLocaleDateString()}
         </span>
       )}
@@ -151,6 +154,9 @@ export function PackProgress({
                 {result.complete ? 'Completed' : 'Incomplete'} ·{' '}
                 {new Date(s.endedAt ?? s.startedAt).toLocaleDateString()}
                 {s.officialExam?.contents !== contents ? ' · Previous contents' : ''}
+                {s.officialExam?.configuration === WORD_BUILDING_EXAM
+                  ? ' · Word building exam'
+                  : ' · Earlier exam format'}
               </p>
             );
           })}

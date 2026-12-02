@@ -39,7 +39,7 @@ function dispatch(e: KeyboardEvent) {
   if (answer && e.key === 'Enter') e.preventDefault();
   if (
     e.getModifierState('AltGraph') ||
-    reservedBinding(key) ||
+    (key !== 'Backspace' && reservedBinding(key)) ||
     (answer && nativeEditingBinding(key))
   )
     return;
@@ -50,6 +50,7 @@ function dispatch(e: KeyboardEvent) {
     return Object.entries(entry.handlers).filter(
       ([action, handler]) =>
         handler &&
+        (key !== 'Backspace' || action === 'removeTile') &&
         (!answer ||
           (action === 'submit' && (e.key === 'Enter' || modified)) ||
           (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))) &&
@@ -60,7 +61,7 @@ function dispatch(e: KeyboardEvent) {
   if (['Enter', 'Space'].includes(key) && matches.some(([action]) => action === 'submit'))
     matches = matches.filter(([action]) => action !== 'reveal');
   if (matches.length !== 1) return;
-  const [, handler] = matches[0];
+  const [action, handler] = matches[0];
   if (e.repeat) {
     e.preventDefault();
     return;
@@ -68,7 +69,8 @@ function dispatch(e: KeyboardEvent) {
   if (
     (key === 'Enter' || key === 'Space') &&
     element.closest('button') &&
-    !element.closest('[data-practice-primary]')
+    !element.closest('[data-practice-primary]') &&
+    !(action === 'submit' && key === 'Enter' && element.closest('.word-building-tiles'))
   )
     return;
   e.preventDefault();

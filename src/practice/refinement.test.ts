@@ -14,7 +14,7 @@ import { attempt } from '../test-fixtures';
 import { dimension, selfAssessmentEvidence, wordMetrics } from '../analytics/metrics';
 import { compareAssessments } from '../analytics/assessments';
 import { chooseAdaptive, vocabularyWeight } from './policy';
-import { seeded } from './exercises';
+import { registry, seeded } from './exercises';
 import {
   acceptManually,
   advance,
@@ -396,12 +396,17 @@ describe('familiarity, corrections, alternatives and backups', () => {
   });
   for (const exercise of ['reading', 'en-ja-type'] as const)
     it(`saves an explicitly approved ${exercise} variant without changing automatic correctness`, async () => {
-      const s = await startSession({
+      const config = {
         ...manual,
         exercises: [exercise],
         wordIds: [words[0].id],
         acceptKana: false,
-      });
+      };
+      const s = await startSession(config);
+      if (exercise === 'en-ja-type') {
+        const saved = registry[exercise].generate(words[0], words, seeded(1), config, 1);
+        await db.sessions.update(s.id, { config, questions: [saved] });
+      }
       const alternative = exercise === 'reading' ? 'おみず' : 'お水';
       await submitAnswer(s.id, words[0].id, alternative, options);
       await acceptManually(s.id, alternative);

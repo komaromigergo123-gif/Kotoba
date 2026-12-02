@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const numbered = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
+export const wordTileActions = numbered('tile', 10);
 export const actionIds = [
   'reveal',
   'repeat',
@@ -19,6 +20,8 @@ export const actionIds = [
   ...numbered('choice', 4),
   ...numbered('left', 6),
   ...numbered('right', 6),
+  ...wordTileActions,
+  'removeTile',
 ] as const;
 export type ShortcutAction = (typeof actionIds)[number];
 export const shortcutSchema = z.record(z.string(), z.array(z.string().min(1).max(80)).max(8));
@@ -37,6 +40,8 @@ export const defaultShortcuts: Shortcuts = {
   audio: ['Alt+KeyP'],
   undo: ['Alt+KeyZ', 'Ctrl+KeyZ'],
   skip: [],
+  removeTile: ['Backspace'],
+  ...Object.fromEntries(wordTileActions.map((action, i) => [action, [`Digit${(i + 1) % 10}`]])),
   ...Object.fromEntries(numbered('choice', 4).map((a, i) => [a, [`Digit${i + 1}`]])),
   ...Object.fromEntries(numbered('left', 6).map((a, i) => [a, [`Digit${i + 1}`]])),
   ...Object.fromEntries(
@@ -47,7 +52,8 @@ export const actionLabel = (action: string) =>
   ({
     reveal: 'Reveal answer',
     repeat: 'New session',
-    submit: 'Submit typed answer',
+    submit: 'Check answer',
+    removeTile: 'Remove last character',
     next: 'Next question',
     unknown: 'New to me / Did not know',
     partial: 'Partially knew',
@@ -59,7 +65,7 @@ export const actionLabel = (action: string) =>
     undo: 'Undo last answer',
     skip: 'Skip question',
   })[action] ??
-  action.replace(
+  (action.startsWith('tile') ? `Character tile ${action.slice(4)}` : action).replace(
     /^(choice|left|right)(\d)$/,
     (_, family: string, n: string) =>
       `${family === 'choice' ? 'Choice answer' : family === 'left' ? 'Japanese matching card' : 'English matching card'} ${n}`,
@@ -102,7 +108,8 @@ export function nativeEditingBinding(key: string) {
     /(?:^|\+)(?:Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow\w+)$/.test(key)
   );
 }
-export function canCaptureBinding(key: string) {
+export function canCaptureBinding(key: string, action?: string) {
+  if (key === 'Backspace' && action === 'removeTile') return true;
   return (
     !reservedBinding(key) &&
     (key === 'Ctrl+KeyZ' || !nativeEditingBinding(key)) &&
@@ -115,6 +122,7 @@ const contexts = [
   ['repeat', 'undo'],
   ['submit', 'reveal', 'skip', 'reading', 'audio', 'undo'],
   ['next', 'audio', 'undo'],
+  [...wordTileActions, 'removeTile', 'submit', 'reveal', 'skip', 'undo'],
   ['unknown', 'partial', 'known', 'audio', 'undo'],
   ['study', 'alreadyKnown', 'reading', 'audio', 'undo'],
   [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'undo'],
