@@ -14,7 +14,8 @@ import { PacksPage } from '../pages/Packs';
 import { GuidedLearningPage } from '../guided/GuidedLearning';
 import { LearningOverviewPage } from '../guided/LearningOverview';
 // Capture beforeinstallprompt even when Settings has not been opened yet.
-import '../pwa/InstallSettings';
+import '../pwa/AppSettings';
+import { useAppUpdateStatus } from '../pwa/updates';
 const VocabularyPage = lazy(() =>
   import('../pages/Vocabulary').then((m) => ({ default: m.VocabularyPage })),
 );
@@ -35,6 +36,8 @@ const links = [
 export default function App() {
   const { settings, ready } = useApp();
   const location = useLocation();
+  const updateStatus = useAppUpdateStatus();
+  const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
   useAutomaticBackups();
   useEffect(() => {
@@ -94,13 +97,22 @@ export default function App() {
 
         <nav aria-label="Main navigation">
           {links.map(([to, label, Icon]) => (
-            <NavLink key={to} to={to} end={to === '/'}>
+            <NavLink
+              key={to}
+              to={to === '/settings' && updateAvailable ? '/settings?section=app' : to}
+              end={to === '/'}
+              aria-description={
+                to === '/settings' && updateAvailable ? 'Application update available' : undefined
+              }
+            >
               <Icon size={19} />
               {label}
+              {to === '/settings' && updateAvailable && (
+                <span className="app-update-dot" aria-hidden="true" />
+              )}
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.9.0</div>
       </aside>
       <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>
         <SyncAttention />

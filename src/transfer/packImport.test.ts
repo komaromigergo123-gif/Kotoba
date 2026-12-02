@@ -6,7 +6,7 @@ import { defaultConfig, defaultSettings, type Word } from '../domain/models';
 import { startSession, submitAnswer } from '../practice/engine';
 import { content, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from './files';
-import { makeNativePack, nativePackSchema } from './packFormat';
+import { makeNativePack } from './packFormat';
 import {
   combineNewRows,
   importPack,
@@ -137,22 +137,6 @@ it('adds a sense and links the same identity without changing saved questions, a
   const stale = review([{ japanese: '空', reading: 'そら', meanings: [{ meaning: 'sky' }] }]);
   await importPack(stale);
   await expect(importPack(stale)).rejects.toThrow(/library or import selection changed/);
-});
-
-it('validates catalogue entries and imports them through the same preview', async () => {
-  const index = load('public/packs/index.json');
-  expect(index.packs.length).toBeGreaterThan(0);
-  for (const card of index.packs) {
-    const source = load(`public/packs/${card.file}`);
-    const value = nativePackSchema.parse(source);
-    expect(card).toMatchObject({
-      name: value.name,
-      description: value.description,
-      wordCount: value.vocabulary.length,
-    });
-    await importPack(previewPackJSON(JSON.stringify(value), await db.words.toArray()));
-  }
-  expect(await db.packs.count()).toBe(index.packs.length);
 });
 
 it('accepts a legacy CSV as a pack source', async () => {

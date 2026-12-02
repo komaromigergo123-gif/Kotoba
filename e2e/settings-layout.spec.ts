@@ -1,6 +1,14 @@
 import { test, expect, type Page } from './fixtures';
 
-const sections = ['Appearance', 'Learning', 'Audio', 'Keyboard', 'Data & backups', 'Account'];
+const sections = [
+  'Appearance',
+  'Learning',
+  'Audio',
+  'Keyboard',
+  'Data & backups',
+  'Account',
+  'Application',
+];
 async function contained(page: Page) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
@@ -30,11 +38,21 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
         'true',
       );
       await contained(page);
+      if (name === 'Appearance') {
+        await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
+        await expect(page.getByText('Kotoba v0.9.1')).toHaveCount(0);
+      }
+      if (name === 'Application') {
+        await expect(page.getByText('Kotoba v0.9.1')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Apply available update' })).toHaveCount(0);
+        await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
+      }
       if (
         width === 1920 ||
         (width === 1280 && name === 'Data & backups') ||
         (width === 2560 && name === 'Learning') ||
-        (width === 390 && ['Learning', 'Data & backups'].includes(name))
+        (width === 390 && ['Appearance', 'Application'].includes(name))
       ) {
         await page.screenshot({
           path: info.outputPath(`${name.replaceAll(/[^a-z]/gi, '')}-${width}.png`),
@@ -84,7 +102,7 @@ test('pack preparation and evidence dialogs replace disclosures without changing
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   await page.goto('/packs');
   await page.getByRole('button', { name: 'Word preparation', exact: true }).first().click();
-  await expect(page.getByRole('dialog')).toContainText('Self-ratings grant no checked credit');
+  await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText('水 · 0%');
   await contained(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();

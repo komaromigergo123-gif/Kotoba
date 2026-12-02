@@ -118,60 +118,6 @@ test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
   await page.route('https://*.supabase.co/**', (r) => r.abort());
 });
-test('generation validates, edits and imports approved entries with duplicate resolution', async ({
-  page,
-}) => {
-  await seed(page);
-  await page.getByRole('button', { name: 'Generate pack', exact: true }).click();
-  await page.getByLabel('Vocabulary description').fill('Fantasy exploration words');
-  await page.getByLabel('New pack name').fill('Synthetic generated pack');
-  await page.getByRole('button', { name: 'Prepare batch prompt', exact: true }).click();
-  await expect(page.getByLabel('ChatGPT prompt')).toHaveValue(/Do not claim/);
-  await page.getByLabel('ChatGPT JSON response').fill('{broken');
-  await page.getByRole('button', { name: 'Validate and preview response' }).click();
-  await expect(page.getByRole('alert')).toBeVisible();
-  const before = (await rows(page, 'words')).length;
-  await page.getByLabel('ChatGPT JSON response').fill(
-    JSON.stringify({
-      words: [
-        {
-          japanese: '水',
-          reading: 'みず',
-          meanings: ['water'],
-          sentence: '水を飲みます。',
-          translation: 'I drink water.',
-          notes: 'Review this generated entry.',
-        },
-        {
-          japanese: '魔法',
-          reading: 'まほう',
-          meanings: ['magic'],
-          sentence: '魔法を使います。',
-          translation: 'I use magic.',
-          notes: '',
-        },
-      ],
-    }),
-  );
-  await page.getByRole('button', { name: 'Validate and preview response' }).click();
-  const entries = page.locator('.generation-entries > section');
-  await entries.first().getByRole('button', { name: 'Edit entry', exact: true }).click();
-  await page.getByLabel('notes · entry 1', { exact: true }).fill('Reviewed usage note');
-  await page
-    .getByRole('dialog', { name: 'Edit entry 1', exact: true })
-    .getByRole('button', { name: 'Close', exact: true })
-    .click();
-  await page.getByRole('button', { name: 'Review duplicates and import' }).click();
-  const dialog = page.getByRole('dialog').last();
-  await expect(dialog.getByText(/1 duplicate/)).toBeVisible();
-  await dialog.getByLabel('Import action row 2').selectOption('new');
-  await dialog.getByRole('button', { name: 'Confirm import', exact: true }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect((await rows(page, 'words')).length).toBe(before + 2);
-  expect(
-    (await rows<{ notes: string }>(page, 'words')).some((w) => w.notes === 'Reviewed usage note'),
-  ).toBe(true);
-});
 test('examples belong to vocabulary and old routes redirect without losing history', async ({
   page,
 }) => {
@@ -247,6 +193,7 @@ for (const width of [360, 390, 412, 430])
     await page.getByRole('button', { name: /Reveal answer/ }).click();
     await noOverflow(page);
     await page.getByRole('button', { name: /Mark .* as difficult/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
     await page.getByRole('button', { name: /Partially knew/ }).click();
     await page.getByRole('button', { name: /Reveal answer/ }).click();
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
@@ -297,7 +244,8 @@ test('typed, choice and matching exercises remain usable at Android width', asyn
 });
 test('installed standalone practice exits to normal navigation at target widths', async ({}, info) => {
   const context = await chromium.launchPersistentContext(info.outputPath('synthetic-pwa'), {
-    channel: 'chrome',
+    ...info.project.use.launchOptions,
+    channel: info.project.use.channel,
     args: ['--mute-audio'],
     headless: true,
     viewport: { width: 390, height: 844 },
@@ -380,11 +328,7 @@ for (const long of [false, true])
         await page.getByRole('button', { name: /Undo/ }).click();
         await expect(left.first()).not.toHaveClass(/matched/);
         expect(await boxes()).toEqual(before);
-        await page.getByRole('button', { name: 'Skip a pair', exact: true }).click();
-        await expect(left.first()).toBeDisabled();
-        expect(await boxes()).toEqual(before);
-        await page.getByRole('button', { name: /Undo/ }).click();
-        await expect(left.first()).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Skip a pair', exact: true })).toBeHidden();
         await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
         await expect(left.first()).toBeDisabled();
         expect(await boxes()).toEqual(before);
@@ -452,7 +396,9 @@ for (const width of [360, 390, 430, 1440])
         if (i < q.targets.length - 1)
           await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
       }
-      await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+      await expect(
+        page.getByRole('heading', { name: 'Session results', exact: true }),
+      ).toBeVisible();
       await noOverflow(page);
     },
   );
@@ -472,8 +418,7 @@ for (const exercise of exerciseIds)
       await expect(
         page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
       ).toHaveCount(0);
-      if (exercise === 'mental')
-        await page.getByRole('button', { name: /Reveal answer/ }).click();
+      if (exercise === 'mental') await page.getByRole('button', { name: /Reveal answer/ }).click();
       else if (registry[exercise].render === 'typing') {
         const session = (await rows<Session>(page, 'sessions')).find(
           (s) => s.id === 'synthetic-release',

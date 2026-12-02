@@ -13,12 +13,14 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const currentAudioCache = v061 || v080 || v090;
+const currentAudioCache = v061 || v080 || v090 || v091;
 const roots = {
+  '0.9.1': path.resolve('artifacts/upgrade/v091'),
   '0.8.1': path.resolve('artifacts/upgrade/v081/dist'),
-  '0.9.0': path.resolve('artifacts/upgrade/v090'),
+  '0.9.0': path.resolve(v091 ? 'artifacts/upgrade/v090-base/dist' : 'artifacts/upgrade/v090'),
   '0.7.3': path.resolve('artifacts/upgrade/v073/dist'),
   '0.8.0': path.resolve('artifacts/upgrade/v080'),
   '0.5.1': path.resolve(process.env.KOTOBA_UPGRADE_051 || 'artifacts/upgrade/v051/dist'),
@@ -27,13 +29,14 @@ const roots = {
   '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
-const releaseOnly = v061 || v080 || v090 || process.argv.includes('--v060-only');
-const fromRelease = v090 ? '0.8.1' : v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
-const toRelease = v090 ? '0.9.0' : v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
+const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
+const fromRelease = v091 ? '0.9.0' : v090 ? '0.8.1' : v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
+const toRelease = v091 ? '0.9.1' : v090 ? '0.9.0' : v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
 for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
   await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
 let blocked = '';
+let workerRevision = 0;
 const requests = [];
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1:4174');
@@ -54,7 +57,13 @@ const server = http.createServer(async (req, res) => {
         '.png': 'image/png',
         '.svg': 'image/svg+xml',
       }[path.extname(filename)] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=600' }).end(body);
+    res
+      .writeHead(200, { 'Content-Type': type, 'Cache-Control': 'max-age=600' })
+      .end(
+        file === 'sw.js' && workerRevision
+          ? Buffer.concat([body, Buffer.from('\n// Test revision ' + workerRevision)])
+          : body,
+      );
   } catch {
     res.writeHead(404).end();
   }
@@ -173,6 +182,14 @@ try {
   await expect(
     page.getByRole('button', { name: 'Add starter collection', exact: true }),
   ).toHaveCount(0);
+  if (v091) {
+    await page.goto(url + '#/packs');
+    await page.getByRole('button', { name: 'Downloadable packs', exact: true }).click();
+    await page.getByRole('button', { name: 'Preview At a Japanese café' }).click();
+    await page.getByRole('button', { name: 'Confirm import' }).click();
+    await expect(page.getByRole('heading', { name: 'At a Japanese café' })).toBeVisible();
+    await page.goto(url);
+  }
   if (currentAudioCache) {
     await page.evaluate(
       () =>
@@ -329,7 +346,7 @@ try {
     currentAudioCache,
   );
   const before = await snapshot(page);
-  assert.equal(before.words.length, 60);
+  assert.equal(before.words.length, v091 ? 65 : 60);
   assert.equal(before.attempts.length, 1);
   assert.equal(before.sessions[0].status, 'active');
   const credentials = await page.evaluate((key) => localStorage.getItem(key), key);
@@ -497,11 +514,14 @@ try {
     // after the actual new worker finishes so its update button targets that worker.
     await page.reload();
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
+    if (v091) await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
-    if (v080 || v090) await page.getByRole('button', { name: 'Audio', exact: true }).click();
+    if (v080 || v090 || v091)
+      await page.getByRole('button', { name: 'Audio', exact: true }).click();
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
+    if (v091) await page.getByRole('button', { name: 'Application', exact: true }).click();
     await context.setOffline(true);
     await page.reload();
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
@@ -527,16 +547,89 @@ try {
       `v${toRelease} missing-asset startup recovers without resetting upgraded data`,
     );
   }
+  if (v091) {
+    const application = url + '#/settings?section=app';
+    const apply = page.getByRole('button', { name: 'Apply available update', exact: true });
+    await page.goto(application);
+    const check = page.getByRole('button', { name: 'Check for updates', exact: true });
+    await check.click();
+    await expect(page.getByText('Kotoba is up to date.')).toBeVisible();
+    await context.setOffline(true);
+    await check.click();
+    await expect(page.getByText('Connect to the internet to check for updates.')).toBeVisible();
+    workerRevision++;
+    await context.setOffline(false);
+    await expect(apply).toBeVisible();
+    await page.getByRole('button', { name: 'Audio', exact: true }).click();
+    await page.getByRole('button', { name: 'Application', exact: true }).click();
+    await expect(apply).toBeVisible();
+    await Promise.all([page.waitForEvent('load'), apply.click()]);
+    await expect(apply).toHaveCount(0);
+    await expect(page.getByText('Kotoba v0.9.1')).toBeVisible();
+    await checkpoint(
+      'Manual check reports offline and reconnect discovers a waiting worker without reloading',
+    );
+
+    await page.goto(url);
+    await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+    await expect(page.locator('.feedback')).toBeVisible();
+    const activeURL = page.url();
+    const navigations = [];
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame()) navigations.push(frame.url());
+    });
+    const updater = await context.newPage();
+    updater.on('dialog', (dialog) => dialog.accept());
+    await updater.addInitScript(() => {
+      const now = performance.now.bind(performance);
+      let elapsed = 0;
+      performance.now = () => now() + elapsed;
+      window.addEventListener('simulate-time-away', () => (elapsed += 61000));
+    });
+    await updater.goto(application);
+    const updaterCheck = updater.getByRole('button', { name: 'Check for updates', exact: true });
+    await expect(updater.getByText('Kotoba is up to date.')).toBeVisible();
+    workerRevision++;
+    const previousRequests = requests.filter((request) => request.endsWith('/sw.js')).length;
+    await updater.evaluate(() => {
+      window.dispatchEvent(new Event('simulate-time-away'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      void window.kotobaUpdates.check();
+    });
+    const updaterApply = updater.getByRole('button', {
+      name: 'Apply available update',
+      exact: true,
+    });
+    await expect(updaterApply).toBeVisible();
+    assert.equal(
+      requests.filter((request) => request.endsWith('/sw.js')).length,
+      previousRequests + 1,
+    );
+    await expect(updaterCheck).toBeVisible();
+    await updaterApply.click();
+    await expect(updaterApply).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => window.kotobaUpdates.getStatus())).toBe('reload');
+    await expect(page.locator('.feedback')).toBeVisible();
+    assert.equal(page.url(), activeURL);
+    assert.deepEqual(navigations, []);
+    assert.deepEqual(await snapshot(page), before);
+    await checkpoint(
+      'One foreground check found a new worker and another tab applied it without reloading active learning',
+    );
+  }
   await writeFile(
-    v090
-      ? 'artifacts/upgrade/results-v090.json'
-      : v080
-        ? 'artifacts/upgrade/results-v080.json'
-        : v061
-          ? 'artifacts/upgrade/results-v061.json'
-          : releaseOnly
-            ? 'artifacts/upgrade/results-v060.json'
-            : 'artifacts/upgrade/results.json',
+    v091
+      ? 'artifacts/upgrade/results-v091.json'
+      : v090
+        ? 'artifacts/upgrade/results-v090.json'
+        : v080
+          ? 'artifacts/upgrade/results-v080.json'
+          : v061
+            ? 'artifacts/upgrade/results-v061.json'
+            : releaseOnly
+              ? 'artifacts/upgrade/results-v060.json'
+              : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

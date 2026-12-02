@@ -1,7 +1,7 @@
 import { PackSettings } from '../guided/PackSettings';
 import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { SyncSettings } from '../sync/SyncSettings';
-import { InstallSettings } from '../pwa/InstallSettings';
+import { AppSettings } from '../pwa/AppSettings';
 import { BackupSettings } from '../backup/BackupSettings';
 import { withBackupLock } from '../backup/lock';
 import { useShortcutLabel } from '../practice/shortcuts';
@@ -32,6 +32,7 @@ export function SettingsPage() {
     ['keyboard', 'Keyboard'],
     ['data', 'Data & backups'],
     ['account', 'Account'],
+    ['app', 'Application'],
   ] as const;
   const section = sections.some(([id]) => id === params.get('section'))
     ? params.get('section')!
@@ -47,9 +48,8 @@ export function SettingsPage() {
   }, []);
   return (
     <>
-      <div className="page-heading heading-actions">
+      <div className="page-heading">
         <h1>Settings</h1>
-        <small>Kotoba v0.9.0</small>
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">
@@ -66,39 +66,37 @@ export function SettingsPage() {
         </nav>
         <div className="settings-content" key={section}>
           {section === 'appearance' && (
-            <>
-              <section className="panel stack">
-                <h2>Appearance</h2>
-                <Field label="Theme">
-                  <select
-                    value={settings.theme}
-                    onChange={(e) =>
-                      run(() =>
-                        db.settings.update('user', {
-                          theme: e.target.value as typeof settings.theme,
-                        }),
-                      )
-                    }
-                  >
-                    <option value="dark">Dark</option>
-                    <option value="light">Light</option>
-                    <option value="system">System</option>
-                  </select>
-                </Field>
-                <label className="check-line">
-                  <input
-                    type="checkbox"
-                    checked={settings.animations}
-                    onChange={(e) =>
-                      run(() => db.settings.update('user', { animations: e.target.checked }))
-                    }
-                  />
-                  Subtle animations
-                </label>
-              </section>
-              <InstallSettings />
-            </>
+            <section className="panel stack">
+              <h2>Appearance</h2>
+              <Field label="Theme">
+                <select
+                  value={settings.theme}
+                  onChange={(e) =>
+                    run(() =>
+                      db.settings.update('user', {
+                        theme: e.target.value as typeof settings.theme,
+                      }),
+                    )
+                  }
+                >
+                  <option value="dark">Dark</option>
+                  <option value="light">Light</option>
+                  <option value="system">System</option>
+                </select>
+              </Field>
+              <label className="check-line">
+                <input
+                  type="checkbox"
+                  checked={settings.animations}
+                  onChange={(e) =>
+                    run(() => db.settings.update('user', { animations: e.target.checked }))
+                  }
+                />
+                Subtle animations
+              </label>
+            </section>
           )}
+          {section === 'app' && <AppSettings />}
           {section === 'learning' && (
             <>
               <div className="settings-group">

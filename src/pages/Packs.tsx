@@ -2,11 +2,8 @@ import { PackProgress } from '../progression/PackProgress';
 import { recentPacks, packSessionId, sessionHref } from '../guided/activity';
 import { currentGroup, recoverLearning } from '../guided/lifecycle';
 import { openQuickCapture } from '../capture/QuickCapture';
-import { GeneratePack } from '../generation/GeneratePack';
 import { PackImportDialog } from '../transfer/PackImportDialog';
-import { PackCatalogue } from '../transfer/PackCatalogue';
 import { exportPack, exportExclusionList } from '../transfer/packFormat';
-import type { PackPreview } from '../transfer/packImport';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -29,11 +26,9 @@ export function PacksPage() {
   const [folder, setFolder] = useState('');
   const [search, setSearch] = useState('');
   const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
-  const [catalogue, setCatalogue] = useState(false);
-  const [packPreview, setPackPreview] = useState<PackPreview>();
   const selectedFolder = folders.find((item) => item.id === folder);
   const query = search.trim().toLocaleLowerCase();
-  const importing = params.has('import') || !!packPreview;
+  const importing = params.has('import');
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
@@ -49,57 +44,49 @@ export function PacksPage() {
       );
   return (
     <>
-      <div className="page-heading heading-actions">
-        <div>
-          <h1>{packId ? (visiblePacks[0]?.name ?? 'Pack unavailable') : 'Vocabulary packs'}</h1>
-        </div>
-        {packId ? (
-          <Link to="/packs">All packs</Link>
-        ) : (
-          <>
-            <GeneratePack />
+      <div className={packId ? 'page-heading heading-actions' : 'page-heading'}>
+        <h1>{packId ? (visiblePacks[0]?.name ?? 'Pack unavailable') : 'Vocabulary packs'}</h1>
+        {packId && <Link to="/packs">All packs</Link>}
+      </div>
+      {!packId && (
+        <div className="pack-organization">
+          <div className="pack-primary-actions">
+            <Button onClick={() => setEdit('new')}>
+              <Plus size={17} /> Create pack
+            </Button>
             <Button variant="secondary" onClick={() => setParams({ import: 'pack' })}>
               Import pack
             </Button>
-            <Button variant="secondary" onClick={() => setCatalogue(true)}>
-              Downloadable packs
-            </Button>
-            <Button onClick={() => setEdit('new')}>
-              <Plus size={17} />
-              Create pack
-            </Button>
-          </>
-        )}
-      </div>
-      {!packId && (
-        <div className="toolbar pack-organization">
+          </div>
           <Field label="Search packs">
             <input value={search} onChange={(event) => setSearch(event.target.value)} />
           </Field>
-          <Field label="Folder">
-            <select
-              value={selectedFolder?.id ?? (folder === 'root' ? 'root' : '')}
-              onChange={(event) => {
-                setFolder(event.target.value);
-                setSearch('');
-              }}
-            >
-              <option value="">All packs</option>
-              <option value="root">Unfiled packs</option>
-              {[...folders]
-                .sort((a, b) => a.name.localeCompare(b.name))
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          <Button variant="secondary" onClick={() => setFolderEditor('new')}>
-            <FolderPlus size={16} /> New folder
-          </Button>
+          <div className="pack-folders">
+            <Field label="Folder">
+              <select
+                value={selectedFolder?.id ?? (folder === 'root' ? 'root' : '')}
+                onChange={(event) => {
+                  setFolder(event.target.value);
+                  setSearch('');
+                }}
+              >
+                <option value="">All packs</option>
+                <option value="root">Unfiled packs</option>
+                {[...folders]
+                  .sort((a, b) => a.name.localeCompare(b.name))
+                  .map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            <Button variant="secondary" onClick={() => setFolderEditor('new')}>
+              <FolderPlus size={16} /> New folder
+            </Button>
+          </div>
           {selectedFolder && (
-            <>
+            <div className="pack-folder-actions">
               <Button variant="ghost" onClick={() => setFolderEditor(selectedFolder)}>
                 Rename folder
               </Button>
@@ -119,9 +106,14 @@ export function PacksPage() {
               >
                 Delete folder
               </Button>
-            </>
+            </div>
           )}
-          <Button variant="ghost" onClick={() => run(exportExclusionList)}>
+          <Button
+            className="pack-exclusion-export"
+            variant="ghost"
+            onClick={() => run(exportExclusionList)}
+          >
+            <Download size={16} />
             Export vocabulary exclusion list
           </Button>
         </div>
@@ -421,24 +413,7 @@ export function PacksPage() {
           </form>
         )}
       </Dialog>
-      {catalogue && (
-        <PackCatalogue
-          onClose={() => setCatalogue(false)}
-          onPreview={(preview) => {
-            setCatalogue(false);
-            setPackPreview(preview);
-          }}
-        />
-      )}
-      {importing && (
-        <PackImportDialog
-          initial={packPreview}
-          onClose={() => {
-            setParams({});
-            setPackPreview(undefined);
-          }}
-        />
-      )}
+      {importing && <PackImportDialog onClose={() => setParams({})} />}
     </>
   );
 }

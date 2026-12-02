@@ -25,16 +25,14 @@ for (const width of [360, 390, 412, 430])
     await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24 } });
     await page.goto('/');
     await checkNavigation(page, 24);
-    await page.getByRole('button', { name: 'Generate pack', exact: true }).click();
-    await page.getByLabel('Vocabulary description').fill('A long description '.repeat(100));
+    await page.getByRole('link', { name: 'Packs', exact: true }).click();
+    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+    await page.getByLabel('Paste pack JSON').fill('A long input '.repeat(100));
     await page.setViewportSize({ width, height: 430 });
     const dialog = (await page.getByRole('dialog').boundingBox())!;
     expect(dialog.y).toBeGreaterThanOrEqual(15);
     expect(dialog.y + dialog.height).toBeLessThanOrEqual(430 - 24 - 15);
-    await page
-      .getByRole('button', { name: 'Close generation', exact: true })
-      .scrollIntoViewIfNeeded();
-    await page.getByRole('button', { name: 'Close generation', exact: true }).click();
+    await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/settings?section=data');
     await page

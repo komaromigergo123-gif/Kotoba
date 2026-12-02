@@ -50,9 +50,7 @@ test.describe('Phone import', () => {
   });
 });
 
-test('desktop drag and drop, folders, export and catalogue import use the Packs page', async ({
-  page,
-}) => {
+test('drag and drop, responsive folders, and export use the Packs page', async ({ page }, info) => {
   page.on('dialog', (dialog) => dialog.accept());
   await page.goto('/packs');
   await page.getByRole('button', { name: 'Import pack', exact: true }).click();
@@ -84,6 +82,24 @@ test('desktop drag and drop, folders, export and catalogue import use the Packs 
   await pack.getByRole('button', { name: 'Export Uses of 掛ける as Kotoba pack' }).click();
   expect((await download).suggestedFilename()).toMatch(/\.kotoba\.json$/);
   await page.getByLabel('Folder', { exact: true }).selectOption({ label: 'Study' });
+  const toast = page.getByRole('button', { name: 'Dismiss notification' });
+  if (await toast.isVisible()) await toast.click();
+  for (const width of [360, 390, 412, 430, 1440]) {
+    const height = width < 600 ? 892 : 1000;
+    await page.setViewportSize({ width, height });
+    const search = (await page.getByLabel('Search packs').boundingBox())!;
+    expect(search.width).toBeGreaterThan(width < 600 ? width - 48 : 240);
+    for (const button of await page.locator('.pack-organization').getByRole('button').all()) {
+      const box = (await button.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeLessThan(56);
+    }
+    expect((await pack.boundingBox())!.y).toBeLessThan(height / 2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.screenshot({ path: info.outputPath('packs-' + width + '.png') });
+  }
   await page.getByRole('button', { name: 'Rename folder' }).click();
   await page.getByLabel('Folder name').fill('Review');
   await page.getByRole('button', { name: 'Save folder' }).click();
@@ -91,16 +107,13 @@ test('desktop drag and drop, folders, export and catalogue import use the Packs 
   await page.getByRole('button', { name: 'Delete folder' }).click();
   await expect(pack).toBeVisible();
 
-  await page.getByRole('button', { name: 'Downloadable packs', exact: true }).click();
-  await page.getByLabel('Search the catalogue').fill('café');
-  await page.getByRole('button', { name: 'Preview At a Japanese café' }).click();
-  await expect(page.getByText('5 New vocabulary', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm import' }).click();
-  await expect(page.getByRole('heading', { name: 'At a Japanese café' })).toBeVisible();
+  const exclusion = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export vocabulary exclusion list' }).click();
+  expect((await exclusion).suggestedFilename()).toMatch(/exclusion/);
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
   });
   await page.context().setOffline(true);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'At a Japanese café' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Uses of 掛ける' })).toBeVisible();
 });

@@ -2,6 +2,7 @@
 (() => {
   const script = document.currentScript;
   const scope = new URL('./', script.src).href;
+  const serviceWorker = script.dataset.mode !== 'development' ? navigator.serviceWorker : undefined;
   let ready = false;
   let failed = false;
   let failure;
@@ -56,11 +57,161 @@
   );
   window.addEventListener('vite:preloadError', (event) => fail('page-module-load', event.payload));
   // Register even if imports, database initialization or authentication fail.
-  const registration =
-    script.dataset.mode !== 'development' && 'serviceWorker' in navigator
-      ? navigator.serviceWorker.register(new URL('sw.js', scope), { scope, updateViaCache: 'none' })
-      : Promise.resolve(undefined);
-  void registration.catch(() => {});
+  const workerURL = new URL('sw.js', scope);
+  async function registerWorker() {
+    if (!serviceWorker) return;
+    const existing = await serviceWorker.getRegistration(scope);
+    if (existing?.scope === scope) return existing;
+    return serviceWorker.register(workerURL, { scope, updateViaCache: 'none' });
+  }
+  const listeners = new Set();
+  let updateStatus = serviceWorker ? 'idle' : 'unavailable';
+  let reg;
+  let installer;
+  let installation;
+  let checking;
+  let applying;
+  let applyTimeout;
+  let controller = serviceWorker?.controller;
+  let lastCheck = -Infinity;
+  let wasOffline = !navigator.onLine;
+
+  function setUpdateStatus(status) {
+    if (updateStatus === status) return;
+    updateStatus = status;
+    listeners.forEach((listener) => listener());
+  }
+  function waitingUpdate() {
+    // The first worker briefly waits before its initial activation.
+    return reg?.active ? reg.waiting : null;
+  }
+  function showWaitingUpdate() {
+    if (!applying && waitingUpdate()) setUpdateStatus('available');
+  }
+  function watchInstallation() {
+    const worker = reg.installing;
+    if (!worker || worker === installer) return;
+    installer = worker;
+    installation = new Promise((resolve) => {
+      function onStateChange() {
+        if (!['installed', 'activated', 'redundant'].includes(worker.state)) return;
+        worker.removeEventListener('statechange', onStateChange);
+        showWaitingUpdate();
+        resolve(worker.state !== 'redundant');
+      }
+      worker.addEventListener('statechange', onStateChange);
+      onStateChange();
+    });
+  }
+  async function observeRegistration() {
+    try {
+      reg = await registerWorker();
+      if (!reg) return;
+      reg.addEventListener('updatefound', watchInstallation);
+      watchInstallation();
+      showWaitingUpdate();
+    } catch {
+      setUpdateStatus(navigator.onLine ? 'error' : 'offline');
+    }
+  }
+  const initialRegistration = observeRegistration();
+  async function checkForUpdates(manual = false) {
+    if (!serviceWorker || failed || applying || updateStatus === 'reload') return;
+    if (checking) return checking;
+    if (!navigator.onLine) {
+      if (manual && !waitingUpdate()) setUpdateStatus('offline');
+      return;
+    }
+    if (!manual && performance.now() - lastCheck < 60000) return;
+    lastCheck = performance.now();
+    checking = (async () => {
+      await initialRegistration;
+      if (!reg && !failed) await observeRegistration();
+      if (failed || !reg || waitingUpdate() || updateStatus === 'reload') return;
+      setUpdateStatus('checking');
+      try {
+        if (!reg.installing) {
+          installation = undefined;
+          await reg.update();
+          watchInstallation();
+        }
+        if (installation && !(await installation)) throw new Error('Installation failed');
+        if (updateStatus === 'checking') setUpdateStatus(waitingUpdate() ? 'available' : 'current');
+      } catch {
+        if (updateStatus === 'checking') setUpdateStatus(navigator.onLine ? 'error' : 'offline');
+      }
+    })();
+    try {
+      await checking;
+    } finally {
+      checking = undefined;
+    }
+  }
+  function applyUpdate() {
+    if (applying || document.documentElement.classList.contains('immersive-learning')) return;
+    if (updateStatus === 'reload') {
+      location.reload();
+      return;
+    }
+    const worker = waitingUpdate();
+    if (!worker) return;
+    applying = worker;
+    setUpdateStatus('applying');
+    const applyFailed = () => {
+      applying = undefined;
+      setUpdateStatus(waitingUpdate() ? 'available' : 'error');
+    };
+    applyTimeout = setTimeout(applyFailed, 15000);
+    try {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    } catch {
+      clearTimeout(applyTimeout);
+      applyFailed();
+    }
+  }
+  serviceWorker?.addEventListener('controllerchange', () => {
+    const next = serviceWorker.controller;
+    const previous = controller;
+    controller = next;
+    if (!next || next === previous || (!previous && !applying)) return;
+    const requested = next === applying;
+    clearTimeout(applyTimeout);
+    applying = undefined;
+    if (requested && !document.documentElement.classList.contains('immersive-learning'))
+      location.reload();
+    else setUpdateStatus('reload');
+  });
+  window.kotobaUpdates = {
+    getStatus: () => updateStatus,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    check: () => checkForUpdates(true),
+    apply: applyUpdate,
+  };
+  if (serviceWorker && script.dataset.recovery !== 'true') {
+    // A first installation already fetches the worker during registration.
+    void initialRegistration.then(() => {
+      if (reg?.active) return checkForUpdates();
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') void checkForUpdates();
+    });
+    window.addEventListener('focus', () => void checkForUpdates());
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) void checkForUpdates();
+    });
+    window.addEventListener('offline', () => {
+      wasOffline = true;
+    });
+    window.addEventListener('online', () => {
+      if (!wasOffline) return;
+      wasOffline = false;
+      lastCheck = -Infinity;
+      void checkForUpdates();
+    });
+  }
   async function update(event) {
     const button = event.currentTarget;
     const status = document.getElementById('startup-update-status');
@@ -68,14 +219,15 @@
     status.textContent = 'Checking application files…';
     try {
       if (!navigator.onLine) throw new Error('Connect to the internet, then try again.');
-      if (!(await registration))
+      if (!serviceWorker)
         throw new Error('Service workers are unavailable. Open this address in Chrome.');
       // A fresh script URL reinstalls even an unchanged release. Workbox then
       // restores missing precache entries instead of relying on a runtime fetch.
-      const reg = await navigator.serviceWorker.register(
-        new URL(`sw.js?recovery=${Date.now()}`, scope),
-        { scope, updateViaCache: 'none' },
-      );
+      await initialRegistration;
+      const reg = await serviceWorker.register(new URL(`sw.js?recovery=${Date.now()}`, scope), {
+        scope,
+        updateViaCache: 'none',
+      });
       if (reg.installing)
         await new Promise((resolve, reject) => {
           const worker = reg.installing;

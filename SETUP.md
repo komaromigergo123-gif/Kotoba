@@ -61,7 +61,7 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 - Full backups validate formats 1–6 and write format 6, including manual difficulty. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
 - The client caps compact snapshots at 48 MiB; PostgreSQL caps expanded JSON at 64 MiB. Oversized data fails visibly without replacing local data. Existing full-backup imports cap files at 50 MiB. A synthetic complete 5,000-word/50,000-attempt snapshot measured 46,388,457 bytes; content length varies. Supabase's 1,000-row default response cap does not truncate the single private snapshot row. Actual project API/time/egress limits must be checked after configuration; no live-capacity claim is made.
 - Neural audio is generated on demand, cached on this device (10,000 recordings / 500 MiB LRU), then played from cache offline. Authored primary readings are spoken for isolated words; sentences remain intact. No pitch-accent guarantee is made. Autoplay can be blocked by mobile browser policy; tap the speaker. Local fallback uses only available local Japanese voices.
-- Application updates wait for **Settings → Apply available update**. Submitted state/pending sync stay in IndexedDB; finish unsubmitted typing before accepting a reload.
+- Apply application updates from **Settings → Application → Apply available update**. Submitted progress and pending synchronization stay in IndexedDB. Finish any unsubmitted answer before accepting a reload.
 
 Official references: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Edge authentication](https://supabase.com/docs/guides/functions/auth), [Azure limits](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits), [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages).
 
@@ -79,18 +79,14 @@ If the SQL migration is missing, upload fails safely with PGRST202/42883 diagnos
 
 **Audio storage** shows device-local count/bytes and offers 1/32/100/250/500 MiB limits plus confirmed clearing. The maximum stays 10,000 entries and each recording stays capped at 1 MiB. Browser quota may be smaller than the chosen cap. **Refresh account usage** calls japanese_audio_usage and displays real current-month reservations and account allowance, separately from cached bytes. Existing Azure Free F0 and account/project quotas are unchanged; no bulk synthesis is triggered.
 
-## ChatGPT Plus integration feasibility (official docs checked 2026-11-29)
+## Generate vocabulary packs in ChatGPT
 
-[Quickstart](https://developers.openai.com/siwc/quickstart) and the [official cookbook](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) describe eligible Plus/Pro plan usage for open-source/local tools without a separate API key. This is separate authorization from Supabase and does not provide ChatGPT conversation access.
-
-The [OSS registration contract](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) requires a stable opaque per-host identifier, fresh state/nonce/S256 PKCE, a running HTTP 127.0.0.1 listener, an exact callback URI (only its port can vary on later sign-ins), issued client registration, ID-token/JWKS verification and granted plan scopes. A PWA cannot start that listener on Android. The [credential rules](https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions) explicitly exclude browser storage, requiring protected local/self-hosted runtime storage, atomic rotating refresh and separate account/client records. Copying cookies/tokens is not a substitute.
-
-[Models and inference](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) require an authenticated account-specific model list and public Responses requests with store:false, stream:true, consumed through completion. Availability is account-dependent; no fixed model is promised here. Plus shares a five-hour allowance across participating apps, with app access/limits managed in ChatGPT Settings. No live authorization or allowance was exercised in this session.
-
-[Hosted website authorization](https://developers.openai.com/siwc/website) needs a registered exact HTTPS callback/backend and approval; identity scopes alone do not grant plan usage. Supabase could technically host callback/state, encrypted credentials and a narrow streaming proxy, but cannot eliminate approval or turn the OSS loopback flow into a mobile callback. Its free tier provides no demonstrated guarantee for that workload, and no such hosted registration is available here. The [self-hosted VM flow](https://developers.openai.com/siwc/token-sharing-open-source/self-hosted-vms) still starts with local OAuth and protected credential transfer; it does not solve independent mobile sign-in.
-
-Kotoba therefore implements the requested prompt/validated-import fallback on both desktop and mobile, with no extra service or account. There is no nonfunctional Continue button, API-key field, browser token storage or undocumented endpoint. To revisit direct mobile authorization later requires an approved hosted plan-usage registration and a reviewed server credential lifecycle, not changes to Supabase learning identity.
+Set up a dedicated project using the [ChatGPT project instructions](examples/KOTOBA-PACK-PROJECT.md). Import the resulting `.kotoba.json` file from Packs. The [pack format guide](examples/KOTOBA-PACK-FORMAT.md) covers schema, review and duplicate handling.
 
 ## Upgrading synchronization to v0.9.0
 
 Back up existing devices in Settings → Data & backups. For hosted synchronization, apply `supabase/migrations/202612020002_packs_v090.sql` after the v0.8.0 migration and upgrade each device to v0.9.0. The resulting RPC stores snapshot format 9 and prevents old clients from overwriting it. Existing snapshots remain readable. Local-only installations upgrade IndexedDB on open and can import backup formats 1–9.
+
+## Updating to v0.9.1
+
+This release uses the v0.9.0 database and synchronization contracts. Open Settings → Application to check for or apply updates. On v0.9.0, use Settings → Appearance for the initial upgrade if needed.

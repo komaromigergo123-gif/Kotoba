@@ -6,7 +6,6 @@ import { Button } from '../components/ui';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
 import { openQuickCapture } from '../capture/QuickCapture';
-import { GeneratePack } from '../generation/GeneratePack';
 import { installStarter } from '../domain/starter';
 import { packSessionId, recentPacks, sessionHref } from '../guided/activity';
 import { introducedIds } from '../guided/policy';
@@ -153,7 +152,6 @@ export function HomePage() {
         <Button variant="secondary" onClick={() => openQuickCapture()}>
           Add vocabulary
         </Button>
-        <GeneratePack />
       </section>
     </>
   );

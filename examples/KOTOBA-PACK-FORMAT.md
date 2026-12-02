@@ -11,7 +11,3 @@ In Packs, select **Import pack** to choose or drop a file, or paste its JSON. Th
 - [JSON schema](kotoba-pack.schema.json)
 - [Complete example](multiple-meanings.kotoba.json)
 - [ChatGPT project instructions](KOTOBA-PACK-PROJECT.md)
-
-## Publish catalogue entries
-
-Place the validated pack file in `public/packs/`. Use a lowercase hyphenated filename ending in `.kotoba.json`. Add an object to `public/packs/index.json` with that filename, the pack name, optional description, and the number of vocabulary entries. Check the listing and import it in a clean browser profile before publishing. The normal GitHub Pages build serves both files from its repository base path.

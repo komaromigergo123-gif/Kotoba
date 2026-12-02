@@ -311,7 +311,7 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
       <div className="progress-track">
         <div style={{ width: `${(completed / s.planned) * 100}%` }} />
       </div>
-      <section className="question-area" key={q.id}>
+      <section className="question-area" data-renderer={exercise.render} key={q.id}>
         <div className="eyebrow">
           {q.exercise === 'reading'
             ? 'TYPE THE KANA READING'

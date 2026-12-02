@@ -1,13 +1,17 @@
-# Kotoba v0.9.0
+# Kotoba v0.9.1
+
+- Settings → Application shows the installed version, installation instructions and update controls. Kotoba checks on opening online, when returning to the foreground and after reconnecting. Apply an available update explicitly when ready to reload.
+- Mobile question positioning stays consistent through answer feedback. Session controls remain near the bottom when space permits, with scrolling for longer questions and smaller keyboard viewports.
+- Packs has room for search and folder controls at phone widths. Generate packs in the [external ChatGPT project](examples/KOTOBA-PACK-PROJECT.md) and import the resulting file from Packs.
 
 ## v0.9.0 — Pack ecosystem and vocabulary improvements
 
-- Import native Kotoba packs from a file, pasted JSON, or the downloadable catalogue. Review conflicts across the whole library, link existing words, or add a new meaning while preserving their history.
+- Import native Kotoba packs from a file or pasted JSON. Review conflicts across the whole library, link existing words, or add a new meaning while preserving their history.
 - Export any pack as portable JSON or download a vocabulary exclusion list for external pack generation. CSV and XLSX library transfer remains available.
 - Edit distinct meanings and accepted translations in Vocabulary. Context-free recall accepts applicable answers, and contextual practice rotates through authored meanings.
 - Create personal pack folders and find packs by name across the library. Pack progress and Home resume follow the same pack when it moves between folders.
 
-See the [pack format and catalogue guide](examples/KOTOBA-PACK-FORMAT.md), [ChatGPT project instructions](examples/KOTOBA-PACK-PROJECT.md), and [setup and migration instructions](SETUP.md#upgrading-synchronization-to-v090).
+See the [pack format guide](examples/KOTOBA-PACK-FORMAT.md), [ChatGPT project instructions](examples/KOTOBA-PACK-PROJECT.md), and [setup and migration instructions](SETUP.md#upgrading-synchronization-to-v090).
 
 ## v0.8.1
 
@@ -61,7 +65,7 @@ The v0.6.3 matching hotfix keeps equal-width columns and fixed card dimensions d
 
 v0.6.2 simplifies mobile matching with written Japanese only, larger English answer text and compact cards. Matching keyboard labels and exercise hints are removed. Mobile practice hides keyboard badges; touch actions, undo, reading controls, pronunciation and editing remain available. Historical assistance stays part of evidence. No database, backup, cache or cloud configuration upgrade is required from v0.6.1.
 
-v0.6.0 added reviewed ChatGPT prompt/import generation, integrated example sentences, manual difficulty, an evidence dashboard, simplified Home and navigation, immersive mobile practice and a larger metadata-indexed audio cache. Existing synchronization, Azure pronunciation, startup recovery and the 言 icon are retained. Deploy the new SQL migration before synchronizing v0.6.0; see SETUP.md.
+v0.6.0 added integrated example sentences, manual difficulty, an evidence dashboard, simplified Home and navigation, immersive mobile practice and a larger metadata-indexed audio cache. Existing synchronization, Azure pronunciation, startup recovery and the 言 icon are retained. Deploy the new SQL migration before synchronizing v0.6.0; see SETUP.md.
 
 Android launcher metadata updates separately from application files. Keep the existing installation and site storage while Chrome refreshes the icon. See [Chrome's manifest update guidance](https://web.dev/articles/manifest-updates).
 
@@ -241,13 +245,9 @@ ARCHITECTURE.md describes schemas and extension points. AGENTS.md preserves the 
 
 Local browser storage with optional private revision synchronization; independent offline conflicts require explicit complete-library recovery. XLSX parsing and full-backup serialization/validation run on the main thread; unusually large files can pause the interface. Restore files are capped at 50 MB. Unlimited session snapshots grow with practice length. Native IME coverage uses browser composition events rather than every Windows IME. Sentence quality and sufficient contextual disambiguation require author review; Kotoba does not infer arbitrary Japanese grammar. Old v0.1 data cannot reconstruct unrecorded assistance or retry details; new attempts retain explicit provenance. Anki importing, listening-only recall and additional example sentence management are removed from the roadmap; existing sentences and pronunciation remain supported. The next period prioritizes real-world use and stabilization.
 
-## Generate a vocabulary pack
+## Generate a vocabulary pack externally
 
-Open **Generate pack** on Home or Packs. Describe the vocabulary, choose 1-200 words (50 is a useful batch), an optional level/source and a new or existing pack. Prepare/copy the prompt, open ChatGPT with your existing account and paste its JSON response back. No additional API account, paid credits or automatic AI requests are used. Review all entries, expand to edit any field, deselect entries, or prepare a replacement prompt for selected entries. Additional prompts exclude the current preview and up to 500 destination-pack written forms/readings; whole-library content is never automatically sent.
-
-The preview validates untrusted JSON, kana readings and required meanings/sentences/translations. Malformed or incomplete replacements preserve the existing draft. **Review duplicates and import** reuses the normal transactional import preview: duplicate senses need an explicit overwrite/link/separate-entry choice. Nothing enters your library until **Confirm import**. Closing generation preserves its in-page draft until navigation/reload; drafts are not learning backups. Generated language accuracy still needs review.
-
-Direct **Continue with ChatGPT** is unavailable in this browser architecture: the official open-source flow needs a loopback callback listener and protected tokens outside browser storage. A hosted integration would require OpenAI approval and a registered backend; Supabase login is unrelated. See SETUP.md for researched requirements. No unofficial endpoint or token input is provided.
+Set up a dedicated ChatGPT project with the [project instructions](examples/KOTOBA-PACK-PROJECT.md), [JSON schema](examples/kotoba-pack.schema.json) and [example pack](examples/multiple-meanings.kotoba.json). To avoid vocabulary you already have, use **Packs → Export vocabulary exclusion list** and attach the file to your request. Review the generated Japanese and English, then use **Packs → Import pack** to open the file or paste its JSON. Resolve flagged vocabulary conflicts before confirming.
 
 ## Difficulty and Statistics
 

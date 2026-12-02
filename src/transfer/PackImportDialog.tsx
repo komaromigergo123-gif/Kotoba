@@ -24,15 +24,13 @@ const statuses = {
 };
 export function PackImportDialog({
   onClose,
-  initial,
   workbook,
 }: {
   onClose: () => void;
-  initial?: PackPreview;
   workbook?: boolean;
 }) {
   const { notify } = useApp();
-  const [preview, setPreview] = useState(initial);
+  const [preview, setPreview] = useState<PackPreview>();
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

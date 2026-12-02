@@ -212,7 +212,7 @@ export function GuidedLearningPage() {
               onPause={() => navigate(`/packs/${packId}`)}
             />
           ) : group.phase === 'discover' && discovery ? (
-            <section className="question-area">
+            <section className="question-area discovery-question">
               <p className="eyebrow">
                 Group {learning!.groups.indexOf(group) + 1} · Discover ·{' '}
                 {Object.keys(group.introduced).length + 1} / {current.length}
