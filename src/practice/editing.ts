@@ -1,10 +1,15 @@
 import { db } from '../db/database';
-import { now, type Word } from '../domain/models';
+import { japanese, now, type Question, type Word } from '../domain/models';
 import { registry, replacementExercise, seeded } from './exercises';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
 import { exerciseEligible } from './engine';
 import { eligibleTileWords } from './wordBuilding';
+
+function constructionForms(q: Question) {
+  const equivalents = new Set(q.equivalents?.map((answer) => japanese(answer)));
+  return [q.expected.filter((answer) => !equivalents.has(japanese(answer))), [...equivalents]];
+}
 
 /** Only unanswered future snapshots can change. Submitted/revealed prompts stay immutable. */
 export async function refreshFutureQuestions() {
@@ -87,9 +92,11 @@ export async function refreshFutureQuestions() {
         if (
           id === 'word-building' &&
           q.tiles &&
-          JSON.stringify(replacement.expected) === JSON.stringify(q.expected)
-        )
+          JSON.stringify(constructionForms(replacement)) === JSON.stringify(constructionForms(q))
+        ) {
           replacement.tiles = q.tiles;
+          replacement.expected = q.expected;
+        }
         return [
           {
             ...replacement,

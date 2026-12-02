@@ -158,7 +158,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 - Word building replaces required written-form typing. Character-based word construction is an approved vocabulary exercise. Handwriting, stroke order and general sentence-building games are outside the roadmap.
 - Keep construction evidence separate from unaided recall. Historical typing retains its renderer, evidence and preparation credit. Ordinary incorrect attempts never remove earned preparation. Preserve saved tile arrangements, protected exams and historical scores. Compare official scores within their exam configuration.
-- Per-word progress in pack practice results is experimental and subject to usability feedback. Derive changes by removing the current session’s attempts under identical eligibility. Exclude matching support pairs from independent preparation credit.
+- Preserve the approved per-word progress section in pack practice results. Derive changes by removing the current session’s attempts under identical eligibility. Exclude matching support pairs from independent preparation credit.
 - Dexie 11 protects the new question snapshots without rewriting data. Full backups write format 10 and read formats 1–10. Apply `202612020003_word_building_v0100.sql` before deploying the format-10 synchronization client.
 
 ## v0.10.1 folder navigation, shortcuts and preparation
@@ -168,6 +168,13 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Packs presents folders as navigable cards. Preserve the device-local location across navigation and reopening. Explicit URLs, browser history and learning resume determine the actual route. Folder vocabulary counts deduplicate active word IDs. Unfiled packs is permanent. Create and import default to the open folder and honor explicit destinations. Moves change folder assignment while preserving pack identity and learning data.
 - Use Word building for newly generated vocabulary construction and replace unanswered legacy typing on ordinary practice resume. Preserve checked evidence, feedback, undo and already-started protected assessments. Sentence completion accepts exact authored contextual kana. Derive a reading from the word only when its written form is the literal blank. Authors list contextual readings with accepted alternatives.
 - Preparation uses the applicable weights in the progression policy, with one qualifying initial success per exercise. Keep full precision until display. Incorrect answers preserve credit. Difficulty, selection policy, historical exam access and scoring remain independent of the weights. Session results use the same eligibility for the current total and the calculation without that session’s evidence.
+
+## Mobile exercise layout and learner feedback
+
+- Use the shared responsive exercise stage with bounded space before the prompt and between the prompt, answers and actions. Anchor the prompt through reveal and feedback. Keep primary controls within thumb reach, including all three Mental recall ratings without scrolling for ordinary content. Let long content scroll naturally and preserve readable Japanese, touch targets, safe areas and native keyboard behavior. Keep matching and character tile geometry stable through interaction.
+- Center button labels and group icons with their labels. Use consistent mobile text sizing and line heights, allow wrapping and preserve focus, disabled states, desktop shortcuts and icon-only tooltips.
+- Show completed and planned questions with the percentage and bar. Show the follow-up count only when follow-ups exist, and keep the unlimited-session indicator. Use one clear target cue for Meaning in context, with a named expression when the sentence cannot highlight it. Place the speaker beside the text it pronounces.
+- Write concise feedback that tells learners what happened. Check the saved tile multiset and accepted answer forms before showing a Word building ambiguity notice. Keep every authored target spelling buildable, prefer distractors that avoid other equivalent words, and tell learners when a valid equivalent earns no progress for the intended word. Keep protected assessment safeguards and independent evidence rules.
 
 ## Persistent project context
 

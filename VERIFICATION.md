@@ -1,3 +1,9 @@
+# v0.10.2 mobile layout and interface polish
+
+- Reviewed Chromium screenshots at 412 × 892, 390 × 844 and 360 × 640 CSS pixels. Ordinary Mental recall kept all three ratings above a simulated 24 px bottom inset and held the prompt position after reveal. Long Japanese, meanings and examples wrapped and scrolled on the short viewport.
+- Checked Meaning in context before and after submission, with an adjacent speaker, visible target highlighting and an accessible answer-field description. Simulated a 420 px keyboard-height viewport while the answer field held focus. Checked fixed Matching pairs and Word building geometry, choice and introduction layouts, results button alignment and long labels, and representative desktop layouts.
+- Passed 295 maintained unit tests with two opt-in skips, the production build and 31 distinct selected Chromium journeys. Journeys used isolated profiles and silent audio mocks, including the installed PWA fixture. Physical Galaxy A56, native keyboard and system navigation behavior still need owner verification. This patch needs no database or synchronization migration.
+
 # v0.10.1 folder navigation, interface usability and weighted progression
 
 - The maintained Vitest suite passed 293 tests and skipped two opt-in benchmarks. The production TypeScript, Vite and PWA build passed. Tests covered folder counts and transactional assignment, contextual written and kana answers, legacy repair and undo, weighted totals and session attribution, historical exam access and independent evidence.

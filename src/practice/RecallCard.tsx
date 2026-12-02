@@ -58,7 +58,7 @@ export function RecallCard({
             sentenceAudio={example && audio?.(example.japanese, 'sentence')}
           />
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
-          <div className="inline">
+          <div className="inline recall-ratings">
             {(discovery
               ? ['New to me', 'Partially knew', 'Already knew']
               : ['Did not know', 'Partially knew', 'Knew it']

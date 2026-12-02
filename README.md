@@ -1,11 +1,17 @@
-# Kotoba v0.10.1
+# Kotoba v0.10.2
+
+- Phone exercises use balanced spacing with steady prompts and easier-to-reach controls. Ordinary Mental recall answers fit all three rating buttons on screen.
+- Progress shows the question count and percentage. Meaning in context highlights the expression, with the speaker beside the sentence.
+- Mobile buttons use slightly larger, centered labels. Word building shows an ambiguity notice only when the tiles can form another accepted word, and explains when that answer earns no progress for the intended word.
+- Update in place. v0.10.2 uses the existing v0.10.0 database and synchronization formats. Hosted installations upgrading from an earlier release still need the [v0.10.0 migration](SETUP.md#upgrading-to-v0100).
+
+## v0.10.1 — Folder navigation and weighted preparation
 
 - Packs opens to searchable folder cards with unique active word counts. Open a folder to find its packs, create or import into it, or move packs with the new folder control. Kotoba remembers the open folder on this device.
 - Desktop buttons show active keyboard bindings, including custom bindings. Icon-only controls explain their actions on hover and keyboard focus.
 - Interrupted ordinary practice converts unanswered written-form typing questions to Word building. Submitted answers, historical production evidence and already-started protected assessments keep their original format.
 - Sentence completion accepts authored written and contextual kana answers. For inflections, include the required kana form in the example’s accepted answers.
 - Exam preparation gives more credit to recall and construction while requiring one eligible success per applicable exercise. Results show the current weighted percentage and the change earned in that session. Existing preparation evidence and exam access carry forward.
-- Update in place. v0.10.1 uses the existing v0.10.0 database and synchronization formats. Hosted installations upgrading from an earlier release still need the [v0.10.0 migration](SETUP.md#upgrading-to-v0100).
 
 ## v0.10.0 — Word building and session results
 

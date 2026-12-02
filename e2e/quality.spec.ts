@@ -1,6 +1,13 @@
 import { test, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
-import { defaultConfig, type ExerciseId, type Session, type Settings } from '../src/domain/models';
+import {
+  defaultConfig,
+  type ExerciseId,
+  type Question,
+  type Session,
+  type Settings,
+} from '../src/domain/models';
+import { characters } from '../src/domain/characters';
 import { registry, seeded } from '../src/practice/exercises';
 import { guidedFixture } from '../src/guided/fixture';
 
@@ -27,6 +34,7 @@ async function seed(
   overrides: Partial<Session['config']> = {},
   settings: Partial<Settings> = {},
   longMeaning = false,
+  customize?: (question: Question) => void,
 ) {
   const fixture = refinementFixture();
   fixture.sessions = [];
@@ -55,6 +63,7 @@ async function seed(
   q.phase = 'initial';
   q.example ??= fixture.examples[0];
   if (exercise === 'reading') q.example.explanation = '食べる（たべる）— eat / to eat.';
+  customize?.(q);
   const session: Session = {
     id: 'quality-session',
     config,
@@ -585,4 +594,258 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await page.keyboard.press('k');
   await expect(page.getByLabel('Your answer')).toBeVisible();
+});
+
+test.describe('mobile exercise polish', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 892 } });
+
+  test.beforeEach(async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24 } });
+  });
+
+  test('mental recall keeps its prompt steady and all ratings in reach', async ({ page }, info) => {
+    await seed(page, 'mental', {}, {}, false, (q) => {
+      q.example!.explanation = undefined;
+    });
+    const prompt = page.locator('.question-prompt');
+    const before = (await prompt.boundingBox())!.y;
+    const track = (await page.locator('.progress-track').boundingBox())!;
+    expect(before - track.y - track.height).toBeLessThan(80);
+    expect(before).toBeGreaterThan(track.y + track.height + 16);
+    await expect(page.locator('.progress-caption')).toHaveText('0 of 1 questions — 0%');
+    await page.screenshot({ path: info.outputPath('mental-unanswered-412.png') });
+    await page.getByRole('button', { name: 'Reveal answer', exact: true }).tap();
+    const ratings = page.locator('.recall-ratings').getByRole('button');
+    await expect(ratings).toHaveText(['Did not know', 'Partially knew', 'Knew it'], {
+      useInnerText: true,
+    });
+    expect((await prompt.boundingBox())!.y).toBe(before);
+    for (const viewport of [
+      { width: 412, height: 892 },
+      { width: 360, height: 640 },
+    ]) {
+      await page.setViewportSize(viewport);
+      for (const rating of await ratings.all()) {
+        const box = (await rating.boundingBox())!;
+        expect(box.height).toBeGreaterThanOrEqual(44);
+        expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 24);
+      }
+      expect(await page.evaluate(() => scrollY)).toBe(0);
+      await page.screenshot({ path: info.outputPath(`mental-revealed-${viewport.width}.png`) });
+    }
+    await ratings.last().tap();
+    await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  });
+
+  test('long recall content wraps and scrolls on short phones', async ({ page }, info) => {
+    await page.setViewportSize({ width: 360, height: 640 });
+    await seed(page, 'mental', {}, { theme: 'light' }, true, (q) => {
+      q.prompt = '超長距離旅客輸送運行管理業務主任者';
+      q.targets[0].japanese = q.prompt;
+      q.example!.japanese =
+        '駅の近くに住んでいる友だちと一緒に、新しくできたパン屋へ食べに行きました。'.repeat(3);
+      q.example!.translation =
+        'I went to eat at the new bakery with a friend who lives near the station.'.repeat(3);
+      q.example!.explanation = undefined;
+    });
+    await page.getByRole('button', { name: 'Reveal answer', exact: true }).tap();
+    await expect(page.locator('.learning-meaning')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
+    await page.screenshot({ path: info.outputPath('mental-long-light.png'), fullPage: true });
+    const knew = page.getByRole('button', { name: 'Knew it', exact: true });
+    await knew.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await knew.tap();
+    await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  });
+
+  test('context keeps its speaker, answer and hints accessible through keyboard resizing and feedback', async ({
+    page,
+  }, info) => {
+    await seed(page, 'context-meaning', {}, {}, false, (q) => {
+      q.prompt = '変更した設定を保存する。';
+      q.example!.japanese = q.prompt;
+      q.example!.targetSurface = '保存';
+      q.example!.translation = 'Save the changed settings.';
+      q.example!.contextMeanings = ['save'];
+      q.example!.explanation = undefined;
+      q.targets[0].japanese = '保存';
+      q.targets[0].reading = 'ほぞん';
+      q.expected = ['save'];
+    });
+    const prompt = page.locator('.question-prompt');
+    const before = (await prompt.boundingBox())!.y;
+    const track = (await page.locator('.progress-track').boundingBox())!;
+    expect(before - track.y - track.height).toBeLessThan(80);
+    const target = prompt.locator('mark');
+    await expect(target).toHaveText('保存');
+    await expect(page.getByText('Target expression:', { exact: false })).toHaveCount(0);
+    const speaker = await prompt.getByRole('button', { name: 'Pronounce sentence' }).boundingBox();
+    expect(speaker).not.toBeNull();
+    expect(Math.abs(speaker!.y - (await target.boundingBox())!.y)).toBeLessThan(16);
+    const input = page.getByRole('textbox', { name: 'Your answer' });
+    await expect(input).not.toBeFocused();
+    await expect(input).toHaveAccessibleDescription(/Answer for 保存/);
+    for (const name of ['Check answer', 'Show reading', 'Reveal answer']) {
+      const control = await page.getByRole('button', { name, exact: true }).boundingBox();
+      expect(control!.height).toBeGreaterThanOrEqual(44);
+      expect(control!.y + control!.height).toBeLessThan(892 - 24);
+    }
+    await page.screenshot({ path: info.outputPath('context-unanswered.png') });
+    await input.tap();
+    await page.setViewportSize({ width: 412, height: 420 });
+    await expect(input).toBeFocused();
+    await input.fill('save');
+    const check = page.getByRole('button', { name: 'Check answer', exact: true });
+    const checkBox = (await check.boundingBox())!;
+    expect(checkBox.y + checkBox.height).toBeLessThan(420 - 24);
+    await page.screenshot({ path: info.outputPath('context-keyboard-resized.png') });
+    await check.tap();
+    await expect(page.locator('.feedback-correct')).toBeVisible();
+    await expect(page.locator('.progress-caption')).toHaveText('1 of 1 questions — 100%');
+    await page.setViewportSize({ width: 412, height: 892 });
+    expect((await prompt.boundingBox())!.y).toBe(before);
+    await page.screenshot({ path: info.outputPath('context-feedback.png') });
+  });
+
+  test('shows meaningful follow-ups and names a context target when highlighting is unavailable', async ({
+    page,
+  }) => {
+    await seed(page, 'context-meaning', {}, {}, false, (q) => {
+      q.phase = 'followup';
+      q.example!.targetSurface = undefined;
+    });
+    await expect(page.locator('.progress-caption')).toContainText('1 follow-up');
+    await expect(page.locator('.question-prompt mark')).toHaveCount(0);
+    await expect(page.getByText('Type the meaning of 食べる in this sentence.')).toBeVisible();
+  });
+
+  for (const ambiguous of [false, true]) {
+    test(`Word building ${ambiguous ? 'with' : 'without'} a constructible equivalent`, async ({
+      page,
+    }, info) => {
+      const equivalent = '選定';
+      const session = await seed(page, 'word-building', {}, {}, false, (q) => {
+        q.prompt = 'selection';
+        q.targets[0].japanese = '選択';
+        q.targets[0].meanings = ['selection'];
+        q.targets[0].reading = 'せんたく';
+        q.equivalents = [ambiguous ? equivalent : '選選'];
+        q.expected = ['選択', ...(ambiguous ? [equivalent] : [])];
+        q.tiles = ['選', '定', '法', '訳', '択', '本', '撰', '沢', '車', '書'];
+        q.example = undefined;
+      });
+      const notice = page.getByText(
+        'Several words share this meaning. Other valid answers are accepted.',
+      );
+      await expect(notice).toHaveCount(ambiguous ? 1 : 0);
+      const tiles = page.locator('.word-building-tiles button');
+      const first = (await tiles.first().boundingBox())!;
+      const prompt = page.locator('.question-prompt');
+      const promptY = (await prompt.boundingBox())!.y;
+      await page.screenshot({ path: info.outputPath('word-building.png') });
+      for (const part of characters(ambiguous ? equivalent : '選択'))
+        await tiles.nth(session.questions[0].tiles!.indexOf(part)).tap();
+      expect(await tiles.first().boundingBox()).toEqual(first);
+      await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
+      await expect(page.locator('.feedback-correct > div > strong')).toHaveText(
+        ambiguous
+          ? 'Valid answer, but this question was testing 選択. No progress added.'
+          : 'Correct',
+      );
+      expect((await prompt.boundingBox())!.y).toBe(promptY);
+      if (ambiguous) await page.screenshot({ path: info.outputPath('word-building-feedback.png') });
+    });
+  }
+
+  for (const exercise of ['matching', 'sentence-choice', 'introduction'] as const) {
+    test(`${exercise} stays usable on the shared mobile stage`, async ({ page }, info) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      const {
+        questions: [q],
+      } = await seed(page, exercise);
+      const primary =
+        exercise === 'matching'
+          ? page.locator('.match-card').first()
+          : exercise === 'sentence-choice'
+            ? page.locator('.answer-card').first()
+            : page.getByRole('button', { name: 'Study this word' });
+      const start = (await primary.boundingBox())!;
+      expect(start.height).toBeGreaterThanOrEqual(44);
+      expect(start.y + start.height).toBeLessThan(844 - 24);
+      await page.screenshot({ path: info.outputPath(`${exercise}-unanswered.png`) });
+      const choiceIndex = q.choices.findIndex((choice) => choice.id === q.targets[0].id);
+      if (exercise === 'matching') {
+        await primary.tap();
+        expect(await primary.boundingBox()).toEqual(start);
+        await page
+          .locator('.matching-board > div')
+          .nth(1)
+          .getByRole('button')
+          .nth(choiceIndex)
+          .tap();
+        await expect(primary).toHaveClass(/matched/);
+        expect(await primary.boundingBox()).toEqual(start);
+      } else if (exercise === 'sentence-choice') {
+        const prompt = page.locator('.question-prompt');
+        const top = (await prompt.boundingBox())!.y;
+        await page.locator('.answer-card').nth(choiceIndex).tap();
+        await expect(page.locator('.feedback-correct')).toBeVisible();
+        expect((await prompt.boundingBox())!.y).toBe(top);
+      } else {
+        await primary.tap();
+        await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+      if (exercise !== 'introduction')
+        await page.screenshot({ path: info.outputPath(`${exercise}-checked.png`) });
+    });
+  }
+
+  test('results center labels and icons, including wrapped labels', async ({ page }, info) => {
+    await seed(page, 'ja-en-type');
+    await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
+    await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+    await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);
+    for (const name of ['New session', 'Practice difficult words']) {
+      const button = page.getByRole('button', { name, exact: true });
+      const measure = () =>
+        button.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+          const range = document.createRange();
+          range.selectNode(text);
+          const label = range.getBoundingClientRect();
+          const icon = element.querySelector('svg')?.getBoundingClientRect();
+          return {
+            fontSize: parseFloat(getComputedStyle(element).fontSize),
+            horizontalOffset: Math.abs(
+              ((icon?.left ?? label.left) + label.right) / 2 - (box.left + box.right) / 2,
+            ),
+            verticalOffset: Math.abs((label.top + label.bottom - box.top - box.bottom) / 2),
+            iconOffset: icon ? Math.abs((icon.top + icon.bottom - box.top - box.bottom) / 2) : 0,
+            wraps: range.getClientRects().length > 1,
+          };
+        });
+      const geometry = await measure();
+      expect(geometry.fontSize).toBeGreaterThanOrEqual(15);
+      expect(geometry.horizontalOffset).toBeLessThan(1.5);
+      expect(geometry.verticalOffset).toBeLessThan(1.5);
+      expect(geometry.iconOffset).toBeLessThan(1.5);
+      if (name === 'Practice difficult words') {
+        await button.evaluate((element) => {
+          element.style.maxWidth = '136px';
+        });
+        const wrapped = await measure();
+        expect(wrapped.wraps).toBe(true);
+        expect(wrapped.horizontalOffset).toBeLessThan(1.5);
+        expect(wrapped.verticalOffset).toBeLessThan(1.5);
+        await button.evaluate((element) => {
+          element.style.removeProperty('max-width');
+        });
+      }
+    }
+    await page.screenshot({ path: info.outputPath('results-buttons.png') });
+  });
 });

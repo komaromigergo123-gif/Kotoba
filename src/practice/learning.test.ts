@@ -262,22 +262,22 @@ describe('adaptive objectives and conservative evidence', () => {
     expect(wordMetrics([a!]).bySkill.meaning).toHaveLength(0);
   });
   it('accepts a legitimate equivalent without crediting either vocabulary target', async () => {
-    const a = { ...words[0], meanings: ['home'] },
-      b = { ...words[1], meanings: ['home'] };
+    // Both forms can be built from the intended word's required tiles.
+    const a = { ...words[0], japanese: '会社', meanings: ['company'] },
+      b = { ...words[1], japanese: '社', meanings: ['company'] };
     await db.words.bulkPut([a, b]);
     const s = await startSession({
       ...manual,
       count: 1,
-      wordIds: [a.id, b.id],
-      exercises: ['en-ja-type'],
+      wordIds: [a.id],
+      exercises: ['word-building'],
     });
     const q = s.questions[0];
-    const other = q.targets[0].id === a.id ? b : a;
-    const answer = await submitAnswer(s.id, q.targets[0].id, other.japanese, options);
+    const answer = await submitAnswer(s.id, q.targets[0].id, b.japanese, options);
     expect(answer?.result).toBe('correct');
     expect(answer?.equivalent).toBe(true);
     expect(independent(answer!)).toBe(false);
-    expect(await db.attempts.where('vocabularyId').equals(other.id).count()).toBe(0);
+    expect(await db.attempts.where('vocabularyId').equals(b.id).count()).toBe(0);
   });
 });
 

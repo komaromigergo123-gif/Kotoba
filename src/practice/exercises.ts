@@ -243,6 +243,24 @@ function create(
         if (id === 'word-building') expected = expected.filter((answer) => japanese(answer));
         const alternatives =
           id === 'word-building' ? equivalents.filter((answer) => japanese(answer)) : equivalents;
+        const distinctAlternatives = alternatives.filter(
+          (e) => !expected.some((a) => japanese(a, acceptKana) === japanese(e, acceptKana)),
+        );
+        const ordinaryBoard =
+          id === 'word-building' &&
+          (!config.mode || config.mode === 'practice') &&
+          !config.guidedCheck;
+        const tiles =
+          id === 'word-building'
+            ? ordinaryBoard
+              ? wordTiles(expected, pool, rng, distinctAlternatives)
+              : wordTiles([...expected, ...alternatives], pool, rng)
+            : undefined;
+        // Keep the saved expected forms buildable for existing backup and sync readers.
+        // Preserve the full set of equivalent vocabulary forms separately.
+        const offered = ordinaryBoard
+          ? alternatives.filter((answer) => canBuild(tiles!, japanese(answer)))
+          : alternatives;
         const example = examples.find(
           (e) =>
             e.targetVocabularyId === w.id &&
@@ -256,15 +274,10 @@ function create(
           targets: [structuredClone(w)],
           choices,
           prompt,
-          expected: [...new Set([...expected, ...alternatives])],
+          expected: [...new Set([...expected, ...offered])],
           acceptKana,
-          tiles:
-            id === 'word-building'
-              ? wordTiles([...expected, ...alternatives], pool, rng)
-              : undefined,
-          equivalents: alternatives.filter(
-            (e) => !expected.some((a) => japanese(a, acceptKana) === japanese(e, acceptKana)),
-          ),
+          tiles,
+          equivalents: distinctAlternatives,
           example: example ? structuredClone(example) : undefined,
         };
       }

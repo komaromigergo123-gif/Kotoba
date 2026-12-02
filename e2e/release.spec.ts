@@ -1,4 +1,4 @@
-import { test, expect, chromium, type Page } from './fixtures';
+import { test, expect, chromium, mockAudio, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
@@ -226,6 +226,7 @@ test('typed, choice and matching exercises remain usable at Android width', asyn
       isMobile: true,
       hasTouch: true,
     });
+    await mockAudio(context);
     const page = await context.newPage();
     await page.route('https://*.supabase.co/**', (r) => r.abort());
     await seed(page, exercise, true);
@@ -253,6 +254,7 @@ test('installed standalone practice exits to normal navigation at target widths'
     hasTouch: true,
   });
   try {
+    await mockAudio(context);
     await context.route('https://*.supabase.co/**', (r) => r.abort());
     const page = context.pages()[0];
     await seed(page, 'mental');
@@ -449,6 +451,7 @@ test('v0.6.2 landscape phone hides keyboard badges before and after feedback', a
     isMobile: true,
     hasTouch: true,
   });
+  await mockAudio(context);
   const page = await context.newPage();
   try {
     await seed(page, 'ja-en-type');

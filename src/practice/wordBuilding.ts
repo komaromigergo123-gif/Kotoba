@@ -1,5 +1,5 @@
-import { characters } from '../domain/characters';
-import { japanese, type Word } from '../domain/models';
+import { canBuild, characters } from '../domain/characters';
+import { japanese, type Question, type Word } from '../domain/models';
 import { shuffle, type Random } from './random';
 
 const similarKanji = [
@@ -54,7 +54,7 @@ function learnedCharacters(words: Word[]) {
 }
 
 /** Include the highest multiplicity needed by any authored spelling. */
-export function wordTiles(expected: string[], learned: Word[], rng: Random) {
+export function wordTiles(expected: string[], learned: Word[], rng: Random, avoid: string[] = []) {
   const required = new Map<string, number>();
   for (const answer of expected) {
     const counts = new Map<string, number>();
@@ -68,10 +68,18 @@ export function wordTiles(expected: string[], learned: Word[], rng: Random) {
   const targetCount = Math.max(10, tiles.length + 3);
   const target = characters(japanese(expected[0]));
   const seen = new Set(tiles);
+  const avoidable = [...new Set(avoid.map((answer) => japanese(answer)))].filter(
+    (answer) => !canBuild(tiles, answer),
+  );
+  const deferred = new Set<string>();
   const add = (pool: string[], limit = targetCount - tiles.length) => {
     for (const part of shuffle([...new Set(pool)], rng)) {
       if (!limit || tiles.length === targetCount) break;
       if (seen.has(part) || !japaneseCharacter.test(part)) continue;
+      if (avoidable.some((answer) => answer.includes(part) && canBuild([...tiles, part], answer))) {
+        deferred.add(part);
+        continue;
+      }
       seen.add(part);
       tiles.push(part);
       limit--;
@@ -89,6 +97,11 @@ export function wordTiles(expected: string[], learned: Word[], rng: Random) {
   ];
   add(scriptFallback);
   add([...commonKanji, ...hiragana, ...katakana]);
+  // Keep the board usable even if nearly every suitable distractor forms another answer.
+  for (const part of deferred) {
+    if (tiles.length === targetCount) break;
+    tiles.push(part);
+  }
   const shuffled = shuffle(tiles, rng);
   if (target.length > 1 && target.every((part, i) => shuffled[i] === part)) {
     const distractors = shuffled.flatMap((part, i) => (required.has(part) ? [] : [i]));
@@ -97,4 +110,12 @@ export function wordTiles(expected: string[], learned: Word[], rng: Random) {
     if (i !== undefined) [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
+}
+
+export function constructibleEquivalents({ equivalents, expected, tiles }: Question) {
+  return (equivalents ?? []).filter(
+    (answer) =>
+      expected.some((form) => japanese(form) === japanese(answer)) &&
+      canBuild(tiles ?? [], japanese(answer)),
+  );
 }

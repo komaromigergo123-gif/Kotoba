@@ -1,6 +1,6 @@
 # Kotoba setup
 
-v0.10.1 uses the v0.10.0 synchronization contract. If upgrading a hosted installation from an earlier version, apply the existing v0.10.0 SQL migration before deploying the updated client. Follow the [v0.10.0 upgrade steps](#upgrading-to-v0100). Local-only installations update in place.
+v0.10.2 uses the v0.10.0 synchronization contract. If upgrading a hosted installation from before v0.10.0, apply the existing v0.10.0 SQL migration before deploying the updated client. Follow the [v0.10.0 upgrade steps](#upgrading-to-v0100). Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 

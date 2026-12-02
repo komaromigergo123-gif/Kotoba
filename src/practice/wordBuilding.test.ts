@@ -27,6 +27,7 @@ import { checkpointAnswer, sealSession, undoAnswer } from './undo';
 import { bindings, canCaptureBinding, conflictingActions } from './shortcutPolicy';
 import { canShowReading } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
+import { constructibleEquivalents } from './wordBuilding';
 
 const base = starterWords()[0];
 const word = (japanese: string, extra: Partial<Word> = {}): Word => ({
@@ -102,9 +103,42 @@ describe('character construction', () => {
     );
     expect(registry[distinct.exercise].evaluate(distinct, 'ひらがな')).toBe(false);
     expect(registry[distinct.exercise].evaluate(distinct, '択選')).toBe(false);
-    const ambiguous = generate({ ...target, meaningDetails: undefined }, [overlap]);
+    const sharedMeaning = { ...target, meaningDetails: undefined };
+    const blocked = generate(sharedMeaning, [overlap]);
+    expect(blocked.equivalents).toEqual(['選定']);
+    expect(blocked.tiles).not.toContain('定');
+    expect(constructibleEquivalents(blocked)).toEqual([]);
+    expect(questionSchema.parse(blocked)).toEqual(blocked);
+    expect(registry[blocked.exercise].evaluate(blocked, '選定')).toBe(false);
+
+    // Both readings of the prompt are possible when required tiles already contain the answer.
+    const ambiguous = generate(sharedMeaning, [{ ...overlap, japanese: '択選' }]);
+    expect(constructibleEquivalents(ambiguous)).toEqual(['択選']);
+    expect(registry[ambiguous.exercise].evaluate(ambiguous, '択選')).toBe(true);
+
+    const saved = {
+      ...ambiguous,
+      equivalents: ['択選', '選選'],
+      expected: ['選択', '択選', '選選'],
+    };
+    expect(constructibleEquivalents(saved)).toEqual(['択選']);
+  });
+
+  it('retains the protected-mode ambiguity safeguard', () => {
+    const target = word('選択', { meanings: ['selection'] });
+    const overlap = word('選定', { meanings: ['selection'] });
+    const exam = { ...config, mode: 'exam' as const };
+    const ambiguous = registry['word-building'].generate(target, [overlap], seeded(2), exam, 1);
     expect(ambiguous.equivalents).toEqual(['選定']);
-    expect(registry[ambiguous.exercise].evaluate(ambiguous, '選定')).toBe(true);
+    expect(constructibleEquivalents(ambiguous)).toEqual(['選定']);
+    const questions = generateQuestions(
+      [target, overlap],
+      { ...exam, exercises: ['word-building', 'ja-en-type'] },
+      2,
+      undefined,
+      { targetIds: [target.id] },
+    );
+    expect(questions[0]?.exercise).toBe('ja-en-type');
   });
 
   it('keeps new default bindings separate from older custom bindings', () => {
@@ -144,13 +178,42 @@ describe('saved construction and typing', () => {
   });
 
   it('keeps saved tile order when a vocabulary edit leaves the accepted answers unchanged', async () => {
-    const s = await startSession({ ...config, count: 2 });
+    await db.words.add(word('選定', { meanings: w.meanings }));
+    const s = await startSession({ ...config, count: 2, wordIds: [w.id] });
+    const [original, futureQuestion] = s.questions;
+    expect(constructibleEquivalents(futureQuestion)).toEqual([]);
+    // A previous release deliberately included all equivalent forms in the board.
+    const saved = {
+      ...futureQuestion,
+      expected: [...futureQuestion.expected, '選定'],
+      tiles: [...futureQuestion.tiles!, '定'],
+    };
+    await db.sessions.update(s.id, { questions: [original, saved] });
     await db.words.update(w.id, { notes: 'An updated note' });
     await refreshFutureQuestions();
     const [active, future] = (await db.sessions.get(s.id))!.questions;
-    expect(active).toEqual(s.questions[0]);
-    expect(future.tiles).toEqual(s.questions[1].tiles);
+    expect(active).toEqual(original);
+    expect(future.tiles).toEqual(saved.tiles);
+    expect(future.expected).toEqual(saved.expected);
     expect(future.targets[0].notes).toBe('An updated note');
+  });
+
+  it('accepts a constructible equivalent without independent target evidence', async () => {
+    await db.words.update(w.id, { acceptedJapanese: ['選擇'] });
+    await db.words.add(word('択選', { meanings: w.meanings }));
+    const s = await startSession({ ...config, wordIds: [w.id] });
+    const q = s.questions[0];
+    expect(constructibleEquivalents(q)).toEqual(['択選']);
+    const equivalent = await submitAnswer(s.id, w.id, '択選', options);
+    expect(equivalent).toMatchObject({ result: 'correct', equivalent: true });
+    expect(independent(equivalent!)).toBe(false);
+    await advance(s.id);
+
+    const next = await startSession({ ...config, wordIds: [w.id] });
+    const authored = await submitAnswer(next.id, w.id, '選擇', options);
+    expect(authored).toMatchObject({ result: 'correct' });
+    expect(authored?.equivalent).toBeFalsy();
+    expect(independent(authored!)).toBe(true);
   });
 
   it('repairs unanswered restored typing while preserving submitted feedback, evidence and undo', async () => {

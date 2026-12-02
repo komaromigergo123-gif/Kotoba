@@ -344,6 +344,10 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
   await page.goto(original);
   await page.getByRole('button', { name: /New session/ }).click();
   await expect(page.locator('.question-area')).toBeVisible();
+  await expect(page.locator('.progress-caption > span')).toHaveText([
+    '0 questions completed',
+    'Unlimited',
+  ]);
   expect(page.url()).not.toBe(original);
   const sessions = await rows<Session>(page, 'sessions');
   const fresh = sessions.find((session) => session.status === 'active')!;

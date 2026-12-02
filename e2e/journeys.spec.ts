@@ -183,7 +183,7 @@ test('both multiple-choice variants work with keyboard controls', async ({ page 
   await configure(page, ['ja-en-choice', 'en-ja-choice'], 4);
   await expect(page.locator('.answer-card')).toHaveCount(4);
   await complete(page);
-  await expect(page.getByText('4 correct / 4 eligible initial answers')).toBeVisible();
+  await expect(page.locator('.results-metrics strong')).toHaveText(['100%', '4']);
 });
 test('reading accepts kana answers and respects Japanese IME Enter', async ({ page }) => {
   await starter(page);
