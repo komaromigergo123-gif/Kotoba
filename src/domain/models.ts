@@ -62,6 +62,7 @@ export const wordSchema = z.object({
   archived: z.boolean().default(false),
   familiarity: familiaritySchema.optional(),
   manuallyDifficult: z.boolean().optional(),
+  difficultyRecovery: z.object({ enabled: z.boolean(), markedAt: z.iso.datetime() }).optional(),
 });
 export type Word = z.infer<typeof wordSchema>;
 export const packSchema = z.object({
@@ -151,6 +152,7 @@ export const configSchema = z.object({
   objective: z.enum(['comprehension', 'production', 'balanced']).optional(),
   adaptive: z.boolean().optional(),
   preparation: z.boolean().optional(),
+  packActivity: z.enum(['preparation', 'practice', 'difficult', 'exam']).optional(),
   mode: z.enum(['practice', 'exam', 'assessment']).optional(),
   feedbackMode: z.enum(['immediate', 'deferred']).optional(),
   autoAdvanceMs: z.number().int().min(0).max(10000).optional(),
@@ -200,6 +202,7 @@ export const questionSchema = z.object({
   contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
   retryOf: z.string().optional(),
   equivalents: strings.optional(),
+  matchingSupportIds: strings.optional(),
   recallDirection: z.enum(recallDirections).optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
@@ -224,7 +227,8 @@ export const attemptSchema = z.object({
     'self-assessed',
     'studied',
   ]),
-  progressionPolicy: z.literal('weighted-v1').optional(),
+  progressionPolicy: z.enum(['weighted-v1', 'skills-v1']).optional(),
+  preparationSupport: z.boolean().optional(),
   automaticResult: z.enum(['correct', 'incorrect']).optional(),
   hint: z.boolean(),
   reveal: z.boolean(),
@@ -344,6 +348,7 @@ export const eligibleIndependent = (a: Attempt) =>
   !a.assessment &&
   a.known === undefined &&
   !a.equivalent &&
+  !a.preparationSupport &&
   a.phase !== 'corrective' &&
   a.phase !== 'followup' &&
   a.phase !== 'introduction' &&

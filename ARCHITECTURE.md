@@ -4,6 +4,40 @@ Settings uses the section search parameter for direct links and browser history,
 
 ActionDialog wraps the existing accessible Radix Dialog for essential secondary evidence, history and controlled entry editing. It mounts content only while open, and group vocabulary uses a lazy render function so unopened groups do not create lists. There are no native details/summary elements in application or recovery HTML. Sentence and capture fields stay inside their original forms; the authored-context feature checkbox remains authoritative. No scoring, persistence, synchronization or pronunciation policy changes accompany this UI update.
 
+
+## v0.8.0 skill-based preparation and difficulty
+
+Each applicable exercise contributes one equally weighted requirement to the word's preparation bar. The first initial observation for that exercise and word in a session is the observation that counts. A later fresh session can satisfy a missing requirement immediately. These thresholds are engineering choices.
+
+| Exercise | Requirement |
+| --- | --- |
+| Matching pairs | One independently correct initial pair with a distinct partner. |
+| Japanese → English choice | One independently correct choice with an unambiguous distractor. |
+| English → Japanese choice | One independently correct choice with an unambiguous prompt and distractor. |
+| Meaning recall | One independently correct typed meaning. |
+| Japanese recall | One independently correct typed Japanese form using the authored accepted answers. |
+| Kanji reading | One independently correct typed reading when the written form contains kanji and differs from its reading. |
+| Mental recall | One explicitly unassisted Knew it rating in the meaning direction. This completes mental recall only. |
+| Meaning in context | One independently correct meaning for an authored target in context. |
+| Sentence completion | One independently correct blank completion with an authored answer. |
+| Scaffolded completion | One independently correct choice for an authored blank with a distinct authored distractor. |
+
+Wrong, revealed, skipped, assisted, equivalent, manually accepted, corrective and follow-up answers cannot satisfy a checked requirement. Historical attempts use their recorded metadata. The inherent reveal in mental recall is expected. Partial ratings and historical ratings with unknown assistance receive zero credit. Kana-only forms, unsafe prompt collisions, missing authored material and absent valid distractors omit the affected requirement. A remaining matching target that has no incomplete compatible partner can use an existing compatible word as a support pair. Support supplies a real contrast and is excluded from independent accuracy, difficulty and preparation evidence.
+
+Preparation samples up to 20 unfinished words per session, prioritizes current difficulty and lower preparation, and selects only missing exercises for scored targets. The engine rechecks pending targets when advancing. Unlocked pack practice starts with equal vocabulary weights, covers eligible words before cycling, and can continue indefinitely. Its first-party learning context is recorded by Config.packActivity. Guided and official exam snapshots already identify their origin. Legacy preparation sessions have the existing preparation flag. Legacy ordinary sessions without a distinctive flag stay in Practice even when scoped to one pack. Pack.lastLearningAt and structured session/attempt timestamps provide portable recency. A very old introduction with no recorded timestamp can still appear in Home when there is no newer dated activity.
+
+Every active word must be introduced before a pack's final exam can unlock. An existing official exam with the current contents fingerprint or whole-pack readiness under the historical policy preserves the unlock. The old policy is evaluated only against pre-v0.8.0 evidence. Other packs use valid historical observations in the new exercise requirements. The new bar reflects those exercise requirements even for grandfathered packs. Exam snapshots, incomplete submissions, scores, grades, learned status and retakes retain the existing contents and scoring rules.
+
+Difficulty is independent of preparation. Two unsuccessful initial observations in the last five valid observations for a skill flag automatic difficulty. Three consecutive independent checked successes in that skill clear it. Incorrect, revealed, skipped, assisted and unsuccessful mental responses can count as failures. Corrective/follow-up evidence and support pairs are ignored. Recognition successes cannot clear recall difficulties. A manual mark with Yes becomes inactive after the same streak in any checked recall skill, with every answer strictly after the mark. No and legacy marks stay active until explicitly removed. Undo derives the effective marking again from the remaining evidence. Manual and automatic difficulty are combined once for selection, filters and statistics.
+
+### Upgrading synchronized installations
+
+1. Download a full backup on each device with unsynchronized edits using Settings → Data & backups.
+2. In the linked Supabase project, verify that `202611290001_mobile_sync.sql`, `202611290002_learning_v060.sql` and `202611300001_progression_v070.sql` have been applied. Apply `supabase/migrations/202612020001_skills_v080.sql` once through the SQL Editor, or run `supabase db push` with that existing project linked.
+3. Refresh or reopen Kotoba on every synced device and apply the update from Settings → Appearance if offered. Synchronize normally. Resolve any pending conflict through the existing recovery dialogs.
+
+Dexie version 9 is a compatibility barrier with no data rewrite. Full backups write format 8 and accept 1–8. Optional word recovery preferences, saved session purpose and preparation support metadata are validated and synchronized. After an account writes format 8, the SQL migration rejects older full and delta writers. Existing revision locks, account isolation and the canonical equality of unchanged snapshots remain in effect. Audio cache storage stays at version 2. Local-only users need only the application update.
+
 ## v0.7.2 desktop composition
 
 App owns one page-workspace wrapper inside the available main region, with a route data attribute for page-specific desktop widths. The main region itself remains full width beside the responsive sidebar, avoiding the previous 1800px cap that shifted wide screens left. Desktop rules are scoped to min-width: 1000px and leave mobile exercise flow and safe-area behavior intact. Content grows in document flow; feedback never triggers viewport-based recentering. Long prompts wrap; matching keeps fixed 88px rows with independently scrollable Japanese/meaning text and reserved audio space.

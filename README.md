@@ -1,3 +1,14 @@
+# Kotoba v0.8.0
+
+- **Packs** now prepare vocabulary by exercise. Continue practice targets unfinished exercises and difficult words. Once the final exam unlocks, Practice this pack gives unlimited, randomized coverage of the pack with all applicable exercises available. The final exam remains available after mistakes. Practice difficult words continues to use current difficulty.
+- **Home** resumes the most recently practiced available pack. It restores an interrupted activity, continues introduction or preparation, opens the pack options when the exam is unlocked, or starts randomized practice for a learned pack.
+- **Practice** stays separate from Packs, even when filtered to a pack. Results show independent accuracy, words practiced and pack preparation where applicable. New session generates fresh questions. Mobile learning puts session controls below the exercise and keeps long content scrollable.
+- **Difficulty** updates from recent evidence. When marking a word manually, choose Yes to allow recovery after a later correct-answer streak, or No to keep the mark until you remove it.
+
+For existing users, update in place. Local vocabulary, examples, introductions, attempts, official exam history, paused sessions and cached audio carry forward. [Learning rules and synchronization migration](ARCHITECTURE.md#v080-skill-based-preparation-and-difficulty).
+
+## Earlier releases
+
 # Kotoba v0.7.3
 
 Settings now has Appearance, Learning, Audio, Keyboard, Data & backups and Account categories, with larger desktop controls and a compact mobile category grid. Related cards stay together, descriptions are shorter, and expandable disclosures are removed throughout the app. Essential evidence, history and entry editing use named dialogs. Existing preferences, learning and data formats are preserved.

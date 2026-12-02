@@ -1,17 +1,37 @@
-import { generateQuestions } from '../practice/engine';
-import { contribution, PREPARATION_WEIGHTS } from './weights';
+import { generateQuestions, selectPool, startSession } from '../practice/engine';
+import { registry } from '../practice/exercises';
+import { vocabularyWeight } from '../practice/policy';
 import { describe, it, expect } from 'vitest';
-import { preparation, preparationConfig, examResult, packContents } from './policy';
-import { defaultConfig, type Attempt, type Session } from '../domain/models';
-import { starterWords } from '../domain/starter';
-const attempt = (changes: Partial<Attempt> = {}): Attempt => ({
-  id: 'a',
+import {
+  packPreparation,
+  preparationConfig,
+  packPracticeConfig,
+  packExamUnlocked,
+  examResult,
+  packContents,
+} from './policy';
+import { defaultConfig, type Attempt, type Session, type Example } from '../domain/models';
+import { effectiveDifficulty, manualDifficulty, wordMetrics } from '../analytics/metrics';
+import { guidedFixture } from '../guided/fixture';
+import { packExercises, skillProgress } from './skills';
+import { checkedSnapshot, content, snapshotDelta } from '../sync/snapshot';
+import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { db } from '../db/database';
+import { recentPacks, sessionHref } from '../guided/activity';
+
+const fixture = guidedFixture(3, false);
+const words = fixture.words;
+const packId = fixture.packs[0].id;
+const word = words[0];
+const timestamp = (order: number) => new Date(Date.UTC(2026, 0, 1, 0, order)).toISOString();
+const attempt = (changes: Partial<Attempt> = {}, order = 0): Attempt => ({
+  id: 'a' + order,
   sessionId: 's',
-  vocabularyId: 'word',
+  vocabularyId: word.id,
   questionId: 'q',
   exercise: 'ja-en-type',
   variant: '',
-  skill: 'recall',
+  skill: 'meaning',
   prompt: '',
   expected: ['answer'],
   answer: 'answer',
@@ -19,129 +39,237 @@ const attempt = (changes: Partial<Attempt> = {}): Attempt => ({
   hint: false,
   reveal: false,
   durationMs: 1,
-  timestamp: new Date().toISOString(),
+  timestamp: timestamp(order),
   ...changes,
 });
+const example: Example = {
+  id: 'example',
+  japanese: word.japanese + 'です。',
+  translation: 'An authored translation.',
+  vocabularyIds: [word.id],
+  targetVocabularyId: word.id,
+  targetSurface: word.japanese,
+  contextMeanings: ['context meaning'],
+  segments: [
+    { text: word.japanese, blank: true, acceptedAnswers: [word.japanese] },
+    { text: 'です。', blank: false, acceptedAnswers: [] },
+  ],
+  distractors: ['犬'],
+};
+const success = (exercise: Attempt['exercise'], changes: Partial<Attempt> = {}) =>
+  attempt({
+    exercise,
+    skill: registry[exercise].skill,
+    ...(exercise === 'mental'
+      ? { assessment: 'knew', result: 'self-assessed', readingAssisted: false, reveal: true }
+      : {}),
+    ...changes,
+  });
+
 describe('pack preparation', () => {
-  it('uses weighted evidence while preserving previously earned readiness', () => {
-    expect(preparation([attempt({ exercise: 'ja-en-choice', skill: 'recognition' })]).percent).toBe(
-      5,
-    );
-    const meaning = attempt();
-    const production = attempt({ exercise: 'en-ja-type' });
-    expect(preparation([meaning, production]).percent).toBe(45);
-    expect(preparation([meaning, { ...production, sessionId: 'other' }]).percent).toBe(100);
-    expect(
-      preparation(
-        [meaning, { ...production, sessionId: 'other' }].map((a) => ({
-          ...a,
-          progressionPolicy: 'weighted-v1' as const,
-        })),
-      ).percent,
-    ).toBe(45);
+  it.each(packExercises)(
+    'requires its own valid %s evidence, including historical successes',
+    (exercise) => {
+      const all = packExercises.map((id) => success(id));
+      const missing = all.filter((a) => a.exercise !== exercise);
+      expect(packPreparation(words, all, [example]).entries[0].percent).toBe(100);
+      expect(packPreparation(words, missing, [example]).entries[0].remaining).toEqual([exercise]);
+      expect(
+        packPreparation(words, [...missing, ...missing], [example]).entries[0].percent,
+      ).toBeLessThan(100);
+    },
+  );
+
+  it.each<Partial<Attempt>>([
+    { hint: true },
+    { readingAssisted: true },
+    { audioAssisted: true },
+    { result: 'self-assessed' },
+    { result: 'revealed' },
+    { result: 'skipped' },
+    { result: 'incorrect' },
+    { result: 'manual' },
+    { phase: 'corrective' },
+    { phase: 'followup' },
+    { equivalent: true },
+    { preparationSupport: true },
+  ])('does not credit ineligible checked evidence (%j)', (changes) => {
+    expect(skillProgress([attempt(changes)]).size).toBe(0);
   });
-  it('caps recognition and deduplicates skill observations including failed initial answers', () => {
-    const recognition = Array.from({ length: 50 }, (_, i) =>
-      attempt({ sessionId: 's' + i, exercise: 'matching', skill: 'recognition' }),
-    );
-    expect(preparation(recognition).percent).toBe(25);
-    expect(preparation(Array.from({ length: 50 }, () => attempt())).percent).toBe(20);
-    expect(preparation([attempt({ result: 'incorrect' }), attempt()]).percent).toBe(0);
+
+  it('uses the first initial observation and keeps mental recall separate from checked answers', () => {
+    expect(skillProgress([attempt({ result: 'incorrect' }), attempt({}, 1)]).size).toBe(0);
     expect(
-      preparation([attempt({ result: 'incorrect' }), attempt({ sessionId: 'next' })]).percent,
-    ).toBe(20);
-    expect(
-      preparation(Array.from({ length: 5 }, (_, i) => attempt({ sessionId: 's' + i }))).percent,
-    ).toBe(100);
-  });
-  it('credits each renderer and mental direction without treating the inherent reveal as failure', () => {
-    for (const [exercise, weight] of Object.entries(PREPARATION_WEIGHTS)) {
-      expect(contribution(attempt({ exercise: exercise as Attempt['exercise'] }))).toBe(weight);
-    }
-    for (const [direction, weight] of [
-      ['meaning', 20],
-      ['production', 25],
-      ['reading', 15],
-    ] as const) {
-      const a = attempt({
-        exercise: 'mental',
-        result: 'self-assessed',
-        assessment: 'knew',
-        reveal: true,
-        readingAssisted: false,
-        recallDirection: direction,
-      });
-      expect(preparation([a]).percent).toBe(weight);
-      expect(preparation([{ ...a, assessment: 'partial' }]).percent).toBe(weight / 2);
-      expect(preparation([{ ...a, assessment: 'did-not-know' }]).percent).toBe(0);
-      expect(preparation([{ ...a, readingAssisted: undefined }]).percent).toBe(0);
-      expect(preparation([{ ...a, audioAssisted: true }]).percent).toBe(0);
-      expect(preparation([{ ...a, phase: 'corrective' }]).percent).toBe(0);
-    }
-    expect(
-      preparation([
-        attempt({
-          exercise: 'mental',
-          result: 'revealed',
-          assessment: 'knew',
-          readingAssisted: false,
-          reveal: true,
-        }),
-      ]).percent,
-    ).toBe(20);
-  });
-  it('automatically mixes eligible preparation renderers without requiring context or particular skills', () => {
-    const words = starterWords().slice(0, 12);
-    const config = preparationConfig(defaultConfig, 'pack', words, []);
-    expect(config).toMatchObject({
-      adaptive: true,
-      preparation: true,
-      preferredExercises: undefined,
-    });
-    const seen = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) {
-      const questions = generateQuestions(words, { ...config, count: 40 }, seed);
-      for (let i = 0; i < questions.length; i++) {
-        seen.add(questions[i].exercise);
-        expect(questions[i].exercise).not.toBe('introduction');
-        if (i >= 2)
-          expect(
-            questions.slice(i - 2, i + 1).every((q) => q.exercise === questions[i].exercise),
-          ).toBe(false);
-      }
-      expect(new Set(questions.flatMap((q) => q.targets.map((w) => w.id))).size).toBe(words.length);
-    }
-    expect([...seen].sort()).toEqual([
-      'en-ja-type',
-      'ja-en-choice',
-      'ja-en-type',
-      'matching',
-      'mental',
-      'reading',
-    ]);
-    const kana = { ...words[0], japanese: 'ねこ', reading: 'ねこ' };
-    expect(generateQuestions([kana], { ...config, wordIds: [kana.id], count: 5 }, 1)).toHaveLength(
-      5,
-    );
-  });
-  it('never credits assisted, self-rated, revealed, skipped, incorrect or corrective answers', () => {
+      skillProgress([attempt({ result: 'incorrect' }), attempt({ sessionId: 'next' }, 1)]).has(
+        'ja-en-type',
+      ),
+    ).toBe(true);
+    const mental = success('mental');
+    expect([...skillProgress([mental])]).toEqual(['mental']);
     for (const changes of [
-      { hint: true },
-      { readingAssisted: true },
+      { assessment: 'partial' },
+      { readingAssisted: undefined },
       { audioAssisted: true },
-      { result: 'self-assessed' },
-      { result: 'revealed' },
-      { result: 'skipped' },
-      { result: 'incorrect' },
-      { phase: 'corrective' },
-      { equivalent: true },
-    ]) {
-      expect(preparation([attempt(changes as Partial<Attempt>)]).percent).toBe(0);
+      { recallDirection: 'reading' },
+    ] as Partial<Attempt>[])
+      expect(skillProgress([{ ...mental, ...changes }]).size).toBe(0);
+  });
+
+  it('omits unavailable context, kana-only reading, undersized pools and ambiguous prompts', () => {
+    const kana = { ...word, japanese: 'ねこ', reading: 'ねこ' };
+    expect(packPreparation([kana], []).entries[0].remaining).toEqual([
+      'ja-en-type',
+      'en-ja-type',
+      'mental',
+    ]);
+    const homograph = {
+      ...words[1],
+      japanese: word.japanese,
+      meanings: ['different meaning'],
+      reading: 'べつ',
+    };
+    const synonym = { ...words[2], meanings: word.meanings };
+    expect(packPreparation([word, homograph, synonym], []).entries[0].remaining).toEqual([
+      'mental',
+    ]);
+  });
+
+  it('targets incomplete combinations, uses real matching support when necessary and samples finished packs uniformly', () => {
+    const history = words.flatMap((w) =>
+      packExercises
+        .filter(
+          (id) =>
+            id !== 'introduction' && ((w.id === word.id && id !== 'matching') || w.id !== word.id),
+        )
+        .map((id) => success(id, { vocabularyId: w.id })),
+    );
+    const config = preparationConfig(defaultConfig, packId, words, history, [example]);
+    expect(config.wordIds).toEqual([word.id]);
+    const [question, ...rest] = generateQuestions([word], config, 14, undefined, {
+      attempts: history,
+      examples: [example],
+      packWords: words,
+    });
+    expect(rest).toHaveLength(0);
+    expect(question.exercise).toBe('matching');
+    expect(question.targets[0].id).toBe(word.id);
+    expect(question.matchingSupportIds).toEqual([question.targets[1].id]);
+
+    const practice = packPracticeConfig(defaultConfig, packId, false);
+    const first = new Set<string>();
+    const types = new Set<string>();
+    for (let seed = 0; seed < 24; seed++) {
+      const questions = generateQuestions(words, practice, seed, undefined, {
+        attempts: history,
+        examples: [example],
+      });
+      first.add(questions[0].targets[0].id);
+      expect(
+        new Set(questions.flatMap((q) => q.targets.map((w) => w.id)).slice(0, words.length)).size,
+      ).toBe(words.length);
+      questions.forEach((q) => types.add(q.exercise));
     }
+    expect(first.size).toBe(words.length);
+    expect([...types].sort()).toEqual([...packExercises].sort());
+    expect(words.map((w) => vocabularyWeight(w, wordMetrics(history), practice))).toEqual([
+      1, 1, 1,
+    ]);
+  });
+
+  it('preserves old readiness and official history without granting new evidence the legacy shortcut', () => {
+    const legacy = words.flatMap((w) => [
+      attempt({ vocabularyId: w.id }),
+      success('en-ja-type', { vocabularyId: w.id, sessionId: 'second' }),
+    ]);
+    const hasExam = [{ officialExam: { packId, contents: packContents(words) } }] as Session[];
+    expect(packExamUnlocked(packId, words, legacy, [], true, 0)).toBe(true);
+    expect(packExamUnlocked(packId, words, legacy, [], false, 0)).toBe(false);
+    expect(
+      packExamUnlocked(
+        packId,
+        words,
+        legacy.map((a) => ({ ...a, progressionPolicy: 'skills-v1' })),
+        [],
+        true,
+        0,
+      ),
+    ).toBe(false);
+    expect(packExamUnlocked(packId, words, [], hasExam, true, 0)).toBe(true);
+    expect(packExamUnlocked(packId, words, [], [], true, words.length)).toBe(true);
   });
 });
+
+describe('difficulty and recovery', () => {
+  const miss = (order: number) => attempt({ result: 'incorrect' }, order);
+  const wins = (...orders: number[]) => orders.map((order) => attempt({}, order));
+  it('recovers via three independent checks in the weak skill, excluding easy recognition and corrective answers', () => {
+    const history = [
+      miss(0),
+      attempt({ readingAssisted: true }, 1),
+      ...[2, 3, 4].map((order) =>
+        attempt({ exercise: 'ja-en-choice', skill: 'recognition' }, order),
+      ),
+      attempt({ phase: 'corrective' }, 5),
+      ...wins(6, 7),
+    ];
+    expect(wordMetrics(history).weak).toBe(true);
+    expect(wordMetrics([...history, ...wins(8)]).weak).toBe(false);
+    expect(wordMetrics([...history, ...wins(8), miss(9), miss(10)]).weak).toBe(true);
+    expect(wordMetrics([miss(0), ...wins(1, 2, 3, 4), miss(5)]).weak).toBe(false);
+  });
+
+  it.each([true, false, undefined])(
+    'retains the manual choice %s through backup and sync and uses only later success',
+    async (enabled) => {
+      const marked = {
+        ...word,
+        manuallyDifficult: true,
+        difficultyRecovery: enabled === undefined ? undefined : { enabled, markedAt: timestamp(4) },
+      };
+      await db.words.put(marked);
+      await db.packs.bulkPut(fixture.packs);
+      const backup = await createBackup();
+      const saved = checkedSnapshot(backup);
+      await restoreBackup(saved);
+      const [restored] = await db.words.toArray();
+      expect(restored.difficultyRecovery).toEqual(marked.difficultyRecovery);
+      expect(content(backup)).toBe(content({ ...backup, version: 7 }));
+      expect(snapshotDelta({ ...saved, words: [] }, saved).tables.words.upsert).toContainEqual(
+        restored,
+      );
+      expect(manualDifficulty(restored, wordMetrics(wins(0, 1, 2, 4, 5, 6)))).toBe(true);
+      const recovered = wordMetrics(wins(0, 1, 2, 5, 6, 7));
+      expect(effectiveDifficulty(restored, recovered)).toBe(enabled !== true);
+      expect(
+        selectPool([restored], wins(0, 1, 2, 5, 6, 7), { ...defaultConfig, selection: 'weak' }),
+      ).toHaveLength(enabled === true ? 0 : 1);
+      expect(
+        validateBackup({
+          ...saved,
+          version: 7,
+          words: [{ ...restored, difficultyRecovery: undefined }],
+        }).words[0].manuallyDifficult,
+      ).toBe(true);
+    },
+  );
+});
+
+it('persists pack origin and recency while pack-filtered unrestricted practice stays in Practice', async () => {
+  await db.packs.bulkPut(fixture.packs);
+  await db.words.bulkPut(words);
+  const session = await startSession(packPracticeConfig(defaultConfig, packId, false));
+  const saved = checkedSnapshot(await createBackup());
+  await restoreBackup(saved);
+  expect(sessionHref((await db.sessions.get(session.id))!)).toContain(`/packs/${packId}/session`);
+  expect(recentPacks(await db.packs.toArray(), [], [], true).map((pack) => pack.id)).toEqual([
+    packId,
+  ]);
+  const ordinary = { ...session, config: { ...defaultConfig, packIds: [packId] } };
+  expect(sessionHref(ordinary)).toContain('/practice?session=');
+  expect(recentPacks(fixture.packs, [ordinary], [], true)).toEqual([]);
+});
+
 it('scores all planned targets and never completes an unanswered exam', () => {
-  const word = starterWords()[0];
   const session = {
     id: 's',
     config: defaultConfig,
@@ -151,8 +279,7 @@ it('scores all planned targets and never completes an unanswered exam', () => {
       { id: 'unanswered', targets: [word] },
     ],
   } as Session;
-  const result = examResult(session, [attempt({ vocabularyId: word.id })]);
-  expect(result).toMatchObject({
+  expect(examResult(session, [attempt()])).toMatchObject({
     score: 50,
     correct: 1,
     unanswered: 1,
@@ -160,10 +287,10 @@ it('scores all planned targets and never completes an unanswered exam', () => {
     grade: 'F',
   });
 });
+
 it('distinguishes edited contents while ignoring pack word order', () => {
-  const words = starterWords().slice(0, 2);
   expect(packContents(words)).toBe(packContents([...words].reverse()));
   expect(packContents(words)).not.toBe(
-    packContents([{ ...words[0], meanings: ['Changed'] }, words[1]]),
+    packContents([{ ...word, meanings: ['Changed'] }, ...words.slice(1)]),
   );
 });

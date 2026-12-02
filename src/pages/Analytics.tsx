@@ -13,7 +13,13 @@ import {
 import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { dimensions, skillLabels } from '../domain/models';
-import { dimension, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
+import {
+  dimension,
+  effectiveDifficulty,
+  manualDifficulty,
+  percent,
+  summarize,
+} from '../analytics/metrics';
 import { Button, Field, ActionDialog } from '../components/ui';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { startSession } from '../practice/engine';
@@ -129,7 +135,8 @@ export function StatisticsPage() {
           <span>Difficult vocabulary</span>
           <strong>{difficult.length}</strong>
           <small>
-            {difficult.filter((w) => w.manuallyDifficult).length} manually marked · counted once
+            {difficult.filter((w) => manualDifficulty(w, metrics.get(w.id))).length} manually marked
+            · counted once
           </small>
         </div>
       </div>
@@ -232,7 +239,9 @@ export function StatisticsPage() {
             <span>
               {w.meanings.join(' / ')}
               <small>
-                {w.manuallyDifficult ? 'Manually marked' : 'Recorded difficulty evidence'}
+                {manualDifficulty(w, metrics.get(w.id))
+                  ? 'Manually marked'
+                  : 'Recorded difficulty evidence'}
               </small>
             </span>
             <DifficultyButton wordId={w.id} />

@@ -9,7 +9,13 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Empty } from '../components/ui';
 import { type Word } from '../domain/models';
 import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
-import { wordMetrics, percent, outcomeLabel, effectiveDifficulty } from '../analytics/metrics';
+import {
+  wordMetrics,
+  percent,
+  outcomeLabel,
+  effectiveDifficulty,
+  manualDifficulty,
+} from '../analytics/metrics';
 import { ObjectiveBreakdown } from '../components/PracticeMetrics';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportVocabulary } from '../transfer/files';
@@ -79,7 +85,7 @@ export function VocabularyPage() {
               (evidenceFilter === 'weak'
                 ? effectiveDifficulty(w, metrics.get(w.id))
                 : evidenceFilter === 'manual'
-                  ? w.manuallyDifficult
+                  ? manualDifficulty(w, metrics.get(w.id))
                   : evidenceFilter === 'unpracticed'
                     ? !metrics.get(w.id)?.count
                     : evidenceFilter === 'unfamiliar'

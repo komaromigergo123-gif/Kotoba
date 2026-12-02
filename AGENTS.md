@@ -116,7 +116,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 ## v0.7.0 progression and efficient verification
 
-- Pack progression is Introduction → Preparation → Final exam. Preparation derives from shared historical attempts using the v0.7.3 weighted policy below. Recognition alone, assistance, corrective retries, reveals and skips cannot maximize preparation. Mental ratings contribute preparation without becoming independent correctness. No waiting, decay or spaced repetition.
+- Pack progression is Introduction → Preparation → Final exam. Preparation derives from shared historical attempts under the current release rules below. Recognition alone, assistance, corrective retries, reveals and skips cannot maximize preparation. Mental ratings contribute separately from independent correctness. No waiting, decay or spaced repetition.
 - Official final exams use deferred objective assessment, stable question snapshots and equal per-word scoring. Incomplete submissions receive zero for unanswered targets and cannot become official completed best scores or mark packs learned. Preserve historical contents fingerprints and interrupted exams across backups/sync.
 - Main database version 8 protects optional officialExam metadata. Backups write format 7 and read formats 1–7. Deploy 202611300001_progression_v070.sql after both earlier migrations before new-client synchronization. v7 snapshots reject older RPC writers.
 - Automated tests must be silent. Use e2e/fixtures.ts for browser tests, mocked SpeechSynthesis and HTMLMediaElement playback, and mocked neural audio HTTP requests. Never invoke live Azure synthesis or spend allowance. Real voice and live-service checks require a separate explicit manual task.
@@ -131,7 +131,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Use bounded top spacing and document flow, never feedback-dependent viewport centering. Allow long content and dialogs to scroll. Matching rows retain identical dimensions through selection, submission, feedback and undo; long Japanese and meanings scroll within cards without moving audio controls.
 - Settings uses explicit Appearance, Learning, Audio, Keyboard, Data & backups and Account categories, with URL-backed selection and stable groups. Do not mix unrelated cards or use automatic column balancing. Statistics may place knowledge and charts side by side. Vocabulary columns must preserve access to every row action at smaller desktop widths.
 - Preserve restrained dark/light themes and violet accents. Add no filler, pack catalog on Home, hints, matching keyboard badges, global Quick add or routine synchronization indicators.
-- For visual changes, inspect real browser renders across 1280×720, 1920×1080 and 2560×1440, both themes and representative mobile layouts. Use a focused screenshot sample covering main pages, every renderer, long content, feedback, dialogs, guided learning, preparation and exams; pair visual review with geometry checks. Keep automated audio silent and use isolated synthetic profiles.
+- For visual changes, inspect representative affected renders and pair visual review with geometry checks. Choose viewports based on the change. Keep exhaustive renderer, viewport and theme matrices opt-in unless specifically relevant. Keep automated audio silent and use isolated synthetic profiles.
 
 ## Settings and secondary information (v0.7.2 follow-up)
 
@@ -140,10 +140,17 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Keep practice preferences, pack preferences and Japanese input together; audio cache with pronunciation; backup download/restore, automatic backups and storage under Data & backups. Destructive actions retain explicit confirmation and synchronization warnings. Do not reintroduce the nonfunctional ChatGPT sign-in explanation card.
 - Preserve form fields inside their owning form when removing a disclosure. Secondary editors that use controlled values may use dialogs. Large group vocabulary lists render only when their explicit dialog opens, without learning writes or audio.
 
-## v0.7.3 weighted progression invariants
+## Historical v0.7.3 weighted progression compatibility
 
-- Centralize preparation and selection weights in `src/progression/weights.ts`; these are separate policies. Recognition caps at 25%, first skill/session observations prevent grinding and failed-initial laundering, legitimate separate sessions count without waiting. Preserve prior 100% milestone readiness and official exams.
-- Mental Knew it and Partially knew contribute full/half direction weights when explicitly unassisted; keep provenance and historical unknown assistance internal. Mental responses never become checked accuracy or official scoring. Use normal recall outcome labels, with evidence details in existing views.
-- Preparation uses mixed adaptive eligible exercises, no mandatory skill renderer, no context requirement and no third consecutive renderer where alternatives exist. Preserve difficulty priority, coverage, introduced boundaries, saved snapshots and ordinary practice defaults.
-- Shared customizable Reveal answer (R plus legacy context keys) and Repeat session (Enter on results) respect inputs, native IME, dialogs, held keys and exam protection. No mobile or matching-card shortcut badges.
+- Retain the historical weighted preparation formula in `src/progression/weights.ts` solely for preserving already earned pack exam access and older milestone readiness. Do not apply it to new attempts.
+- Shared customizable Reveal answer (R plus legacy context keys) and New session (Enter on results) respect inputs, native IME, dialogs, held keys and exam protection. No mobile or matching-card shortcut badges.
 - Hide elapsed session and answer duration in learner interfaces; retain internal timing fields, timestamps, backup/sync formats and audio caches. No migration for this release.
+
+
+## v0.8.0 learning and verification
+
+- Derive bounded preparation from independent exercise evidence and a separate unassisted mental recall requirement. Use authored eligibility and the same requirements for generation, pending questions and exam gating. Preserve earned legacy unlocks, official exam protections and interrupted state. Completed-pack practice uses equal initial vocabulary weights and covers the pack before cycling. Difficulty stays independent of preparation.
+- Use explicit activity purpose for pack sessions and preserve origin through navigation, backups and synchronization. Home provides one recent-pack action using meaningful learning history. Keep compact mobile session actions below the exercise and preserve native scrolling, safe areas and IME behavior.
+- Centralize recent difficulty and recovery. Manual Yes uses a later eligible recovery streak and No stays marked. A legacy manual mark stays persistent. Persist the per-word choice and timestamp in portable data. Dexie v9 is a no-rewrite barrier. Backups read 1–8 and write 8. Deploy `202612020001_skills_v080.sql` before using the v8 synchronization RPC.
+- Inspect relevant files once and reuse findings, code and fixtures. Use parameterized rule tests and a few representative integrated journeys. Remove obsolete assertions and consolidate duplicate behavior without dropping meaningful scoring, learning, audio, compatibility or recovery coverage. Keep benchmarks, exhaustive browser matrices and live-service tests opt-in. Mock outbound synthesis and mute all automated audio.
+- During development run only focused affected checks. At the end run the full maintained unit suite and production build once. Rerun affected checks after failures. For database, synchronization, service worker or startup changes, run the relevant historical upgrade fixture. State which checks used local browser emulation or mocked services and which used actual hardware or live services.

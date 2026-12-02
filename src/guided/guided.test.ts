@@ -441,7 +441,7 @@ describe('guided pack acquisition', () => {
     const migrated = new KotobaDB(name);
     try {
       await migrated.open();
-      expect(migrated.verno).toBe(8);
+      expect(migrated.verno).toBe(9);
       expect(await migrated.words.toArray()).toEqual(f.words);
       expect(await migrated.attempts.toArray()).toEqual(f.attempts);
       expect(await migrated.settings.get('user')).toEqual(f.settings);
@@ -490,7 +490,11 @@ it('repairs explicitly finished guided sessions on existing v7 startup and synch
   const interrupted = (await db.sessions.get(s.id))!;
   await finishGroup(packId);
   const legacy = await state();
-  Object.assign(legacy.groups[0], { phase: 'complete', finishedEarly: false, resumeSessionId: undefined });
+  Object.assign(legacy.groups[0], {
+    phase: 'complete',
+    finishedEarly: false,
+    resumeSessionId: undefined,
+  });
   await db.packLearning.put(legacy);
   await db.sessions.put(interrupted); // Existing contradictory state, immutable evidence intact.
   const evidence = await db.attempts.toArray();

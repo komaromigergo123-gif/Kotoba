@@ -13,20 +13,22 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v080 = process.argv.includes('--v080-only');
+const currentAudioCache = v061 || v080;
 const roots = {
+  '0.7.3': path.resolve('artifacts/upgrade/v073/dist'),
+  '0.8.0': path.resolve('artifacts/upgrade/v080'),
   '0.5.1': path.resolve(process.env.KOTOBA_UPGRADE_051 || 'artifacts/upgrade/v051/dist'),
   '0.5.2': path.resolve(process.env.KOTOBA_UPGRADE_052 || 'artifacts/upgrade/v052/dist'),
   '0.5.3': path.resolve('artifacts/upgrade/v053/dist'),
   '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
-for (const root of Object.values(roots).filter((root) =>
-  v061 ? [roots['0.6.0'], roots['0.6.1']].includes(root) : root !== roots['0.6.1'],
-))
-  await readFile(path.join(root, 'sw.js'));
-const releaseOnly = v061 || process.argv.includes('--v060-only');
-const fromRelease = v061 ? '0.6.0' : '0.5.3';
-const toRelease = v061 ? '0.6.1' : '0.6.0';
+const releaseOnly = v061 || v080 || process.argv.includes('--v060-only');
+const fromRelease = v080 ? '0.7.3' : v061 ? '0.6.0' : '0.5.3';
+const toRelease = v080 ? '0.8.0' : v061 ? '0.6.1' : '0.6.0';
+for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
+  await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
 let blocked = '';
 const requests = [];
@@ -59,7 +61,10 @@ const url = 'http://127.0.0.1:4174/Kotoba/';
 await mkdir('artifacts/upgrade/profiles', { recursive: true });
 const profile = await mkdtemp(path.resolve('artifacts/upgrade/profiles/run-'));
 const context = await chromium.launchPersistentContext(profile, {
-  channel: 'chrome',
+  ...(process.env.KOTOBA_TEST_CHROMIUM
+    ? { executablePath: process.env.KOTOBA_TEST_CHROMIUM }
+    : { channel: 'chrome' }),
+  args: ['--mute-audio'],
   headless: true,
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -109,6 +114,21 @@ async function removeAsset(page, fragment) {
   await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
 }
 try {
+  await context.addInitScript(() => {
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        getVoices: () => [],
+        speak: () => {},
+        cancel: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      },
+    });
+    HTMLMediaElement.prototype.play = async function () {};
+    HTMLMediaElement.prototype.pause = function () {};
+  });
+  await context.route('**/functions/v1/japanese-audio', (route) => route.abort());
   // Synthetic cached credentials; all cloud traffic is intercepted, no live account.
   await context.addInitScript(
     ({ owner, key }) => {
@@ -149,7 +169,7 @@ try {
   await expect(
     page.getByRole('button', { name: 'Add starter collection', exact: true }),
   ).toHaveCount(0);
-  if (v061) {
+  if (currentAudioCache) {
     await page.evaluate(
       () =>
         new Promise((resolve, reject) => {
@@ -179,7 +199,8 @@ try {
     );
     await page.reload();
   }
-  if (v061) await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
+  if (currentAudioCache)
+    await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
   else
     await page
       .locator('.exercise-card')
@@ -190,6 +211,39 @@ try {
     .fill('synthetic incorrect response');
   await page.getByRole('button', { name: /Check answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
+  if (v080) {
+    await page.evaluate(async () => {
+      const open = indexedDB.open('kotoba');
+      await new Promise((resolve, reject) => {
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(['words', 'sessions'], 'readwrite');
+          for (const name of ['words', 'sessions']) {
+            const store = tx.objectStore(name);
+            const first = store.openCursor();
+            first.onsuccess = () => {
+              const cursor = first.result;
+              const value = cursor.value;
+              cursor.update(
+                name === 'words'
+                  ? { ...value, manuallyDifficult: true }
+                  : {
+                      ...value,
+                      config: { ...value.config, preparation: true, packIds: ['starter-everyday'] },
+                    },
+              );
+            };
+          }
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      });
+    });
+  }
   await page.goto(url + '?synthetic=guided#/packs/starter-everyday/learn');
   await page.getByRole('button', { name: 'Start learning', exact: true }).click();
   await page.getByRole('button', { name: /Reveal word/ }).click();
@@ -268,7 +322,7 @@ try {
           tx.onerror = () => reject(tx.error);
         };
       }),
-    v061,
+    currentAudioCache,
   );
   const before = await snapshot(page);
   assert.equal(before.words.length, 60);
@@ -442,6 +496,7 @@ try {
     await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), before);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
+    if (v080) await page.getByRole('button', { name: 'Audio', exact: true }).click();
     await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
     await context.setOffline(true);
     await page.reload();
@@ -469,11 +524,13 @@ try {
     );
   }
   await writeFile(
-    v061
-      ? 'artifacts/upgrade/results-v061.json'
-      : releaseOnly
-        ? 'artifacts/upgrade/results-v060.json'
-        : 'artifacts/upgrade/results.json',
+    v080
+      ? 'artifacts/upgrade/results-v080.json'
+      : v061
+        ? 'artifacts/upgrade/results-v061.json'
+        : releaseOnly
+          ? 'artifacts/upgrade/results-v060.json'
+          : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

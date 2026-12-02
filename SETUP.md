@@ -1,5 +1,8 @@
 ﻿# Kotoba v0.5.0 setup
 
+For v0.8.0 synchronization, apply the new SQL migration before the new client writes to the existing Supabase project. Follow the [upgrade steps](ARCHITECTURE.md#upgrading-synchronized-installations). Local-only installations can update in place.
+
+
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 
 ## 1. Supabase (Free plan)

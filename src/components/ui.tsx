@@ -38,17 +38,22 @@ export function Dialog({
   onOpenChange,
   title,
   children,
+  className,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
   title: string;
   children: ReactNode;
+  className?: string;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
-        <DialogPrimitive.Content className="dialog-content" aria-describedby={undefined}>
+        <DialogPrimitive.Content
+          className={cn('dialog-content', className)}
+          aria-describedby={undefined}
+        >
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close className="icon-button" aria-label="Close">

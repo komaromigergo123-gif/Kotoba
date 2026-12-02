@@ -15,7 +15,7 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Empty } from '../components/ui';
 import { db } from '../db/database';
 import { eligibleIndependent, type Attempt } from '../domain/models';
-import { difficulty } from '../analytics/metrics';
+import { difficulty, effectiveDifficulty } from '../analytics/metrics';
 import { ActiveSession } from '../practice/ActiveSession';
 import { RecallCard } from '../practice/RecallCard';
 import { completedIds, groupEvidence, orderedMembers } from './policy';
@@ -31,7 +31,7 @@ import {
 
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, attempts, ready, run } = useApp();
+  const { packs, words, examples, sessions, attempts, metrics, ready, run } = useApp();
   const navigate = useNavigate();
   const savedLearning = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const pack = packs.find((p) => p.id === packId);
@@ -128,7 +128,7 @@ export function GuidedLearningPage() {
     latest.set(`${a.vocabularyId}:${a.skill}`, a);
   const attention = current.filter(
     (w) =>
-      w.manuallyDifficult ||
+      effectiveDifficulty(w, metrics.get(w.id)) ||
       !checks.some((a) => a.vocabularyId === w.id) ||
       [...latest.values()].some(
         (a) => a.vocabularyId === w.id && (difficulty(a) || a.equivalent || a.result === 'manual'),
@@ -149,11 +149,11 @@ export function GuidedLearningPage() {
             onClick={() => {
               void work(async () => {
                 await touchPackActivity([packId]);
-                navigate('/packs');
+                navigate(`/packs/${packId}`);
               });
             }}
           >
-            Back to packs
+            Return to pack
           </Button>
         )}
       </div>
@@ -201,59 +201,16 @@ export function GuidedLearningPage() {
               </span>
             </div>
           )}
-          {(group.phase !== 'complete' || active) && (
-            <div className="group-options">
-              <div className="inline">
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    void work(async () => {
-                      await touchPackActivity([packId]);
-                      navigate('/packs');
-                    });
-                  }}
-                >
-                  Save & exit
-                </Button>
-                {group.phase !== 'complete' && (
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          'Finish this group early? Unfinished words remain available; submitted answers are kept.',
-                        )
-                      )
-                        void work(async () => {
-                          await finishGroup(packId);
-                          navigate('/packs');
-                        });
-                    }}
-                  >
-                    Finish session
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-          {group.phase === 'check' && (
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => work(() => finishGroup(packId, true))}
-            >
-              Skip recall check
-            </Button>
-          )}
-          {!active && <UndoButton scope={`guided:${packId}`} disabled={busy} />}
           {group.finishedEarly ? (
             <Button disabled={busy} onClick={() => work(() => startLearning(packId))}>
               Continue group
             </Button>
           ) : active ? (
-            <ActiveSession key={active.id} session={active} onPause={() => navigate('/packs')} />
+            <ActiveSession
+              key={active.id}
+              session={active}
+              onPause={() => navigate(`/packs/${packId}`)}
+            />
           ) : group.phase === 'discover' && discovery ? (
             <section className="question-area">
               <p className="eyebrow">
@@ -347,7 +304,7 @@ export function GuidedLearningPage() {
                   onClick={() => {
                     void work(async () => {
                       await touchPackActivity([packId]);
-                      navigate('/packs');
+                      navigate(`/packs/${packId}`);
                     });
                   }}
                 >
@@ -363,6 +320,53 @@ export function GuidedLearningPage() {
             </section>
           ) : (
             <p role="status">Preparing your next questions…</p>
+          )}
+          {(group.phase !== 'complete' || active) && (
+            <div className="group-options session-controls">
+              <div className="inline">
+                {!active && <UndoButton scope={`guided:${packId}`} disabled={busy} />}
+                <Button
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    void work(async () => {
+                      await touchPackActivity([packId]);
+                      navigate(`/packs/${packId}`);
+                    });
+                  }}
+                >
+                  Save & exit
+                </Button>
+                {group.phase !== 'complete' && (
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          'Finish this group early? Unfinished words remain available; submitted answers are kept.',
+                        )
+                      )
+                        void work(async () => {
+                          await finishGroup(packId);
+                          navigate(`/packs/${packId}`);
+                        });
+                    }}
+                  >
+                    Finish session
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+          {group.phase === 'check' && (
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => work(() => finishGroup(packId, true))}
+            >
+              Skip recall check
+            </Button>
           )}
         </>
       )}

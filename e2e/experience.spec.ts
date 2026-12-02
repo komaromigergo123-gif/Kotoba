@@ -155,7 +155,7 @@ test('Japanese input handles live typing, pending n, cursor edits, selection, pa
   await expect(page.locator('.feedback')).toBeVisible();
   await bodyFocus(page);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await setup(page, 'Japanese recall');
   await start(page);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // separate production preference
@@ -187,7 +187,7 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
     await left.nth(i).click();
     await right.nth(q.choices.findIndex((c) => c.id === q.targets[i].id)).click();
   }
-  await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   const attempts = await rows<Attempt>(page, 'attempts');
   expect(attempts).toHaveLength(4);
   expect(attempts.filter((a) => a.phase === 'corrective')).toHaveLength(1);
@@ -195,10 +195,6 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
     vocabularyId: q.targets[0].id,
     distractorId: q.targets[1].id,
   });
-  await page.getByText('Answer details', { exact: true }).click();
-  await expect(
-    page.getByText('Corrective success: 100% · 1 unassisted checked retries'),
-  ).toBeVisible();
 });
 
 test('immediate matching exams mark wrong pairs honestly and continue without confirmations', async ({
@@ -243,21 +239,14 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
       })
       .toBeTruthy();
   }
-  await expect(page.locator('.results-metrics')).toContainText('Mental recall');
-  await page.getByText('Answer details', { exact: true }).click();
+  await expect(page.locator('.results-metrics')).toContainText('Not assessed');
+  const attempts = await rows<Attempt>(page, 'attempts');
+  expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'partial']);
   await expect(
-    page.getByText('Mental recall: 1 Knew it · 1 Partially knew · 1 Did not know', { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByText('Independent recall: Not assessed · 0 eligible initial answers'),
-  ).toBeVisible();
-  const completed = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'completed')!;
+    page.getByRole('button', { name: 'Practice difficult words', exact: true }),
+  ).toBeDisabled();
   await page.goto('/history');
   await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
-  await page.goto('/practice?session=' + completed.id);
-  await page.getByRole('button', { name: 'Practice missed words', exact: true }).click();
-  await expect(page.locator('.question-area')).toBeVisible();
-  expect(new Set((await current(page)).questions.map((q) => q.targets[0].id)).size).toBe(2);
 });
 
 test('deferred matching and reading assessment protect answers and do not alter Quick Practice', async ({
@@ -287,7 +276,7 @@ test('deferred matching and reading assessment protect answers and do not alter 
       await expect(page.getByRole('button', { name: /Show reading|Reveal answer/ })).toHaveCount(0);
     }
   }
-  await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
   await setup(page, 'Kanji reading', 2);
   await page.getByRole('button', { name: 'Recall assessment preset' }).click();
@@ -422,7 +411,7 @@ test('learner audit covers remaining exercise renderers, normal translations, En
     await expect(page.locator('.feedback')).toContainText(q.targets[0].reading);
     await bodyFocus(page);
     await page.keyboard.press('Space');
-    await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
     expect((await rows<Attempt>(page, 'attempts')).find((a) => a.questionId === q.id)?.hint).toBe(
       false,
     );

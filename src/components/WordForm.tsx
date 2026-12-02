@@ -53,6 +53,7 @@ export function WordForm({
               archived: word?.archived ?? false,
               familiarity: word?.familiarity,
               manuallyDifficult: word?.manuallyDifficult,
+              difficultyRecovery: word?.difficultyRecovery,
             });
             void run(async () => {
               await save(next, word);

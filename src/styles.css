@@ -3531,3 +3531,34 @@ progress::-moz-progress-bar {
     gap: 6px;
   }
 }
+
+.session-controls {
+  justify-content: center;
+  margin-block: 12px;
+}
+.difficulty-dialog {
+  max-width: 360px;
+}
+.difficulty-dialog .dialog-actions > .btn {
+  min-height: 44px;
+  min-width: 72px;
+}
+@media (max-width: 640px) {
+  /* Width-based spacing stays put when the keyboard shrinks the viewport. */
+  .practice-active .question-area,
+  .guided-learning .question-area {
+    margin-top: clamp(28px, 12vw, 56px);
+    min-height: 0;
+  }
+  .session-controls {
+    gap: 6px;
+    margin-block: 4px max(8px, env(safe-area-inset-bottom, 0px));
+  }
+  .group-options.session-controls > .inline {
+    justify-content: center;
+  }
+  .session-controls .btn {
+    min-height: 44px;
+    padding-inline: 9px;
+  }
+}

@@ -287,7 +287,7 @@ describe('content and preferences', () => {
       'Partially knew / Already knew / Knew it',
     );
     expect(shortcutConflicts({ ...defaultShortcuts, repeat: ['Ctrl+KeyZ'] })).toContain(
-      'Repeat session / Undo last answer',
+      'New session / Undo last answer',
     );
     expect(
       shortcutConflicts({ ...defaultShortcuts, reveal: ['KeyR'], submit: ['KeyR'] }),

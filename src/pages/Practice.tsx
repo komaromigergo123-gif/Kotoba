@@ -1,32 +1,36 @@
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/database';
+import { introducedIds } from '../guided/policy';
 import { useShortcuts, useShortcutLabel } from '../practice/shortcuts';
-import { examResult } from '../progression/policy';
+import {
+  examResult,
+  packExamUnlocked,
+  packPracticeConfig,
+  packPreparation,
+  preparationConfig,
+} from '../progression/policy';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useEffect, useState, useMemo } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { Play, RotateCcw } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, Empty, ActionDialog } from '../components/ui';
-import { ObjectiveBreakdown } from '../components/PracticeMetrics';
-import { skillLabels, type Config, type Session, type Attempt } from '../domain/models';
+import { type Config, type Session, type Attempt } from '../domain/models';
 import { exercises, registry } from '../practice/exercises';
-import { startSession, missedPractice } from '../practice/engine';
-import {
-  percent,
-  summarize,
-  rate,
-  dimension,
-  objectiveEvidence,
-  outcomeLabel,
-} from '../analytics/metrics';
+import { startSession, selectPool } from '../practice/engine';
+import { percent, summarize, outcomeLabel } from '../analytics/metrics';
+import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
 import { AssessmentComparison } from '../components/AssessmentComparison';
 import { assessmentPreset } from '../practice/assessmentPolicy';
 export function PracticePage() {
-  const { sessions, settings, packs, attempts, run } = useApp();
-  const [params, setParams] = useSearchParams();
+  const { sessions, settings, packs, attempts, words, examples, run } = useApp();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
   const [config, setConfig] = useState<Config>(() =>
     params.get('pack')
       ? {
@@ -39,14 +43,23 @@ export function PracticePage() {
   );
   const [activity, setActivity] = useState('mixed');
   const [busy, setBusy] = useState(false);
+  const requestedId = params.get('session');
+  // Navigation can precede the app-wide session subscription's next update.
+  const requested = useLiveQuery(
+    async () => ({
+      id: requestedId,
+      session: requestedId ? await db.sessions.get(requestedId) : undefined,
+    }),
+    [requestedId],
+  );
+  const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const session =
-    sessions.find((s) => s.id === params.get('session')) ??
-    sessions.find((s) => s.status === 'active' && !s.guided);
+    sessions.find((s) => s.id === requestedId) ??
+    (requested?.id === requestedId ? requested.session : undefined) ??
+    (!requestedId && !params.has('paused') && interrupted && !packSessionId(interrupted)
+      ? interrupted
+      : undefined);
   const [error, setError] = useState('');
-  useEffect(() => {
-    if (session?.status === 'active' && !params.get('session'))
-      setParams({ session: session.id }, { replace: true });
-  }, [session?.id, params, setParams]);
   const activeId = session?.status === 'active' && !session.guided ? session.id : undefined;
   useEffect(() => {
     if (!activeId) return;
@@ -61,50 +74,76 @@ export function PracticePage() {
     setError('');
     try {
       const s = await startSession(next, savePreferences);
-      setParams({ session: s.id });
+      navigate(sessionHref(s));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start session');
     } finally {
       setBusy(false);
     }
   }
-  if (session?.status === 'active' && session.guided)
-    return <Navigate to={`/packs/${session.guided.packId}/learn`} replace />;
-  if (session?.status === 'active') return <ActiveSession key={session.id} session={session} />;
-  if (session)
+  if (requestedId && !session && requested?.id !== requestedId) return <p>Opening session…</p>;
+  if (session) {
+    const href = sessionHref(session);
+    if (location.pathname + location.search !== href) return <Navigate to={href} replace />;
+    if (session.status === 'active') return <ActiveSession key={session.id} session={session} />;
+
+    const packId = packSessionId(session);
+    const pack = packs.find((p) => p.id === packId);
+    const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
+    const preparation = pack ? packPreparation(members, attempts, examples) : undefined;
+    const difficultConfig: Config = pack
+      ? packPracticeConfig(settings.config, pack.id, true)
+      : {
+          ...settings.config,
+          packIds: session.config.packIds,
+          wordIds: session.config.wordIds,
+          mode: 'practice',
+          selection: 'weak',
+          weakSkill: undefined,
+          preferredExercises: undefined,
+          preferredRecallDirections: undefined,
+          unlimited: false,
+        };
+    const next =
+      pack && (session.config.preparation || session.config.packActivity === 'practice')
+        ? packExamUnlocked(pack.id, members, attempts, sessions, true, preparation!.ready)
+          ? packPracticeConfig(settings.config, pack.id, false)
+          : preparationConfig(settings.config, pack.id, members, attempts, examples)
+        : session.config;
+    const back = pack ? `/packs/${pack.id}` : packId ? '/packs' : '/practice';
+    async function restart(config: Config, exam?: Session['officialExam']) {
+      if (pack && !exam) {
+        const introduced = introducedIds(await db.packLearning.get(pack.id));
+        if (members.some((word) => !introduced.has(word.id))) {
+          navigate(back);
+          return;
+        }
+      }
+      navigate(sessionHref(await startSession(config, false, exam)));
+    }
     return (
       <Results
+        key={session.id}
         session={session}
         attempts={attempts.filter((a) => a.sessionId === session.id)}
-        onRepeat={async () => {
-          const next = await startSession(session.config, false, session.officialExam);
-          setParams({ session: next.id });
-        }}
-        onMissed={() => {
-          void launch({
-            ...missedPractice(
-              attempts.filter((a) => a.sessionId === session.id),
-              settings.config,
-            ),
-            wordIds: session.questions.flatMap((q) =>
-              q.targets
-                .filter(
-                  (w) =>
-                    !attempts.some(
-                      (a) =>
-                        a.sessionId === session.id &&
-                        a.questionId === q.id &&
-                        a.vocabularyId === w.id &&
-                        a.result === 'correct',
-                    ),
-                )
-                .map((w) => w.id),
-            ),
-          });
-        }}
-        onConfigure={() => setParams({})}
+        preparation={preparation?.percent}
+        back={back}
+        canRestart={
+          !interrupted &&
+          (!packId || !!pack) &&
+          (next.selection !== 'weak' || selectPool(words, attempts, next).length > 0)
+        }
+        onNew={() => run(() => restart(next, session.officialExam))}
+        onDifficult={
+          !interrupted && (!packId || pack) && selectPool(words, attempts, difficultConfig).length
+            ? () => run(() => restart(difficultConfig))
+            : undefined
+        }
       />
     );
+  }
+  if (location.pathname.startsWith('/packs/'))
+    return <Navigate to={location.pathname.replace(/\/session$/, '')} replace />;
   return (
     <>
       <div className="page-heading">
@@ -162,9 +201,14 @@ export function PracticePage() {
               </select>
             </Field>
           )}
+          {interrupted && (
+            <Link to={sessionHref(interrupted)}>
+              {packSessionId(interrupted) ? 'Resume interrupted pack' : 'Resume practice'}
+            </Link>
+          )}
           {error && <p role="alert">{error}</p>}
           <Button
-            disabled={busy}
+            disabled={busy || !!interrupted}
             onClick={() =>
               run(() =>
                 launch(
@@ -201,167 +245,105 @@ export function PracticePage() {
 function Results({
   session,
   attempts,
-  onRepeat,
-  onMissed,
-  onConfigure,
+  preparation,
+  back,
+  canRestart,
+  onNew,
+  onDifficult,
 }: {
   session: Session;
   attempts: Attempt[];
-  onRepeat: () => void | Promise<void>;
-  onMissed: () => void;
-  onConfigure: () => void;
+  preparation?: number;
+  back: string;
+  canRestart: boolean;
+  onNew: () => Promise<unknown>;
+  onDifficult?: () => Promise<unknown>;
 }) {
-  const navigate = useNavigate();
   const m = summarize(attempts);
-  const [repeating, setRepeating] = useState(false);
-  const key = useShortcutLabel();
-  const repeat = async () => {
-    if (repeating) return;
-    setRepeating(true);
+  const exam = session.config.mode && session.config.mode !== 'practice';
+  const result = exam ? examResult(session, attempts) : undefined;
+  const [busy, setBusy] = useState(false);
+  const shortcut = useShortcutLabel();
+  const start = async (action: () => Promise<unknown>) => {
+    if (busy) return;
+    setBusy(true);
     try {
-      await onRepeat();
+      await action();
     } finally {
-      setRepeating(false);
+      setBusy(false);
     }
   };
-  useShortcuts({ repeat: repeating ? undefined : () => void repeat() });
+  useShortcuts({ repeat: canRestart && !busy ? () => void start(onNew) : undefined });
   return (
     <>
       <div className="results-heading">
-        <div className="eyebrow">
-          {session.status === 'abandoned' ? 'SESSION SAVED' : 'PRACTICE COMPLETE'}
-        </div>
         <h1>Session results</h1>
       </div>
-      {session.config.mode &&
-        session.config.mode !== 'practice' &&
-        (() => {
-          const result = examResult(session, attempts);
-          return (
-            <section className="panel">
-              <h2>{session.officialExam ? 'Final pack exam' : 'Exam'}</h2>
-              <strong>
-                {result.score.toFixed(1)}% · Grade {result.grade}
-              </strong>
-              <p>
-                {result.correct} correct · {result.incorrect} incorrect · {result.unanswered}{' '}
-                unanswered
-              </p>
-              <p>
-                {!result.complete
-                  ? 'Incomplete submission'
-                  : session.officialExam && result.score >= 90
-                    ? 'Pack learned for these contents'
-                    : 'Completed'}
-              </p>
-              <Button onClick={onMissed}>Practice missed words</Button>
-              <Button disabled={repeating} onClick={() => void repeat()}>
-                Retake exam
-              </Button>
-            </section>
-          );
-        })()}
-      <div className="metrics-grid results-metrics">
-        <div>
-          <span>
-            {!m.objectiveTotal && m.self.total ? 'Mental recall' : 'Independent accuracy'}
-          </span>
+      {result ? (
+        <section className="panel">
+          <h2>{session.officialExam ? 'Final pack exam' : 'Exam'}</h2>
           <strong>
-            {percent(!m.objectiveTotal && m.self.total ? m.self.fullRate : m.accuracy)}
+            {m.objectiveTotal || session.officialExam
+              ? `${result.score.toFixed(1)}% · Grade ${result.grade}`
+              : 'Not assessed'}
           </strong>
-          <small>
-            {m.objectiveTotal
-              ? `${m.correct} correct / ${m.objectiveTotal} eligible initial answers`
-              : m.self.total
-                ? `${m.self.known} known / ${m.self.total} recall ratings`
-                : 'No eligible initial checked answers'}
-          </small>
+          {(m.objectiveTotal > 0 || session.officialExam) && (
+            <p>
+              {result.correct} correct · {result.incorrect} incorrect · {result.unanswered}{' '}
+              unanswered
+            </p>
+          )}
+          <p>
+            {!result.complete
+              ? 'Incomplete submission'
+              : session.officialExam && result.score >= 90
+                ? 'Pack learned for these contents'
+                : 'Completed'}
+          </p>
+        </section>
+      ) : (
+        <div className="metrics-grid results-metrics">
+          <div>
+            <span>Independent accuracy</span>
+            <strong>{m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}</strong>
+          </div>
+          <div>
+            <span>Words practiced</span>
+            <strong>
+              {
+                new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId))
+                  .size
+              }
+            </strong>
+          </div>
+          {preparation !== undefined && (
+            <div>
+              <span>Pack preparation</span>
+              <strong>{Math.round(preparation)}%</strong>
+            </div>
+          )}
         </div>
-        <div>
-          <span>Words practiced</span>
-          <strong>{new Set(attempts.map((a) => a.vocabularyId)).size}</strong>
-          <small>
-            {m.incorrect} incorrect · {m.skipped} skipped · {m.assisted} assisted
-          </small>
-        </div>
-      </div>
-      {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
+      )}
       <div className="results-actions">
-        <Button disabled={repeating} onClick={() => void repeat()}>
+        <Button disabled={!canRestart || busy} onClick={() => void start(onNew)}>
           <RotateCcw size={16} />
-          Repeat session <kbd>{key('repeat')}</kbd>
+          {exam ? 'Retake exam' : 'New session'} <kbd>{shortcut('repeat')}</kbd>
         </Button>
-        <Button variant="secondary" disabled={!m.missed} onClick={onMissed}>
-          Practice missed words
+        <Button
+          variant="secondary"
+          disabled={!onDifficult || busy}
+          onClick={() => onDifficult && void start(onDifficult)}
+        >
+          Practice difficult words
         </Button>
-        <Button variant="secondary" onClick={onConfigure}>
-          Customize practice
-        </Button>
-        <Button variant="ghost" onClick={() => navigate('/')}>
-          Return home
-        </Button>
+        <Link className="btn btn-ghost" to={back}>
+          {back.startsWith('/packs') ? 'Return to pack' : 'Return to Practice'}
+        </Link>
+        {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
-      <ObjectiveBreakdown attempts={attempts} />
       {session.config.mode === 'assessment' && (
         <AssessmentComparison session={session} attempts={attempts} />
       )}
-      <p className="muted">
-        Independent accuracy counts unassisted initial checked answers. Mental recall uses Knew it,
-        Partially knew and Did not know.
-      </p>
-      <div className="skill-grid">
-        {(
-          [
-            'recognition',
-            'meaning',
-            'production',
-            'reading',
-            'understanding',
-            'contextual',
-          ] as const
-        )
-          .filter((skill) => attempts.some((a) => dimension(a) === skill))
-          .map((skill) => {
-            const sample = attempts.filter(
-              (a) => dimension(a) === skill && a.phase !== 'introduction',
-            );
-            return (
-              <div className="panel" key={skill}>
-                <strong>{skillLabels[skill]}</strong>
-                <p>
-                  {percent(rate(objectiveEvidence(sample)))} · {objectiveEvidence(sample).length}{' '}
-                  checked attempts · {sample.filter((a) => a.assessment).length} mental recall
-                  outcomes
-                </p>
-              </div>
-            );
-          })}
-      </div>
-      <p className="muted">
-        {m.initial} initial attempts · {m.corrective} retries · {m.selfAssessed} recall ratings ·{' '}
-        {m.overrides} manual overrides.
-      </p>
-      <div className="panel">
-        <h2>By exercise</h2>
-        {exercises
-          .filter((e) => attempts.some((a) => a.exercise === e.id))
-          .map((e) => {
-            const a = attempts.filter((a) => a.exercise === e.id);
-            return (
-              <div className="review-row" key={e.id}>
-                <span>{e.name}</span>
-                <span>{a.length} attempts</span>
-                <strong>
-                  {e.id === 'mental'
-                    ? `${percent(summarize(a).self.fullRate)} Knew it`
-                    : percent(rate(a))}
-                </strong>
-              </div>
-            );
-          })}
-        <h2 className="spaced">Your answers</h2>
-        <AttemptReview attempts={attempts} />
-      </div>
     </>
   );
 }

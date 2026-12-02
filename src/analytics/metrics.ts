@@ -1,12 +1,56 @@
-﻿import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
+import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
 import { eligibleIndependent } from '../domain/models';
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
-/** Manual difficulty changes selection only; measured knowledge remains evidence-derived. */
-export const effectiveDifficulty = (
+type DifficultyState = Pick<ReturnType<typeof wordMetrics>, 'weak' | 'recoveryStartedAt'>;
+
+export const manualDifficulty = (
   word: Word,
-  metrics?: Pick<ReturnType<typeof wordMetrics>, 'weak'>,
-) => word.manuallyDifficult === true || metrics?.weak === true;
+  metrics?: Pick<DifficultyState, 'recoveryStartedAt'>,
+) =>
+  word.manuallyDifficult === true &&
+  !(
+    word.difficultyRecovery?.enabled &&
+    metrics?.recoveryStartedAt &&
+    metrics.recoveryStartedAt > word.difficultyRecovery.markedAt
+  );
+
+export const effectiveDifficulty = (word: Word, metrics?: DifficultyState) =>
+  manualDifficulty(word, metrics) || metrics?.weak === true;
+
+export const DIFFICULTY_FAILURES = 2;
+export const DIFFICULTY_RECOVERY = 3;
+export const DIFFICULTY_WINDOW = 5;
+
+function difficultyState(sorted: Attempt[]) {
+  const skills = new Map<Skill, { recent: boolean[]; successes: string[]; weak: boolean }>();
+  let recoveryStartedAt: string | undefined;
+  for (const attempt of sorted) {
+    if (
+      attempt.preparationSupport ||
+      attempt.phase === 'corrective' ||
+      attempt.phase === 'followup'
+    )
+      continue;
+    const failed = difficulty(attempt);
+    const success = independent(attempt);
+    if (!failed && !success) continue;
+    const skill = dimension(attempt);
+    const state = skills.get(skill) ?? { recent: [], successes: [], weak: false };
+    state.recent = [...state.recent.slice(1 - DIFFICULTY_WINDOW), failed];
+    if (failed) state.successes = [];
+    else state.successes.push(attempt.timestamp);
+    if (state.successes.length >= DIFFICULTY_RECOVERY) {
+      state.weak = false;
+      state.recent = [];
+      const start = state.successes.shift()!;
+      if (skill !== 'recognition' && (!recoveryStartedAt || start > recoveryStartedAt))
+        recoveryStartedAt = start;
+    } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
+    skills.set(skill, state);
+  }
+  return { weak: [...skills.values()].some((state) => state.weak), recoveryStartedAt };
+}
 export const RULES = {
   window: 20,
   minFamiliar: 5,
@@ -76,6 +120,7 @@ export const assisted = (a: Attempt) =>
   a.exercise !== 'introduction' &&
   !!(a.hint || a.readingAssisted || a.audioAssisted);
 export function difficulty(a: Attempt) {
+  if (a.preparationSupport) return false;
   if (a.assessment)
     return a.assessment !== 'knew' || !!(a.readingAssisted || a.audioAssisted || a.hint);
   if (
@@ -292,7 +337,7 @@ export function wordMetrics(attempts: Attempt[]) {
     count: attempts.length,
     bySkill,
     errors,
-    weak: errors >= 2 && difficultyRate > 0.25,
+    ...difficultyState(sorted),
     weakSkills,
     difficultyRate,
     self,

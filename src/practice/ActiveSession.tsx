@@ -1,4 +1,4 @@
-import { touchPackActivity } from '../guided/activity';
+import { packSessionId, touchPackActivity } from '../guided/activity';
 import { bindings, eventBinding } from './shortcutPolicy';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
@@ -26,8 +26,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   useImmersiveLearning();
   const navigate = useNavigate();
   const { run, settings } = useApp();
+  const packId = packSessionId(s);
   useEffect(() => {
-    void run(() => touchPackActivity(s.guided ? [s.guided.packId] : s.config.packIds));
+    if (packId) void run(() => touchPackActivity([packId]));
   }, [s.id]);
   const key = useShortcutLabel();
   const [editing, setEditing] = useState(false);
@@ -260,9 +261,9 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
   function leave(completed = false) {
     if (!completed) {
       void run(async () => {
-        await touchPackActivity(s.guided ? [s.guided.packId] : s.config.packIds);
+        if (packId) await touchPackActivity([packId]);
         if (onPause) onPause();
-        else navigate('/');
+        else navigate(packId ? `/packs/${packId}` : '/practice?paused=1');
       });
       return;
     }
@@ -285,26 +286,6 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
             {s.config.mode === 'assessment' ? 'ASSESSMENT' : 'PRACTICE'}
           </span>
           <h2>{exercise.name}</h2>
-        </div>
-        <div className="inline">
-          {exercise.render === 'matching' ? (
-            <span className="matching-undo">
-              <UndoButton scope={undoScope(s)} disabled={busy || editing} />
-            </span>
-          ) : (
-            <UndoButton scope={undoScope(s)} disabled={busy || editing} />
-          )}
-          {!s.guided && (
-            <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
-              <LogOut size={17} />
-              Save & exit
-            </Button>
-          )}
-          {(!s.guided || s.guided.phase === 'difficult') && (
-            <Button variant="secondary" disabled={busy} onClick={() => leave(true)}>
-              Finish session
-            </Button>
-          )}
         </div>
       </div>
       <div className="progress-caption">
@@ -758,6 +739,26 @@ export function ActiveSession({ session: s, onPause }: { session: Session; onPau
           </div>
         )}
       </section>
+      <div className="inline session-controls">
+        {exercise.render === 'matching' ? (
+          <span className="matching-undo">
+            <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+          </span>
+        ) : (
+          <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+        )}
+        {!s.guided && (
+          <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
+            <LogOut size={17} />
+            Save & exit
+          </Button>
+        )}
+        {(!s.guided || s.guided.phase === 'difficult') && (
+          <Button variant="secondary" disabled={busy} onClick={() => leave(true)}>
+            Finish session
+          </Button>
+        )}
+      </div>
       {exercise.render !== 'matching' && (
         <p className="keyboard-note">
           {exercise.render === 'typing'

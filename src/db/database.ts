@@ -83,6 +83,7 @@ export class KotobaDB extends Dexie {
     // can be edited by a parser that does not preserve them. No records change.
     this.version(7).stores({});
     this.version(8).stores({});
+    this.version(9).stores({});
   }
 }
 export const db = new KotobaDB();
@@ -106,7 +107,11 @@ export async function saveWord(word: Word) {
     await db.words.put({
       ...word,
       ...(current
-        ? { familiarity: current.familiarity, manuallyDifficult: current.manuallyDifficult }
+        ? {
+            familiarity: current.familiarity,
+            manuallyDifficult: current.manuallyDifficult,
+            difficultyRecovery: current.difficultyRecovery,
+          }
         : {}),
       updatedAt: now(),
     });
@@ -183,7 +188,12 @@ export async function deletePack(id: string) {
       await db.sessions
         .where('status')
         .equals('active')
-        .filter((s) => s.guided?.packId === id)
+        .filter(
+          (s) =>
+            s.guided?.packId === id ||
+            s.officialExam?.packId === id ||
+            (!!(s.config.packActivity || s.config.preparation) && s.config.packIds[0] === id),
+        )
         .modify((s) => {
           s.status = 'abandoned';
           s.endedAt = now();

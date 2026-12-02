@@ -1,54 +1,118 @@
-import { independent, type Attempt, type Config, type Session, type Word } from '../domain/models';
-import { groupAttempts } from '../analytics/metrics';
+import {
+  independent,
+  type Attempt,
+  type Config,
+  type Example,
+  type Session,
+  type Word,
+} from '../domain/models';
+import { effectiveDifficulty, groupAttempts, wordMetrics } from '../analytics/metrics';
 import { assessmentPreset } from '../practice/assessmentPolicy';
 
-import { weightedPreparation, PREPARATION_SELECTION } from './weights';
-export const preparation = weightedPreparation;
-export function packPreparation(words: Word[], attempts: Attempt[]) {
+import { weightedPreparation } from './weights';
+import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
+
+export function packPreparation(words: Word[], attempts: Attempt[], examples: Example[] = []) {
   const grouped = groupAttempts(attempts);
-  const entries = words.map((word) => ({ word, ...preparation(grouped.get(word.id) ?? []) }));
+  const authored = new Map<string, Example[]>();
+  for (const example of examples) {
+    const id = example.targetVocabularyId;
+    if (!id) continue;
+    const entries = authored.get(id) ?? [];
+    entries.push(example);
+    authored.set(id, entries);
+  }
+  const eligible = packExerciseEligibility(words, false);
+  const entries = words.map((word) => ({
+    word,
+    ...preparationSkills(word, grouped.get(word.id) ?? [], authored.get(word.id) ?? [], eligible),
+  }));
   return {
     entries,
     percent: entries.length
       ? entries.reduce((sum, entry) => sum + entry.percent, 0) / entries.length
       : 0,
-    ready: entries.filter((entry) => entry.percent === 100).length,
+    ready: entries.filter((entry) => !entry.remaining.length).length,
   };
 }
+
+export function packExamUnlocked(
+  packId: string,
+  words: Word[],
+  attempts: Attempt[],
+  sessions: Session[],
+  introduced: boolean,
+  ready: number,
+) {
+  if (!introduced || !words.length) return false;
+  if (ready === words.length) return true;
+  const contents = packContents(words);
+  if (
+    sessions.some(
+      (session) =>
+        session.officialExam?.packId === packId && session.officialExam.contents === contents,
+    )
+  )
+    return true;
+  const legacy = groupAttempts(attempts.filter((a) => a.progressionPolicy !== 'skills-v1'));
+  return words.every((word) => weightedPreparation(legacy.get(word.id) ?? []).percent === 100);
+}
+
 export function preparationConfig(
   base: Config,
   packId: string,
   words: Word[],
   attempts: Attempt[],
+  examples: Example[] = [],
 ): Config {
-  const entries = packPreparation(words, attempts).entries.filter((entry) => entry.percent < 100);
+  const grouped = groupAttempts(attempts);
+  const entries = packPreparation(words, attempts, examples).entries.filter(
+    (entry) => entry.remaining.length,
+  );
+  const difficult = new Set(
+    entries
+      .filter(({ word }) => effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? [])))
+      .map(({ word }) => word.id),
+  );
   entries.sort(
     (a, b) =>
-      Number(!!b.word.manuallyDifficult) - Number(!!a.word.manuallyDifficult) ||
-      a.percent - b.percent,
+      Number(difficult.has(b.word.id)) - Number(difficult.has(a.word.id)) || a.percent - b.percent,
   );
   const targets = entries.slice(0, 20);
   return {
-    ...base,
-    packIds: [packId],
-    wordIds: targets.map((entry) => entry.word.id),
-    count: Math.max(1, targets.length),
+    ...packPracticeConfig(base, packId, false),
+    wordIds: targets.map(({ word }) => word.id),
+    count: Math.max(2, targets.length + 1),
     unlimited: false,
-    mode: 'practice',
     adaptive: true,
     preparation: true,
+    packActivity: 'preparation',
+  };
+}
+
+export function packPracticeConfig(base: Config, packId: string, difficult: boolean): Config {
+  return {
+    ...base,
+    packIds: [packId],
+    wordIds: undefined,
+    unlimited: !difficult,
+    mode: 'practice',
+    adaptive: false,
+    preparation: undefined,
+    packActivity: difficult ? 'difficult' : 'practice',
     feedbackMode: 'immediate',
     contextualVariant: 'translation',
     mentalDirection: 'meaning',
     retrieval: 'typed',
+    acceptKana: false,
     readingDisplay: 'hidden',
     furigana: false,
-    exercises: Object.keys(PREPARATION_SELECTION) as Config['exercises'],
-    selection: 'mixed',
+    exercises: packExercises,
+    selection: difficult ? 'weak' : 'random',
     weakSkill: undefined,
     preferredExercises: undefined,
     preferredRecallDirections: undefined,
-    maxRetries: 1,
+    maxRetries: 0,
   };
 }
 /** Fingerprint the complete authored word content, independent of membership order. */
@@ -70,6 +134,7 @@ export function finalExamConfig(base: Config, packId: string, words: Word[]): Co
   return {
     ...assessmentPreset(base, 'balanced'),
     preparation: undefined,
+    packActivity: 'exam',
     packIds: [packId],
     wordIds: words.map((w) => w.id),
     count: words.length,

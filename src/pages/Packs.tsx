@@ -1,42 +1,52 @@
 import { PackProgress } from '../progression/PackProgress';
-import { recentPacks } from '../guided/activity';
+import { recentPacks, packSessionId, sessionHref } from '../guided/activity';
 import { currentGroup, recoverLearning } from '../guided/lifecycle';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { GeneratePack } from '../generation/GeneratePack';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Layers3, Plus, Pencil, Trash2, Play } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty } from '../components/ui';
 import { db, deletePack } from '../db/database';
-import { uid, type Pack } from '../domain/models';
-import { finishSession, startSession } from '../practice/engine';
-import { learningAction, orderedMembers } from '../guided/policy';
+import { uid, type Pack, type Session } from '../domain/models';
+import { finishSession } from '../practice/engine';
+import { orderedMembers } from '../guided/policy';
 import { learningProgress, startLearning } from '../guided/service';
 export function PacksPage() {
-  const { packs, words, attempts, attemptsBySession, sessions, settings, run } = useApp();
+  const { packs, words, examples, attempts, attemptsBySession, sessions, settings, run } = useApp();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
-  const [conflictPack, setConflictPack] = useState<string>();
+  const [conflict, setConflict] = useState<() => Promise<Session>>();
+  const { packId } = useParams();
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
   const navigate = useNavigate();
+  const visiblePacks = packId
+    ? packs.filter((pack) => pack.id === packId)
+    : recentPacks(packs, sessions, attempts);
   return (
     <>
       <div className="page-heading heading-actions">
         <div>
-          <h1>Vocabulary packs</h1>
+          <h1>{packId ? (visiblePacks[0]?.name ?? 'Pack unavailable') : 'Vocabulary packs'}</h1>
         </div>
-        <GeneratePack />
-        <Button onClick={() => setEdit('new')}>
-          <Plus size={17} />
-          Create pack
-        </Button>
+        {packId ? (
+          <Link to="/packs">All packs</Link>
+        ) : (
+          <>
+            <GeneratePack />
+            <Button onClick={() => setEdit('new')}>
+              <Plus size={17} />
+              Create pack
+            </Button>
+          </>
+        )}
       </div>
-      {packs.length ? (
+      {visiblePacks.length ? (
         <div className="packs-grid">
-          {recentPacks(packs, sessions, attempts).map((p) => {
+          {visiblePacks.map((p) => {
             const members = orderedMembers(words, p.id, p.wordOrder);
             const learning = recoverLearning(
               journeys.find((l) => l.packId === p.id),
@@ -44,7 +54,6 @@ export function PacksPage() {
               sessions,
             );
             const progress = learningProgress(learning, members, attempts, attemptsBySession);
-            const action = learningAction(learning, members, attempts, attemptsBySession);
             const ids = new Set(members.map((w) => w.id));
             const group = currentGroup(learning);
             const activeSession =
@@ -133,48 +142,40 @@ export function PacksPage() {
                   packId={p.id}
                   words={members}
                   attempts={attempts}
+                  examples={examples}
                   sessions={sessions}
                   config={settings.config}
                   introduced={progress.introduced === members.length}
                   launch={(operation) => {
+                    if (interrupted && packSessionId(interrupted) !== p.id) {
+                      setConflict(() => operation);
+                      return;
+                    }
                     setBusyPack(p.id);
                     void run(async () => {
                       const session = await operation();
-                      navigate('/practice?session=' + encodeURIComponent(session.id));
+                      navigate(sessionHref(session));
                     }).finally(() => setBusyPack(undefined));
                   }}
                 />
                 <Button
-                  hidden={progress.introduced === members.length && members.length > 0}
+                  hidden={
+                    progress.introduced === members.length && members.length > 0 && !activeSession
+                  }
                   disabled={!members.length || busyPack === p.id}
                   onClick={() => {
                     setBusyPack(p.id);
                     void run(async () => {
-                      if (action === 'Practice this pack') {
-                        if (interrupted) {
-                          if (
-                            interrupted.config.packIds.length === 1 &&
-                            interrupted.config.packIds[0] === p.id
-                          )
-                            navigate('/practice?session=' + encodeURIComponent(interrupted.id));
-                          else setConflictPack(p.id);
-                          return;
-                        }
-                        await startSession({
-                          ...settings.config,
-                          packIds: [p.id],
-                          wordIds: undefined,
-                          weakSkill: undefined,
-                        });
-                        navigate('/practice');
-                      } else {
-                        await startLearning(p.id, currentGroup(learning)?.phase === 'complete');
-                        navigate(`/packs/${p.id}/learn`);
-                      }
+                      await startLearning(p.id, currentGroup(learning)?.phase === 'complete');
+                      navigate(`/packs/${p.id}/learn`);
                     }).finally(() => setBusyPack(undefined));
                   }}
                 >
-                  {progress.introduced ? 'Continue introduction' : 'Start learning'}
+                  {activeSession
+                    ? 'Resume guided learning'
+                    : progress.introduced
+                      ? 'Continue introduction'
+                      : 'Start learning'}
                 </Button>
                 <Button
                   variant="ghost"
@@ -199,8 +200,8 @@ export function PacksPage() {
         </Empty>
       )}
       <Dialog
-        open={!!conflictPack && !!interrupted}
-        onOpenChange={() => setConflictPack(undefined)}
+        open={!!conflict && !!interrupted}
+        onOpenChange={() => setConflict(undefined)}
         title="Interrupted practice"
       >
         <p>
@@ -217,9 +218,7 @@ export function PacksPage() {
           Submitted answers and progress are saved.
         </p>
         <div className="dialog-actions">
-          <Button
-            onClick={() => navigate('/practice?session=' + encodeURIComponent(interrupted!.id))}
-          >
+          <Button onClick={() => navigate(sessionHref(interrupted!))}>
             Resume interrupted practice
           </Button>
           <Button
@@ -227,7 +226,7 @@ export function PacksPage() {
             onClick={() => {
               if (
                 !interrupted ||
-                !conflictPack ||
+                !conflict ||
                 !confirm(
                   'Finish the interrupted practice and start this pack? Submitted answers remain in history.',
                 )
@@ -235,20 +234,15 @@ export function PacksPage() {
                 return;
               void run(async () => {
                 await finishSession(interrupted.id);
-                const next = await startSession({
-                  ...settings.config,
-                  packIds: [conflictPack],
-                  wordIds: undefined,
-                  weakSkill: undefined,
-                });
-                setConflictPack(undefined);
-                navigate('/practice?session=' + encodeURIComponent(next.id));
+                const next = await conflict();
+                setConflict(undefined);
+                navigate(sessionHref(next));
               });
             }}
           >
             Finish interrupted practice & start pack
           </Button>
-          <Button variant="ghost" onClick={() => setConflictPack(undefined)}>
+          <Button variant="ghost" onClick={() => setConflict(undefined)}>
             Keep paused
           </Button>
         </div>

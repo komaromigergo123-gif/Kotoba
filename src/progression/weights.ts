@@ -13,16 +13,6 @@ export const PREPARATION_WEIGHTS: Partial<Record<ExerciseId, number>> = {
   'context-meaning': 20,
   'sentence-completion': 25,
 };
-export const PREPARATION_SELECTION: Partial<Record<ExerciseId, number>> = {
-  'ja-en-type': 20,
-  'en-ja-type': 20,
-  mental: 20,
-  reading: 15,
-  matching: 10,
-  'ja-en-choice': 5,
-  'context-meaning': 5,
-  'sentence-completion': 5,
-};
 export const RECOGNITION_CAP = 25;
 export function contribution(a: Attempt) {
   if (

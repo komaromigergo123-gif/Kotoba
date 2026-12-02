@@ -50,7 +50,7 @@ export const createTransport = (expectedOwner: string): Transport => ({
     await checkOwner(expectedOwner);
     const payload =
       pulled?.revision === revision ? snapshotDelta(pulled.snapshot, snapshot) : snapshot;
-    const { data, error } = await cloud.rpc('save_learning_snapshot_v7', {
+    const { data, error } = await cloud.rpc('save_learning_snapshot_v8', {
       expected_revision: revision,
       payload,
     });

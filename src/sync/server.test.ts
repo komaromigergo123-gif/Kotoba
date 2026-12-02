@@ -21,6 +21,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/202611290001_mobile_sync.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202611290002_learning_v060.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202611300001_progression_v070.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/202612020001_skills_v080.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -141,4 +142,60 @@ it('preserves official exam snapshots and rejects v6 clients after protocol upgr
     'select snapshot from public.learning_snapshots where user_id = auth.uid()',
   );
   expect(saved.rows[0].snapshot).toEqual(snapshot);
+});
+
+it('synchronizes recovery choices and pack origin across the v7-to-v8 delta and protects v8 from every older writer', async () => {
+  await asUser(other);
+  const old = await pg.query<{ revision: number }>(
+    'select revision from public.learning_snapshots',
+  );
+  const previous = Number(old.rows[0]?.revision ?? 0);
+  await pg.query('select public.save_learning_snapshot_v7($1,$2::jsonb)', [
+    previous,
+    JSON.stringify({
+      format: 'kotoba',
+      version: 7,
+      words: [],
+      sessions: [{ id: 'exam', officialExam: { packId: 'p', contents: 'snapshot' } }],
+    }),
+  ]);
+  const revision = previous + 1;
+  const markedAt = '2026-12-02T10:00:00.000Z';
+  const words = [false, true].map((enabled) => ({
+    id: String(enabled),
+    manuallyDifficult: true,
+    difficultyRecovery: { enabled, markedAt },
+  }));
+  const sessions = [
+    { id: 'pack-session', config: { packIds: ['p'], packActivity: 'preparation' } },
+  ];
+  const delta = {
+    format: 'kotoba-delta',
+    tables: { words: { upsert: words, remove: [] }, sessions: { upsert: sessions, remove: [] } },
+  };
+  await pg.query('select public.save_learning_snapshot_v8($1,$2::jsonb)', [
+    revision,
+    JSON.stringify(delta),
+  ]);
+  const saved = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(saved.rows[0].snapshot).toMatchObject({
+    version: 8,
+    words,
+    sessions: expect.arrayContaining(sessions),
+  });
+  for (const [rpc, version] of [
+    ['', 5],
+    ['_v6', 6],
+    ['_v7', 7],
+  ] as const) {
+    for (const payload of [delta, { format: 'kotoba', version, words: [] }])
+      await expect(
+        pg.query(`select public.save_learning_snapshot${rpc}($1,$2::jsonb)`, [
+          revision + 1,
+          JSON.stringify(payload),
+        ]),
+      ).rejects.toThrow('Update Kotoba');
+  }
 });

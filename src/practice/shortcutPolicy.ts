@@ -46,7 +46,7 @@ export const defaultShortcuts: Shortcuts = {
 export const actionLabel = (action: string) =>
   ({
     reveal: 'Reveal answer',
-    repeat: 'Repeat session',
+    repeat: 'New session',
     submit: 'Submit typed answer',
     next: 'Next question',
     unknown: 'New to me / Did not know',

@@ -106,6 +106,7 @@ export async function savePracticeWord(word: Word, original?: Word) {
       ...word,
       familiarity: current.familiarity,
       manuallyDifficult: current.manuallyDifficult,
+      difficultyRecovery: current.difficultyRecovery,
       updatedAt: now(),
     });
     await refreshFutureQuestions();

@@ -1,4 +1,6 @@
-import type { Attempt, Config, Session, Word } from '../domain/models';
+import { packSessionId } from '../guided/activity';
+import { effectiveDifficulty, metricsByWord } from '../analytics/metrics';
+import type { Attempt, Config, Example, Session, Word } from '../domain/models';
 import { Button, ActionDialog } from '../components/ui';
 import {
   examResult,
@@ -6,6 +8,8 @@ import {
   packContents,
   packPreparation,
   preparationConfig,
+  packPracticeConfig,
+  packExamUnlocked,
 } from './policy';
 import { startSession } from '../practice/engine';
 
@@ -13,6 +17,7 @@ export function PackProgress({
   packId,
   words,
   attempts,
+  examples,
   sessions,
   config,
   introduced,
@@ -21,12 +26,13 @@ export function PackProgress({
   packId: string;
   words: Word[];
   attempts: Attempt[];
+  examples: Example[];
   sessions: Session[];
   config: Config;
   introduced: boolean;
   launch: (operation: () => Promise<Session>) => void;
 }) {
-  const progress = packPreparation(words, attempts);
+  const progress = packPreparation(words, attempts, examples);
   const contents = packContents(words);
   const history = sessions
     .filter((s) => s.officialExam?.packId === packId && s.status !== 'active')
@@ -39,7 +45,13 @@ export function PackProgress({
     (a, b) => examResult(b, attempts).score - examResult(a, attempts).score,
   )[0];
   const paused = sessions.find((s) => s.status === 'active' && s.officialExam?.packId === packId);
-  const ready = words.length > 0 && progress.ready === words.length && introduced;
+  const ready = packExamUnlocked(packId, words, attempts, sessions, introduced, progress.ready);
+  const interrupted = sessions.find(
+    (s) => s.status === 'active' && !s.guided && packSessionId(s) === packId,
+  );
+  const memberIds = new Set(words.map((word) => word.id));
+  const metrics = metricsByWord(attempts.filter((a) => memberIds.has(a.vocabularyId)));
+  const hasDifficult = words.some((word) => effectiveDifficulty(word, metrics.get(word.id)));
   return (
     <div className="stack">
       <span>Introduction → Preparation → Final exam</span>
@@ -65,46 +77,61 @@ export function PackProgress({
           {examResult(latest, attempts).grade} · {new Date(latest.endedAt!).toLocaleDateString()}
         </span>
       )}
-      {introduced && (
-        <Button
-          onClick={() =>
-            launch(async () => {
-              if (paused) return paused;
-              const ordinary = sessions.find(
-                (s) =>
-                  s.status === 'active' &&
-                  !s.guided &&
-                  s.config.packIds.length === 1 &&
-                  s.config.packIds[0] === packId,
-              );
-              if (ordinary) return ordinary;
-              if (ready)
-                return startSession(finalExamConfig(config, packId, words), false, {
-                  packId,
-                  contents,
-                });
-              return startSession(preparationConfig(config, packId, words, attempts));
-            })
-          }
-        >
-          {paused
-            ? 'Resume final exam'
-            : ready
-              ? completed.length
-                ? 'Retake exam'
-                : 'Take final exam'
-              : 'Continue practice'}
-        </Button>
+      {introduced && words.length > 0 && (
+        <div className="inline">
+          {interrupted ? (
+            <Button onClick={() => launch(async () => interrupted)}>
+              {paused ? 'Resume final exam' : 'Resume practice'}
+            </Button>
+          ) : (
+            <>
+              <Button
+                onClick={() =>
+                  launch(() =>
+                    startSession(
+                      ready
+                        ? packPracticeConfig(config, packId, false)
+                        : preparationConfig(config, packId, words, attempts, examples),
+                    ),
+                  )
+                }
+              >
+                {ready ? 'Practice this pack' : 'Continue practice'}
+              </Button>
+              {ready && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    launch(() =>
+                      startSession(finalExamConfig(config, packId, words), false, {
+                        packId,
+                        contents,
+                      }),
+                    )
+                  }
+                >
+                  {completed.length ? 'Retake exam' : 'Take final exam'}
+                </Button>
+              )}
+              {hasDifficult && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    launch(() => startSession(packPracticeConfig(config, packId, true)))
+                  }
+                >
+                  Practice difficult words
+                </Button>
+              )}
+            </>
+          )}
+        </div>
       )}
       <ActionDialog title="Word preparation">
-        <p className="muted">
-          Successful recall builds preparation; recognition contributes up to 25%. Each skill
-          contributes once per session. Mental recall counts, with half credit for partial recall.
-        </p>
         {progress.entries.map((entry) => (
           <div key={entry.word.id} className="stack">
             <span>
-              {entry.word.japanese} · {entry.percent}%
+              {entry.word.japanese} · {Math.round(entry.percent)}%
             </span>
             <progress
               aria-label={`${entry.word.japanese} preparation`}

@@ -49,7 +49,7 @@ export function SettingsPage() {
     <>
       <div className="page-heading heading-actions">
         <h1>Settings</h1>
-        <small>Kotoba v0.7.3</small>
+        <small>Kotoba v0.8.0</small>
       </div>
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">

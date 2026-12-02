@@ -11,22 +11,49 @@ export async function touchPackActivity(packIds: string[]) {
     });
 }
 
-export function recentPacks(packs: Pack[], sessions: Session[], attempts: Attempt[]) {
+export function packSessionId(session: Session) {
+  return (
+    session.guided?.packId ??
+    session.officialExam?.packId ??
+    (session.config.packActivity || session.config.preparation
+      ? session.config.packIds[0]
+      : undefined)
+  );
+}
+
+export function sessionHref(session: Session) {
+  if (session.guided) return `/packs/${session.guided.packId}/learn`;
+  const packId = packSessionId(session);
+  return `${packId ? `/packs/${packId}/session` : '/practice'}?session=${encodeURIComponent(session.id)}`;
+}
+
+export function recentPacks(
+  packs: Pack[],
+  sessions: Session[],
+  attempts: Attempt[],
+  practicedOnly = false,
+  historical = new Set<string>(),
+) {
   const times = new Map(packs.map((p) => [p.id, p.lastLearningAt ?? '']));
   const bySession = new Map(sessions.map((s) => [s.id, s]));
   const add = (ids: string[], time: string) => {
     for (const id of ids) if (time > (times.get(id) ?? '')) times.set(id, time);
   };
-  for (const s of sessions)
-    add(s.guided ? [s.guided.packId] : s.config.packIds, s.endedAt ?? s.startedAt);
+  const activityIds = (session: Session) => {
+    const id = packSessionId(session);
+    return id ? [id] : [];
+  };
+  for (const s of sessions) add(activityIds(s), s.endedAt ?? s.startedAt);
   for (const a of attempts) {
     const s = bySession.get(a.sessionId);
-    if (s) add(s.guided ? [s.guided.packId] : s.config.packIds, a.timestamp);
+    if (s) add(activityIds(s), a.timestamp);
   }
-  return [...packs].sort(
-    (a, b) =>
-      (times.get(b.id) ?? '').localeCompare(times.get(a.id) ?? '') ||
-      a.name.localeCompare(b.name, 'en') ||
-      a.id.localeCompare(b.id, 'en'),
-  );
+  return packs
+    .filter((pack) => !practicedOnly || !!times.get(pack.id) || historical.has(pack.id))
+    .sort(
+      (a, b) =>
+        (times.get(b.id) ?? '').localeCompare(times.get(a.id) ?? '') ||
+        a.name.localeCompare(b.name, 'en') ||
+        a.id.localeCompare(b.id, 'en'),
+    );
 }

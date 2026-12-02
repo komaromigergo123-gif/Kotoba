@@ -4,15 +4,18 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
+const v080 = process.argv.includes('--v080-only');
 const publicConfig = loadEnv('production', workspace, 'VITE_');
 const env = { ...process.env, ...publicConfig, VITE_BASE_PATH: '/Kotoba/' };
 for (const [name, ref] of process.argv.includes('--current-only')
   ? []
-  : [
-      ['v051', 'eca6708'],
-      ['v052', 'd74e785'],
-      ['v053', '483dbc5'],
-    ]) {
+  : v080
+    ? [['v073', 'ecde453']]
+    : [
+        ['v051', 'eca6708'],
+        ['v052', 'd74e785'],
+        ['v053', '483dbc5'],
+      ]) {
   const root = path.resolve('artifacts/upgrade', name);
   await mkdir(root, { recursive: true });
   const archive = execFileSync('git', ['archive', '--format=tar', ref], {
@@ -27,7 +30,14 @@ for (const [name, ref] of process.argv.includes('--current-only')
 }
 execFileSync(
   process.execPath,
-  ['node_modules/vite/bin/vite.js', 'build', '--outDir', 'artifacts/upgrade/current'],
+  [
+    'node_modules/vite/bin/vite.js',
+    'build',
+    '--outDir',
+    v080 ? 'artifacts/upgrade/v080' : 'artifacts/upgrade/current',
+  ],
   { env, stdio: 'inherit' },
 );
-console.log('Historical and current /Kotoba/ builds ready. Run node scripts/test-pwa-upgrade.mjs.');
+console.log(
+  `Historical and current /Kotoba/ builds ready. Run node scripts/test-pwa-upgrade.mjs${v080 ? ' --v080-only' : ''}.`,
+);

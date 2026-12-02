@@ -1,8 +1,4 @@
-import {
-  PREPARATION_SELECTION,
-  weightedPreparation,
-  RECOGNITION_CAP,
-} from '../progression/weights';
+import { difficulty } from '../analytics/metrics';
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
 import { dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
 import { registry, seeded, type Random } from './exercises';
@@ -69,20 +65,10 @@ export function chooseAdaptive(
   random?: Random,
 ): ExerciseId {
   if (config.preparation && (!config.mode || config.mode === 'practice')) {
-    const progress = weightedPreparation(attempts).percent;
     const weighted = ids.map((id) => {
-      const skill = registry[id].skill;
-      const sample = attempts.filter((a) => dimension(a) === skill).slice(-20);
-      const failures = sample.filter(
-        (a) =>
-          a.result === 'incorrect' || a.assessment === 'partial' || a.assessment === 'did-not-know',
-      ).length;
-      const recognition = skill === 'recognition';
-      const need =
-        recognition && progress >= RECOGNITION_CAP
-          ? 0.25
-          : 1 + failures / Math.max(1, sample.length);
-      return { id, weight: (PREPARATION_SELECTION[id] ?? 0) * need };
+      const sample = attempts.filter((a) => a.exercise === id).slice(-5);
+      const failures = sample.filter(difficulty).length;
+      return { id, weight: 1 + failures / Math.max(1, sample.length) };
     });
     const rng = random ?? seeded(attempts.length + 17);
     let draw = rng() * weighted.reduce((sum, item) => sum + item.weight, 0);

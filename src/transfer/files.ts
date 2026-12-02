@@ -328,6 +328,7 @@ export async function commitImport(preview: Preview) {
           createdAt: old?.createdAt ?? row.word.createdAt,
           familiarity: old?.familiarity,
           manuallyDifficult: old ? old.manuallyDifficult : row.word.manuallyDifficult,
+          difficultyRecovery: old ? old.difficultyRecovery : row.word.difficultyRecovery,
           archived: preview.keepOverwrittenArchived ? (old?.archived ?? false) : false,
           updatedAt: now(),
         }),
@@ -482,6 +483,7 @@ export const backupSchema = z.object({
     z.literal(5),
     z.literal(6),
     z.literal(7),
+    z.literal(8),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -500,7 +502,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 7 as const,
+      version: 8 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),

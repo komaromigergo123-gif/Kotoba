@@ -100,7 +100,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-bottom">v0.7.3</div>
+        <div className="sidebar-bottom">v0.8.0</div>
       </aside>
       <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>
         <SyncAttention />
@@ -114,6 +114,8 @@ export default function App() {
                 <Route path="/vocabulary" element={<VocabularyPage />} />
                 <Route path="/sentences" element={<Navigate to="/vocabulary" replace />} />
                 <Route path="/packs" element={<PacksPage />} />
+                <Route path="/packs/:packId" element={<PacksPage />} />
+                <Route path="/packs/:packId/session" element={<PracticePage />} />
                 <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
                 <Route path="/packs/:packId/overview" element={<LearningOverviewPage />} />
                 <Route path="/statistics" element={<StatisticsPage />} />

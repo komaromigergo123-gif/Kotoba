@@ -76,7 +76,7 @@ it('requires folder permission, writes restorable files and skips unchanged data
   f.permission('granted');
   expect(await writeLocalBackup(preferences, false, f.env)).toBe('Backup saved.');
   const file = f.state().files[0];
-  expect(validateBackup(JSON.parse(f.files.get(file.name)!)).version).toBe(7);
+  expect(validateBackup(JSON.parse(f.files.get(file.name)!)).version).toBe(8);
   f.advance(48);
   expect(await writeLocalBackup(preferences, false, f.env)).toContain('No changed data');
   expect(f.state().files).toHaveLength(1);

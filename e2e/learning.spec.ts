@@ -100,9 +100,9 @@ test('sentence editor previews authored questions, saves and practices contextua
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await expect(page.locator('.feedback')).toContainText(q.example!.translation);
   await page.keyboard.press('Enter');
-  await expect(page.getByText('1 correct / 1 eligible initial answers')).toBeVisible();
+  await expect(page.getByText('100%')).toBeVisible();
 });
-test('knowledge assessment defers feedback, samples distinct words and practices every miss', async ({
+test('knowledge assessment defers feedback, samples distinct words and retains scoring', async ({
   page,
 }) => {
   await contextContent(page);
@@ -112,7 +112,7 @@ test('knowledge assessment defers feedback, samples distinct words and practices
   await page.getByRole('button', { name: 'Recall assessment preset' }).click();
   await page.getByLabel('Question count', { exact: true }).fill('10');
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-  let s = await savedSession(page);
+  const s = await savedSession(page);
   expect(s.questions).toHaveLength(3);
   expect(new Set(s.questions.map((q) => q.targets[0].id)).size).toBe(3);
   await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
@@ -127,13 +127,10 @@ test('knowledge assessment defers feedback, samples distinct words and practices
     await page.keyboard.press('Enter');
     if (i < 2) await expect(page.locator('.feedback')).toHaveCount(0);
   }
-  await expect(page.getByText('0 correct / 3 eligible initial answers')).toBeVisible();
-  await page.getByRole('button', { name: 'Practice missed words', exact: true }).click();
-  await page.locator('.question-area').waitFor();
-  s = await savedSession(page);
-  expect(s.config.mode).toBe('practice');
-  expect(s.config.adaptive).toBe(false);
-  expect(new Set(s.questions.map((q) => q.targets[0].id)).size).toBe(3);
+  await expect(page.getByText('0 correct · 3 incorrect · 0 unanswered')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Practice difficult words', exact: true }),
+  ).toBeDisabled();
 });
 test('quick practice introduces words, respects preferences and can finish immediately', async ({
   page,
@@ -148,5 +145,5 @@ test('quick practice introduces words, respects preferences and can finish immed
   await expect(page.locator('.question-area')).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
+  await expect(page.getByText('Not assessed')).toBeVisible();
 });
