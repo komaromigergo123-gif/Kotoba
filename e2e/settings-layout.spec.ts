@@ -101,13 +101,14 @@ test('pack preparation and evidence dialogs replace disclosures without changing
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   await page.goto('/packs/folders');
-  await page.getByRole('button', { name: 'Word preparation', exact: true }).first().click();
+  await page.locator('.pack-card').first().getByRole('button', { name: /More actions for/ }).click();
+  await page.getByRole('button', { name: 'Word preparation', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText('水 · 0%');
   await contained(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('button', { name: 'Learning overview', exact: true }).first().click();
+  await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
   await expect(page.locator('.group-overview')).toBeVisible();
   await expect(page.locator('.group-overview li')).toHaveCount(0);
   await page.getByRole('button', { name: 'View words', exact: true }).click();

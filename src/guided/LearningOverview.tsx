@@ -7,13 +7,18 @@ import { Button, Empty, ActionDialog } from '../components/ui';
 import { currentGroup, recoverLearning } from './lifecycle';
 import { groupEvidence, orderedMembers } from './policy';
 import { learningProgress, startLearning } from './service';
+import { ExamHistory, packExamHistory, WordPreparation } from '../progression/PackProgress';
+import { packPreparation } from '../progression/policy';
+import { formatStudyTime, sumStudyTime } from '../study/ledger';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, sessions, attempts, attemptsBySession, run } = useApp();
+  const { packs, words, examples, sessions, attempts, attemptsBySession, attemptsByWord, run } =
+    useApp();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const navigate = useNavigate();
   const pack = packs.find((p) => p.id === packId);
+  const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
   if (!pack)
     return (
       <Empty title="Pack unavailable">
@@ -24,6 +29,19 @@ export function LearningOverviewPage() {
   const learning = recoverLearning(saved, members, sessions);
   const current = currentGroup(learning);
   const progress = learningProgress(learning, members, attempts, attemptsBySession);
+  const preparation = packPreparation(
+    members,
+    members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
+    examples,
+  );
+  const { history } = packExamHistory(packId, members, sessions, attemptsBySession);
+  const resumeGuided =
+    current?.phase !== 'complete' ||
+    progress.introduced < members.length ||
+    sessions.some(
+      (session) =>
+        session.status === 'active' && session.guided?.groupId === current?.id && !!current,
+    );
   const byId = new Map(words.map((w) => [w.id, w]));
   const assigned = new Set(learning?.groups.flatMap((g) => g.wordIds));
   return (
@@ -34,25 +52,48 @@ export function LearningOverviewPage() {
           <p>Learning overview</p>
         </div>
         <Link to={folderHref(pack.folderId)}>Back to packs</Link>
-        <Button
-          disabled={!members.length}
-          onClick={() =>
-            run(async () => {
-              await startLearning(packId);
-              navigate(`/packs/${packId}/learn`);
-            })
-          }
-        >
-          {current ? 'Resume learning' : 'Start learning'}
-        </Button>
+        {resumeGuided && (
+          <Button
+            disabled={!members.length}
+            onClick={() =>
+              run(async () => {
+                await startLearning(packId, current?.phase === 'complete');
+                navigate(`/packs/${packId}/learn`);
+              })
+            }
+          >
+            {current ? 'Resume learning' : 'Start learning'}
+          </Button>
+        )}
       </div>
+      {pack.description && <p>{pack.description}</p>}
       <p>
         {members.length} words · {progress.introduced} introduced · {progress.completed} finished
         practice · {progress.remaining} to introduce
+        {time?.length ? ` · Study time ${formatStudyTime(sumStudyTime(time))}` : ''}
       </p>
       <p className="muted">
         Workflow progress records introduction and practice, not mastery or retention.
       </p>
+      {!!members.length && (
+        <section className="panel stack">
+          <h2>Exam preparation</h2>
+          <progress aria-label="Exam preparation" max={100} value={preparation.percent} />
+          <p>
+            {Math.round(preparation.percent)}% · {preparation.ready} of {members.length} words ready
+          </p>
+          <div className="inline">
+            <ActionDialog title="Word preparation">
+              {() => <WordPreparation progress={preparation} />}
+            </ActionDialog>
+            {!!history.length && (
+              <ActionDialog title="Final exam history">
+                {() => <ExamHistory history={history} />}
+              </ActionDialog>
+            )}
+          </div>
+        </section>
+      )}
       {learning?.groups.map((g, index) => {
         const evidence = groupEvidence(
           g,

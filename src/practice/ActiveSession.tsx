@@ -33,6 +33,7 @@ import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
+import { useStudyTime } from '../study/useStudyTime';
 export function ActiveSession(props: { session: Session; onPause?: () => void }) {
   const { run } = useApp();
   const { session } = props;
@@ -63,6 +64,16 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   }, [s.id]);
   const [editing, setEditing] = useState(false);
   const q = s.questions[s.index];
+  useStudyTime(
+    editing
+      ? undefined
+      : {
+          sessionId: s.id,
+          packId,
+          groupId: s.guided?.groupId,
+          exercise: q.exercise,
+        },
+  );
   const exercise = registry[q.exercise];
   const [answer, setAnswer] = useState('');
   const [construction, setConstruction] = useState<{ questionId: string; tiles: number[] }>();

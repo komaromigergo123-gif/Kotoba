@@ -26,6 +26,7 @@ const snapshot = (id: string): Backup => ({
   packLearning: [],
   undoCheckpoints: [],
   corrections: [],
+  studyTime: [],
 });
 beforeEach(() => {
   vi.resetModules();
@@ -78,13 +79,13 @@ it('does not use another account acknowledgement to skip a download', async () =
   await expect(createTransport('owner').pull(false, 7)).rejects.toThrow('Account changed');
   expect(mocks.read).not.toHaveBeenCalled();
 });
-it('explains a missing v0.10.0 RPC without echoing response content', async () => {
+it('explains a missing v0.11.0 RPC without echoing response content', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
   mocks.rpc.mockResolvedValue({
     error: { code: 'PGRST202', message: 'private content', details: 'token' },
   });
   await expect(createTransport('owner').push(0, snapshot('owner'))).rejects.toThrow(
-    /^Apply the Kotoba v0.10.0 Supabase migration before syncing. Local data is preserved.$/,
+    /^Apply the Kotoba v0.11.0 Supabase migration before syncing. Local data is preserved.$/,
   );
 });

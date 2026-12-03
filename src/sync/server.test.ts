@@ -24,6 +24,7 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/202612020001_skills_v080.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020002_packs_v090.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020003_word_building_v0100.sql', 'utf8'));
+  await pg.exec(readFileSync('supabase/migrations/20261203172101_study_time_v0110.sql', 'utf8'));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -308,4 +309,45 @@ it('upgrades a v9 snapshot by delta and protects saved tiles from older writers'
     version: 10,
     sessions: [historical, current],
   });
+});
+
+it('keeps v11 study checkpoints idempotent and owner-scoped across a v10 upgrade', async () => {
+  await asUser(owner);
+  const head = await pg.query<{ revision: number }>(
+    'select revision from public.learning_snapshots',
+  );
+  const revision = Number(head.rows[0].revision);
+  const row = {
+    id: '32fc4002-4445-401d-a94a-da05623d77ec',
+    day: '2026-12-03',
+    exercise: 'matching',
+    durationMs: 7000,
+  };
+  const write = (current: number, payload: unknown) =>
+    pg.query('select public.save_learning_snapshot_v11($1,$2::jsonb)', [
+      current,
+      JSON.stringify(payload),
+    ]);
+  const delta = { format: 'kotoba-delta', tables: { studyTime: { upsert: [row], remove: [] } } };
+  await write(revision, delta);
+  await expect(write(revision, delta)).rejects.toThrow('Revision conflict');
+  await write(revision + 1, delta);
+  await expect(
+    pg.query('select public.save_learning_snapshot_v10($1,$2::jsonb)', [
+      revision + 2,
+      JSON.stringify({ format: 'kotoba-delta', tables: {} }),
+    ]),
+  ).rejects.toThrow('Update Kotoba to v0.11.0');
+  const result = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(result.rows[0].snapshot).toMatchObject({ version: 11, studyTime: [row] });
+  await asUser(other);
+  expect(
+    (await pg.query("select * from public.learning_snapshots where snapshot ? 'studyTime'")).rows,
+  ).toHaveLength(0);
+  await asUser(owner, 'authenticated', true);
+  await expect(write(revision + 2, delta)).rejects.toThrow('Account required');
+  await asUser(owner, 'anon');
+  await expect(write(revision + 2, delta)).rejects.toThrow('permission denied');
 });

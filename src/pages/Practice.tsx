@@ -22,6 +22,7 @@ import { useApp } from '../app/context';
 import { Button, Field, Empty, ActionDialog } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
+import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { currentExercises, exercises, registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize, outcomeLabel } from '../analytics/metrics';
@@ -269,6 +270,11 @@ function Results({
   onDifficult?: () => Promise<unknown>;
 }) {
   const m = summarize(attempts);
+  const time = useLiveQuery(
+    () => db.studyTime.where('sessionId').equals(session.id).toArray(),
+    [session.id],
+  );
+  const studyTime = time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded';
   const exam = session.config.mode && session.config.mode !== 'practice';
   const result = exam ? examResult(session, attempts) : undefined;
   const [busy, setBusy] = useState(false);
@@ -311,6 +317,9 @@ function Results({
                 ? 'Pack learned for these contents'
                 : 'Completed'}
           </p>
+          <p>
+            <strong>Study time</strong> · {studyTime}
+          </p>
         </section>
       ) : (
         <div className="metrics-grid results-metrics">
@@ -333,6 +342,10 @@ function Results({
               <strong>{Math.round(preparation.percent)}%</strong>
             </div>
           )}
+          <div>
+            <span>Study time</span>
+            <strong>{studyTime}</strong>
+          </div>
         </div>
       )}
       <div className="results-actions">

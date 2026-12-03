@@ -8,6 +8,7 @@ import { Button, Dialog } from '../components/ui';
 import { setFamiliarity } from '../db/database';
 import type { Word } from '../domain/models';
 import { useApp } from '../app/context';
+import { useStudyTime } from '../study/useStudyTime';
 
 export function Familiarization({ words, onClose }: { words: Word[]; onClose: () => void }) {
   const { run } = useApp();
@@ -15,6 +16,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
   const [revealed, setRevealed] = useState(false);
   const lock = useRef(false);
   const word = words[index];
+  useStudyTime(word ? { exercise: 'introduction' } : undefined);
   const audio = useIntroductionAudio(word, revealed, { showShortcut: false });
   async function mark(familiarity: Word['familiarity']) {
     if (!word || !revealed || lock.current) return;

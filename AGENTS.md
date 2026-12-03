@@ -176,6 +176,14 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 - Show completed and planned questions with the percentage and bar. Show the follow-up count only when follow-ups exist, and keep the unlimited-session indicator. Use one clear target cue for Meaning in context, with a named expression when the sentence cannot highlight it. Place the speaker beside the text it pronounces.
 - Write concise feedback that tells learners what happened. Check the saved tile multiset and accepted answer forms before showing a Word building ambiguity notice. Keep every authored target spelling buildable, prefer distractors that avoid other equivalent words, and tell learners when a valid equivalent earns no progress for the intended word. Keep protected assessment safeguards and independent evidence rules.
 
+## v0.11.0 Study time and Packs
+
+- Count focused, visible learning with one centralized monotonic tracker and one browser Web Lock per origin. Include thinking, introduction, matching rounds, reveals and feedback. Pause outside learning and on blur, hidden, page hide or freeze. Use bounded checkpoints and discard ambiguous suspended gaps. No live timer, manual controls, inactivity cutoff, telemetry or historical elapsed-time recovery.
+- Store foreground-only time separately from attempts. It never affects learning evidence, difficulty, progression, scoring or selection. Use the date at the activity location and split at local midnight. Attribute time only to the explicit pack activity. Whole-collection and custom Practice have no pack attribution. Backups and synchronization use stable time-row identities and keep the greatest cumulative checkpoint per ID.
+- Dexie 12 adds the timing table. Backups read versions 1–11 and write 11. Apply `20261203172101_study_time_v0110.sql` before publishing the format-11 synchronization client. Preserve owner checks, revision locking, recovery copies and legacy-writer barriers.
+- Use wide, dense folder and pack cards. Pack cards are decision surfaces with a concise stage, at most one supporting statistic, one prominent continuation action, a quiet Overview link and compact secondary actions. Keep full preparation and exam evidence in the overview or an accessible dialog. Preserve touch targets, responsive folder navigation and the exact interrupted activity.
+- The owner confirmed update availability, phone exercise spacing and button alignment. Obsolete written-form typing appears fixed. Reopen these items when evidence shows a regression.
+
 ## Persistent project context
 
 Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) alongside these engineering requirements. Verify the current version and recent commits instead of relying on conversational history. Reconcile the context file after each release, including completed backlog items, product decisions and deferred ideas. Do not implement deferred ideas without explicit approval.

@@ -24,6 +24,7 @@ import { Button, Field, ActionDialog } from '../components/ui';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { startSession } from '../practice/engine';
 import { learningDashboard } from '../analytics/dashboard';
+import { StudyStatistics } from '../study/StudyStatistics';
 
 export function StatisticsPage() {
   const { words, packs, attempts, metrics, settings, run } = useApp();
@@ -145,6 +146,7 @@ export function StatisticsPage() {
           </small>
         </div>
       </div>
+      <StudyStatistics packs={packs} packId={packId} />
       <section className="panel stack knowledge-panel">
         <h2>Current vocabulary knowledge</h2>
         {dashboard.distribution.map(({ label, count }) => (

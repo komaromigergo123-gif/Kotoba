@@ -101,7 +101,7 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
     .locator('.folder-card')
     .filter({ has: page.getByRole('link', { name: 'Review queue' }) });
   expect((await studyCard.boundingBox())!.y).toBe((await review.boundingBox())!.y);
-  expect((await studyCard.boundingBox())!.width).toBeLessThan(440);
+  expect((await studyCard.boundingBox())!.width).toBeGreaterThan(500);
   await page.screenshot({ path: info.outputPath('folder-overview-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   expect((await studyCard.boundingBox())!.x).toBe((await review.boundingBox())!.x);
@@ -128,11 +128,10 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Uses of 掛ける' }) });
   await expect(pack).toBeVisible();
-  await expect(
-    pack.getByRole('progressbar', { name: 'Uses of 掛ける introduction coverage' }),
-  ).toBeVisible();
+  await expect(pack.getByText('Not started', { exact: true })).toBeVisible();
+  await expect(pack.getByRole('button', { name: 'Start learning', exact: true })).toBeEnabled();
 
-  await page.getByRole('button', { name: 'Create pack' }).click();
+  await page.getByRole('button', { name: 'New pack' }).click();
   await expect(page.getByLabel('Pack folder').locator('option:checked')).toHaveText(
     'Study library',
   );
@@ -156,7 +155,8 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await expect(page.getByRole('heading', { name: 'Weekend practice' })).toBeHidden();
   await page.getByLabel('Search packs').fill('');
   const download = page.waitForEvent('download');
-  await pack.getByRole('button', { name: 'Export Uses of 掛ける as Kotoba pack' }).click();
+  await pack.getByRole('button', { name: 'More actions for Uses of 掛ける' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Export pack', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/\.kotoba\.json$/);
   await page.screenshot({ path: info.outputPath('folder-contents-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -186,10 +186,11 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   const linked = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Linked copy' }) });
-  const move = linked.getByRole('button', { name: 'Move Linked copy to folder' });
-  await move.hover();
-  await expect(page.getByRole('tooltip', { name: 'Move to folder' })).toBeVisible();
-  await move.click();
+  const more = linked.getByRole('button', { name: 'More actions for Linked copy' });
+  await more.hover();
+  await expect(page.getByRole('tooltip', { name: 'More actions' })).toBeVisible();
+  await more.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Move to folder' }).click();
   await expect(page.getByRole('dialog')).toContainText('Linked copy · Unfiled packs');
   await destination.selectOption({ label: 'Study library' });
   await page.getByRole('button', { name: 'Move pack' }).click();

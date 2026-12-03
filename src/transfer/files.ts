@@ -1,6 +1,7 @@
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { withBackupLock } from '../backup/lock';
+import { studyTimeSchema } from '../study/ledger';
 import { canUndo } from '../practice/undo';
 import Papa from 'papaparse';
 import { timed } from '../app/startup';
@@ -498,6 +499,7 @@ export const backupSchema = z.object({
     z.literal(8),
     z.literal(9),
     z.literal(10),
+    z.literal(11),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -511,13 +513,14 @@ export const backupSchema = z.object({
   packLearning: z.array(packLearningSchema).default([]),
   undoCheckpoints: z.array(checkpointSchema).default([]),
   corrections: z.array(correctionSchema).default([]),
+  studyTime: z.array(studyTimeSchema).default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
 export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 10 as const,
+      version: 11 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -539,6 +542,7 @@ export async function createBackup(): Promise<Backup> {
         )
       ).flatMap((checkpoint) => (checkpoint ? [checkpoint] : [])),
       corrections: await db.corrections.toArray(),
+      studyTime: await db.studyTime.toArray(),
     })),
   );
 }
@@ -553,6 +557,7 @@ export function validateBackup(input: unknown) {
     'sessions',
     'attempts',
     'settings',
+    'studyTime',
   ] as const) {
     const ids = b[key].map((r) => r.id);
     if (new Set(ids).size !== ids.length) throw new Error(`Duplicate IDs in ${key}.`);
@@ -566,6 +571,8 @@ export function validateBackup(input: unknown) {
     throw new Error('Official pack exams require backup version 7.');
   if (b.version < 5 && (b.undoCheckpoints.length || b.corrections.length))
     throw new Error('Undo records require backup version 5.');
+  if (b.version < 11 && b.studyTime.length)
+    throw new Error('Study time requires backup version 11.');
   if (
     new Set(b.undoCheckpoints.map((c) => c.scope)).size !== b.undoCheckpoints.length ||
     new Set(b.corrections.map((c) => c.id)).size !== b.corrections.length
@@ -747,6 +754,7 @@ export async function restoreBackup(input: unknown) {
       await db.packLearning.bulkAdd(b.packLearning);
       await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
       await db.corrections.bulkAdd(b.corrections);
+      await db.studyTime.bulkAdd(b.studyTime);
     }),
   );
 }

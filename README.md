@@ -1,4 +1,10 @@
-# Kotoba v0.10.2
+# Kotoba v0.11.0
+
+- **Study time** records foreground learning, including introduction, revealed answers and feedback. Session results, pack cards and Statistics show recorded time. Statistics groups it by local day, week, month, pack and exercise. Learning scores and preparation remain independent.
+- Folder and pack cards use a wider two-column workspace on desktop and a single column on phones. Pack cards show the current learning stage, one primary action and a quiet Overview link. The three-dot control opens secondary learning and management actions.
+- Historical attempts and scores carry forward. Study time starts with this release. Full backups write format 11 and read formats 1–11. Hosted synchronization requires the [v0.11.0 migration](SETUP.md#upgrading-to-v0110).
+
+## v0.10.2 — Mobile practice layout and feedback
 
 - Phone exercises use balanced spacing with steady prompts and easier-to-reach controls. Ordinary Mental recall answers fit all three rating buttons on screen.
 - Progress shows the question count and percentage. Meaning in context highlights the expression, with the speaker beside the sentence.

@@ -1,6 +1,7 @@
 import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
-import { checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
+import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
+import { mergeStudyTime, type StudyTime } from '../study/ledger';
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
@@ -26,12 +27,27 @@ export async function rememberRecovery(label: string, snapshot: Backup, owner: s
     value: { owner, snapshot },
   });
 }
-/** All replacements recheck the complete local state under an IndexedDB write lock. */
-async function apply(snapshot: Backup, expected: string, state: SyncState) {
+/** Recheck library edits under the write lock and retain newer time checkpoints. */
+async function apply(
+  snapshot: Backup,
+  expectedLibrary: string,
+  state: SyncState,
+  remoteStudyTime: StudyTime[] = [],
+) {
   const b = checkedSnapshot(snapshot);
   await db.transaction('rw', db.tables, async () => {
-    if (content(await createBackup()) !== expected)
+    const local = await createBackup();
+    if (content(local, false) !== expectedLibrary)
       throw new Error('Local data changed during synchronization. Retrying safely.');
+    b.studyTime = mergeStudyTime(mergeStudyTime(b.studyTime, local.studyTime), remoteStudyTime);
+    if (content(b, false) === expectedLibrary) {
+      const previous = new Map(local.studyTime.map((row) => [row.id, row.durationMs]));
+      await db.studyTime.bulkPut(
+        b.studyTime.filter((row) => row.durationMs > (previous.get(row.id) ?? 0)),
+      );
+      await writeState(state);
+      return;
+    }
     const settings = await db.settings.get('user');
     for (const name of portableTables) await db.table(name).clear();
     for (const name of portableTables) await db.table(name).bulkPut(b[name]);
@@ -45,6 +61,12 @@ async function apply(snapshot: Backup, expected: string, state: SyncState) {
       });
     await writeState(state);
   });
+}
+
+function libraryBase(base: string) {
+  if (!base.includes('"studyTime":')) return base;
+  const { studyTime: _studyTime, ...library } = JSON.parse(base) as Record<string, unknown>;
+  return canonical(library);
 }
 export class SyncEngine {
   constructor(
@@ -70,7 +92,7 @@ export class SyncEngine {
     this.stage('Saving local recovery copy');
     await rememberRecovery('migration', local, this.owner);
     if (remote.snapshot && isEmpty(local)) {
-      await apply(remote.snapshot, content(local), {
+      await apply(remote.snapshot, content(local, false), {
         owner: this.owner,
         revision: remote.revision,
         base: content(remote.snapshot),
@@ -136,18 +158,28 @@ export class SyncEngine {
           base: localContent,
           lastSuccess: new Date().toISOString(),
         });
-      } else if (localContent !== state.base) {
+      } else if (remote.snapshot) {
+        const base = libraryBase(state.base);
+        const localLibrary = content(local, false);
+        const remoteLibrary = content(remote.snapshot, false);
+        if (localLibrary === base || remoteLibrary === base || localLibrary === remoteLibrary) {
+          await apply(
+            localLibrary === base ? remote.snapshot : local,
+            localLibrary,
+            {
+              ...state,
+              revision: remote.revision,
+              base: content(remote.snapshot),
+              lastSuccess: new Date().toISOString(),
+            },
+            remote.snapshot.studyTime,
+          );
+          return;
+        }
         await rememberRecovery('local-conflict', local, this.owner);
-        if (remote.snapshot) await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
+        await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
         await writeState({ ...state, conflict: remote });
         throw new Error('Conflicting offline changes. Both versions are preserved in Settings.');
-      } else if (remote.snapshot) {
-        await apply(remote.snapshot, localContent, {
-          ...state,
-          revision: remote.revision,
-          base: content(remote.snapshot),
-          lastSuccess: new Date().toISOString(),
-        });
       }
       return;
     }
@@ -163,7 +195,7 @@ export class SyncEngine {
       });
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
   }
-  /** Both versions remain downloadable. Selection is an explicit replacement, never a merge guess. */
+  /** Both library versions remain downloadable. Study-time identities are unioned. */
   async resolve(choice: 'local' | 'remote') {
     this.stage('Resolving preserved conflict');
     const state = await this.state();
@@ -175,13 +207,19 @@ export class SyncEngine {
       validateBackup(remote.snapshot);
       await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
     }
-    if (choice === 'remote' && remote.snapshot) {
-      await apply(remote.snapshot, content(local), {
-        owner: this.owner,
-        revision: remote.revision,
-        base: content(remote.snapshot),
-        lastSuccess: new Date().toISOString(),
-      });
+    if (remote.snapshot) {
+      await apply(
+        choice === 'remote' ? remote.snapshot : local,
+        content(local, false),
+        {
+          owner: this.owner,
+          revision: remote.revision,
+          base: content(remote.snapshot),
+          lastSuccess: new Date().toISOString(),
+        },
+        remote.snapshot.studyTime,
+      );
+      if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
       const revision = await this.transport.push(remote.revision, checkedSnapshot(local));
       await writeState({

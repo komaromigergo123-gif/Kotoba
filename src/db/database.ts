@@ -2,6 +2,7 @@ import Dexie, { type Table } from 'dexie';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import type { PackLearning } from '../guided/models';
 import type { UndoCheckpoint, Correction } from '../practice/undoModels';
+import type { StudyTime } from '../study/ledger';
 import {
   defaultSettings,
   now,
@@ -26,6 +27,7 @@ export class KotobaDB extends Dexie {
   packLearning!: Table<PackLearning, string>;
   undoCheckpoints!: Table<UndoCheckpoint, string>;
   corrections!: Table<Correction, string>;
+  studyTime!: Table<StudyTime, string>;
   deviceState!: Table<{ key: string; value: unknown }, string>;
   constructor(name = 'kotoba') {
     super(name);
@@ -89,6 +91,7 @@ export class KotobaDB extends Dexie {
     this.version(10).stores({ folders: 'id', packs: 'id,name,folderId' });
     // Older clients cannot render saved word-building questions.
     this.version(11).stores({});
+    this.version(12).stores({ studyTime: 'id,sessionId,groupId,packId,day' });
   }
 }
 export const db = new KotobaDB();

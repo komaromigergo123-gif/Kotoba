@@ -136,9 +136,11 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.goto('/packs/folders');
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
   await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const exam = (await rows<Session>(page, 'sessions')).find(
@@ -153,7 +155,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs/folders');
-  await page.getByRole('button', { name: 'Resume final exam' }).click();
+  await page.getByRole('button', { name: 'Resume exam' }).click();
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByText('Incomplete submission', { exact: true })).toBeVisible();
@@ -161,6 +163,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     page.getByText(`0 correct · 0 incorrect · ${count} unanswered`, { exact: true }),
   ).toBeVisible();
   await page.goto('/packs/folders');
+  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const retake = (await rows<Session>(page, 'sessions')).find(
@@ -193,9 +196,11 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   }
   await expect(page.getByText('Pack learned for these contents', { exact: true })).toBeVisible();
   await page.goto('/packs/folders');
+  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Best 100.0%/)).toBeVisible();
+  await expect(page.getByText('Exam · 100.0% · Grade S')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack\/session/);
@@ -340,7 +345,7 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Take final exam' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Take exam' })).toBeVisible();
   await page.goto(original);
   await page.getByRole('button', { name: /New session/ }).click();
   await expect(page.locator('.question-area')).toBeVisible();
@@ -459,10 +464,14 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveCount(3);
-  const metricBoxes = await Promise.all([0, 1, 2].map((i) => metrics.nth(i).boundingBox()));
-  expect(metricBoxes.map((box) => box!.y)).toEqual(Array(3).fill(metricBoxes[0]!.y));
-  expect(metricBoxes.map((box) => box!.width)).toEqual(Array(3).fill(metricBoxes[0]!.width));
+  await expect(metrics).toHaveText([/Accuracy/, /Words practiced/, /Exam preparation/, /Study time/]);
+  const [first, second, third, fourth] = await Promise.all(
+    [0, 1, 2, 3].map((i) => metrics.nth(i).boundingBox()),
+  );
+  expect(first!.y).toBe(second!.y);
+  expect(third!.y).toBe(fourth!.y);
+  expect(third!.y).toBeGreaterThan(first!.y);
+  expect([second, third, fourth].map((box) => box!.width)).toEqual(Array(3).fill(first!.width));
 
   const progress = page.locator('.word-progress-row');
   await expect(progress).toHaveCount(12);

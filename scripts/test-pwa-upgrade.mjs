@@ -13,14 +13,17 @@ const key = cloudUrl
   ? `sb-${new URL(cloudUrl).hostname.split('.')[0]}-auth-token`
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
+const v0110 = process.argv.includes('--v0110-only');
 const v0101 = process.argv.includes('--v0101-only');
 const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const applicationSettings = v091 || v0100 || v0101;
+const applicationSettings = v091 || v0100 || v0101 || v0110;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.11.0': path.resolve('artifacts/upgrade/v0110'),
+  '0.10.2': path.resolve('artifacts/upgrade/v0102-base/dist'),
   '0.10.1': path.resolve('artifacts/upgrade/v0101'),
   '0.10.0': path.resolve(v0101 ? 'artifacts/upgrade/v0100-base/dist' : 'artifacts/upgrade/v0100'),
   '0.9.2': path.resolve('artifacts/upgrade/v092-base/dist'),
@@ -36,32 +39,16 @@ const roots = {
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
-const fromRelease = v0101
-  ? '0.10.0'
-  : v0100
-    ? '0.9.2'
-    : v091
-      ? '0.9.0'
-      : v090
-        ? '0.8.1'
-        : v080
-          ? '0.7.3'
-          : v061
-            ? '0.6.0'
-            : '0.5.3';
-const toRelease = v0101
-  ? '0.10.1'
-  : v0100
-    ? '0.10.0'
-    : v091
-      ? '0.9.1'
-      : v090
-        ? '0.9.0'
-        : v080
-          ? '0.8.0'
-          : v061
-            ? '0.6.1'
-            : '0.6.0';
+const upgrades = [
+  [v0110, '0.10.2', '0.11.0'],
+  [v0101, '0.10.0', '0.10.1'],
+  [v0100, '0.9.2', '0.10.0'],
+  [v091, '0.9.0', '0.9.1'],
+  [v090, '0.8.1', '0.9.0'],
+  [v080, '0.7.3', '0.8.0'],
+  [v061, '0.6.0', '0.6.1'],
+];
+const [, fromRelease, toRelease] = upgrades.find(([enabled]) => enabled) ?? [true, '0.5.3', '0.6.0'];
 for (const release of releaseOnly ? [fromRelease, toRelease] : ['0.5.1', '0.5.2', '0.5.3', '0.6.0'])
   await readFile(path.join(roots[release], 'sw.js'));
 let version = releaseOnly ? fromRelease : '0.5.1';
@@ -136,6 +123,7 @@ async function snapshot(page) {
           tx.oncomplete = () => {
             db.close();
             if (rows.folders?.length === 0) delete rows.folders;
+            if (rows.studyTime?.length === 0) delete rows.studyTime;
             resolve(rows);
           };
           tx.onerror = () => reject(tx.error);
@@ -570,7 +558,7 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
-    if (v0100 || v0101)
+    if (v0100 || v0101 || v0110)
       await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + fromRelease, { exact: true })).toBeVisible();
     version = toRelease;

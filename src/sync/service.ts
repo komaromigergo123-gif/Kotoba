@@ -117,7 +117,11 @@ export function startSync() {
   started = true;
   let timer: ReturnType<typeof setTimeout>;
   Dexie.on('storagemutated', (parts) => {
-    if (!Object.keys(parts).some((key) => portableTables.some((name) => key.includes(`/${name}/`))))
+    if (
+      !Object.keys(parts).some((key) =>
+        portableTables.some((name) => name !== 'studyTime' && key.includes(`/${name}/`)),
+      )
+    )
       return;
     if (!['failed', 'migration', 'conflict', 'syncing'].includes(status.phase))
       update({ phase: navigator.onLine ? 'pending' : 'offline' });

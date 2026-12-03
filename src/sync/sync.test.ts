@@ -28,7 +28,7 @@ it('keeps canonical acknowledgement bytes identical without mutating nested sour
   const snapshot = await createBackup();
   snapshot.settings[0].automaticBackups = { enabled: true, frequencyHours: 1, retain: 14 };
   const original = JSON.stringify(snapshot);
-  const { folders: _emptyFolders, ...legacy } = portable(snapshot);
+  const { folders: _emptyFolders, studyTime: _emptyStudyTime, ...legacy } = portable(snapshot);
   expect(content(snapshot)).toBe(canonical({ ...legacy, version: 5 }));
   expect(content(snapshot)).toBe(content({ ...snapshot, version: 5 }));
   expect(JSON.stringify(snapshot)).toBe(original);
@@ -244,4 +244,66 @@ it('synchronizes undo as removed active evidence plus a retained correction audi
   expect(remote.snapshot?.attempts).toHaveLength(0);
   expect(remote.snapshot?.corrections).toHaveLength(1);
   expect(remote.snapshot?.sessions[0].index).toBe(0);
+});
+
+it('unions foreground checkpoints by identity on competing devices and after an older restore', async () => {
+  const localWord = starterWords()[0];
+  await db.words.put(localWord);
+  const shared = {
+    id: crypto.randomUUID(),
+    exercise: 'matching',
+    day: '2026-12-03',
+    durationMs: 4000,
+  } as const;
+  await db.studyTime.put(shared);
+  await engine().connect(true);
+  const earlier = await createBackup();
+  const phone = {
+    ...shared,
+    id: crypto.randomUUID(),
+    exercise: 'introduction' as const,
+    packId: localWord.packIds[0],
+    durationMs: 8000,
+  };
+  remote.snapshot!.studyTime.push(phone);
+  remote.snapshot!.words[0].notes = 'Phone edit';
+  remote.revision++;
+  const updated = { ...shared, durationMs: 7000 };
+  await db.studyTime.put(updated);
+  await engine().sync();
+  expect((await db.words.get(localWord.id))?.notes).toBe('Phone edit');
+  await engine().sync();
+  expect(remote.snapshot?.studyTime).toHaveLength(2);
+  expect(remote.snapshot?.studyTime).toEqual(expect.arrayContaining([updated, phone]));
+  const revision = remote.revision;
+  await engine().sync();
+  expect(remote.revision).toBe(revision);
+
+  // The earlier snapshot contains the same ID with a smaller checkpoint.
+  remote.revision++;
+  await restoreBackup(earlier);
+  await engine().sync();
+  expect(await db.studyTime.toArray()).toEqual(expect.arrayContaining([updated, phone]));
+});
+
+it('preserves both devices’ time when the learner resolves a real library conflict', async () => {
+  const word = starterWords()[0];
+  await db.words.put(word);
+  await engine().connect(true);
+  const row = {
+    id: crypto.randomUUID(),
+    exercise: 'reading',
+    durationMs: 1000,
+    day: '2026-12-03',
+  } as const;
+  const phone = { ...row, id: crypto.randomUUID(), durationMs: 3000 };
+  await db.studyTime.put(row);
+  await db.words.update(word.id, { notes: 'Desktop edit' });
+  remote.snapshot!.studyTime = [phone];
+  remote.snapshot!.words[0].notes = 'Phone edit';
+  remote.revision++;
+  await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+  await engine().resolve('local');
+  expect(remote.snapshot!.words[0].notes).toBe('Desktop edit');
+  expect(remote.snapshot!.studyTime).toEqual(expect.arrayContaining([row, phone]));
 });

@@ -14,6 +14,7 @@ export const portableTables = [
   'packLearning',
   'undoCheckpoints',
   'corrections',
+  'studyTime',
 ] as const;
 /** Device voice and directory preferences never cross devices. */
 export function portable(input: Backup): Backup {
@@ -63,15 +64,19 @@ export function canonical(value: unknown): string {
       .join(',')}}`;
   return JSON.stringify(value);
 }
-export const content = (b: Backup) =>
+export const content = (b: Backup, includeStudyTime = true) =>
   timed('snapshot-serialization', () => {
     const value = normalized(b);
     // Protocol v6 adds an optional word field, not a new content representation.
     // Retain byte equality with v0.5.3's durable format-5 acknowledgement so an
     // application upgrade alone cannot invent pending edits or an offline conflict.
     if (value.version >= 6) value.version = 5;
-    const { folders, ...snapshot } = value;
-    return canonical(folders.length ? value : snapshot);
+    const { folders, studyTime, ...snapshot } = value;
+    return canonical({
+      ...snapshot,
+      ...(folders.length ? { folders } : {}),
+      ...(includeStudyTime && studyTime.length ? { studyTime } : {}),
+    });
   });
 export const isEmpty = (b: Backup) =>
   !b.words.length &&
@@ -81,6 +86,7 @@ export const isEmpty = (b: Backup) =>
   !b.sessions.length &&
   !b.attempts.length &&
   !b.corrections.length &&
+  !b.studyTime?.length &&
   !b.packLearning.length;
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
 export function checkedSnapshot(input: unknown) {

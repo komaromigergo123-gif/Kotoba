@@ -1,3 +1,15 @@
+# v0.11.0 Study time and Packs — 2026-12-03
+
+- The maintained Vitest suite passed 311 tests with two opt-in skips. The production TypeScript, Vite and PWA build passed. Deterministic clocks covered lifecycle pauses, a single matching clock, interrupted sessions, local midnight and calendar totals. PGlite and mocked transport verified format-10 compatibility, revision retries, timing deduplication, conflict resolution and owner isolation.
+- Thirteen selected Chromium journeys passed across focused runs. They exercised feedback and undo, two-tab Web Locks, guided discovery and resume, early finish, exam protection and resume, weighted results, folder navigation and search, import/export, pack management and dialog accessibility. A wider run encountered older selectors for retired Practice setup controls. Those historical journeys were outside the focused release run.
+- Inspected rendered folder and pack cards, long names, the action dialog, Statistics and practice and exam results at 1440 px desktop and 390 px phone widths. Desktop cards used two wide columns. Phone layouts preserved touch controls and avoided horizontal overflow. Inspected both themes. Browser journeys used fresh profiles, simulated lifecycle events and silent audio mocks. Physical phones and device-lock behavior were outside the browser run.
+- The installed v0.10.2 PWA upgraded in place with submitted feedback, guided progress, pending sync, credentials and cached audio. Offline launch and missing-asset recovery preserved the same rows. The migration was applied to the configured Supabase project. Catalog checks confirmed the format-11 writer, authenticated execution, row-level security and the legacy-writer trigger. Cross-device writes were verified with synthetic snapshots.
+
+```sh
+node scripts/prepare-pwa-upgrade.mjs --v0110-only
+node scripts/test-pwa-upgrade.mjs --v0110-only
+```
+
 # v0.10.2 mobile layout and interface polish
 
 - Reviewed Chromium screenshots at 412 × 892, 390 × 844 and 360 × 640 CSS pixels. Ordinary Mental recall kept all three ratings above a simulated 24 px bottom inset and held the prompt position after reveal. Long Japanese, meanings and examples wrapped and scrolled on the short viewport.

@@ -18,6 +18,8 @@ import { eligibleIndependent, type Attempt } from '../domain/models';
 import { difficulty, effectiveDifficulty } from '../analytics/metrics';
 import { ActiveSession } from '../practice/ActiveSession';
 import { RecallCard } from '../practice/RecallCard';
+import { useStudyTime } from '../study/useStudyTime';
+import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { completedIds, groupEvidence, orderedMembers } from './policy';
 import {
   finishGroup,
@@ -52,7 +54,18 @@ export function GuidedLearningPage() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [reviewId, setReviewId] = useState<string>();
+  const [editing, setEditing] = useState(false);
   const review = members.find((w) => w.id === reviewId);
+  useStudyTime(
+    pack && group?.phase === 'discover' && discovery && !group.finishedEarly && !active && !editing
+      ? { packId, groupId: group.id, exercise: 'introduction' }
+      : undefined,
+  );
+  const resultGroup = group?.phase === 'complete' && !active ? group.id : undefined;
+  const recorded = useLiveQuery(
+    () => (resultGroup ? db.studyTime.where('groupId').equals(resultGroup).toArray() : []),
+    [resultGroup],
+  );
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
   const discoveryExample = examples.find((e) => e.vocabularyIds.includes(discovery?.id ?? ''));
   const discoveryAudio = useIntroductionAudio(
@@ -222,7 +235,11 @@ export function GuidedLearningPage() {
                 {discoveryAudio(vocabularySpeech(discovery), 'word')}
               </h2>
               {revealed && (
-                <PracticeEditor wordId={discovery.id} exampleId={discoveryExample?.id} />
+                <PracticeEditor
+                  wordId={discovery.id}
+                  exampleId={discoveryExample?.id}
+                  onOpenChange={setEditing}
+                />
               )}
               <RecallCard
                 discovery
@@ -237,6 +254,11 @@ export function GuidedLearningPage() {
             </section>
           ) : group.phase === 'complete' ? (
             <section className="panel stack" aria-label="Group results">
+              {!!recorded?.length && (
+                <p>
+                  <strong>Study time</strong> · {formatStudyTime(sumStudyTime(recorded))}
+                </p>
+              )}
               <p>
                 {Object.keys(group.introduced).length} words introduced (
                 {Object.values(group.introduced).filter((i) => i.source === 'shared').length} using

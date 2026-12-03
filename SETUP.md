@@ -1,6 +1,6 @@
 # Kotoba setup
 
-v0.10.2 uses the v0.10.0 synchronization contract. If upgrading a hosted installation from before v0.10.0, apply the existing v0.10.0 SQL migration before deploying the updated client. Follow the [v0.10.0 upgrade steps](#upgrading-to-v0100). Local-only installations update in place.
+Apply the [v0.11.0 migration](#upgrading-to-v0110) before deploying the Study time synchronization client. Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 
@@ -49,16 +49,16 @@ Server quotas: 500 UTF-16 code units per request, 20 requests per account per mi
 3. On the phone, open the Pages URL online, sign into the same account, and select **Connect device / download existing library**. An empty phone downloads the existing library; it never sends an empty replacement.
 4. Android Chrome: menu → Install app. iOS Safari: Share → Add to Home Screen → Open as Web App. Open online once, then practice offline. If iOS creates a separate installed-app profile, sign in and connect inside that app once. No running PC is needed.
 
-Normal use needs no file transfers. Launch, foreground return, reconnection and a 30-second foreground retry check pull revisions. Changed records upload after a 2.5-second debounce; unchanged libraries transfer revision metadata only. Submitted learning state, guided journeys, undo corrections and portable preferences synchronize. Unsubmitted input and an open unsaved editor are not learning records.
+Normal use needs no file transfers. Launch, foreground return, reconnection and a 30-second foreground retry check pull revisions. Changed records upload after a 2.5-second debounce; unchanged libraries transfer revision metadata only. Submitted learning state, guided journeys, undo corrections, portable preferences and foreground Study time synchronize. Time-only checkpoints use the existing foreground synchronization cadence. Unsubmitted input and an open unsaved editor are not learning records.
 
 ## Recovery and limits
 
 - v0.5.1 shows the failed synchronization stage and safe diagnostic details in Settings. Automatic retries pause after a failure so they cannot hide the error. Use **Sync now** to retry a connected library, or **Confirm initial library upload** to retry an initial upload. Unfinished optional reviews of earlier completed groups are reconciled automatically while preserving learning evidence. Do not enable anonymous authentication to resolve an initial-upload error.
 
-- Independent offline changes produce a conflict. Both complete snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library. No unsafe field-wise merge is guessed. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
+- Independent offline library changes produce a conflict. Time from each device combines by stable record ID. Both conflicting library snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library and retains recorded Study time from both versions. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
 - Sync requires Web Locks (current Chrome/Safari). It runs while the application is open, not as guaranteed iOS/Android background work. Network or expired-login failures retain local changes. An offline device remains usable with its connected local library; reauthenticate online if required.
 - Logout requires synchronized data and confirmation, then clears the connected local library, device handles, recovery copies and audio cache. A library not yet connected remains local. Account switching never silently uploads a previous library. Download backups before clearing browser storage.
-- Full backups validate formats 1–10 and write format 10. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
+- Full backups validate formats 1–11 and write format 11. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
 - The client caps compact snapshots at 48 MiB; PostgreSQL caps expanded JSON at 64 MiB. Oversized data fails visibly without replacing local data. Existing full-backup imports cap files at 50 MiB. A synthetic complete 5,000-word/50,000-attempt snapshot measured 46,388,457 bytes; content length varies. Supabase's 1,000-row default response cap does not truncate the single private snapshot row. Actual project API/time/egress limits must be checked after configuration; no live-capacity claim is made.
 - Neural audio is generated on demand, cached on this device (10,000 recordings / 500 MiB LRU), then played from cache offline. Authored primary readings are spoken for isolated words; sentences remain intact. No pitch-accent guarantee is made. Autoplay can be blocked by mobile browser policy; tap the speaker. Local fallback uses only available local Japanese voices.
 - Apply application updates from **Settings → Application → Apply available update**. Submitted progress and pending synchronization stay in IndexedDB. Finish any unsubmitted answer before accepting a reload.
@@ -100,3 +100,13 @@ This release uses the v0.9.0 database and synchronization contracts. Open Settin
 4. Update every syncing device before resuming synchronization. In the installed PWA, use Settings → Application → Apply available update, verify v0.10.0, and run Sync now if a retry is needed. Resume an interrupted session from its usual entry point.
 
 Local-only installations can skip Supabase. IndexedDB opens at version 11 without rewriting existing records. Backups written by v0.10.0 use format 10. The pronunciation Edge Function uses the existing deployment and settings.
+
+
+## Upgrading to v0.11.0
+
+1. Save and exit active learning on each device. Download a full backup on devices with pending changes.
+2. Run the [Study time migration](supabase/migrations/20261203172101_study_time_v0110.sql) in the existing Supabase project after the v0.10.0 migration. The format-11 writer and legacy write guard install without rewriting existing snapshots. Confirm the new RPC exists and the snapshot table still has RLS before promoting the release to GitHub Pages.
+3. Deploy through `main` and update each device in place from Settings → Application. Verify Kotoba v0.11.0. Desktop users can rebuild and launch at the same local origin. Older clients need the update once their account writes format 11.
+4. Resume learning and synchronize as usual. Study time begins with v0.11.0. Older backups still restore all learning evidence they contain.
+
+Local-only use requires the app update. Dexie creates its Study time table at database version 12. The backup download and optional account sync include timing records. Existing Azure speech configuration carries forward.

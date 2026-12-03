@@ -243,7 +243,7 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
     familiarity: undefined,
   });
   await page.reload();
-  await card.getByRole('button', { name: 'Continue introduction', exact: true }).click();
+  await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect((await journey(page)).groups.at(-1)!.wordIds).toEqual(['added-to-completed-pack']);
   expect(errors).toEqual([]);
   expect(external).toEqual([]);
@@ -292,7 +292,8 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Finish for now', exact: true }).click();
       await card.getByRole('button', { name: 'Continue practice', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
-      await card.getByRole('button', { name: 'Custom practice', exact: true }).click();
+      await card.getByRole('button', { name: /More actions for/ }).click();
+      await page.getByRole('dialog').getByRole('link', { name: 'Custom practice', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
       await expect(
         page.getByRole('checkbox', { name: `Synthetic ${size}-word pack`, exact: true }),
@@ -465,6 +466,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await page.screenshot({ path: 'artifacts/v061-guided-actions-390.png', fullPage: true });
   expect(await active(page)).toEqual(a);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await page
     .locator('.pack-card')
     .filter({ hasText: 'Shared synthetic vocabulary' })
@@ -472,9 +474,11 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .click();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await page
     .locator('.pack-card')
     .filter({ hasText: 'Shared synthetic vocabulary' })
@@ -482,7 +486,8 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .click();
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page).toHaveURL(/\/packs\/folders$/);
+  await expect(page).toHaveURL(/\/packs\/shared-pack$/);
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await phase(page, 'practice');
@@ -494,7 +499,7 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   )!;
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs/folders');
-  await card.getByRole('button', { name: 'Continue practice', exact: true }).click();
+  await card.getByRole('button', { name: 'Resume practice', exact: true }).click();
   expect(
     (await rows<Session>(page, 'sessions'))
       .filter((s) => s.status === 'active' && !s.guided)
@@ -574,7 +579,7 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
       ).recordOverviewAudio(utterance.text);
     };
   });
-  await card.getByRole('button', { name: 'Learning overview', exact: true }).click();
+  await card.getByRole('link', { name: 'Overview', exact: true }).click();
   await expect(page).toHaveURL(/overview$/);
   await expect(page.getByText('Learning overview', { exact: true })).toBeVisible();
   await expect(page.locator('.group-overview h2')).toContainText('Introduction unfinished');
@@ -599,6 +604,7 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   );
   expect((await journey(page)).groups[0].id).toBe(original.id);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await expect(page.locator('.pack-card').first()).toContainText('Synthetic 20-word pack');
   await page
     .locator('.pack-card')
@@ -606,13 +612,14 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
     .getByRole('button', { name: 'Start learning', exact: true })
     .click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
   await expect(page.locator('.pack-card').first()).toContainText('Shared synthetic vocabulary');
   await page.reload();
   await expect(page.locator('.pack-card').first()).toContainText('Shared synthetic vocabulary');
   await page.goto('/');
-  await expect(
-    page.locator('.resume-row').filter({ hasText: 'Synthetic 20-word pack' }),
-  ).toContainText('Group 1');
+  await expect(page.locator('.resume-row')).toContainText('Shared synthetic vocabulary');
+  await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
+  await expect(page).toHaveURL(/\/packs\/shared-pack\/learn$/);
   await page.goto('/packs/guided-pack/learn');
   await discover(page);
   for (const phaseName of ['practice', 'check'] as const) {

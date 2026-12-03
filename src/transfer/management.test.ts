@@ -63,7 +63,7 @@ it('permanently deletes archived vocabulary with history, retains unrelated hist
   expect(history.questions).toEqual(first.questions);
   expect(history.deletedVocabularyIds).toEqual(['retained']);
   const backup = await createBackup();
-  expect(backup.version).toBe(10);
+  expect(backup.version).toBe(11);
   expect(validateBackup(backup)).toEqual(backup);
   await restoreBackup(backup);
   expect(await db.words.get('retained')).toBeUndefined();
