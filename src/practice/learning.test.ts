@@ -404,10 +404,10 @@ describe('authored context, transfer, migration and assessments', () => {
       await db.packs.put({ id: `starter-${tag}`, name: tag, description: '', starter: true });
     await installContextExamples();
     const b = await createBackup();
-    expect(b.version).toBe(11);
+    expect(b.version).toBe(12);
     expect(validateBackup({ ...b, version: 2 }).words).toHaveLength(b.words.length);
     expect(validateBackup({ ...b, version: 1 }).words).toHaveLength(b.words.length);
-    await expect(restoreBackup({ ...b, version: 12 })).rejects.toThrow();
+    await expect(restoreBackup({ ...b, version: 13 })).rejects.toThrow();
     expect(await db.words.count()).toBe(63);
   });
   it('upgrades an existing v1 database without losing IDs or changing attempt snapshots', async () => {
@@ -432,7 +432,7 @@ describe('authored context, transfer, migration and assessments', () => {
       await migrated.open();
       expect(await migrated.words.get(words[0].id)).toEqual(words[0]);
       expect(await migrated.attempts.get('1')).toEqual(attempt(1));
-      expect(migrated.verno).toBe(12);
+      expect(migrated.verno).toBe(13);
     } finally {
       await migrated.delete();
     }

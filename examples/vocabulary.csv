@@ -1,3 +1,3 @@
-﻿id,japanese,reading,meanings,accepted_japanese,part_of_speech,jlpt,tags,packs,notes,source,readings
-example-water,水,みず,"[""water""]",[],noun,N5,"[""everyday""]","[""Example collection""]",,Kotoba import example,[]
-example-eat,食べる,たべる,"[""to eat"",""eat""]",[],verb,N5,"[""everyday""]","[""Example collection""]",Ichidan verb.,Kotoba import example,[]
+﻿id,japanese,reading,meanings,accepted_japanese,tags,packs,notes,source,readings
+example-water,水,みず,"[""water""]",[],"[""everyday""]","[""Example collection""]",,Kotoba import example,[]
+example-eat,食べる,たべる,"[""to eat"",""eat""]",[],"[""everyday""]","[""Example collection""]",Ichidan verb.,Kotoba import example,[]

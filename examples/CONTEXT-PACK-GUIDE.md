@@ -4,9 +4,9 @@ Generate an XLSX workbook with Vocabulary, Sentences and Instructions worksheets
 
 ## Vocabulary
 
-Columns: id, japanese, reading, meanings, accepted_japanese, part_of_speech, jlpt, tags, packs, notes, source, readings.
+Columns: id, japanese, reading, meanings, accepted_japanese, tags, packs, notes, source, readings.
 
-Example: id = example-eat; japanese = 食べる; reading = たべる; meanings = ["to eat","eat"]; accepted_japanese = []; readings = []; part_of_speech = verb; jlpt = N5; tags = ["everyday"]; packs = ["Example collection"]. Other fields may be empty.
+Example: id = example-eat; japanese = 食べる; reading = たべる; meanings = ["to eat","eat"]; accepted_japanese = []; readings = []; tags = ["everyday"]; packs = ["Example collection"]. Other fields may be empty.
 
 Different readings/senses must have distinct IDs. Do not merge entries solely by written form. List legitimate English alternatives explicitly; no fuzzy matching is used.
 

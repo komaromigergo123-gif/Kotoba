@@ -11,3 +11,5 @@ In Packs, select **Import pack** to choose or drop a file, or paste its JSON. Th
 - [JSON schema](kotoba-pack.schema.json)
 - [Complete example](multiple-meanings.kotoba.json)
 - [ChatGPT project instructions](KOTOBA-PACK-PROJECT.md)
+
+The optional entry field `tags` is an array of non-empty strings. Use concise organization labels. Omit JLPT and parts of speech when generating packs. Existing files with those obsolete fields still import.

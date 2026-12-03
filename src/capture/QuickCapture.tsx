@@ -1,3 +1,5 @@
+import { TagEditor } from '../vocabulary/TagEditor';
+import { listTags } from '../vocabulary/tags';
 import { useEffect, useRef, useState } from 'react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
@@ -18,7 +20,7 @@ const lines = (s: FormDataEntryValue | null) =>
     .map((v) => v.trim())
     .filter(Boolean);
 export function QuickCapture() {
-  const { packs, settings, sessions, notify, run } = useApp();
+  const { packs, words, settings, sessions, notify, run } = useApp();
   const location = useLocation();
   const protectedPractice = sessions.some(
     (s) =>
@@ -26,11 +28,13 @@ export function QuickCapture() {
       protectedAnswers(s.config) &&
       (s.guided
         ? location.pathname === `/packs/${s.guided.packId}/learn`
-        : location.pathname === '/practice'),
+        : location.pathname === '/practice' ||
+          location.pathname === `/packs/${s.officialExam?.packId}/session`),
   );
   const [open, setOpen] = useState(false);
   const [pack, setPack] = useState('');
   const [reading, setReading] = useState('');
+  const [tags, setTags] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<Word[]>([]);
   const [pending, setPending] = useState<Word>();
   const [edit, setEdit] = useState<Word>();
@@ -46,6 +50,7 @@ export function QuickCapture() {
     speech.cancel();
     setPack(packId ?? settings.lastCapturePackId ?? '');
     setReading('');
+    setTags([]);
     setPending(undefined);
     setCandidates([]);
     setEdit(undefined);
@@ -70,6 +75,7 @@ export function QuickCapture() {
     setCandidates([]);
     if (more) {
       setReading('');
+      setTags([]);
       setFormKey((n) => n + 1);
     } else setOpen(false);
   }
@@ -112,14 +118,9 @@ export function QuickCapture() {
                     meanings: lines(form.get('meanings')),
                     notes: form.get('notes') ?? '',
                     source: form.get('source') ?? '',
-                    partOfSpeech: form.get('pos') ?? '',
-                    jlpt: form.get('jlpt') ?? '',
                     readings: lines(form.get('readings')),
                     acceptedJapanese: lines(form.get('variants')),
-                    tags: String(form.get('tags') ?? '')
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
+                    tags,
                     createdAt: now(),
                     updatedAt: now(),
                   });
@@ -176,6 +177,11 @@ export function QuickCapture() {
                 <input required value={newPack} onChange={(e) => setNewPack(e.target.value)} />
               </Field>
             )}
+            <TagEditor
+              value={tags}
+              onChange={setTags}
+              options={listTags(words, settings.vocabularyTags).map(({ name }) => name)}
+            />
             <fieldset>
               <legend>Additional fields</legend>
               <div className="stack">
@@ -184,20 +190,6 @@ export function QuickCapture() {
                 </Field>
                 <Field label="Alternate readings · one per line">
                   <textarea name="readings" />
-                </Field>
-                <Field label="Part of speech">
-                  <input name="pos" />
-                </Field>
-                <Field label="JLPT level">
-                  <select name="jlpt">
-                    <option value="">Unspecified</option>
-                    {['N5', 'N4', 'N3', 'N2', 'N1'].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Tags · comma separated">
-                  <input name="tags" />
                 </Field>
                 <Field label="Source">
                   <input name="source" />

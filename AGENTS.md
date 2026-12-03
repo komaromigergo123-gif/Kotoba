@@ -187,3 +187,10 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 ## Persistent project context
 
 Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) alongside these engineering requirements. Verify the current version and recent commits instead of relying on conversational history. Reconcile the context file after each release, including completed backlog items, product decisions and deferred ideas. Do not implement deferred ideas without explicit approval.
+
+## v0.12.0 release invariants
+
+- Extend the v0.11.0 Packs interface across desktop and mobile. Home is a continuation dashboard, Practice is activity-oriented, Vocabulary favors practical organization, and Statistics emphasizes documented learner-facing metrics. Preserve active exercises and session results.
+- Keep JLPT and parts of speech out of active vocabulary and new exports. Read legacy transfer formats and backups without losing stable identities, authored context or evidence. Make tags discoverable in editors, bulk actions and the tag manager.
+- Use one pack continuation policy from Home, Packs, Overview and results. Alternate guided introductions with preparation and use the newest group's unrounded weighted average, initially 40%, to unlock the next group. Persist an unlocked transition. Never use future vocabulary for guided targets, partners, distractors, equivalent answers or tile sources. Keep full-pack eligibility for scoring and keep unrestricted Practice available.
+- Keep the ordinary pack session limit at ten words, including matching support. Preserve existing exam access, the 90% learned threshold, study time, introduced groups and exact paused or interrupted snapshots. Require a compatible writer before synchronizing new portable fields.

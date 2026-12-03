@@ -1,3 +1,4 @@
+import { ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { validateBackup, type Backup } from '../transfer/files';
 import { timed } from '../app/startup';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -64,6 +65,10 @@ export function canonical(value: unknown): string {
       .join(',')}}`;
   return JSON.stringify(value);
 }
+export function upgradeSyncBase(base: string) {
+  if (!base.includes('"partOfSpeech":') && !base.includes('"jlpt":')) return base;
+  return canonical(JSON.parse(base, (_key, value: unknown) => ignoreLegacyWordFields(value)));
+}
 export const content = (b: Backup, includeStudyTime = true) =>
   timed('snapshot-serialization', () => {
     const value = normalized(b);
@@ -87,7 +92,8 @@ export const isEmpty = (b: Backup) =>
   !b.attempts.length &&
   !b.corrections.length &&
   !b.studyTime?.length &&
-  !b.packLearning.length;
+  !b.packLearning.length &&
+  !b.settings.some((setting) => setting.vocabularyTags?.length);
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
 export function checkedSnapshot(input: unknown) {
   const b = timed('snapshot-validation', () => portable(validateBackup(input)));

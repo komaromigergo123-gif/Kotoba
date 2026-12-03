@@ -1,3 +1,5 @@
+import { continuePack } from './continuePack';
+import { packProgression } from './progression';
 import { currentGroup, recoverLearning } from './lifecycle';
 import { touchPackActivity } from './activity';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
@@ -20,11 +22,10 @@ import { ActiveSession } from '../practice/ActiveSession';
 import { RecallCard } from '../practice/RecallCard';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
-import { completedIds, groupEvidence, orderedMembers } from './policy';
+import { groupEvidence, orderedMembers } from './policy';
 import {
   finishGroup,
   learningProgress,
-  practiceDifficult,
   rateIntroduction,
   revealIntroduction,
   startLearning,
@@ -121,8 +122,10 @@ export function GuidedLearningPage() {
       </Empty>
     );
   const progress = learningProgress(learning, members, attempts);
-  const completed = completedIds(learning, attempts);
-  const remaining = members.filter((w) => !completed.has(w.id)).length;
+  const stage =
+    group?.phase === 'complete' || !group
+      ? packProgression(packId, members, savedLearning, sessions, attempts, examples)
+      : undefined;
   const groupAttempts = group
     ? groupEvidence(group, attempts)
     : { evidence: [], practiced: new Set<string>() };
@@ -191,7 +194,7 @@ export function GuidedLearningPage() {
           </p>
           <Button
             disabled={busy || !members.length}
-            onClick={() => work(() => startLearning(packId))}
+            onClick={() => work(async () => navigate(await continuePack(packId)))}
           >
             Start learning
           </Button>
@@ -301,26 +304,14 @@ export function GuidedLearningPage() {
               )}
 
               <div className="inline">
-                {remaining > 0 && (
-                  <Button disabled={busy} onClick={() => work(() => startLearning(packId, true))}>
-                    Learn next group
+                {stage && stage.next !== 'empty' && (
+                  <Button
+                    disabled={busy}
+                    onClick={() => work(async () => navigate(await continuePack(packId)))}
+                  >
+                    {stage.action}
                   </Button>
                 )}
-                <Button
-                  variant="secondary"
-                  disabled={busy || !attention.length}
-                  onClick={() =>
-                    work(() =>
-                      practiceDifficult(
-                        packId,
-                        attention.map((w) => w.id),
-                        [...latest.values()],
-                      ),
-                    )
-                  }
-                >
-                  Practice difficult words again
-                </Button>
                 <Button
                   variant="ghost"
                   onClick={() => {
@@ -333,12 +324,6 @@ export function GuidedLearningPage() {
                   Finish for now
                 </Button>
               </div>
-              {!remaining && (
-                <p>
-                  All active vocabulary has completed the introductory workflow. Ordinary pack
-                  practice remains available from Packs.
-                </p>
-              )}
             </section>
           ) : (
             <p role="status">Preparing your next questions…</p>

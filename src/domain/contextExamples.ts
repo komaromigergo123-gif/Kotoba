@@ -14,8 +14,6 @@ export async function installContextExamples() {
     meanings: [...meanings],
     readings: [],
     acceptedJapanese: [],
-    partOfSpeech: id === 'context-eat' ? 'verb' : 'noun',
-    jlpt: 'N5',
     tags: ['optional-context-examples'],
     packIds: ['context-examples'],
     notes: '',

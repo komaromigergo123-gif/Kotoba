@@ -1,6 +1,6 @@
 import { db } from './database';
 import { packFolderSchema, uid } from '../domain/models';
-import { undoGuard } from '../practice/undo';
+import { readUndoGuard } from '../practice/undo';
 
 export async function saveFolder(name: string, id: string = uid()) {
   await db.folders.put(packFolderSchema.parse({ id, name }));
@@ -12,11 +12,11 @@ const assignmentTables = [db.packs, db.folders, db.words, db.examples, db.undoCh
 async function updateAssignment(change: () => Promise<void>) {
   await db.transaction('rw', assignmentTables, async () => {
     const checkpoints = await db.undoCheckpoints.toArray();
-    const before = checkpoints.length ? await undoGuard() : undefined;
+    const before = checkpoints.length ? await readUndoGuard() : undefined;
     await change();
     const valid = checkpoints.filter((checkpoint) => checkpoint.guard === before);
     if (!valid.length) return;
-    const guard = await undoGuard();
+    const guard = await readUndoGuard();
     if (guard !== before)
       await db.undoCheckpoints.bulkPut(valid.map((checkpoint) => ({ ...checkpoint, guard })));
   });

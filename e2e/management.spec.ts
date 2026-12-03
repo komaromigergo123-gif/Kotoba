@@ -60,9 +60,20 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.goto('/vocabulary');
   await importCsv(page, [seedRow(0)]);
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await page.getByLabel('Activity').selectOption({ label: 'Specific exercise' });
-  await page.getByLabel('Exercise', { exact: true }).selectOption({ label: 'Meaning recall' });
-  await page.getByRole('button', { name: 'Start', exact: true }).click();
+  await page
+    .locator('.activity-card')
+    .filter({ hasText: 'Custom practice' })
+    .getByRole('button', { name: 'Set up' })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'Custom practice' });
+  for (const option of await setup
+    .getByRole('group', { name: 'Exercises' })
+    .getByRole('checkbox')
+    .all())
+    if (await option.isChecked()) await option.uncheck();
+  await setup.getByLabel('Meaning recall', { exact: true }).check();
+  await setup.getByLabel('Question count').fill('1');
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('original meaning 0');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -131,7 +142,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('synthetic meaning 0');
   await page.getByRole('button', { name: 'Archive 試験語0', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Archived', exact: true }).check();
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
   page.once('dialog', (dialog) =>
     expect(dialog.message()).toContain(
       'All recorded attempts and historical session/question snapshots',
@@ -181,10 +192,10 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const after = await readTable<Word>(page, 'words');
   for (const word of before) expect(after.find((w) => w.id === word.id)).toEqual(word);
   expect(await readTable<Example>(page, 'examples')).toHaveLength(220);
-  await page.getByRole('checkbox', { name: 'Archived', exact: true }).check();
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
   await page.getByLabel('Select all visible').check();
   await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
-  await page.getByRole('checkbox', { name: 'Archived', exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('original meaning');
   await expect(page.locator('.word-link')).toHaveCount(2);
   await page.getByLabel('Select all visible').check();
@@ -198,7 +209,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const download = await downloadPromise;
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;
-  expect(backup.version).toBe(11);
+  expect(backup.version).toBe(12);
   await page.getByLabel('Restore backup file').setInputFiles({
     name: 'synthetic-backup.json',
     mimeType: 'application/json',
@@ -207,8 +218,10 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   await page.getByRole('button', { name: 'Replace data & restore', exact: true }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   expect(await readTable<Word>(page, 'words')).toHaveLength(218);
-  await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.locator('.metrics-grid').getByText('218', { exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await expect(
+    page.locator('.library-summary').getByText('218 words', { exact: true }),
+  ).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('deletion-statistics.png'), fullPage: true });
 });
 

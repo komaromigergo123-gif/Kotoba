@@ -36,6 +36,11 @@ async function seed(size = 50, evidence = true) {
   return f;
 }
 const state = async () => (await db.packLearning.get(packId))!;
+async function recordAlreadyUnlockedGroup() {
+  const journey = await state();
+  journey.groups.at(-1)!.nextGroupUnlocked = true;
+  await db.packLearning.put(journey);
+}
 const active = async () =>
   (await db.sessions.toArray()).find((s) => s.status === 'active' && s.guided?.packId === packId);
 async function discover() {
@@ -83,6 +88,7 @@ describe('guided pack acquisition', () => {
     await practiceDifficult(packId, [f.words[0].id], []);
     const review = (await active())!;
     expect(review.guided?.phase).toBe('difficult');
+    await recordAlreadyUnlockedGroup();
     await startLearning(packId, true);
     expect((await db.sessions.get(review.id))?.status).toBe('abandoned');
     await discover();
@@ -221,6 +227,7 @@ describe('guided pack acquisition', () => {
     await answerSession(retry);
     await syncLearning(packId);
     expect((await state()).groups[0].phase).toBe('complete');
+    await recordAlreadyUnlockedGroup();
     await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
     expect((await state()).groups).toHaveLength(2);
     await discover();
@@ -234,7 +241,7 @@ describe('guided pack acquisition', () => {
   });
 
   for (const size of [1, 5, 13, 220])
-    it(`completes a ${size}-word collection with stable groups and no score gate`, async () => {
+    it(`completes a ${size}-word collection with stable groups and previously unlocked continuation`, async () => {
       const f = await seed(size, false);
       await saveGuidedPreferences(
         packId,
@@ -255,7 +262,10 @@ describe('guided pack acquisition', () => {
         expect(check.questions.every((q) => q.recallDirection === 'production')).toBe(true);
         await answerSession(check, true);
         await syncLearning(packId);
-        if (n < Math.ceil(size / 10) - 1) await startLearning(packId, true);
+        if (n < Math.ceil(size / 10) - 1) {
+          await recordAlreadyUnlockedGroup();
+          await startLearning(packId, true);
+        }
       }
       const l = await state();
       expect(l.groups.map((g) => g.wordIds.length)).toEqual(
@@ -269,6 +279,7 @@ describe('guided pack acquisition', () => {
       expect(learningAction(l, [...f.words, added], await db.attempts.toArray())).toBe(
         'Learn new words',
       );
+      await recordAlreadyUnlockedGroup();
       await startLearning(packId, true);
       expect((await state()).groups.at(-1)?.wordIds).toEqual([added.id]);
     }, 30000);
@@ -292,6 +303,7 @@ describe('guided pack acquisition', () => {
     await answerSession((await active())!);
     await syncLearning(packId);
     await finishGroup(packId, true);
+    await recordAlreadyUnlockedGroup();
     await startLearning(packId, true);
     expect((await state()).groups[1].wordIds).toHaveLength(3);
     await commitImport(
@@ -441,7 +453,7 @@ describe('guided pack acquisition', () => {
     const migrated = new KotobaDB(name);
     try {
       await migrated.open();
-      expect(migrated.verno).toBe(12);
+      expect(migrated.verno).toBe(13);
       expect(await migrated.words.toArray()).toEqual(f.words);
       expect(await migrated.attempts.toArray()).toEqual(f.attempts);
       expect(await migrated.settings.get('user')).toEqual(f.settings);

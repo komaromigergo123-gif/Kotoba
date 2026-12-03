@@ -25,6 +25,9 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/202612020002_packs_v090.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/202612020003_word_building_v0100.sql', 'utf8'));
   await pg.exec(readFileSync('supabase/migrations/20261203172101_study_time_v0110.sql', 'utf8'));
+  await pg.exec(
+    readFileSync('supabase/migrations/20261203185000_progressive_learning_v0120.sql', 'utf8'),
+  );
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -350,4 +353,41 @@ it('keeps v11 study checkpoints idempotent and owner-scoped across a v10 upgrade
   await expect(write(revision + 2, delta)).rejects.toThrow('Account required');
   await asUser(owner, 'anon');
   await expect(write(revision + 2, delta)).rejects.toThrow('permission denied');
+});
+
+it('requires a clean format-12 upgrade and protects group unlocks and the tag catalog from v11 writers', async () => {
+  await asUser(owner);
+  const old = await pg.query<{ revision: number; snapshot: Record<string, unknown> }>(
+    'select revision, snapshot from public.learning_snapshots',
+  );
+  const revision = Number(old.rows[0].revision);
+  const payload = {
+    ...old.rows[0].snapshot,
+    version: 12,
+    words: [{ id: 'original' }],
+    packLearning: [{ packId: 'pack', groups: [{ id: 'group', nextGroupUnlocked: true }] }],
+    settings: [{ id: 'user', vocabularyTags: ['探索'] }],
+  };
+  const writer = (version: number, expected: number, data: unknown) =>
+    pg.query(`select public.save_learning_snapshot_v${version}($1,$2::jsonb)`, [
+      expected,
+      JSON.stringify(data),
+    ]);
+  const delta = { format: 'kotoba-delta', tables: {} };
+  await expect(writer(12, revision, delta)).rejects.toThrow('Initial version 12 snapshot required');
+  await writer(12, revision, payload);
+  await expect(writer(11, revision + 1, delta)).rejects.toThrow('Update Kotoba to v0.12.0');
+  await expect(writer(12, revision, delta)).rejects.toThrow('Revision conflict');
+  await writer(12, revision + 1, delta);
+  const result = await pg.query<{ snapshot: unknown }>(
+    'select snapshot from public.learning_snapshots',
+  );
+  expect(result.rows[0].snapshot).toMatchObject(payload);
+  await asUser(other);
+  expect(
+    (await pg.query("select * from public.learning_snapshots where snapshot->>'version' = '12'"))
+      .rows,
+  ).toHaveLength(0);
+  await asUser(owner, 'authenticated', true);
+  await expect(writer(12, revision + 2, delta)).rejects.toThrow('Account required');
 });

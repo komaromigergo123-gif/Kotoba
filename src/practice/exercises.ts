@@ -100,13 +100,7 @@ function safePair(a: Word, b: Word, indexed: Map<string, Word[]>, reverse = fals
 
 export function distractors(target: Word, words: Word[], reverse = false) {
   const indexed = formsByWriting(words);
-  return words
-    .filter((word) => safePair(target, word, indexed, reverse))
-    .sort(
-      (a, b) =>
-        Number(b.partOfSpeech === target.partOfSpeech) -
-        Number(a.partOfSpeech === target.partOfSpeech),
-    );
+  return words.filter((word) => safePair(target, word, indexed, reverse));
 }
 export interface Exercise {
   id: ExerciseId;
@@ -202,9 +196,7 @@ function create(
       if (render === 'choice') {
         const reverse = id === 'en-ja-choice';
         const possible = shuffle(distractors(w, pool, reverse), rng);
-        const similar = possible.filter(
-          (x) => x.partOfSpeech === w.partOfSpeech || x.tags.some((t) => w.tags.includes(t)),
-        );
+        const similar = possible.filter((x) => x.tags.some((t) => w.tags.includes(t)));
         const candidates = [...similar, ...possible.filter((x) => !similar.includes(x))];
         const options = [w];
         for (const c of candidates) {

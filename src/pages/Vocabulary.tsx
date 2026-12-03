@@ -1,23 +1,29 @@
+import { BulkTags, ManageTags } from '../vocabulary/TagManagement';
+import { listTags } from '../vocabulary/tags';
+import { tagKey, uniqueTags } from '../domain/tags';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { WordExamples } from '../components/WordExamples';
 import { WordForm } from '../components/WordForm';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useState, useMemo } from 'react';
-import { Plus, Search, Upload, Download, Archive, Pencil, Trash2 } from 'lucide-react';
+import {
+  Plus,
+  Search,
+  Upload,
+  Download,
+  Archive,
+  Pencil,
+  Trash2,
+  SlidersHorizontal,
+  Tags,
+} from 'lucide-react';
 import { useApp } from '../app/context';
 import { IconButton, Button, Dialog, Empty } from '../components/ui';
 import { meaningsOf } from '../domain/meanings';
-import { type Word } from '../domain/models';
-import { db, saveWord, deleteWord, deleteWords, archiveWords } from '../db/database';
-import {
-  wordMetrics,
-  percent,
-  outcomeLabel,
-  effectiveDifficulty,
-  manualDifficulty,
-} from '../analytics/metrics';
-import { ObjectiveBreakdown } from '../components/PracticeMetrics';
+import { now, type Word } from '../domain/models';
+import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
+import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
@@ -25,33 +31,23 @@ import { useNavigate } from 'react-router-dom';
 import { Familiarization } from '../practice/Familiarization';
 import { startSession } from '../practice/engine';
 import { setFamiliarity } from '../db/database';
-import { skillLabels, type Objective } from '../domain/models';
+import { registry } from '../practice/exercises';
+import { recordPackUnlocks } from '../guided/progression';
 const deletionConfirmation = (label: string) =>
   `Permanently delete ${label}? This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
-  const {
-    words,
-    packs,
-    attemptsByWord,
-    metrics: savedMetrics,
-    examples,
-    settings,
-    run,
-    notify,
-  } = useApp();
+  const { words, packs, attemptsByWord, metrics: savedMetrics, settings, run, notify } = useApp();
   const navigate = useNavigate();
   const [importing, setImporting] = useState(false);
   const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
-  const [objective, setObjective] = useState<Objective>('balanced');
-  const [knowledge, setKnowledge] = useState('');
-  const [evidenceFilter, setEvidenceFilter] = useState('');
-  const [contextFilter, setContextFilter] = useState(false);
+  const [managingTags, setManagingTags] = useState(false);
+  const [bulkTags, setBulkTags] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(0);
   const [search, setSearch] = useState('');
   const [pack, setPack] = useState('');
   const [tag, setTag] = useState('');
-  const [level, setLevel] = useState('');
-  const [pos, setPos] = useState('');
   const [status, setStatus] = useState('');
   const [sort, setSort] = useState('japanese');
   const [archived, setArchived] = useState(false);
@@ -59,10 +55,11 @@ export function VocabularyPage() {
   const [detail, setDetail] = useState<Word | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [bulkPack, setBulkPack] = useState('');
-  const contextualIds = useMemo(
-    () => new Set(examples.flatMap((e) => (e.targetVocabularyId ? [e.targetVocabularyId] : []))),
-    [examples],
+  const tags = useMemo(
+    () => listTags(words, settings.vocabularyTags),
+    [words, settings.vocabularyTags],
   );
+  const activeTag = tags.some(({ name }) => tagKey(name) === tag) ? tag : '';
   const index = useMemo(() => searchIndex(words), [words]);
   const query = useMemo(() => searchQuery(search), [search]);
   const metrics = useMemo(
@@ -76,22 +73,8 @@ export function VocabularyPage() {
           (w) =>
             w.archived === archived &&
             (!pack || w.packIds.includes(pack)) &&
-            (!tag || w.tags.includes(tag)) &&
-            (!level || w.jlpt === level) &&
-            (!pos || w.partOfSpeech === pos) &&
+            (!activeTag || w.tags.some((item) => tagKey(item) === activeTag)) &&
             (!status || metrics.get(w.id)?.status === status) &&
-            (!knowledge || metrics.get(w.id)?.objectives[objective].label === knowledge) &&
-            (!contextFilter || contextualIds.has(w.id)) &&
-            (!evidenceFilter ||
-              (evidenceFilter === 'weak'
-                ? effectiveDifficulty(w, metrics.get(w.id))
-                : evidenceFilter === 'manual'
-                  ? manualDifficulty(w, metrics.get(w.id))
-                  : evidenceFilter === 'unpracticed'
-                    ? !metrics.get(w.id)?.count
-                    : evidenceFilter === 'unfamiliar'
-                      ? w.familiarity === 'unfamiliar'
-                      : w.familiarity === 'familiar')) &&
             matchesQuery(index.get(w.id)!, query),
         )
         .sort((a, b) => {
@@ -109,26 +92,9 @@ export function VocabularyPage() {
                     ? (mb.last ?? '').localeCompare(ma.last ?? '')
                     : a.japanese.localeCompare(b.japanese, 'ja');
         }),
-    [
-      words,
-      archived,
-      pack,
-      tag,
-      level,
-      pos,
-      status,
-      query,
-      index,
-      sort,
-      metrics,
-      knowledge,
-      objective,
-      contextFilter,
-      contextualIds,
-      evidenceFilter,
-    ],
+    [words, archived, pack, activeTag, status, query, index, sort, metrics],
   );
-  const pageKey = `${search}|${pack}|${tag}|${level}|${pos}|${status}|${sort}|${archived}|${objective}|${knowledge}|${contextFilter}|${evidenceFilter}`;
+  const pageKey = JSON.stringify([search, pack, tag, status, sort, archived]);
   const [lastPageKey, setLastPageKey] = useState(pageKey);
   if (lastPageKey !== pageKey) {
     setLastPageKey(pageKey);
@@ -141,6 +107,46 @@ export function VocabularyPage() {
     const ids = new Set(selected);
     return words.filter((w) => ids.has(w.id) && !w.archived);
   }, [words, selected]);
+  const filters = (
+    <div className="filters library-filters">
+      <select aria-label="Filter pack" value={pack} onChange={(e) => setPack(e.target.value)}>
+        <option value="">All packs</option>
+        {packs.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Filter tag" value={activeTag} onChange={(e) => setTag(e.target.value)}>
+        <option value="">All tags</option>
+        {tags.map(({ name }) => (
+          <option key={tagKey(name)} value={tagKey(name)}>
+            {name}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <option value="">All statuses</option>
+        {['Unpracticed', 'Learning', 'Struggling', 'Familiar', 'Strong'].map((v) => (
+          <option key={v}>{v}</option>
+        ))}
+      </select>
+      <select aria-label="Sort vocabulary" value={sort} onChange={(e) => setSort(e.target.value)}>
+        {[
+          ['japanese', 'Japanese'],
+          ['english', 'English'],
+          ['reading', 'Reading'],
+          ['accuracy', 'Accuracy · lowest first'],
+          ['attempts', 'Most attempts'],
+          ['last', 'Last practiced'],
+        ].map(([v, t]) => (
+          <option key={v} value={v}>
+            {t}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
   return (
     <>
       <div className="page-heading heading-actions">
@@ -157,7 +163,7 @@ export function VocabularyPage() {
           <Search size={18} />
           <input
             aria-label="Search vocabulary"
-            placeholder="Search Japanese, reading, or meaning…"
+            placeholder="Search vocabulary…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -166,118 +172,30 @@ export function VocabularyPage() {
           <Upload size={16} />
           Import
         </Button>
-        <Button variant="secondary" onClick={() => run(() => exportVocabulary('xlsx'))}>
-          <Download size={16} />
-          XLSX
+        <Button variant="secondary" onClick={() => setExporting(true)}>
+          <Download size={16} /> Export
         </Button>
-        <Button variant="secondary" onClick={() => run(() => exportVocabulary('csv'))}>
-          CSV
+        <Button className="mobile-filters" variant="secondary" onClick={() => setShowFilters(true)}>
+          <SlidersHorizontal size={16} /> Filters
         </Button>
       </div>
-      <div className="filters">
-        <select
-          aria-label="Knowledge objective"
-          value={objective}
-          onChange={(e) => setObjective(e.target.value as Objective)}
-        >
-          <option value="balanced">Balanced knowledge</option>
-          <option value="comprehension">Comprehension knowledge</option>
-          <option value="production">Production knowledge</option>
-        </select>
-        <select
-          aria-label="Filter objective knowledge"
-          value={knowledge}
-          onChange={(e) => setKnowledge(e.target.value)}
-        >
-          <option value="">All objective knowledge</option>
-          {['Not assessed', 'Needs practice', 'Developing', 'Familiar', 'Strong evidence'].map(
-            (label) => (
-              <option key={label}>{label}</option>
-            ),
-          )}
-        </select>
-        <select
-          aria-label="Filter practice evidence"
-          value={evidenceFilter}
-          onChange={(e) => setEvidenceFilter(e.target.value)}
-        >
-          <option value="">All practice evidence</option>
-          <option value="unpracticed">Unpracticed</option>
-          <option value="unfamiliar">Marked unfamiliar</option>
-          <option value="familiar">Marked familiar</option>
-          <option value="weak">Weak vocabulary</option>
-          <option value="manual">Manually marked difficult</option>
-        </select>
-        <label>
-          <input
-            type="checkbox"
-            checked={contextFilter}
-            onChange={(e) => setContextFilter(e.target.checked)}
-          />
-          Authored context available
-        </label>
-        <select aria-label="Filter pack" value={pack} onChange={(e) => setPack(e.target.value)}>
-          <option value="">All packs</option>
-          {packs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        <select aria-label="Filter tag" value={tag} onChange={(e) => setTag(e.target.value)}>
-          <option value="">All tags</option>
-          {[...new Set(words.flatMap((w) => w.tags))].sort().map((t) => (
-            <option key={t}>{t}</option>
-          ))}
-        </select>
-        <select aria-label="Filter level" value={level} onChange={(e) => setLevel(e.target.value)}>
-          <option value="">All levels</option>
-          {['N5', 'N4', 'N3', 'N2', 'N1'].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter part of speech"
-          value={pos}
-          onChange={(e) => setPos(e.target.value)}
-        >
-          <option value="">All parts of speech</option>
-          {[...new Set(words.map((w) => w.partOfSpeech))].filter(Boolean).map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <select
-          aria-label="Filter status"
-          value={status}
-          onChange={(e) => setStatus(e.target.value)}
-        >
-          <option value="">All learning statuses</option>
-          {['Unpracticed', 'Learning', 'Struggling', 'Familiar', 'Strong'].map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
-        <select aria-label="Sort vocabulary" value={sort} onChange={(e) => setSort(e.target.value)}>
-          {[
-            ['japanese', 'Japanese'],
-            ['english', 'English'],
-            ['reading', 'Reading'],
-            ['accuracy', 'Accuracy · lowest first'],
-            ['attempts', 'Most attempts'],
-            ['last', 'Last practiced'],
-          ].map(([v, t]) => (
-            <option key={v} value={v}>
-              {t}
-            </option>
-          ))}
-        </select>
-        <label>
-          <input
-            type="checkbox"
-            checked={archived}
-            onChange={(e) => setArchived(e.target.checked)}
-          />
-          Archived
-        </label>
+      <div className="desktop-filters">{filters}</div>
+      <div className="library-summary">
+        <strong>
+          {filtered.length} {filtered.length === 1 ? 'word' : 'words'}
+        </strong>
+        <div className="inline">
+          <Button variant="ghost" onClick={() => setManagingTags(true)}>
+            <Tags size={16} /> Manage tags
+          </Button>
+          <Button
+            variant={archived ? 'secondary' : 'ghost'}
+            aria-pressed={archived}
+            onClick={() => setArchived(!archived)}
+          >
+            Archived
+          </Button>
+        </div>
       </div>
       <div className="inline selection-controls">
         <Button variant="ghost" onClick={() => setSelected(filtered.map((w) => w.id))}>
@@ -291,7 +209,7 @@ export function VocabularyPage() {
           disabled={!filtered.length || archived}
           onClick={() => setFamiliarizing(filtered)}
         >
-          Familiarize filtered vocabulary
+          Review filtered words
         </Button>
       </div>
       {selected.length > 0 && (
@@ -300,6 +218,9 @@ export function VocabularyPage() {
             {selected.length} selected · {selected.filter((id) => !filteredIds.has(id)).length}{' '}
             outside current filter
           </span>
+          <Button variant="secondary" onClick={() => setBulkTags(true)}>
+            <Tags size={16} /> Edit tags
+          </Button>
           <Button
             disabled={!selectedActive.length}
             onClick={() =>
@@ -344,12 +265,20 @@ export function VocabularyPage() {
             disabled={!bulkPack}
             onClick={() =>
               run(async () => {
-                await db.transaction('rw', db.words, async () => {
-                  for (const id of selected) {
-                    const w = await db.words.get(id);
-                    if (w)
-                      await saveWord({ ...w, packIds: [...new Set([...w.packIds, bulkPack])] });
-                  }
+                await db.transaction('rw', db.tables, async () => {
+                  if (!(await db.packs.get(bulkPack)))
+                    throw new Error('This pack no longer exists.');
+                  await recordPackUnlocks([bulkPack]);
+                  await db.words
+                    .where('id')
+                    .anyOf(selected)
+                    .modify((word) => {
+                      if (!word.packIds.includes(bulkPack)) {
+                        word.packIds = [...word.packIds, bulkPack];
+                        word.updatedAt = now();
+                      }
+                    });
+                  await recordPackUnlocks([bulkPack]);
                 });
                 setSelected([]);
                 notify('Pack assigned.');
@@ -401,11 +330,8 @@ export function VocabularyPage() {
         </div>
       )}
       <div className="panel table-panel">
-        <div className="table-caption">
-          {filtered.length} words <span>Progress belongs to each word, across all its packs.</span>
-        </div>
         {filtered.length ? (
-          <div className="table-scroll">
+          <div className="table-scroll vocabulary-table">
             <table>
               <thead>
                 <tr>
@@ -437,7 +363,7 @@ export function VocabularyPage() {
                   const m = metrics.get(w.id)!;
                   return (
                     <tr key={w.id}>
-                      <td>
+                      <td className="vocab-select">
                         <input
                           type="checkbox"
                           aria-label={`Select ${w.japanese}`}
@@ -451,7 +377,7 @@ export function VocabularyPage() {
                           }
                         />
                       </td>
-                      <td>
+                      <td className="vocab-japanese">
                         <button className="word-link" onClick={() => setDetail(w)} lang="ja">
                           {w.japanese}
                           <small>{w.reading}</small>
@@ -461,24 +387,38 @@ export function VocabularyPage() {
                           source={{ text: w.japanese, reading: w.reading }}
                         />
                       </td>
-                      <td>
+                      <td className="vocab-meaning">
                         {w.meanings.join(' / ')}
-                        <small>{w.tags.join(' · ')}</small>
+                        {!!w.tags.length && (
+                          <div className="tag-chips compact">
+                            {uniqueTags(w.tags)
+                              .slice(0, 3)
+                              .map((tag) => (
+                                <span className="tag-chip" key={tag}>
+                                  {tag}
+                                </span>
+                              ))}
+                            {uniqueTags(w.tags).length > 3 && (
+                              <small>+{uniqueTags(w.tags).length - 3}</small>
+                            )}
+                          </div>
+                        )}
                       </td>
-                      <td>
+                      <td className="vocab-status">
                         <span className={`status status-${m.status.toLowerCase()}`}>
                           {m.status}
                         </span>
-                        <small>
-                          {objective}: {m.objectives[objective].label}
-                        </small>
-                        {w.familiarity && <small>Self-reported: {w.familiarity}</small>}
                       </td>
-                      <td>
-                        {percent(m.accuracy)}
-                        <small>{m.count} attempts</small>
+                      <td className="vocab-accuracy">
+                        {m.accuracy === null ? (
+                          <span className="muted" aria-label="No checked answers">
+                            —
+                          </span>
+                        ) : (
+                          percent(m.accuracy)
+                        )}
                       </td>
-                      <td>
+                      <td className="vocab-actions">
                         <div className="row-actions">
                           <DifficultyButton wordId={w.id} />
                           <IconButton
@@ -592,28 +532,20 @@ export function VocabularyPage() {
                 </div>
               ))}
             </div>
-            <p>
-              {detail.partOfSpeech} {detail.jlpt}
-            </p>
-            <p>{detail.notes}</p>
-            <p className="muted">Source: {detail.source || 'Not specified'}</p>
+            {!!detail.tags.length && (
+              <div className="tag-chips">
+                {uniqueTags(detail.tags).map((tag) => (
+                  <span className="tag-chip" key={tag}>
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+            {detail.notes && <p>{detail.notes}</p>}
+            {detail.source && <p className="muted">Source · {detail.source}</p>}
             <DifficultyButton wordId={detail.id} />
             <WordExamples wordId={detail.id} />
-            <h3>Performance by skill</h3>
-            <ObjectiveBreakdown attempts={attemptsByWord.get(detail.id) ?? []} />
-            {Object.entries(metrics.get(detail.id)!.profiles)
-              .filter(([skill]) => !['recall', 'context'].includes(skill))
-              .map(([skill, profile]) => (
-                <p key={skill}>
-                  {skillLabels[skill as keyof typeof skillLabels]}: {profile.label} ·{' '}
-                  {percent(profile.accuracy)} · {profile.checked} eligible checks ·{' '}
-                  {profile.sessions} successful sessions
-                </p>
-              ))}
-            <p>
-              Self-reported familiarity:{' '}
-              {words.find((w) => w.id === detail.id)?.familiarity ?? 'Not marked'}
-            </p>
+            <p>Familiarity: {words.find((w) => w.id === detail.id)?.familiarity ?? 'Not marked'}</p>
             <div className="inline">
               {(['familiar', 'partial', 'unfamiliar', undefined] as const).map((value) => (
                 <Button
@@ -632,7 +564,7 @@ export function VocabularyPage() {
               .map((a) => (
                 <div className="review-row" key={a.id}>
                   <span>
-                    {a.exercise}
+                    {registry[a.exercise].name}
                     <small>{new Date(a.timestamp).toLocaleString()}</small>
                   </span>
                   <span>{a.answer || '—'}</span>
@@ -645,6 +577,43 @@ export function VocabularyPage() {
           </div>
         )}
       </Dialog>
+      <Dialog open={exporting} onOpenChange={setExporting} title="Export vocabulary">
+        <div className="inline">
+          {(['xlsx', 'csv'] as const).map((format) => (
+            <Button
+              key={format}
+              variant="secondary"
+              onClick={() =>
+                void run(async () => {
+                  await exportVocabulary(format);
+                  setExporting(false);
+                })
+              }
+            >
+              <Download size={16} /> {format.toUpperCase()}
+            </Button>
+          ))}
+        </div>
+      </Dialog>
+      <Dialog open={showFilters} onOpenChange={setShowFilters} title="Vocabulary filters">
+        {filters}
+        <div className="dialog-actions">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              setPack('');
+              setTag('');
+              setStatus('');
+              setSort('japanese');
+            }}
+          >
+            Clear filters
+          </Button>
+          <Button onClick={() => setShowFilters(false)}>Done</Button>
+        </div>
+      </Dialog>
+      {managingTags && <ManageTags open onClose={() => setManagingTags(false)} />}
+      {bulkTags && <BulkTags ids={selected} onClose={() => setBulkTags(false)} />}
       {importing && <PackImportDialog workbook onClose={() => setImporting(false)} />}
       {familiarizing && (
         <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />

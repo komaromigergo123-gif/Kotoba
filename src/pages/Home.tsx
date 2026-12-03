@@ -1,33 +1,54 @@
-import { currentGroup, recoverLearning } from '../guided/lifecycle';
+import { useState } from 'react';
+import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { Button } from '../components/ui';
+import { ActivityCard, ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
+import { quickPractice } from '../practice/quickPractice';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { installStarter } from '../domain/starter';
 import { packSessionId, recentPacks, sessionHref } from '../guided/activity';
-import { introducedIds } from '../guided/policy';
-import { startLearning } from '../guided/service';
-import {
-  examResult,
-  packContents,
-  packExamUnlocked,
-  packPracticeConfig,
-  packPreparation,
-  preparationConfig,
-} from '../progression/policy';
+import { packProgression } from '../guided/progression';
+import { continuePack } from '../guided/continuePack';
+import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
+import { percent, summarize } from '../analytics/metrics';
 
 export function HomePage() {
-  const { words, packs, examples, attempts, sessions, settings, run } = useApp();
+  const {
+    words,
+    packs,
+    examples,
+    attempts,
+    attemptsByWord,
+    attemptsBySession,
+    sessions,
+    settings,
+    run,
+  } = useApp();
   const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
-  const active = sessions.find((s) => s.status === 'active' && !s.guided);
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const day = localDay(Date.now());
+  const todayTime = useLiveQuery(() => db.studyTime.where('day').equals(day).toArray(), [day]);
+  const todayAttempts = attempts.filter(
+    (attempt) => localDay(Date.parse(attempt.timestamp)) === day,
+  );
+  const todayWords = new Set(
+    todayAttempts
+      .filter((attempt) => !attempt.preparationSupport && attempt.exercise !== 'introduction')
+      .map((attempt) => attempt.vocabularyId),
+  );
+  const todayAccuracy = summarize(todayAttempts).accuracy;
+  const active = sessions.find((session) => session.status === 'active' && !session.guided);
   const interrupted = active && !packSessionId(active) ? active : undefined;
-  const hasWords = words.some((w) => !w.archived);
+  const available = words.filter((word) => !word.archived);
+  const packIds = new Set(available.flatMap((word) => word.packIds));
   const pack = recentPacks(
-    packs.filter((p) => words.some((w) => !w.archived && w.packIds.includes(p.id))),
+    packs.filter(({ id }) => packIds.has(id)),
     sessions,
     attempts,
     true,
@@ -37,122 +58,134 @@ export function HomePage() {
         .map((journey) => journey.packId),
     ),
   )[0];
-
-  async function resumePack() {
-    if (!pack) return;
-    const saved = sessions.find((s) => s.status === 'active' && packSessionId(s) === pack.id);
-    if (saved) {
-      navigate(sessionHref(saved));
-      return;
-    }
-    const members = words.filter((w) => !w.archived && w.packIds.includes(pack.id));
-    const learning = recoverLearning(
-      journeys.find((j) => j.packId === pack.id),
+  const members = pack ? available.filter((word) => word.packIds.includes(pack.id)) : [];
+  const stage =
+    pack &&
+    packProgression(
+      pack.id,
       members,
+      journeys.find((journey) => journey.packId === pack.id),
       sessions,
+      members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
+      examples,
+      attemptsBySession,
     );
-    const introduced = introducedIds(learning);
-    if (currentGroup(learning)?.resumeSessionId || members.some((w) => !introduced.has(w.id))) {
-      await startLearning(pack.id);
-      navigate(`/packs/${pack.id}/learn`);
-      return;
+  const folder = folders.find((item) => item.id === pack?.folderId);
+  async function launch(action: () => Promise<string>) {
+    setBusy(true);
+    try {
+      await run(async () => navigate(await action()));
+    } finally {
+      setBusy(false);
     }
-    const ready = packPreparation(members, attempts, examples).ready;
-    const unlocked = packExamUnlocked(pack.id, members, attempts, sessions, true, ready);
-    const contents = packContents(members);
-    const learned =
-      unlocked &&
-      sessions.some(
-        (s) =>
-          s.officialExam?.packId === pack.id &&
-          s.officialExam.contents === contents &&
-          s.status === 'completed' &&
-          examResult(s, attempts).complete &&
-          examResult(s, attempts).score >= 90,
-      );
-    if ((unlocked && !learned) || active) {
-      navigate(`/packs/${pack.id}`);
-      return;
-    }
-    const session = await startSession(
-      learned
-        ? packPracticeConfig(settings.config, pack.id, false)
-        : preparationConfig(settings.config, pack.id, members, attempts, examples),
-    );
-    navigate(sessionHref(session));
   }
-
   return (
-    <>
+    <div className="dashboard stack">
       <div className="page-heading">
         <h1>Home</h1>
       </div>
-      {!hasWords && (
-        <p>
-          Optional starter vocabulary:{' '}
-          <Button variant="secondary" onClick={() => run(installStarter)}>
-            Add starter collection
-          </Button>
-        </p>
-      )}
-      <section className="panel stack home-actions">
-        <h2>Resume learning</h2>
-        {pack && (
-          <div className="resume-row">
-            <strong>{pack.name}</strong>
-            <Button onClick={() => void run(resumePack)}>Resume pack</Button>
+      <div className="home-overview">
+        <section className="learning-hero stack">
+          <h2>Continue learning</h2>
+          {pack && stage ? (
+            <>
+              <div className="hero-identity">
+                <h3>{pack.name}</h3>
+                <p>{[folder?.name, `${members.length} words`].filter(Boolean).join(' · ')}</p>
+              </div>
+              {stage.percent !== undefined ? (
+                <ProgressLine label={stage.label} value={stage.percent} />
+              ) : (
+                <p className="stage-text">{stage.label}</p>
+              )}
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void launch(() => {
+                    if (
+                      active &&
+                      packSessionId(active) !== pack.id &&
+                      ['group-practice', 'prepare', 'exam', 'learned'].includes(stage.next)
+                    )
+                      return Promise.resolve(`/packs/${pack.id}`);
+                    return continuePack(pack.id);
+                  })
+                }
+              >
+                <Play size={16} /> {stage.action}
+              </Button>
+            </>
+          ) : (
+            <>
+              <p className="muted">Choose a pack to start learning.</p>
+              <Link to="/packs" className="btn btn-primary">
+                Browse packs <ArrowRight size={17} />
+              </Link>
+              {!available.length && (
+                <Button variant="ghost" onClick={() => run(installStarter)}>
+                  Add starter collection
+                </Button>
+              )}
+            </>
+          )}
+          {interrupted && (
+            <Link className="btn btn-secondary" to={sessionHref(interrupted)}>
+              Resume practice
+            </Link>
+          )}
+        </section>
+        <section className="today-panel panel stack">
+          <h2>Today</h2>
+          <div className="today-metrics">
+            <SummaryMetric
+              label="Study time"
+              value={todayTime?.length ? formatStudyTime(sumStudyTime(todayTime)) : '—'}
+            />
+            <SummaryMetric label="Words practiced" value={todayWords.size} />
+            <SummaryMetric
+              label="Accuracy"
+              value={todayAccuracy === null ? '—' : percent(todayAccuracy)}
+            />
           </div>
-        )}
-        {interrupted && (
-          <Link className="btn btn-primary" to={sessionHref(interrupted)}>
-            Resume practice
-          </Link>
-        )}
-        {!pack && <Link to="/packs">Choose a pack</Link>}
-      </section>
-      <section className="home-quick-actions">
-        <Button
-          disabled={!hasWords}
-          onClick={() =>
-            run(async () => {
-              if (active) {
-                navigate(interrupted ? sessionHref(interrupted) : '/practice?paused=1');
-                return;
+        </section>
+      </div>
+      <section className="stack">
+        <h2>Quick actions</h2>
+        <div className="activity-grid home-activities">
+          <ActivityCard icon={<Play size={19} />} title="Quick practice">
+            <Button
+              variant="secondary"
+              disabled={busy || !available.length}
+              onClick={() =>
+                void launch(async () =>
+                  active
+                    ? interrupted
+                      ? sessionHref(interrupted)
+                      : '/practice?paused=1'
+                    : sessionHref(await startSession(quickPractice(settings.config))),
+                )
               }
-              const session = await startSession({
-                ...settings.config,
-                wordIds: undefined,
-                weakSkill: undefined,
-                mode: 'practice',
-              });
-              navigate(sessionHref(session));
-            })
-          }
-        >
-          Quick practice
-        </Button>
-        <Button
-          variant="secondary"
-          disabled={!hasWords || !!active}
-          onClick={() =>
-            run(async () => {
-              const session = await startSession({
-                ...settings.config,
-                selection: 'weak',
-                wordIds: undefined,
-                weakSkill: undefined,
-                mode: 'practice',
-              });
-              navigate(sessionHref(session));
-            })
-          }
-        >
-          Weak words
-        </Button>
-        <Button variant="secondary" onClick={() => openQuickCapture()}>
-          Add vocabulary
-        </Button>
+            >
+              Start practice
+            </Button>
+          </ActivityCard>
+          <ActivityCard icon={<Target size={19} />} title="Difficult words">
+            <Link className="btn btn-secondary" to="/practice?activity=difficult">
+              Set up practice
+            </Link>
+          </ActivityCard>
+          <ActivityCard icon={<Layers3 size={19} />} title="Browse packs">
+            <Link className="btn btn-secondary" to="/packs">
+              Open packs
+            </Link>
+          </ActivityCard>
+          <ActivityCard icon={<BookOpen size={19} />} title="Add vocabulary">
+            <Button variant="secondary" onClick={() => openQuickCapture()}>
+              <Plus size={16} /> Add word
+            </Button>
+          </ActivityCard>
+        </div>
       </section>
-    </>
+    </div>
   );
 }

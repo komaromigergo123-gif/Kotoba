@@ -1,24 +1,30 @@
-import { folderHref } from '../pages/packFolders';
+import { ChevronRight, Play } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
-import { currentGroup, recoverLearning } from './lifecycle';
-import { groupEvidence, orderedMembers } from './policy';
-import { learningProgress, startLearning } from './service';
-import { ExamHistory, packExamHistory, WordPreparation } from '../progression/PackProgress';
-import { packPreparation } from '../progression/policy';
+import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
+import { orderedMembers } from './policy';
+import { groupPreparation, NEXT_GROUP_THRESHOLD, packProgression } from './progression';
+import { continuePack } from './continuePack';
+import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
+import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, attempts, attemptsBySession, attemptsByWord, run } =
-    useApp();
+  const { packs, words, examples, sessions, attemptsBySession, attemptsByWord, run } = useApp();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
-  const navigate = useNavigate();
-  const pack = packs.find((p) => p.id === packId);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
+  const folder = useLiveQuery(async () => {
+    const pack = await db.packs.get(packId);
+    return pack?.folderId ? db.folders.get(pack.folderId) : undefined;
+  }, [packId]);
+  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
+  const pack = packs.find((p) => p.id === packId);
   if (!pack)
     return (
       <Empty title="Pack unavailable">
@@ -26,138 +32,164 @@ export function LearningOverviewPage() {
       </Empty>
     );
   const members = orderedMembers(words, packId, pack.wordOrder);
-  const learning = recoverLearning(saved, members, sessions);
-  const current = currentGroup(learning);
-  const progress = learningProgress(learning, members, attempts, attemptsBySession);
-  const preparation = packPreparation(
+  const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
+  const stage = packProgression(
+    packId,
     members,
-    members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
+    saved,
+    sessions,
+    evidence,
     examples,
+    attemptsBySession,
   );
-  const { history } = packExamHistory(packId, members, sessions, attemptsBySession);
-  const resumeGuided =
-    current?.phase !== 'complete' ||
-    progress.introduced < members.length ||
-    sessions.some(
-      (session) =>
-        session.status === 'active' && session.guided?.groupId === current?.id && !!current,
-    );
-  const byId = new Map(words.map((w) => [w.id, w]));
-  const assigned = new Set(learning?.groups.flatMap((g) => g.wordIds));
+  const { learning, group, preparation, exams, allowed, pending } = stage;
+  const groups = learning?.groups ?? [];
+  const assigned = new Set(groups.flatMap((item) => item.wordIds));
+  const upcoming = pending.filter(
+    (word) =>
+      !assigned.has(word.id) ||
+      !groups.some((item) => item.phase !== 'complete' && item.wordIds.includes(word.id)),
+  );
+  const size = learning?.preferences.groupSize ?? 10;
+
   return (
-    <div className="stack">
+    <div className="stack overview-page">
+      <nav className="folder-breadcrumb" aria-label="Breadcrumb">
+        <Link to={folderHref(pack.folderId)}>{folder?.name ?? 'Packs'}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">Overview</span>
+      </nav>
       <div className="page-heading heading-actions">
         <div>
           <h1>{pack.name}</h1>
-          <p>Learning overview</p>
+          {pack.description && <p>{pack.description}</p>}
         </div>
-        <Link to={folderHref(pack.folderId)}>Back to packs</Link>
-        {resumeGuided && (
+        {!!members.length && (
           <Button
-            disabled={!members.length}
-            onClick={() =>
-              run(async () => {
-                await startLearning(packId, current?.phase === 'complete');
-                navigate(`/packs/${packId}/learn`);
-              })
-            }
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void run(async () => navigate(await continuePack(packId))).finally(() =>
+                setBusy(false),
+              );
+            }}
           >
-            {current ? 'Resume learning' : 'Start learning'}
+            <Play size={16} /> {stage.action}
           </Button>
         )}
       </div>
-      {pack.description && <p>{pack.description}</p>}
-      <p>
-        {members.length} words · {progress.introduced} introduced · {progress.completed} finished
-        practice · {progress.remaining} to introduce
-        {time?.length ? ` · Study time ${formatStudyTime(sumStudyTime(time))}` : ''}
-      </p>
-      <p className="muted">
-        Workflow progress records introduction and practice, not mastery or retention.
-      </p>
+      <div className="summary-grid">
+        <SummaryMetric
+          label="Vocabulary"
+          value={members.length}
+          detail={members.length === 1 ? 'word' : 'words'}
+        />
+        <SummaryMetric
+          label="Study time"
+          value={time?.length ? formatStudyTime(sumStudyTime(time)) : '—'}
+        />
+        <SummaryMetric
+          label="Introduced"
+          value={
+            <>
+              {allowed.length} <small>/ {members.length}</small>
+            </>
+          }
+        />
+        <SummaryMetric label="Learning stage" value={stage.label} />
+      </div>
       {!!members.length && (
-        <section className="panel stack">
-          <h2>Exam preparation</h2>
-          <progress aria-label="Exam preparation" max={100} value={preparation.percent} />
-          <p>
-            {Math.round(preparation.percent)}% · {preparation.ready} of {members.length} words ready
-          </p>
-          <div className="inline">
-            <ActionDialog title="Word preparation">
-              {() => <WordPreparation progress={preparation} />}
-            </ActionDialog>
-            {!!history.length && (
-              <ActionDialog title="Final exam history">
-                {() => <ExamHistory history={history} />}
+        <section className="panel overview-preparation stack">
+          <ProgressLine label="Exam preparation" value={preparation.percent} />
+          <div className="heading-actions">
+            <span className="muted">
+              {preparation.ready} of {members.length} words ready
+            </span>
+            <div className="inline">
+              <ActionDialog title="Word preparation">
+                {() => <WordPreparation progress={preparation} />}
               </ActionDialog>
-            )}
+              {!!exams.history.length && (
+                <ActionDialog title="Final exam history">
+                  {() => <ExamHistory history={exams.history} />}
+                </ActionDialog>
+              )}
+            </div>
+          </div>
+          {exams.history[0] && (
+            <div className="compact-exam">
+              <span>Latest exam</span>
+              <strong>
+                {exams.history[0].result.score.toFixed(1)}% · {exams.history[0].result.grade}
+              </strong>
+              <span className="muted">
+                {exams.history[0].result.complete ? 'Completed' : 'Incomplete'}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+      {!!(groups.length || upcoming.length) && (
+        <section className="stack">
+          <h2>Vocabulary groups</h2>
+          <div className="group-grid">
+            {groups.map((item, index) => {
+              const progress = groupPreparation(item, preparation);
+              const current = item.id === group?.id;
+              const practicing =
+                current &&
+                (stage.next === 'group-practice' ||
+                  (stage.active?.config.preparation && pending.length > 0));
+              const status = practicing
+                ? 'Currently practicing'
+                : item.phase === 'complete'
+                  ? 'Introduced'
+                  : 'Introduction in progress';
+              return (
+                <article
+                  className="panel group-card stack"
+                  data-current={current && (practicing || item.phase !== 'complete')}
+                  key={item.id}
+                >
+                  <div>
+                    <h3>Group {index + 1}</h3>
+                    <span className="muted">
+                      {progress.entries.length} words · {status}
+                    </span>
+                  </div>
+                  {!!progress.entries.length && (
+                    <ProgressLine label="Preparation" value={progress.percent} />
+                  )}
+                  {practicing && !item.nextGroupUnlocked && (
+                    <p className="muted">Next group unlocks at {NEXT_GROUP_THRESHOLD}%</p>
+                  )}
+                  <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
+                    {() => (
+                      <>
+                        <p className="muted">
+                          {progress.entries.length} words ·{' '}
+                          {item.phase === 'complete' ? 'Introduction complete' : status}
+                        </p>
+                        <ProgressLine label="Exam preparation" value={progress.percent} />
+                        <WordPreparation progress={progress} />
+                      </>
+                    )}
+                  </ActionDialog>
+                </article>
+              );
+            })}
+            {Array.from({ length: Math.ceil(upcoming.length / size) }, (_, index) => (
+              <article className="panel group-card upcoming" key={'upcoming-' + index}>
+                <h3>Group {groups.length + index + 1}</h3>
+                <p>
+                  {Math.min(size, upcoming.length - index * size)} words ·{' '}
+                  {index === 0 ? 'Next group' : 'Upcoming'}
+                </p>
+              </article>
+            ))}
           </div>
         </section>
       )}
-      {learning?.groups.map((g, index) => {
-        const evidence = groupEvidence(
-          g,
-          g.sessionIds.flatMap((id) => attemptsBySession.get(id) ?? []),
-        );
-        const checks = new Set(
-          g.sessionIds.filter((id) =>
-            sessions.some((s) => s.id === id && s.guided?.phase === 'check'),
-          ),
-        );
-        const session = sessions.find(
-          (s) =>
-            s.guided?.groupId === g.id && (s.status === 'active' || s.id === g.resumeSessionId),
-        );
-        return (
-          <section className="panel stack group-overview" key={g.id}>
-            <h2>
-              Group {index + 1}
-              {g.id === current?.id ? ' · Current' : ''} ·{' '}
-              {g.phase === 'complete'
-                ? g.checkSkipped
-                  ? 'Complete · recall check skipped'
-                  : 'Complete'
-                : g.phase === 'discover'
-                  ? 'Introduction unfinished'
-                  : g.phase === 'practice'
-                    ? 'Practice unfinished'
-                    : 'Recall check unfinished'}
-            </h2>
-            {session && (
-              <p>
-                {session.index} / {session.questions.length} questions advanced
-                {session.feedback ? ' · Answer review saved' : ''}
-              </p>
-            )}
-            <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
-              {() => (
-                <ul>
-                  {g.wordIds.map((id) => {
-                    const word = byId.get(id);
-                    return (
-                      <li key={id}>
-                        <span lang="ja">{word?.japanese ?? 'Deleted vocabulary'}</span>
-                        {word ? ` · ${word.meanings.join('; ')}` : ''} ·{' '}
-                        {evidence.practiced.has(id)
-                          ? `Practiced · ${evidence.evidence.some((a) => a.vocabularyId === id && checks.has(a.sessionId)) ? 'Recall check recorded' : g.checkSkipped ? 'Recall check skipped' : 'Recall check unfinished'}`
-                          : g.introduced[id]
-                            ? 'Introduced · practice unfinished'
-                            : 'Not introduced'}
-                        {word?.archived
-                          ? ' · Archived'
-                          : word && !word.packIds.includes(packId)
-                            ? ' · Removed from pack'
-                            : ''}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </ActionDialog>
-          </section>
-        );
-      })}
-      <p>{members.filter((w) => !assigned.has(w.id)).length} words not yet assigned to a group.</p>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { uniqueTags } from '../domain/tags';
 import { db } from '../db/database';
 import { meaningAnswers, translationKey, translationReviewKey } from '../domain/meanings';
 import {
@@ -326,6 +327,7 @@ export async function importPack(preview: PackPreview, folderId?: string) {
         word = { ...word, packIds: [...new Set([...word.packIds, packId])] };
         order.add(word.id);
       }
+      if (entry.tags?.length) word = { ...word, tags: uniqueTags([...word.tags, ...entry.tags]) };
       changed.set(word.id, word);
     }
     await db.packs.add({

@@ -293,8 +293,8 @@ export function SettingsPage() {
                   </Button>
                   <ActionDialog title="Vocabulary import format" label="Import format">
                     <p>
-                      Required: japanese, reading, meanings. Optional: id, accepted_japanese,
-                      part_of_speech, jlpt (N1–N5), tags, packs, notes, source, readings.
+                      Required: japanese, reading, meanings. Optional: id, accepted_japanese, tags,
+                      packs, notes, source, readings.
                     </p>
                     <p>
                       meanings, accepted_japanese, tags, packs, and readings use JSON arrays:

@@ -1,3 +1,4 @@
+import { continuePack } from '../guided/continuePack';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
 import { recentPacks, packSessionId, sessionHref } from '../guided/activity';
@@ -19,7 +20,7 @@ import { Plus, Pencil, Trash2, Download, FolderPlus, Folder, ChevronRight } from
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { db, deletePack } from '../db/database';
-import { packSchema, uid, type Pack, type PackFolder, type Session } from '../domain/models';
+import { packSchema, uid, type Pack, type PackFolder } from '../domain/models';
 import { finishSession } from '../practice/engine';
 import { FolderOptions } from '../components/FolderOptions';
 import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
@@ -27,7 +28,7 @@ import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packF
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, attempts, sessions, run } = useApp();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
-  const [conflict, setConflict] = useState<() => Promise<Session>>();
+  const [conflict, setConflict] = useState<() => Promise<string>>();
   const { packId, folderId } = useParams();
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -217,7 +218,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               standalone={!!packId}
               launch={(operation) => {
                 if (interrupted && packSessionId(interrupted) !== pack.id) {
-                  setConflict(() => operation);
+                  setConflict(() => async () => sessionHref(await operation()));
                   return;
                 }
                 setBusyPack(pack.id);
@@ -226,12 +227,15 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
                   navigate(sessionHref(session));
                 }).finally(() => setBusyPack(undefined));
               }}
-              launchGuided={(operation) => {
+              continueLearning={(ordinary) => {
+                if (ordinary && interrupted && packSessionId(interrupted) !== pack.id) {
+                  setConflict(() => () => continuePack(pack.id));
+                  return;
+                }
                 setBusyPack(pack.id);
-                void run(async () => {
-                  await operation();
-                  navigate('/packs/' + pack.id + '/learn');
-                }).finally(() => setBusyPack(undefined));
+                void run(async () => navigate(await continuePack(pack.id))).finally(() =>
+                  setBusyPack(undefined),
+                );
               }}
               add={() => openQuickCapture(pack.id)}
               move={() => setMoving(pack.id)}
@@ -317,7 +321,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
                 await finishSession(interrupted.id);
                 const next = await conflict();
                 setConflict(undefined);
-                navigate(sessionHref(next));
+                navigate(next);
               });
             }}
           >

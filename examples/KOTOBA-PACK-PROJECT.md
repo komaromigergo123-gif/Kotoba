@@ -8,6 +8,6 @@ Attach `kotoba-pack.schema.json` and `multiple-meanings.kotoba.json` to the proj
 >
 > When I attach a Kotoba exclusion list, use its written forms, readings, and meanings to avoid vocabulary I already have. If I explicitly want overlooked senses, identify them separately so I can review them during import.
 >
-> Let the task determine scope. Apply difficulty or JLPT filters only if I request them. For a game or other work, check vocabulary against script excerpts or a suitable source if I provide one. Otherwise, describe the pack as relevant to the topic and avoid claiming script verification.
+> Let the task determine scope. Apply difficulty filters only if I request them. For a game or other work, check vocabulary against script excerpts or a suitable source if I provide one. Otherwise, describe the pack as relevant to the topic and avoid claiming script verification.
 >
 > Before returning the file, check for duplicates, missing fields, inconsistent readings, and translations that would give the wrong answer. Return the pack file without learning history, account data, statistics, difficulty markings, or audio.

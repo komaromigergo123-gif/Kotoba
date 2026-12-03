@@ -98,10 +98,24 @@ export function preparationConfig(
   words: Word[],
   attempts: Attempt[],
   examples: Example[] = [],
+  scope?: { allowed: Word[]; newest: ReadonlySet<string>; examples: Example[] },
 ): Config {
   const grouped = groupAttempts(attempts);
+  const allowed = new Set(scope?.allowed.map((word) => word.id));
+  const eligible = scope && packExerciseEligibility(scope.allowed, false);
+  const authored = new Map<string, Example[]>();
+  for (const example of scope?.examples ?? []) {
+    if (!example.targetVocabularyId) continue;
+    const list = authored.get(example.targetVocabularyId) ?? [];
+    list.push(example);
+    authored.set(example.targetVocabularyId, list);
+  }
   const entries = packPreparation(words, attempts, examples).entries.filter(
-    (entry) => entry.remaining.length,
+    ({ word, remaining }) =>
+      scope && eligible
+        ? allowed.has(word.id) &&
+          remaining.some((id) => eligible(id, word, authored.get(word.id) ?? []))
+        : remaining.length,
   );
   const difficult = new Set(
     entries
@@ -113,7 +127,12 @@ export function preparationConfig(
       Number(difficult.has(b.word.id)) - Number(difficult.has(a.word.id)) ||
       b.remaining.length / b.applicable - a.remaining.length / a.applicable,
   );
-  const targets = entries.slice(0, 20);
+  const newest = scope ? entries.filter(({ word }) => scope.newest.has(word.id)) : [];
+  const earlier = scope ? entries.filter(({ word }) => !scope.newest.has(word.id)) : [];
+  const review = earlier.length ? Math.max(2, 10 - newest.length) : 0;
+  const targets = scope
+    ? [...newest.slice(0, 10 - Math.min(review, earlier.length)), ...earlier.slice(0, review)]
+    : entries.slice(0, 20);
   return {
     ...packPracticeConfig(base, packId, false),
     wordIds: targets.map(({ word }) => word.id),

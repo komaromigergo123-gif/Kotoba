@@ -23,8 +23,6 @@ test('5,000-word / 50,000-attempt fixture remains paginated and searchable', asy
               meanings: ['Synthetic benchmark meaning ' + i],
               readings: [],
               acceptedJapanese: [],
-              partOfSpeech: 'noun',
-              jlpt: '',
               tags: ['benchmark-fixture'],
               packIds: [],
               notes: '',

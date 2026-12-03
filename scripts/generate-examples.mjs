@@ -7,8 +7,6 @@ const columns = [
   'reading',
   'meanings',
   'accepted_japanese',
-  'part_of_speech',
-  'jlpt',
   'tags',
   'packs',
   'notes',
@@ -22,8 +20,6 @@ const words = [
     reading: 'みず',
     meanings: '["water"]',
     accepted_japanese: '[]',
-    part_of_speech: 'noun',
-    jlpt: 'N5',
     tags: '["everyday"]',
     packs: '["Example collection"]',
     notes: '',
@@ -36,8 +32,6 @@ const words = [
     reading: 'たべる',
     meanings: '["to eat","eat"]',
     accepted_japanese: '[]',
-    part_of_speech: 'verb',
-    jlpt: 'N5',
     tags: '["everyday"]',
     packs: '["Example collection"]',
     notes: 'Ichidan verb.',
@@ -46,7 +40,7 @@ const words = [
   },
 ];
 await mkdir('examples', { recursive: true });
-await writeFile('examples/vocabulary.csv', '\uFEFF' + Papa.unparse(words, { columns }));
+await writeFile('examples/vocabulary.csv', '\uFEFF' + Papa.unparse(words, { columns, newline: '\n' }));
 const book = new ExcelJS.Workbook();
 const ws = book.addWorksheet('Vocabulary');
 ws.columns = columns.map((key) => ({ header: key, key, width: 24 }));

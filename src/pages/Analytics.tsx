@@ -1,263 +1,202 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import {
-  ResponsiveContainer,
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from 'recharts';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
-import { dimensions, skillLabels } from '../domain/models';
 import {
-  dimension,
+  groupAttempts,
   effectiveDifficulty,
   manualDifficulty,
   percent,
   summarize,
 } from '../analytics/metrics';
-import { Button, Field, ActionDialog } from '../components/ui';
+import { Button, Field } from '../components/ui';
+import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { startSession } from '../practice/engine';
-import { learningDashboard } from '../analytics/dashboard';
+import { registry } from '../practice/exercises';
+import { quickPractice } from '../practice/quickPractice';
+import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
+import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
+import { exerciseIds } from '../domain/models';
 
 export function StatisticsPage() {
-  const { words, packs, attempts, metrics, settings, run } = useApp();
-  const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
+  const { words, packs, attempts, metrics, sessions, settings, run } = useApp();
   const [packId, setPackId] = useState('');
   const [range, setRange] = useState('all');
   const navigate = useNavigate();
   const active = useMemo(
-    () => words.filter((w) => !w.archived && (!packId || w.packIds.includes(packId))),
+    () => words.filter((word) => !word.archived && (!packId || word.packIds.includes(packId))),
     [words, packId],
   );
-  const dashboard = useMemo(
-    () =>
-      learningDashboard(
-        active,
-        attempts,
-        metrics,
-        range,
-        Date.now(),
-        packId ? new Set(words.filter((w) => w.packIds.includes(packId)).map((w) => w.id)) : null,
-      ),
-    [active, attempts, metrics, range, packId, words],
+  const startDay = new Date();
+  startDay.setDate(startDay.getDate() - Math.max(0, Number(range) - 1));
+  const since = range === 'all' ? '' : localDay(+startDay);
+  const study = useLiveQuery(
+    () => (packId ? db.studyTime.where('packId').equals(packId).toArray() : db.studyTime.toArray()),
+    [packId],
   );
-  const introduced = useMemo(() => {
-    const ids = new Set(attempts.map((a) => a.vocabularyId));
-    for (const j of journeys)
-      for (const g of j.groups) for (const id of Object.keys(g.introduced)) ids.add(id);
-    for (const w of active) if (w.familiarity) ids.add(w.id);
-    return active.filter((w) => ids.has(w.id)).length;
-  }, [attempts, journeys, active]);
-  const bySkill = useMemo(() => {
-    const groups = new Map<(typeof dimensions)[number], typeof attempts>(
-      dimensions.map((s) => [s, []]),
+  const filtered = useMemo(() => {
+    const ids = packId
+      ? new Set(words.filter((word) => word.packIds.includes(packId)).map((word) => word.id))
+      : undefined;
+    return attempts.filter(
+      (attempt) =>
+        (!ids || ids.has(attempt.vocabularyId)) &&
+        (!since || localDay(Date.parse(attempt.timestamp)) >= since),
     );
-    for (const a of dashboard.evidence)
-      if (a.phase !== 'introduction' && a.exercise !== 'introduction')
-        groups.get(dimension(a) as (typeof dimensions)[number])?.push(a);
-    return dimensions.map((skill) => ({
-      skill,
-      sample: groups.get(skill) ?? [],
-      summary: summarize(groups.get(skill) ?? []),
-    }));
-  }, [dashboard.evidence]);
-  const difficult = active.filter((w) => effectiveDifficulty(w, metrics.get(w.id)));
-  const weakSkills = bySkill.filter(
-    (s) => s.summary.objectiveTotal >= 2 && (s.summary.accuracy ?? 1) < 0.75,
-  );
-  const practice = (skill?: (typeof dimensions)[number]) =>
-    void run(async () => {
-      const ids = skill
-        ? active
-            .filter(
-              (w) =>
-                !metrics.get(w.id)?.profiles[skill].checked ||
-                (metrics.get(w.id)?.profiles[skill].accuracy ?? 0) < 0.75,
-            )
-            .map((w) => w.id)
-        : difficult.map((w) => w.id);
-      await startSession({
-        ...settings.config,
-        mode: 'practice',
-        wordIds: ids,
-        packIds: packId ? [packId] : [],
-        selection: skill ? 'random' : 'weak',
-        weakSkill: skill,
-        ...(skill === 'production'
-          ? { exercises: ['mental'], mentalDirection: 'production', adaptive: false }
-          : skill === 'construction'
-            ? { exercises: ['word-building'], adaptive: false }
-            : {}),
-      });
-      navigate('/practice');
-    });
+  }, [attempts, words, packId, since]);
+  const evidence = useMemo(() => {
+    const qualified = filtered.filter(
+      (attempt) => attempt.exercise !== 'introduction' && !attempt.preparationSupport,
+    );
+    const byExercise = groupAttempts(qualified, 'exercise');
+    return {
+      total: summarize(qualified),
+      words: new Set(qualified.map((attempt) => attempt.vocabularyId)).size,
+      exercises: exerciseIds
+        .filter((id) => !['introduction', 'mental'].includes(id))
+        .map((id) => ({
+          id,
+          result: summarize(byExercise.get(id) ?? []),
+        }))
+        .filter(({ id, result }) => id !== 'en-ja-type' || result.total > 0),
+    };
+  }, [filtered]);
+  const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));
+  const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
+  const periodTime = sumStudyTime(study?.filter((row) => row.day >= since) ?? []);
+  const practice = () =>
+    void run(async () =>
+      navigate(
+        sessionHref(
+          await startSession({
+            ...quickPractice(settings.config),
+            wordIds: difficult.map((word) => word.id),
+            packIds: packId ? [packId] : [],
+            selection: 'weak',
+          }),
+        ),
+      ),
+    );
+
   return (
-    <>
-      <div className="page-heading">
+    <div className="dashboard stack">
+      <div className="page-heading heading-actions">
         <h1>Statistics</h1>
+        <div className="inline statistics-filters">
+          <Field label="Pack">
+            <select value={packId} onChange={(event) => setPackId(event.target.value)}>
+              <option value="">All packs</option>
+              {packs.map((pack) => (
+                <option key={pack.id} value={pack.id}>
+                  {pack.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Date range">
+            <select value={range} onChange={(event) => setRange(event.target.value)}>
+              <option value="all">All time</option>
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="90">Last 90 days</option>
+              <option value="365">Last year</option>
+            </select>
+          </Field>
+        </div>
       </div>
-      <div className="toolbar">
-        <Field label="Pack">
-          <select value={packId} onChange={(e) => setPackId(e.target.value)}>
-            <option value="">All packs / retained history</option>
-            {packs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Performance date range">
-          <select value={range} onChange={(e) => setRange(e.target.value)}>
-            <option value="all">All time</option>
-            <option value="7">Last 7 days</option>
-            <option value="30">Last 30 days</option>
-            <option value="90">Last 90 days</option>
-            <option value="365">Last year</option>
-          </select>
-        </Field>
-      </div>
-      <div className="metrics-grid">
-        <div>
-          <span>Active vocabulary</span>
-          <strong>{active.length}</strong>
-          <small>
-            {introduced} introduced / encountered · {active.length - introduced} not introduced
-          </small>
-        </div>
-        <div>
-          <span>Strong recall evidence</span>
-          <strong>{dashboard.strong}</strong>
-          <small>Current evidence across separate sessions</small>
-        </div>
-        <div>
-          <span>Difficult vocabulary</span>
-          <strong>{difficult.length}</strong>
-          <small>
-            {difficult.filter((w) => manualDifficulty(w, metrics.get(w.id))).length} manually marked
-            · counted once
-          </small>
-        </div>
+      <div className="summary-grid">
+        <SummaryMetric label="Study time" value={periodTime ? formatStudyTime(periodTime) : '—'} />
+        <SummaryMetric label="Words practiced" value={evidence.words} />
+        <SummaryMetric
+          label="Accuracy"
+          value={evidence.total.accuracy === null ? '—' : percent(evidence.total.accuracy)}
+          detail={
+            evidence.total.objectiveTotal
+              ? `${evidence.total.objectiveTotal} checked answers`
+              : 'No checked answers'
+          }
+        />
+        <SummaryMetric
+          label="Difficult words"
+          value={difficult.length}
+          detail="Current vocabulary"
+        />
       </div>
       <StudyStatistics packs={packs} packId={packId} />
-      <section className="panel stack knowledge-panel">
-        <h2>Current vocabulary knowledge</h2>
-        {dashboard.distribution.map(({ label, count }) => (
-          <div className="distribution-row" key={label}>
-            <span>{label}</span>
-            <progress max={Math.max(1, active.length)} value={count} aria-label={label} />
-            <strong>{count}</strong>
+      <section className="panel stack exercise-statistics">
+        <div>
+          <h2>Accuracy by exercise</h2>
+          <p className="muted">First answers checked without assistance.</p>
+        </div>
+        <div className="exercise-stat-grid">
+          {evidence.exercises.map(({ id, result }) => (
+            <div className="exercise-stat" key={id}>
+              <ProgressLine
+                label={registry[id].name}
+                value={(result.accuracy ?? 0) * 100}
+                detail={result.accuracy === null ? 'Not assessed' : percent(result.accuracy)}
+              />
+              <small>
+                {result.objectiveTotal
+                  ? `${result.correct} / ${result.objectiveTotal} correct`
+                  : 'No checked answers'}
+              </small>
+            </div>
+          ))}
+        </div>
+        {!!evidence.total.self.total && (
+          <div className="mental-summary">
+            <h3>Mental recall ratings</h3>
+            <dl>
+              <div>
+                <dt>Knew it</dt>
+                <dd>{evidence.total.self.known}</dd>
+              </div>
+              <div>
+                <dt>Partly knew it</dt>
+                <dd>{evidence.total.self.partial}</dd>
+              </div>
+              <div>
+                <dt>Did not know</dt>
+                <dd>{evidence.total.self.unknown}</dd>
+              </div>
+            </dl>
           </div>
-        ))}
-        <p className="muted">
-          Knowledge uses all recorded evidence. Strong recall requires successful checked answers
-          across separate sessions.
-        </p>
-      </section>
-      <h2>Performance by skill</h2>
-      <p className="muted">
-        Performance includes retained history. Pack filters use current membership; practice uses
-        active words.
-      </p>
-      <div className="skill-grid">
-        {bySkill.map(({ skill, summary: m }) => (
-          <section className="panel stack" key={skill}>
-            <h3>{skillLabels[skill]}</h3>
-            <strong>{percent(m.accuracy)}</strong>
-            <progress
-              max={1}
-              value={m.accuracy ?? 0}
-              aria-label={`${skillLabels[skill]} accuracy`}
-            />
-            <p>
-              {m.correct} / {m.objectiveTotal} independent initial checks
-            </p>
-            <ActionDialog title="Other evidence">
-              {!!m.self.total && (
-                <p>
-                  Mental recall: {m.self.known} Knew it · {m.self.partial} Partially knew ·{' '}
-                  {m.self.unknown} Did not know
-                </p>
-              )}
-              <p>
-                Assisted checked: {percent(m.assistedRate)} ({m.assistedChecked}). Corrective
-                checked: {percent(m.correctiveRate)} ({m.correctiveTotal}). These do not enter
-                accuracy.
-              </p>
-            </ActionDialog>
-            {weakSkills.some((s) => s.skill === skill) && (
-              <Button variant="secondary" onClick={() => practice(skill)}>
-                Practice {skillLabels[skill].toLowerCase()}
-              </Button>
-            )}
-          </section>
-        ))}
-      </div>
-      <section className="panel stack encounters-panel">
-        <h2>Vocabulary encountered over time</h2>
-        <p>
-          Distinct vocabulary with a recorded practice attempt in the selected period, accumulated
-          by date. This measures encounters, not mastery.
-        </p>
-        {dashboard.history.length ? (
-          <div className="chart">
-            <ResponsiveContainer width="100%" height={250}>
-              <LineChart data={dashboard.history}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="date" minTickGap={35} />
-                <YAxis allowDecimals={false} />
-                <Tooltip />
-                <Line
-                  type="stepAfter"
-                  dataKey="encountered"
-                  name="Distinct vocabulary encountered"
-                  stroke="#a78bfa"
-                  dot={false}
-                  isAnimationActive={false}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        ) : (
-          <p>No recorded practice in this period.</p>
         )}
       </section>
-      <section className="panel stack">
-        <div className="section-heading">
-          <h2>Difficult vocabulary</h2>
-          <Button disabled={!difficult.length} onClick={() => practice()}>
-            Practice weak words
+      <section className="panel stack difficult-statistics">
+        <div className="heading-actions">
+          <div>
+            <h2>Difficult words</h2>
+            <p className="muted">Current vocabulary · all recorded practice</p>
+          </div>
+          <Button disabled={!difficult.length || !!interrupted} onClick={practice}>
+            Practice difficult words
           </Button>
         </div>
-        {!difficult.length && <p>No vocabulary currently identified as difficult.</p>}
-        {difficult.slice(0, 50).map((w) => (
-          <div className="review-row" key={w.id}>
-            <span lang="ja">
-              {w.japanese}
-              <small>{w.reading}</small>
-            </span>
-            <span>
-              {w.meanings.join(' / ')}
+        {!difficult.length && <p className="muted">No difficult words in this selection.</p>}
+        {difficult.slice(0, 50).map((word) => (
+          <div className="review-row" key={word.id}>
+            <div lang="ja">
+              <strong>{word.japanese}</strong>
+              <small>{word.reading}</small>
+            </div>
+            <div>
+              {word.meanings.join(' / ')}
               <small>
-                {manualDifficulty(w, metrics.get(w.id))
-                  ? 'Manually marked'
-                  : 'Recorded difficulty evidence'}
+                {manualDifficulty(word, metrics.get(word.id))
+                  ? 'Marked difficult'
+                  : 'Needs practice'}
               </small>
-            </span>
-            <DifficultyButton wordId={w.id} />
+            </div>
+            <DifficultyButton wordId={word.id} />
           </div>
         ))}
-        {difficult.length > 50 && (
-          <p>Showing 50 / {difficult.length}. Practice includes all eligible difficult words.</p>
-        )}
+        {difficult.length > 50 && <p className="muted">Showing 50 of {difficult.length} words.</p>}
       </section>
-    </>
+    </div>
   );
 }

@@ -58,11 +58,6 @@ export const wordSchema = z.object({
   meanings: z.array(z.string().trim().min(1)).min(1),
   meaningDetails: z.array(meaningDetailSchema).optional(),
   acceptedJapanese: strings.default([]),
-  partOfSpeech: z.string().default(''),
-  jlpt: z
-    .string()
-    .regex(/^(N[1-5])?$/)
-    .default(''),
   notes: z.string().default(''),
   source: z.string().default(''),
   tags: strings.default([]),
@@ -174,6 +169,7 @@ export const configSchema = z.object({
   objective: z.enum(['comprehension', 'production', 'balanced']).optional(),
   adaptive: z.boolean().optional(),
   preparation: z.boolean().optional(),
+  introducedOnly: z.boolean().optional(),
   packActivity: z.enum(['preparation', 'practice', 'difficult', 'exam']).optional(),
   mode: z.enum(['practice', 'exam', 'assessment']).optional(),
   feedbackMode: z.enum(['immediate', 'deferred']).optional(),
@@ -355,6 +351,7 @@ export const settingsSchema = z.object({
   animations: z.boolean(),
   shortcuts: shortcutSchema.optional(),
   lastCapturePackId: z.string().optional(),
+  vocabularyTags: strings.optional(),
   automaticBackups: z
     .object({
       enabled: z.boolean().default(false),

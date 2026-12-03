@@ -22,6 +22,7 @@ export const learningGroupSchema = z.object({
   sessionIds: z.array(z.string()),
   checkSkipped: z.boolean().default(false),
   finishedEarly: z.boolean().default(false),
+  nextGroupUnlocked: z.literal(true).optional(),
   resumeSessionId: z.string().optional(),
 });
 export type LearningGroup = z.infer<typeof learningGroupSchema>;
@@ -35,3 +36,17 @@ export const packLearningSchema = z.object({
   groups: z.array(learningGroupSchema),
 });
 export type PackLearning = z.infer<typeof packLearningSchema>;
+
+export function retainGroupUnlocks(target: PackLearning, observed?: PackLearning): PackLearning {
+  const unlocked = new Set(
+    observed?.groups.filter((group) => group.nextGroupUnlocked).map((group) => group.id),
+  );
+  if (!target.groups.some((group) => unlocked.has(group.id) && !group.nextGroupUnlocked))
+    return target;
+  return {
+    ...target,
+    groups: target.groups.map((group) =>
+      unlocked.has(group.id) ? { ...group, nextGroupUnlocked: true } : group,
+    ),
+  };
+}

@@ -4019,10 +4019,13 @@ progress::-moz-progress-bar {
     gap: 6px;
   }
   .results-metrics > div {
+    grid-template-columns: minmax(0, 1fr);
     padding: 9px 14px;
     align-items: baseline;
+    gap: 3px;
   }
   .results-metrics > div > strong {
+    grid-area: auto;
     margin: 0;
     font-size: 21px;
   }
@@ -4100,5 +4103,646 @@ progress::-moz-progress-bar {
 @media (max-width: 640px), (pointer: coarse) {
   .shortcut-key {
     display: none;
+  }
+}
+
+/* Application surfaces follow the pack cards and leave active exercises scoped. */
+.dashboard,
+.overview-page {
+  gap: clamp(18px, 2.2vw, 28px);
+  min-width: 0;
+}
+.dashboard > .page-heading,
+.overview-page > .page-heading,
+.overview-page > .folder-breadcrumb {
+  margin-bottom: 0;
+}
+.overview-page > .folder-breadcrumb + .page-heading {
+  margin-top: -14px;
+}
+.main:is(
+    [data-page='home'],
+    [data-page='vocabulary'],
+    [data-page='statistics'],
+    [data-page='settings']
+  )
+  .page-heading
+  h1,
+.main[data-page='practice'] .dashboard .page-heading h1,
+.overview-page .page-heading h1 {
+  font-size: clamp(2rem, 3.2vw, 3rem);
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.dashboard h2,
+.overview-page h2 {
+  font-size: clamp(1.2rem, 1.6vw, 1.55rem);
+  letter-spacing: -0.02em;
+}
+.dashboard p,
+.overview-page p,
+.word-detail p {
+  font-size: 0.94rem;
+}
+.home-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: clamp(12px, 1.8vw, 24px);
+}
+.learning-hero,
+.activity-card,
+.summary-metric {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: 15px;
+}
+.learning-hero {
+  padding: clamp(19px, 2.4vw, 34px);
+  gap: 16px;
+  align-items: start;
+  background: linear-gradient(
+    124deg,
+    color-mix(in srgb, var(--accent) 10%, var(--panel)),
+    var(--panel) 64%
+  );
+}
+.learning-hero > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.learning-hero > .progress-line {
+  align-self: stretch;
+}
+.learning-hero p,
+.hero-identity p,
+.activity-card p {
+  margin: 0;
+  color: var(--muted);
+}
+.hero-identity h3 {
+  font-size: clamp(1.35rem, 2.3vw, 2rem);
+  overflow-wrap: anywhere;
+}
+.learning-hero .btn-primary {
+  min-height: 46px;
+}
+.learning-hero .stage-text {
+  color: var(--text);
+  font-weight: 600;
+}
+.today-panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.today-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.today-metrics .summary-metric {
+  border: 0;
+  padding: 8px 0;
+  background: transparent;
+}
+.today-metrics .summary-metric strong {
+  font-size: clamp(1.35rem, 2.3vw, 2rem);
+}
+.summary-grid,
+.activity-grid,
+.group-grid {
+  display: grid;
+  gap: clamp(10px, 1.35vw, 18px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.activity-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.home-activities {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.activity-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: clamp(14px, 1.7vw, 23px);
+}
+.activity-card .btn {
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
+}
+.activity-card h3 {
+  font-size: 1.06rem;
+  margin-bottom: 3px;
+  overflow-wrap: anywhere;
+}
+.activity-card p {
+  font-size: 0.86rem;
+}
+.activity-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+.summary-metric {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  padding: clamp(12px, 1.6vw, 22px);
+  gap: 5px;
+}
+.summary-metric > span,
+.summary-metric small {
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.summary-metric > strong {
+  font-size: clamp(1.3rem, 2.05vw, 1.95rem);
+  font-weight: 680;
+  line-height: 1.16;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.summary-metric strong > small {
+  font-size: 0.82em;
+  font-weight: 500;
+}
+.progress-line {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.progress-line > div {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.progress-line strong {
+  font-size: 0.94rem;
+}
+.progress-line span,
+.preparation-list b {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.progress-line progress,
+.preparation-list progress {
+  display: block;
+  width: 100%;
+}
+.overview-preparation .progress-line strong {
+  font-size: 1.2rem;
+}
+.overview-preparation,
+.group-card,
+.exercise-statistics,
+.difficult-statistics {
+  border-radius: 15px;
+}
+.group-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+.group-card h3 {
+  font-size: 1.2rem;
+  margin: 0 0 3px;
+}
+.group-card[data-current='true'] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.group-card.upcoming {
+  color: var(--muted);
+  background: transparent;
+}
+.group-card .dialog-action {
+  align-self: start;
+}
+.compact-exam {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px 15px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+.preparation-list,
+.exam-history,
+.tag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.preparation-list > li,
+.exam-history > li,
+.tag-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.preparation-list strong {
+  font-size: 1.33rem;
+}
+.preparation-list li > :last-child {
+  display: grid;
+  gap: 6px;
+  text-align: right;
+}
+.exam-history strong {
+  font-size: 1.25rem;
+}
+.exam-history :is(strong span, small) {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.tag-list > li {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.tag-list small {
+  display: block;
+  color: var(--muted);
+}
+.tag-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.tag-editor > label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+.tag-chips.compact {
+  margin-top: 5px;
+}
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+.tag-chip button {
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+}
+.tag-combobox {
+  position: relative;
+}
+.tag-combobox input,
+.tag-create input {
+  flex: 1 1 11rem;
+  min-width: 0;
+}
+.tag-options {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+  z-index: 2;
+  max-height: 12rem;
+  overflow-y: auto;
+  list-style: none;
+  padding: 3px;
+  margin: 4px 0 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input);
+}
+.tag-options li {
+  padding: 9px 10px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.tag-options li:hover,
+.tag-options [aria-selected='true'] {
+  background: var(--accent-dim);
+}
+.setup-packs {
+  max-height: 180px;
+  overflow: auto;
+}
+.setup-exercises,
+.setup-packs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+}
+.library-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-block: 8px;
+}
+.library-summary strong {
+  white-space: nowrap;
+}
+.mobile-filters {
+  display: none;
+}
+.main[data-page='vocabulary'] .table-panel {
+  padding: 0;
+}
+.vocabulary-table table {
+  font-size: 0.93rem;
+}
+.vocabulary-table th {
+  font-size: 0.72rem;
+}
+.vocabulary-table :is(td, th) {
+  padding-inline: clamp(7px, 1vw, 17px);
+}
+.vocabulary-table .vocab-select {
+  width: 38px;
+}
+.vocabulary-table .vocab-japanese {
+  min-width: 8rem;
+}
+.vocabulary-table .word-link {
+  font-size: 1.35rem;
+  font-weight: 650;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.vocabulary-table .word-link small {
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+.vocabulary-table .vocab-meaning {
+  overflow-wrap: anywhere;
+}
+.vocabulary-table .status {
+  font-size: 0.76rem;
+}
+.main[data-page='vocabulary'] .selection-controls {
+  margin-bottom: 8px;
+  gap: 4px;
+}
+.main[data-page='vocabulary'] .selection-controls .btn {
+  font-size: 0.81rem;
+}
+.statistics-filters .field {
+  min-width: 10rem;
+}
+.exercise-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 28px;
+}
+.exercise-stat {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+}
+.exercise-stat small {
+  display: block;
+  margin-top: 7px;
+  color: var(--muted);
+}
+.mental-summary dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 8px 0 0;
+}
+.mental-summary dl div {
+  display: flex;
+  gap: 7px;
+}
+.mental-summary dt {
+  color: var(--muted);
+}
+.difficult-statistics .review-row strong {
+  font-size: 1.14rem;
+}
+.dialog-content {
+  border-color: var(--border);
+  border-radius: 17px;
+}
+.dialog-header {
+  gap: 16px;
+}
+.dialog-header h2 {
+  font-size: clamp(1.25rem, 2.8vw, 1.55rem);
+  overflow-wrap: anywhere;
+}
+.dialog-header .icon-button {
+  flex: none;
+  min-height: 40px;
+  min-width: 40px;
+}
+.dialog-content :is(.field > label, .check-line) {
+  font-size: 0.9rem;
+}
+.dialog-content .field > label {
+  font-weight: 600;
+}
+.dialog-content :is(input:not([type='checkbox']), textarea, select) {
+  font-size: 1rem;
+}
+.dialog-content .btn {
+  min-height: 42px;
+}
+@media (min-width: 1000px) {
+  .main[data-page='home'] {
+    --page-width: 1260px;
+  }
+  .main[data-page='home'] .page-workspace {
+    padding-top: 0;
+  }
+  .main[data-page='practice']:has(.dashboard) {
+    --page-width: 1160px;
+  }
+  .main[data-page='settings'] {
+    --page-width: 1210px;
+  }
+  .settings-layout {
+    grid-template-columns: 190px minmax(0, 900px);
+  }
+  .settings-nav {
+    grid-template-columns: 1fr;
+  }
+  .settings-nav .btn {
+    justify-content: flex-start;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 1120px) {
+  .home-activities,
+  .group-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 820px) {
+  .home-overview {
+    grid-template-columns: 1fr;
+  }
+  .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 640px) {
+  .mobile-filters {
+    display: inline-flex;
+  }
+  .desktop-filters {
+    display: none;
+  }
+  .dialog-content .library-filters {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .dialog-content .library-filters select {
+    width: 100%;
+    max-width: none;
+  }
+  .main[data-page='vocabulary'] .toolbar .search {
+    flex-basis: 100%;
+  }
+  .main[data-page='vocabulary'] .toolbar .btn {
+    flex: 1;
+    padding-inline: 6px;
+  }
+  .main[data-page='vocabulary'] .table-panel {
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .vocabulary-table {
+    overflow: visible;
+  }
+  .vocabulary-table :is(table, tbody) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .vocabulary-table thead {
+    display: none;
+  }
+  .vocabulary-table tbody {
+    display: grid;
+    gap: 7px;
+  }
+  .vocabulary-table tbody tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-areas: 'select japanese japanese' '. meaning meaning' '. status actions';
+    align-items: center;
+    gap: 3px 8px;
+    padding: 10px 11px 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+  }
+  .vocabulary-table td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .vocabulary-table .vocab-select {
+    width: auto;
+    grid-area: select;
+  }
+  .vocabulary-table .vocab-select input {
+    width: 19px;
+    height: 19px;
+  }
+  .vocabulary-table .vocab-japanese {
+    grid-area: japanese;
+    min-width: 0;
+  }
+  .vocabulary-table .vocab-meaning {
+    grid-area: meaning;
+  }
+  .vocabulary-table .vocab-status {
+    grid-area: status;
+  }
+  .vocabulary-table .vocab-actions {
+    grid-area: actions;
+  }
+  .vocabulary-table .vocab-accuracy {
+    display: none;
+  }
+  .vocabulary-table .row-actions {
+    gap: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .vocabulary-table .row-actions button {
+    min-width: 41px;
+    min-height: 42px;
+    align-items: center;
+    justify-content: center;
+  }
+  .vocabulary-table .word-link {
+    min-height: 43px;
+  }
+  .activity-card {
+    grid-template-columns: 1fr;
+    padding: 12px;
+  }
+  .activity-card .btn {
+    grid-column: 1;
+    width: 100%;
+    padding-inline: 5px;
+  }
+  .activity-card p {
+    line-height: 1.35;
+  }
+  .group-grid,
+  .exercise-stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .statistics-filters {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .statistics-filters .field {
+    min-width: 0;
+  }
+  .preparation-list > li {
+    grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .tag-chip button {
+    min-width: 38px;
+    min-height: 40px;
+  }
+  .dialog-content .tag-options li {
+    min-height: 42px;
+  }
+  .dialog-header {
+    margin-bottom: 14px;
   }
 }

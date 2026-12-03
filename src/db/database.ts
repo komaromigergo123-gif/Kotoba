@@ -1,3 +1,7 @@
+import { recordPackUnlocks } from '../guided/progression';
+import { discardLegacyWordFields } from '../domain/legacyVocabulary';
+import { undoGuard } from '../practice/undo';
+import { upgradeSyncBase } from '../sync/snapshot';
 import Dexie, { type Table } from 'dexie';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import type { PackLearning } from '../guided/models';
@@ -92,6 +96,35 @@ export class KotobaDB extends Dexie {
     // Older clients cannot render saved word-building questions.
     this.version(11).stores({});
     this.version(12).stores({ studyTime: 'id,sessionId,groupId,packId,day' });
+    this.version(13)
+      .stores({})
+      .upgrade(async (tx) => {
+        const words = tx.table<Word>('words');
+        const packs = await tx.table<Pack>('packs').toArray();
+        const examples = await tx.table<Example>('examples').toArray();
+        const original = await words.toArray();
+        const clean = original.map(discardLegacyWordFields);
+        const changed = clean.filter((word, index) => word !== original[index]);
+        if (changed.length) {
+          const previous = undoGuard(original, packs, examples);
+          const current = undoGuard(clean, packs, examples);
+          await words.bulkPut(changed);
+          await tx
+            .table<UndoCheckpoint>('undoCheckpoints')
+            .toCollection()
+            .modify((checkpoint) => {
+              if (checkpoint.guard === previous) checkpoint.guard = current;
+            });
+        }
+        await tx
+          .table('deviceState')
+          .where('key')
+          .equals('sync-state')
+          .modify((row) => {
+            if (typeof row.value?.base === 'string')
+              row.value.base = upgradeSyncBase(row.value.base);
+          });
+      });
   }
 }
 export const db = new KotobaDB();
@@ -109,9 +142,13 @@ export async function initialize() {
       await db.metadata.put({ key: 'created', value: now() });
   });
 }
-export async function saveWord(word: Word) {
-  await db.transaction('rw', db.words, async () => {
+export async function saveWord(word: Word, original?: Word) {
+  await db.transaction('rw', db.tables, async () => {
     const current = await db.words.get(word.id);
+    if (original && current?.updatedAt !== original.updatedAt)
+      throw new Error('This word changed elsewhere. Close and reopen the editor before saving.');
+    const packIds = [...new Set([...(current?.packIds ?? []), ...word.packIds])];
+    await recordPackUnlocks(packIds);
     await db.words.put({
       ...word,
       ...(current
@@ -123,6 +160,7 @@ export async function saveWord(word: Word) {
         : {}),
       updatedAt: now(),
     });
+    await recordPackUnlocks(packIds);
   });
 }
 export async function setFamiliarity(ids: string[], familiarity: Word['familiarity']) {
@@ -134,56 +172,63 @@ export async function deleteWord(id: string) {
   await deleteWords([id]);
 }
 export async function archiveWords(ids: string[], archived = true) {
-  await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
+  await db.transaction('rw', db.tables, async () => {
+    const packIds = [
+      ...new Set((await db.words.bulkGet(ids)).flatMap((word) => word?.packIds ?? [])),
+    ];
+    await recordPackUnlocks(packIds);
+    await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
+    await recordPackUnlocks(packIds);
+  });
 }
 export async function deleteWords(ids: string[]) {
-  await db.transaction(
-    'rw',
-    [db.words, db.sessions, db.examples, db.packLearning, db.undoCheckpoints],
-    async () => {
-      const deleted = new Set((await db.words.bulkGet(ids)).flatMap((w) => (w ? [w.id] : [])));
-      if (!deleted.size) return;
-      await db.undoCheckpoints.clear();
-      for (const example of await db.examples.toArray()) {
-        if (example.targetVocabularyId && deleted.has(example.targetVocabularyId)) {
-          await db.examples.delete(example.id);
-        } else if (example.vocabularyIds.some((id) => deleted.has(id))) {
-          const vocabularyIds = example.vocabularyIds.filter((id) => !deleted.has(id));
-          if (!vocabularyIds.length) await db.examples.delete(example.id);
-          else await db.examples.update(example.id, { vocabularyIds });
-        }
+  await db.transaction('rw', db.tables, async () => {
+    const removedWords = (await db.words.bulkGet(ids)).flatMap((word) => (word ? [word] : []));
+    const deleted = new Set(removedWords.map((word) => word.id));
+    if (!deleted.size) return;
+    const packIds = [...new Set(removedWords.flatMap((word) => word.packIds))];
+    await recordPackUnlocks(packIds);
+    await db.undoCheckpoints.clear();
+    for (const example of await db.examples.toArray()) {
+      if (example.targetVocabularyId && deleted.has(example.targetVocabularyId)) {
+        await db.examples.delete(example.id);
+      } else if (example.vocabularyIds.some((id) => deleted.has(id))) {
+        const vocabularyIds = example.vocabularyIds.filter((id) => !deleted.has(id));
+        if (!vocabularyIds.length) await db.examples.delete(example.id);
+        else await db.examples.update(example.id, { vocabularyIds });
       }
-      for (const session of await db.sessions.toArray()) {
-        const historicalIds = session.questions.flatMap((q) => [
-          ...q.targets.map((w) => w.id),
-          ...q.choices.map((c) => c.id),
-          ...(q.example?.vocabularyIds ?? []),
-        ]);
-        const removed = [...new Set(historicalIds.filter((id) => deleted.has(id)))];
-        const affected = removed.length || session.config.wordIds?.some((id) => deleted.has(id));
-        if (!affected) continue;
-        await db.sessions.update(session.id, {
-          deletedVocabularyIds: [...new Set([...(session.deletedVocabularyIds ?? []), ...removed])],
-          ...(session.status === 'active'
-            ? {
-                status: 'abandoned' as const,
-                endedAt: now(),
-                revision: (session.revision ?? 0) + 1,
-              }
-            : {}),
+    }
+    for (const session of await db.sessions.toArray()) {
+      const historicalIds = session.questions.flatMap((q) => [
+        ...q.targets.map((w) => w.id),
+        ...q.choices.map((c) => c.id),
+        ...(q.example?.vocabularyIds ?? []),
+      ]);
+      const removed = [...new Set(historicalIds.filter((id) => deleted.has(id)))];
+      const affected = removed.length || session.config.wordIds?.some((id) => deleted.has(id));
+      if (!affected) continue;
+      await db.sessions.update(session.id, {
+        deletedVocabularyIds: [...new Set([...(session.deletedVocabularyIds ?? []), ...removed])],
+        ...(session.status === 'active'
+          ? {
+              status: 'abandoned' as const,
+              endedAt: now(),
+              revision: (session.revision ?? 0) + 1,
+            }
+          : {}),
+      });
+    }
+    // Attempts and immutable question/example snapshots remain historical evidence.
+    for (const learning of await db.packLearning.toArray()) {
+      const removed = learning.groups.flatMap((g) => g.wordIds).filter((id) => deleted.has(id));
+      if (removed.length)
+        await db.packLearning.update(learning.packId, {
+          deletedVocabularyIds: [...new Set([...learning.deletedVocabularyIds, ...removed])],
         });
-      }
-      // Attempts and immutable question/example snapshots remain historical evidence.
-      for (const learning of await db.packLearning.toArray()) {
-        const removed = learning.groups.flatMap((g) => g.wordIds).filter((id) => deleted.has(id));
-        if (removed.length)
-          await db.packLearning.update(learning.packId, {
-            deletedVocabularyIds: [...new Set([...learning.deletedVocabularyIds, ...removed])],
-          });
-      }
-      await db.words.bulkDelete([...deleted]);
-    },
-  );
+    }
+    await db.words.bulkDelete([...deleted]);
+    await recordPackUnlocks(packIds);
+  });
 }
 export async function deletePack(id: string) {
   await db.transaction(

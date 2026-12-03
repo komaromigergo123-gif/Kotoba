@@ -1,6 +1,6 @@
 # Kotoba setup
 
-Apply the [v0.11.0 migration](#upgrading-to-v0110) before deploying the Study time synchronization client. Local-only installations update in place.
+Apply the [v0.12.0 migration](#upgrading-to-v0120) before deploying the current synchronization client. Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 
@@ -58,7 +58,7 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 - Independent offline library changes produce a conflict. Time from each device combines by stable record ID. Both conflicting library snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library and retains recorded Study time from both versions. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
 - Sync requires Web Locks (current Chrome/Safari). It runs while the application is open, not as guaranteed iOS/Android background work. Network or expired-login failures retain local changes. An offline device remains usable with its connected local library; reauthenticate online if required.
 - Logout requires synchronized data and confirmation, then clears the connected local library, device handles, recovery copies and audio cache. A library not yet connected remains local. Account switching never silently uploads a previous library. Download backups before clearing browser storage.
-- Full backups validate formats 1–11 and write format 11. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
+- Full backups validate formats 1–12 and write format 12. Device handles, credentials, audio files, sync transport state and local browser voice IDs are excluded. Mobile browsers without directory access retain manual JSON downloads/restores.
 - The client caps compact snapshots at 48 MiB; PostgreSQL caps expanded JSON at 64 MiB. Oversized data fails visibly without replacing local data. Existing full-backup imports cap files at 50 MiB. A synthetic complete 5,000-word/50,000-attempt snapshot measured 46,388,457 bytes; content length varies. Supabase's 1,000-row default response cap does not truncate the single private snapshot row. Actual project API/time/egress limits must be checked after configuration; no live-capacity claim is made.
 - Neural audio is generated on demand, cached on this device (10,000 recordings / 500 MiB LRU), then played from cache offline. Authored primary readings are spoken for isolated words; sentences remain intact. No pitch-accent guarantee is made. Autoplay can be blocked by mobile browser policy; tap the speaker. Local fallback uses only available local Japanese voices.
 - Apply application updates from **Settings → Application → Apply available update**. Submitted progress and pending synchronization stay in IndexedDB. Finish any unsubmitted answer before accepting a reload.
@@ -110,3 +110,9 @@ Local-only installations can skip Supabase. IndexedDB opens at version 11 withou
 4. Resume learning and synchronize as usual. Study time begins with v0.11.0. Older backups still restore all learning evidence they contain.
 
 Local-only use requires the app update. Dexie creates its Study time table at database version 12. The backup download and optional account sync include timing records. Existing Azure speech configuration carries forward.
+
+## Upgrading to v0.12.0
+
+Apply `supabase/migrations/20261203185000_progressive_learning_v0120.sql` before promoting the application to `main`. Verify that authenticated users can execute `public.save_learning_snapshot_v12(bigint,jsonb)`, that anonymous users cannot, and that authenticated users still lack direct update privileges on `learning_snapshots`.
+
+The first format-12 write uses a full snapshot. Accounts continue to support format-11 writers until that write. After it, clients must update to v0.12.0 to synchronize. Backups from earlier versions remain restorable. The application upgrades existing IndexedDB libraries to version 13 on open.

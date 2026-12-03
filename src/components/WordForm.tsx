@@ -1,3 +1,5 @@
+import { TagEditor } from '../vocabulary/TagEditor';
+import { listTags } from '../vocabulary/tags';
 import { WordExamples } from './WordExamples';
 import { useState } from 'react';
 import { useApp } from '../app/context';
@@ -20,7 +22,8 @@ export function WordForm({
   save?: (word: Word, original?: Word) => Promise<unknown>;
 }) {
   const [word] = useState(initialWord);
-  const { packs, run } = useApp();
+  const { packs, words, settings, run } = useApp();
+  const [tags, setTags] = useState(word?.tags ?? []);
   const [selected, setSelected] = useState(word?.packIds ?? []);
   const [error, setError] = useState('');
   const [definitions, setDefinitions] = useState(word?.meanings.join('\n') ?? '');
@@ -72,14 +75,9 @@ export function WordForm({
               meanings: current,
               meaningDetails,
               acceptedJapanese: lines(get('variants')),
-              partOfSpeech: get('pos'),
-              jlpt: get('jlpt'),
               notes: get('notes'),
               source: get('source'),
-              tags: get('tags')
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean),
+              tags,
               packIds: selected,
               createdAt: word?.createdAt ?? t,
               updatedAt: t,
@@ -112,6 +110,11 @@ export function WordForm({
             onChange={(event) => setDefinitions(event.target.value)}
           />
         </Field>
+        <TagEditor
+          value={tags}
+          onChange={setTags}
+          options={listTags(words, settings.vocabularyTags).map(({ name }) => name)}
+        />
         {meaningEditor.length > 0 && (
           <fieldset className="full stack">
             <legend>Accepted English alternatives</legend>
@@ -133,24 +136,6 @@ export function WordForm({
         </Field>
         <Field label="Alternate readings · one per line">
           <textarea name="readings" defaultValue={word?.readings.join('\n')} />
-        </Field>
-        <Field label="Part of speech">
-          <input
-            name="pos"
-            defaultValue={word?.partOfSpeech}
-            placeholder="noun, verb, adjective…"
-          />
-        </Field>
-        <Field label="JLPT level">
-          <select name="jlpt" defaultValue={word?.jlpt}>
-            <option value="">Unspecified</option>
-            {['N5', 'N4', 'N3', 'N2', 'N1'].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Tags · comma separated">
-          <input name="tags" defaultValue={word?.tags.join(', ')} />
         </Field>
         <Field label="Source">
           <input name="source" defaultValue={word?.source} />

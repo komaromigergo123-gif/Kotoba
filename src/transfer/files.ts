@@ -1,8 +1,10 @@
+import { uniqueTags } from '../domain/tags';
+import { cleanCheckpoint, cleanCorrection, cleanSession } from '../domain/legacyVocabulary';
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { withBackupLock } from '../backup/lock';
 import { studyTimeSchema } from '../study/ledger';
-import { canUndo } from '../practice/undo';
+import { canUndo, undoGuard } from '../practice/undo';
 import Papa from 'papaparse';
 import { timed } from '../app/startup';
 import { z } from 'zod';
@@ -31,8 +33,6 @@ export const columns = [
   'reading',
   'meanings',
   'accepted_japanese',
-  'part_of_speech',
-  'jlpt',
   'tags',
   'packs',
   'notes',
@@ -89,8 +89,6 @@ const same = (a: Word, b: Word) =>
     a.meanings,
     a.meaningDetails,
     a.acceptedJapanese,
-    a.partOfSpeech,
-    a.jlpt,
     a.tags,
     a.packIds,
     a.notes,
@@ -103,8 +101,6 @@ const same = (a: Word, b: Word) =>
     b.meanings,
     b.meaningDetails,
     b.acceptedJapanese,
-    b.partOfSpeech,
-    b.jlpt,
     b.tags,
     b.packIds,
     b.notes,
@@ -142,11 +138,9 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
             ? z.array(meaningDetailSchema).parse(JSON.parse(r.meaning_details))
             : old?.meaningDetails,
           acceptedJapanese: list(r.accepted_japanese ?? ''),
-          partOfSpeech: r.part_of_speech ?? '',
-          jlpt: r.jlpt ?? '',
           notes: r.notes ?? '',
           source: r.source ?? '',
-          tags: list(r.tags ?? ''),
+          tags: uniqueTags(list(r.tags ?? '')),
           packIds: packNames.map((n) => packs.find((p) => p.name === n)?.id ?? `pending:${n}`),
           createdAt: old?.createdAt ?? t,
           updatedAt: t,
@@ -386,8 +380,6 @@ function toRows(words: Word[], packs: { id: string; name: string }[]): Row[] {
     meanings: JSON.stringify(w.meanings),
     meaning_details: w.meaningDetails ? JSON.stringify(w.meaningDetails) : '',
     accepted_japanese: JSON.stringify(w.acceptedJapanese),
-    part_of_speech: w.partOfSpeech,
-    jlpt: w.jlpt,
     tags: JSON.stringify(w.tags),
     packs: JSON.stringify(
       w.packIds.map((id) => packs.find((p) => p.id === id)?.name).filter(Boolean),
@@ -462,8 +454,6 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
     meanings: 'Required JSON array: ["to eat","eat"]',
     accepted_japanese: 'JSON array of explicitly accepted variants: []',
     readings: 'JSON array of alternate kana readings: []',
-    part_of_speech: 'Optional: noun, verb, adjective, etc.',
-    jlpt: 'Optional N1, N2, N3, N4, or N5',
     tags: 'JSON array: ["everyday"]',
     packs: 'JSON array of pack names: ["Everyday"]',
     notes: 'Optional plain text',
@@ -500,6 +490,7 @@ export const backupSchema = z.object({
     z.literal(9),
     z.literal(10),
     z.literal(11),
+    z.literal(12),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -520,13 +511,13 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 11 as const,
+      version: 12 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
       folders: await db.folders.toArray(),
       examples: await db.examples.toArray(),
-      sessions: await db.sessions.toArray(),
+      sessions: (await db.sessions.toArray()).map(cleanSession),
       attempts: await db.attempts.toArray(),
       settings: (await db.settings.toArray()).map((s) => ({
         ...s,
@@ -540,14 +531,21 @@ export async function createBackup(): Promise<Backup> {
             (await canUndo(checkpoint)) ? checkpoint : undefined,
           ),
         )
-      ).flatMap((checkpoint) => (checkpoint ? [checkpoint] : [])),
-      corrections: await db.corrections.toArray(),
+      ).flatMap((checkpoint) => (checkpoint ? [cleanCheckpoint(checkpoint)] : [])),
+      corrections: (await db.corrections.toArray()).map(cleanCorrection),
       studyTime: await db.studyTime.toArray(),
     })),
   );
 }
 export function validateBackup(input: unknown) {
   const b = backupSchema.parse(input);
+  if (b.version < 12 && b.undoCheckpoints.length) {
+    const old = input as Backup;
+    const previous = undoGuard(old.words, old.packs, old.examples);
+    const current = undoGuard(b.words, b.packs, b.examples);
+    for (const checkpoint of b.undoCheckpoints)
+      if (checkpoint.guard === previous) checkpoint.guard = current;
+  }
   b.sessions = reconcileHistoricalReviews(b.sessions, b.packLearning);
   for (const key of [
     'words',

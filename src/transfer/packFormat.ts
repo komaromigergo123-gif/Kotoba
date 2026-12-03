@@ -1,3 +1,4 @@
+import { uniqueTags } from '../domain/tags';
 import { z } from 'zod';
 import { db } from '../db/database';
 import { meaningAnswers, meaningsOf, translationKey } from '../domain/meanings';
@@ -61,14 +62,25 @@ const meaning = z.strictObject({
   acceptedAnswers: answers.optional(),
   examples: z.array(packExampleSchema).optional(),
 });
-export const packEntrySchema = z.strictObject({
+const activePackEntrySchema = z.strictObject({
   japanese: text,
   reading: text,
   readings: answers.optional(),
   acceptedJapanese: answers.optional(),
+  tags: answers.optional(),
   meanings: z.array(meaning).min(1),
   examples: z.array(packExampleSchema).optional(),
 });
+export const packEntrySchema = z.preprocess((value) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const {
+    jlpt: _level,
+    partOfSpeech: _pos,
+    part_of_speech: _column,
+    ...entry
+  } = value as Record<string, unknown>;
+  return entry;
+}, activePackEntrySchema);
 export const packEnvelopeSchema = z.strictObject({
   format: z.literal('kotoba-pack'),
   version: z.literal(1),
@@ -122,6 +134,7 @@ export function toPackEntry(word: Word, examples: Example[]): PackEntry {
     reading: word.reading,
     readings: word.readings,
     acceptedJapanese: word.acceptedJapanese,
+    ...(word.tags.length ? { tags: word.tags } : {}),
     meanings: senses.map((sense) => ({
       meaning: sense.meaning,
       acceptedAnswers: sense.acceptedAnswers,
@@ -177,6 +190,7 @@ export function combinePackEntries(entries: PackEntry[]) {
       acceptedJapanese: [
         ...new Set([...(previous?.acceptedJapanese ?? []), ...(entry.acceptedJapanese ?? [])]),
       ],
+      tags: uniqueTags([...(previous?.tags ?? []), ...(entry.tags ?? [])]),
       examples: uniqueExamples([...(previous?.examples ?? []), ...(entry.examples ?? [])]),
       meanings: [...meanings.values()],
     });

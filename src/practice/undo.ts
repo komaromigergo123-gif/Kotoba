@@ -1,29 +1,35 @@
+import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
-import { now, type Session } from '../domain/models';
+import { discardLegacyWordFields, ignoreLegacyWordFields } from '../domain/legacyVocabulary';
+import { now, type Session, type Word, type Pack, type Example } from '../domain/models';
 import type { UndoCheckpoint } from './undoModels';
 
 export const undoScope = (s: Session) => (s.guided ? `guided:${s.guided.packId}` : 'practice');
 export const undoAllowed = (s: Session) =>
   (!s.config.mode || s.config.mode === 'practice') && !s.config.guidedCheck;
-const stable = (value: unknown): string | undefined =>
-  JSON.stringify(value, (_key, entry: unknown) =>
-    entry && typeof entry === 'object' && !Array.isArray(entry)
-      ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => a.localeCompare(b)))
-      : entry,
-  );
-const equal = (a: unknown, b: unknown) => stable(a) === stable(b);
+const stable = (value: unknown, clean = false): string | undefined =>
+  JSON.stringify(value, (_key, entry: unknown) => {
+    const item = clean ? ignoreLegacyWordFields(entry) : entry;
+    return item && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item;
+  });
+const equal = (a: unknown, b: unknown) => stable(a, true) === stable(b, true);
 const learningState = (learning?: UndoCheckpoint['learning']) =>
   learning && {
     ...learning,
     groups: learning.groups.map((g) => ({ ...g, revealedWordId: undefined })),
   };
 // Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
-export async function undoGuard() {
+export async function readUndoGuard() {
   const [words, packs, examples] = await Promise.all([
     db.words.toArray(),
     db.packs.toArray(),
     db.examples.toArray(),
   ]);
+  return undoGuard(words, packs, examples);
+}
+export function undoGuard(words: Word[], packs: Pack[], examples: Example[]) {
   const source = stable([
     words,
     packs.map(({ lastLearningAt: _activity, ...pack }) => pack),
@@ -47,7 +53,7 @@ export async function checkpointAnswer(s: Session, attemptId: string) {
     session: s,
     attemptId,
     learning: s.guided ? await db.packLearning.get(s.guided.packId) : undefined,
-    guard: await undoGuard(),
+    guard: await readUndoGuard(),
     createdSessions: [],
   };
   await db.undoCheckpoints.put(checkpoint);
@@ -73,7 +79,7 @@ export async function sealLearning(packId: string, before: unknown) {
   await db.undoCheckpoints.update(scope, { expectedLearning: learning, createdSessions });
 }
 export async function canUndo(c: UndoCheckpoint) {
-  if (c.guard !== (await undoGuard())) return false;
+  if (c.guard !== (await readUndoGuard())) return false;
   if (
     c.session &&
     (!undoAllowed(c.session) || !equal(await db.sessions.get(c.session.id), c.expectedSession))
@@ -135,8 +141,11 @@ export async function undoAnswer(scope: string) {
       const restored = { ...c.session, revision: (c.expectedSession?.revision ?? 0) + 1 };
       await db.sessions.put(restored);
     }
-    if (c.learning) await db.packLearning.put(c.learning);
-    if (c.word) await db.words.put(c.word);
+    if (c.learning) {
+      const current = await db.packLearning.get(c.learning.packId);
+      await db.packLearning.put(retainGroupUnlocks(c.learning, current));
+    }
+    if (c.word) await db.words.put(discardLegacyWordFields(c.word));
     await db.sessions.bulkDelete(c.createdSessions.map((s) => s.id));
     await db.undoCheckpoints.delete(scope);
     return true;

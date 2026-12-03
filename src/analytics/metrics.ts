@@ -84,7 +84,7 @@ export function dimension(a: Attempt): Skill {
 }
 export function groupAttempts(
   attempts: Attempt[],
-  key: 'vocabularyId' | 'sessionId' = 'vocabularyId',
+  key: 'vocabularyId' | 'sessionId' | 'exercise' = 'vocabularyId',
 ) {
   const groups = new Map<string, Attempt[]>();
   for (const a of attempts) {

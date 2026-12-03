@@ -8,6 +8,7 @@ import {
   cloneElement,
   isValidElement,
   useId,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type ReactElement,
@@ -59,6 +60,7 @@ export function Dialog({
   className?: string;
   trigger?: ReactElement;
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
@@ -67,6 +69,16 @@ export function Dialog({
         <DialogPrimitive.Content
           className={cn('dialog-content', className)}
           aria-describedby={undefined}
+          onOpenAutoFocus={() => {
+            opener.current =
+              document.activeElement instanceof HTMLElement ? document.activeElement : null;
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!trigger && opener.current?.isConnected && opener.current !== document.body) {
+              event.preventDefault();
+              opener.current.focus();
+            }
+          }}
         >
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
@@ -117,10 +129,16 @@ export function ActionDialog({
   const [open, setOpen] = useState(false);
   return (
     <div className={cn('dialog-action', className)}>
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-        {label}
-      </Button>
-      <Dialog open={open} onOpenChange={setOpen} title={title}>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={title}
+        trigger={
+          <Button type="button" variant="secondary">
+            {label}
+          </Button>
+        }
+      >
         {open && (
           <div className="stack action-dialog-content">
             {typeof children === 'function' ? children() : children}

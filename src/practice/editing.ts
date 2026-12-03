@@ -1,3 +1,5 @@
+import { availablePackExamples, recordPackUnlocks } from '../guided/progression';
+import { introducedIds } from '../guided/policy';
 import { db } from '../db/database';
 import { japanese, now, type Question, type Word } from '../domain/models';
 import { registry, replacementExercise, seeded } from './exercises';
@@ -23,14 +25,21 @@ export async function refreshFutureQuestions() {
     );
     for (const s of sessions) {
       if (protectedAnswers(s.config) || s.officialExam || s.config.mode === 'exam') continue;
+      const packId =
+        s.guided?.packId ?? (s.config.introducedOnly ? s.config.packIds[0] : undefined);
+      const members = packId ? words.filter((word) => word.packIds.includes(packId)) : words;
+      const introduced = packId ? introducedIds(await db.packLearning.get(packId)) : undefined;
       const pool = s.guided
         ? words.filter((w) =>
             s.questions.some(
               (q) => q.targets.some((t) => t.id === w.id) || q.choices.some((c) => c.id === w.id),
             ),
           )
-        : words;
-      const tileWords = s.guided ? pool : eligibleTileWords(pool, practiced);
+        : introduced
+          ? members.filter((word) => introduced.has(word.id))
+          : words;
+      const available = packId ? availablePackExamples(examples, members, pool) : examples;
+      const tileWords = packId ? pool : eligibleTileWords(pool, practiced);
       const questions = s.questions.flatMap((q, i) => {
         if (
           i < s.index ||
@@ -42,8 +51,9 @@ export async function refreshFutureQuestions() {
         )
           return [q];
         const target = byId.get(q.targets[0].id);
+        if (introduced && !introduced.has(q.targets[0].id)) return [];
         if (!target) return [];
-        const authored = examples.filter((e) => e.vocabularyIds.includes(target.id));
+        const authored = available.filter((e) => e.vocabularyIds.includes(target.id));
         // Matching must preserve its planned target identities/count and unambiguous round.
         if (q.exercise === 'matching') {
           const targets = q.targets.flatMap((w) => byId.get(w.id) ?? []);
@@ -126,6 +136,8 @@ export async function savePracticeWord(word: Word, original?: Word) {
     if (!current) throw new Error('This vocabulary entry was removed.');
     if (original && original.updatedAt !== current.updatedAt)
       throw new Error('This word changed elsewhere. Close and reopen the editor before saving.');
+    const packIds = [...new Set([...current.packIds, ...word.packIds])];
+    await recordPackUnlocks(packIds);
     await db.words.put({
       ...word,
       familiarity: current.familiarity,
@@ -133,6 +145,7 @@ export async function savePracticeWord(word: Word, original?: Word) {
       difficultyRecovery: current.difficultyRecovery,
       updatedAt: now(),
     });
+    await recordPackUnlocks(packIds);
     await refreshFutureQuestions();
   });
 }

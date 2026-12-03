@@ -1,53 +1,45 @@
+import { continuePack } from '../guided/continuePack';
+import { packProgression, preparationPercent } from '../guided/progression';
+import { ActivityCard } from '../components/LearningSummary';
+import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
+import { quickPractice } from '../practice/quickPractice';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
-import { introducedIds } from '../guided/policy';
 import { useShortcuts } from '../practice/shortcuts';
-import {
-  examResult,
-  packExamUnlocked,
-  packPracticeConfig,
-  packPreparation,
-  preparationConfig,
-  WORD_BUILDING_EXAM,
-} from '../progression/policy';
+import { examResult, packPreparation, WORD_BUILDING_EXAM } from '../progression/policy';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useEffect, useState, useMemo } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { Play, RotateCcw } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field, Empty, ActionDialog } from '../components/ui';
+import { Button, Empty, ActionDialog } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
-import { currentExercises, exercises, registry } from '../practice/exercises';
+import { registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize, outcomeLabel } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
 import { AssessmentComparison } from '../components/AssessmentComparison';
-import { assessmentPreset } from '../practice/assessmentPolicy';
 export function PracticePage() {
   const { sessions, settings, packs, attempts, words, examples, run } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
-  const [config, setConfig] = useState<Config>(() =>
-    currentExercises(
-      params.get('pack')
-        ? {
-            ...settings.config,
-            packIds: [params.get('pack')!],
-            wordIds: undefined,
-            weakSkill: undefined,
-          }
-        : settings.config,
-    ),
+  const initialPack = params.get('pack') ?? undefined;
+  const requestedSetup = params.get('activity');
+  const [setup, setSetup] = useState<Setup | undefined>(() =>
+    requestedSetup && Object.hasOwn(setupTitles, requestedSetup)
+      ? (requestedSetup as Setup)
+      : initialPack
+        ? 'custom'
+        : undefined,
   );
-  const [activity, setActivity] = useState('mixed');
   const [busy, setBusy] = useState(false);
   const requestedId = params.get('session');
   // Navigation can precede the app-wide session subscription's next update.
@@ -66,6 +58,11 @@ export function PracticePage() {
       ? interrupted
       : undefined);
   const [error, setError] = useState('');
+  const sessionPackId = session && packSessionId(session);
+  const journey = useLiveQuery(
+    () => (sessionPackId ? db.packLearning.get(sessionPackId) : undefined),
+    [sessionPackId],
+  );
   const activeId = session?.status === 'active' && !session.guided ? session.id : undefined;
   useEffect(() => {
     if (!activeId) return;
@@ -75,11 +72,11 @@ export function PracticePage() {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [activeId]);
-  async function launch(next = config, savePreferences = false) {
+  async function launch(next: Config) {
     setBusy(true);
     setError('');
     try {
-      const s = await startSession(next, savePreferences);
+      const s = await startSession(next);
       navigate(sessionHref(s));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start session');
@@ -101,35 +98,21 @@ export function PracticePage() {
     const preparation = packPractice
       ? packPreparation(members, attempts, examples, session.id)
       : undefined;
-    const difficultConfig: Config = pack
-      ? packPracticeConfig(settings.config, pack.id, true)
-      : {
-          ...settings.config,
-          packIds: session.config.packIds,
-          wordIds: session.config.wordIds,
-          mode: 'practice',
-          selection: 'weak',
-          weakSkill: undefined,
-          preferredExercises: undefined,
-          preferredRecallDirections: undefined,
-          unlimited: false,
-        };
-    const next =
-      pack && (session.config.preparation || session.config.packActivity === 'practice')
-        ? packExamUnlocked(pack.id, members, attempts, sessions, true, preparation?.ready ?? 0)
-          ? packPracticeConfig(settings.config, pack.id, false)
-          : preparationConfig(settings.config, pack.id, members, attempts, examples)
-        : session.config;
+    const stage = pack && packProgression(pack.id, members, journey, sessions, attempts, examples);
+    const difficultConfig: Config = {
+      ...quickPractice(settings.config),
+      packIds: pack ? [pack.id] : session.config.packIds,
+      wordIds: pack ? undefined : session.config.wordIds,
+      packActivity: pack ? 'difficult' : undefined,
+      introducedOnly: !!pack || undefined,
+      mode: 'practice',
+      selection: 'weak',
+      unlimited: false,
+    };
     const back = pack ? `/packs/${pack.id}` : packId ? '/packs' : '/practice';
-    async function restart(config: Config, exam?: Session['officialExam']) {
-      if (pack && !exam) {
-        const introduced = introducedIds(await db.packLearning.get(pack.id));
-        if (members.some((word) => !introduced.has(word.id))) {
-          navigate(back);
-          return;
-        }
-      }
-      navigate(sessionHref(await startSession(config, false, exam)));
+    async function restart() {
+      if (pack) navigate(await continuePack(pack.id));
+      else navigate(sessionHref(await startSession(session!.config)));
     }
     return (
       <Results
@@ -141,12 +124,20 @@ export function PracticePage() {
         canRestart={
           !interrupted &&
           (!packId || !!pack) &&
-          (next.selection !== 'weak' || selectPool(words, attempts, next).length > 0)
+          stage?.next !== 'empty' &&
+          (pack ||
+            session.config.selection !== 'weak' ||
+            selectPool(words, attempts, session.config).length > 0)
+            ? true
+            : false
         }
-        onNew={() => run(() => restart(next, session.officialExam))}
+        continuation={stage?.action}
+        onNew={() => run(restart)}
         onDifficult={
-          !interrupted && (!packId || pack) && selectPool(words, attempts, difficultConfig).length
-            ? () => run(() => restart(difficultConfig))
+          !interrupted &&
+          (!packId || (pack && !stage?.pending.length)) &&
+          selectPool(words, attempts, difficultConfig).length
+            ? () => run(async () => navigate(sessionHref(await startSession(difficultConfig))))
             : undefined
         }
       />
@@ -154,102 +145,94 @@ export function PracticePage() {
   }
   if (location.pathname.startsWith('/packs/'))
     return <Navigate to={location.pathname.replace(/\/session$/, '')} replace />;
+  const quick = quickPractice(settings.config);
+  const scope = quick.packIds.length
+    ? packs
+        .filter((pack) => quick.packIds.includes(pack.id))
+        .map(({ name }) => name)
+        .join(', ') || 'Unavailable packs'
+    : 'All vocabulary';
+  const exerciseDescription =
+    quick.exercises.length === 1 ? registry[quick.exercises[0]].name : 'Mixed exercises';
+  const activeWords = words.filter((word) => !word.archived);
+  function open(activity?: Setup) {
+    setError('');
+    setSetup(activity);
+  }
   return (
-    <>
+    <div className="dashboard stack">
       <div className="page-heading">
         <h1>Practice</h1>
       </div>
-      <div className="practice-config">
-        <section className="panel config-options">
-          <Field label="Activity">
-            <select value={activity} onChange={(e) => setActivity(e.target.value)}>
-              <option value="mixed">Mixed practice</option>
-              <option value="difficult">Difficult words</option>
-              <option value="exam">Exam</option>
-              <option value="specific">Specific exercise</option>
-            </select>
-          </Field>
-          <fieldset>
-            <legend>Vocabulary packs</legend>
-            <p className="muted">Leave all unchecked to use your whole collection.</p>
-            {packs.map((p) => (
-              <label className="check-line" key={p.id}>
-                <input
-                  type="checkbox"
-                  checked={config.packIds.includes(p.id)}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      packIds: e.target.checked
-                        ? [...config.packIds, p.id]
-                        : config.packIds.filter((id) => id !== p.id),
-                    })
-                  }
-                />
-                {p.name}
-              </label>
-            ))}
-          </fieldset>
-          {activity === 'specific' && (
-            <Field label="Exercise">
-              <select
-                value={config.exercises[0]}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    exercises: [e.target.value as Config['exercises'][number]],
-                  })
-                }
-              >
-                {exercises
-                  .filter((e) => e.id !== 'introduction')
-                  .map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.name}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-          )}
-          {interrupted && (
-            <Link to={sessionHref(interrupted)}>
+      <section className="learning-hero stack">
+        <h2>Quick practice</h2>
+        <p>
+          {' '}
+          {exerciseDescription} · {scope} ·{' '}
+          {quick.unlimited ? 'Unlimited' : `${quick.count} questions`}
+        </p>
+        <div className="inline">
+          {interrupted ? (
+            <Link className="btn btn-primary" to={sessionHref(interrupted)}>
               {packSessionId(interrupted) ? 'Resume interrupted pack' : 'Resume practice'}
             </Link>
+          ) : (
+            <Button
+              disabled={busy || !selectPool(words, attempts, quick).length}
+              onClick={() => void launch(quick)}
+            >
+              <Play size={17} /> Start practice
+            </Button>
           )}
-          {error && <p role="alert">{error}</p>}
-          <Button
-            disabled={busy || !!interrupted}
-            onClick={() =>
-              run(() =>
-                launch(
-                  activity === 'exam'
-                    ? { ...assessmentPreset(config, 'balanced'), count: 20, wordIds: undefined }
-                    : {
-                        ...config,
-                        mode: 'practice',
-                        count: settings.config.count,
-                        unlimited: false,
-                        wordIds: undefined,
-                        weakSkill: undefined,
-                        preferredExercises: undefined,
-                        retrieval: 'typed',
-                        selection: activity === 'difficult' ? 'weak' : 'mixed',
-                        adaptive: activity !== 'specific',
-                        exercises:
-                          activity === 'specific'
-                            ? [config.exercises[0]]
-                            : ['ja-en-type', 'word-building', 'ja-en-choice', 'reading'],
-                      },
-                ),
-              )
-            }
-          >
-            <Play size={17} />
-            {busy ? 'Preparing…' : 'Start'}
+          <Button variant="ghost" onClick={() => open('preferences')}>
+            <Settings2 size={17} /> Preferences
           </Button>
-        </section>
-      </div>
-    </>
+        </div>
+        {!setup && error && <p role="alert">{error}</p>}
+      </section>
+      <section className="stack">
+        <h2>Activities</h2>
+        <div className="activity-grid">
+          {(
+            [
+              ['difficult', Target, 'Practice words that need more work'],
+              ['custom', Settings2, 'Choose vocabulary and exercises'],
+              ['exam', ClipboardCheck, 'Check your recall'],
+              ['review', BookOpen, 'Review meanings and mark familiarity'],
+            ] as const
+          ).map(([id, Icon, description]) => (
+            <ActivityCard
+              key={id}
+              title={setupTitles[id]}
+              summary={description}
+              icon={<Icon size={20} />}
+            >
+              <Button variant="secondary" disabled={!activeWords.length} onClick={() => open(id)}>
+                {id === 'review' ? 'Choose words' : 'Set up'}
+              </Button>
+            </ActivityCard>
+          ))}
+        </div>
+      </section>
+      {setup && (
+        <PracticeSetup
+          key={setup}
+          activity={setup}
+          initialPack={setup === 'preferences' ? undefined : initialPack}
+          interrupted={!!interrupted}
+          busy={busy}
+          error={error}
+          onClose={() => open()}
+          onLaunch={(config) => void launch(config)}
+          onSave={(config) =>
+            void run(async () => {
+              await db.settings.update('user', { config });
+              open();
+            })
+          }
+        />
+      )}
+    </div>
   );
 }
 function Results({
@@ -258,6 +241,7 @@ function Results({
   preparation,
   back,
   canRestart,
+  continuation,
   onNew,
   onDifficult,
 }: {
@@ -266,6 +250,7 @@ function Results({
   preparation?: ReturnType<typeof packPreparation>;
   back: string;
   canRestart: boolean;
+  continuation?: string;
   onNew: () => Promise<unknown>;
   onDifficult?: () => Promise<unknown>;
 }) {
@@ -339,7 +324,7 @@ function Results({
           {preparation !== undefined && (
             <div>
               <span>Exam preparation</span>
-              <strong>{Math.round(preparation.percent)}%</strong>
+              <strong>{preparationPercent(preparation.percent)}</strong>
             </div>
           )}
           <div>
@@ -351,7 +336,7 @@ function Results({
       <div className="results-actions">
         <Button disabled={!canRestart || busy} onClick={() => void start(onNew)}>
           <RotateCcw size={16} />
-          {exam ? 'Retake exam' : 'New session'}{' '}
+          {continuation ?? (exam ? 'Retake exam' : 'New session')}{' '}
           <ShortcutKey action="repeat" active={canRestart && !busy} />
         </Button>
         <Button

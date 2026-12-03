@@ -1,3 +1,5 @@
+import { retainGroupUnlocks } from '../guided/models';
+import type { PackLearning } from '../guided/models';
 import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
 import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
@@ -33,12 +35,23 @@ async function apply(
   expectedLibrary: string,
   state: SyncState,
   remoteStudyTime: StudyTime[] = [],
+  remoteProgress: PackLearning[] = [],
 ) {
   const b = checkedSnapshot(snapshot);
   await db.transaction('rw', db.tables, async () => {
     const local = await createBackup();
     if (content(local, false) !== expectedLibrary)
       throw new Error('Local data changed during synchronization. Retrying safely.');
+    const localProgress = new Map(
+      local.packLearning.map((learning) => [learning.packId, learning]),
+    );
+    const otherProgress = new Map(remoteProgress.map((learning) => [learning.packId, learning]));
+    b.packLearning = b.packLearning.map((learning) =>
+      retainGroupUnlocks(
+        retainGroupUnlocks(learning, localProgress.get(learning.packId)),
+        otherProgress.get(learning.packId),
+      ),
+    );
     b.studyTime = mergeStudyTime(mergeStudyTime(b.studyTime, local.studyTime), remoteStudyTime);
     if (content(b, false) === expectedLibrary) {
       const previous = new Map(local.studyTime.map((row) => [row.id, row.durationMs]));
@@ -173,6 +186,7 @@ export class SyncEngine {
               lastSuccess: new Date().toISOString(),
             },
             remote.snapshot.studyTime,
+            remote.snapshot.packLearning,
           );
           return;
         }
@@ -218,6 +232,7 @@ export class SyncEngine {
           lastSuccess: new Date().toISOString(),
         },
         remote.snapshot.studyTime,
+        remote.snapshot.packLearning,
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {

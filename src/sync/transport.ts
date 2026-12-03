@@ -49,14 +49,16 @@ export const createTransport = (expectedOwner: string): Transport => ({
     if (!cloud) throw new Error('Supabase is not configured.');
     await checkOwner(expectedOwner);
     const payload =
-      pulled?.revision === revision ? snapshotDelta(pulled.snapshot, snapshot) : snapshot;
-    const { data, error } = await cloud.rpc('save_learning_snapshot_v11', {
+      pulled?.revision === revision && pulled.snapshot?.version === snapshot.version
+        ? snapshotDelta(pulled.snapshot, snapshot)
+        : snapshot;
+    const { data, error } = await cloud.rpc('save_learning_snapshot_v12', {
       expected_revision: revision,
       payload,
     });
     if (error?.code === 'PGRST202' || error?.code === '42883')
       throw new Error(
-        'Apply the Kotoba v0.11.0 Supabase migration before syncing. Local data is preserved.',
+        'Apply the Kotoba v0.12.0 Supabase migration before syncing. Local data is preserved.',
       );
     if (error) throw remoteError(error, 'upload');
     pulled = { revision: Number(data), snapshot };

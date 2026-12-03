@@ -1,8 +1,10 @@
+import { availablePackExamples, canIntroduceNext, recordGroupUnlock } from './progression';
+import { packPreparation } from '../progression/policy';
 import { currentGroup, recoverLearning } from './lifecycle';
 import { touchPackActivity } from './activity';
 import { reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
-import { undoGuard, sealLearning } from '../practice/undo';
+import { readUndoGuard, sealLearning } from '../practice/undo';
 import { now, uid, type Attempt, type Session, type Word } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
 import { missedPractice, generateQuestions } from '../practice/engine';
@@ -85,11 +87,32 @@ export async function startLearning(packId: string, next = false) {
       await db.packLearning.put(learning);
       return;
     }
-    if (last && (last.phase !== 'complete' || !next)) return;
+    if (
+      last &&
+      (!next ||
+        (await db.sessions.where('status').equals('active').toArray()).some(
+          (session) => session.config.preparation && session.config.packIds[0] === packId,
+        ))
+    )
+      return;
     const attempts = await db.attempts.toArray();
-    const completed = completedIds(learning, attempts);
+    const introduced = introducedIds(learning);
+    if (last) {
+      const examples = await db.examples.toArray();
+      const allowed = words.filter((word) => introduced.has(word.id));
+      if (
+        !canIntroduceNext(
+          last,
+          packPreparation(words, attempts, examples),
+          allowed,
+          availablePackExamples(examples, words, allowed),
+        )
+      )
+        return;
+      last.nextGroupUnlocked = true;
+    }
     const assigned = new Set(learning.groups.flatMap((g) => g.wordIds));
-    const pending = words.filter((w) => !completed.has(w.id));
+    const pending = words.filter((w) => !introduced.has(w.id));
     // Unfinished groups are resumed above before assigning any new membership.
     const candidates = [
       ...pending.filter((w) => !assigned.has(w.id)),
@@ -168,7 +191,7 @@ export async function rateIntroduction(
       expectedLearning: learning,
       word,
       expectedWord: await db.words.get(wordId),
-      guard: await undoGuard(),
+      guard: await readUndoGuard(),
       createdSessions: [],
     });
   });
@@ -225,8 +248,10 @@ async function sync(learning: PackLearning, words: Word[]) {
     active = undefined;
   }
   if (group.phase === 'complete') {
-    const completed = completedIds(learning, await db.attempts.toArray());
+    const attempts = await db.attempts.toArray();
+    const completed = completedIds(learning, attempts);
     if (words.every((w) => completed.has(w.id))) learning.completedCollection = true;
+    await recordGroupUnlock(learning, words, await db.examples.toArray(), attempts);
     await db.packLearning.put(learning);
     return;
   }
@@ -245,7 +270,12 @@ async function sync(learning: PackLearning, words: Word[]) {
     group.phase = 'practice';
   }
   const attempts = await db.attempts.toArray();
-  const examples = await db.examples.toArray();
+  const allExamples = await db.examples.toArray();
+  const examples = availablePackExamples(
+    allExamples,
+    words,
+    words.filter((word) => allowed.has(word.id)),
+  );
   const previous = words.filter((w) => allowed.has(w.id) && !group.wordIds.includes(w.id));
   for (const phase of ['practice', 'check'] as const) {
     if (group.phase !== phase) continue;
@@ -298,6 +328,7 @@ async function sync(learning: PackLearning, words: Word[]) {
   const completed = completedIds(learning, attempts);
   if (group.phase === 'complete' && words.every((w) => completed.has(w.id)))
     learning.completedCollection = true;
+  await recordGroupUnlock(learning, words, allExamples, attempts);
   await db.packLearning.put(learning);
 }
 export async function syncLearning(packId: string) {
