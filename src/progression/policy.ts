@@ -140,7 +140,7 @@ export function preparationConfig(
   return {
     ...packPracticeConfig(base, packId, false),
     wordIds: targets.map(({ word }) => word.id),
-    count: Math.max(2, targets.length + 1),
+    count: 10,
     unlimited: false,
     adaptive: true,
     preparation: true,
@@ -195,7 +195,21 @@ export function packContents(words: Word[]) {
       ]),
   );
 }
-export const WORD_BUILDING_EXAM = 'word-building-v1';
+export const OFFICIAL_EXAM_MIX = [
+  ['ja-en-type', 50],
+  ['word-building', 20],
+  ['reading', 15],
+  ['context-meaning', 10],
+  ['sentence-completion', 5],
+] as const;
+
+// The saved, ordered exercise policy identifies this format even when quotas need redistribution.
+export function currentOfficialExam(session: Session) {
+  return (
+    !!session.officialExam &&
+    session.config.exercises.join() === OFFICIAL_EXAM_MIX.map(([exercise]) => exercise).join()
+  );
+}
 
 export function finalExamConfig(base: Config, packId: string, words: Word[]): Config {
   return {
@@ -205,7 +219,8 @@ export function finalExamConfig(base: Config, packId: string, words: Word[]): Co
     packIds: [packId],
     wordIds: words.map((w) => w.id),
     count: words.length,
-    exercises: ['ja-en-type', 'word-building'],
+    exercises: OFFICIAL_EXAM_MIX.map(([exercise]) => exercise),
+    contextualVariant: 'translation',
     retrieval: 'typed',
     preferredExercises: undefined,
     weakSkill: undefined,

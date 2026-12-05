@@ -23,3 +23,6 @@ export function assessmentPreset(config: Config, focus: string, selfAssessed = f
     feedbackMode: 'deferred',
   };
 }
+
+export const deferredExam = (config: Config) =>
+  (config.mode === 'exam' || config.mode === 'assessment') && config.feedbackMode === 'deferred';

@@ -364,11 +364,13 @@ describe('session engine', () => {
       const word = s.questions[0].targets[0];
       const answer = 'unlisted wording';
       const rejected = await submitAnswer(s.id, word.id, answer, { hint: false, durationMs: 1 });
+      const submitted = await db.sessions.get(s.id);
       await acceptManually(s.id);
       await acceptManually(s.id, answer);
-      expect((await db.sessions.get(s.id))?.feedback).toEqual(rejected);
+      expect(await db.sessions.get(s.id)).toEqual(submitted);
       expect((await db.words.get(word.id))?.meanings).toEqual(word.meanings);
-      expect((await db.attempts.toArray())[0].result).toBe('incorrect');
+      expect(await db.attempts.toArray()).toEqual([rejected]);
+      expect(rejected?.result).toBe('incorrect');
     },
   );
   it('keeps unpracticed separate from weak selection and excludes archives', () => {

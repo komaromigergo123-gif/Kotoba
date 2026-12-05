@@ -1,3 +1,4 @@
+import { officialExamStatus } from '../progression/examHistory';
 import { ChevronRight, Play } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -122,9 +123,7 @@ export function LearningOverviewPage() {
               <strong>
                 {exams.history[0].result.score.toFixed(1)}% · {exams.history[0].result.grade}
               </strong>
-              <span className="muted">
-                {exams.history[0].result.complete ? 'Completed' : 'Incomplete'}
-              </span>
+              <span className="muted">{officialExamStatus(exams.history[0].result)}</span>
             </div>
           )}
         </section>

@@ -402,7 +402,7 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
 });
 
 test('protected assessment skips without revealing an answer', async ({ page }) => {
-  const q = await seed(page, 'ja-en-type', true);
+  await seed(page, 'ja-en-type', true);
   const input = page.getByLabel('Your answer');
   await input.focus();
   await page.keyboard.type('partial');
@@ -411,8 +411,13 @@ test('protected assessment skips without revealing an answer', async ({ page }) 
   await expect(page.locator('.feedback, .question-area rt')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
-  await expect(page.locator('.feedback-saved')).toBeVisible();
-  await expect(page.locator('.feedback')).not.toContainText(q.expected[0]);
+  await expect(page.getByRole('button', { name: 'Finish exam', exact: true })).toBeVisible();
+  await expect(input).toHaveValue('');
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await expect(page.locator('.exam-metrics').getByText('Skipped')).toBeVisible();
 });
 test('native IME Enter commits composition before submitting', async ({ page }) => {
   const q = await seed(page, 'reading');

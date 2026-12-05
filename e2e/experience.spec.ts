@@ -276,7 +276,7 @@ test('deferred matching and reading assessment protect answers and do not alter 
       await expect(page.getByRole('button', { name: /Show reading|Reveal answer/ })).toHaveCount(0);
     }
   }
-  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
   await setup(page, 'Kanji reading', 2);
   await page.getByRole('button', { name: 'Recall assessment preset' }).click();
@@ -292,12 +292,9 @@ test('deferred matching and reading assessment protect answers and do not alter 
   const assessment = await current(page);
   await page.getByLabel('Your answer').fill(assessment.questions[0].expected[0]);
   await page.getByLabel('Your answer').press('Enter');
-  await expect(page.locator('.feedback-saved')).toBeVisible();
-  await expect(page.locator('.feedback')).not.toContainText(
-    assessment.questions[0].targets[0].reading,
-  );
-  await page.waitForTimeout(1200); // Correct deferred answer must not trigger the configured timer.
-  expect((await current(page)).index).toBe(0);
+  await expect.poll(async () => (await current(page)).index).toBe(1);
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  await expect(page.getByLabel('Your answer')).toHaveValue('');
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
 });
 

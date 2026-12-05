@@ -196,42 +196,43 @@ test('library filters, full-filter selection and familiarization keep objective 
   expect((await rows<Settings>(page, 'settings'))[0]).toEqual(settings);
 });
 
-test('distinct deferred assessments resume and offer matched-word comparisons', async ({
-  page,
-}) => {
+test('distinct deferred assessments resume, retake and retain both results', async ({ page }) => {
+  await page.goto('/practice?activity=exam');
+  const dialog = page.getByRole('dialog');
+  for (const name of [
+    'Word building',
+    'Kanji reading',
+    'Meaning in context',
+    'Sentence completion',
+  ])
+    await dialog.getByLabel(name, { exact: true }).uncheck();
+  await dialog.getByLabel('Question count').fill('50');
+  await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await expect(page.getByLabel('Your answer')).toBeVisible();
   for (let run = 0; run < 2; run++) {
-    await setup(page);
-    await page.getByLabel('Knowledge assessment focus', { exact: true }).selectOption('meaning');
-    await page.getByLabel('Question count').fill('50');
-    await expect(page.getByText(/7 eligible for these exercises/)).toBeVisible();
-    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-    let number = 0;
-    while (true) {
-      const s = await active(page);
-      if (!s) break;
-      const q = s.questions[s.index];
-      expect(number++).toBeLessThan(8);
+    const session = (await active(page))!;
+    for (const [index, q] of session.questions.entries()) {
       await page.getByLabel('Your answer').fill(run ? q.expected[0] : 'synthetic wrong response');
       await page.getByLabel('Your answer').press('Enter');
-      await expect(page.locator('.feedback-saved')).toBeVisible();
-      await expect(page.locator('.feedback')).not.toContainText(q.expected[0]);
-      if (number === 1) {
+      await expect.poll(async () => (await active(page))?.index ?? -1).not.toBe(index);
+      await expect(page.locator('.feedback')).toHaveCount(0);
+      if (index === 0) {
         await page.reload();
-        await expect(page.locator('.feedback-saved')).toBeVisible();
+        await expect(page.getByLabel('Your answer')).toHaveValue('');
       }
-      await page.getByRole('button', { name: 'Continue', exact: true }).click();
-      await expect.poll(async () => (await active(page))?.index ?? -1).not.toBe(s.index);
     }
-    await expect(page.getByRole('heading', { name: 'Assessment evidence' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Exam results' })).toBeVisible();
+    await expect(page.locator('.exam-score-line')).toContainText(run ? '100.0%' : '0.0%');
+    if (!run) {
+      await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
+      await expect(page.getByLabel('Your answer')).toBeVisible();
+    }
   }
-  const candidates = (await rows<Session>(page, 'sessions'))
-    .filter((s) => s.config.mode === 'assessment')
-    .sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  const candidates = (await rows<Session>(page, 'sessions')).filter(
+    (s) => s.config.mode === 'assessment',
+  );
   expect(candidates).toHaveLength(2);
   expect(candidates.every((s) => new Set(s.questions.map((q) => q.targets[0].id)).size === 7)).toBe(
     true,
   );
-  await page.getByLabel('Compare assessment').selectOption(candidates[0].id);
-  await expect(page.getByText(/7 matched word\/skill prompts/)).toBeVisible();
-  await expect(page.getByText(/7 newly correct/)).toBeVisible();
 });

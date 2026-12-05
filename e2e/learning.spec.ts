@@ -1,4 +1,5 @@
 ﻿import { test, expect, type Page } from './fixtures';
+import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
   return page.evaluate(
@@ -105,13 +106,37 @@ test('sentence editor previews authored questions, saves and practices contextua
 test('knowledge assessment defers feedback, samples distinct words and retains scoring', async ({
   page,
 }) => {
-  await contextContent(page);
-  await page.goto('/practice');
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  await page.getByRole('button', { name: 'Recall assessment preset' }).click();
-  await page.getByLabel('Question count', { exact: true }).fill('10');
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.goto('/');
+  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  await page.evaluate(
+    (words) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const database = open.result;
+          const tx = database.transaction('words', 'readwrite');
+          for (const word of words) tx.objectStore('words').put(word);
+          tx.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    starterWords().slice(0, 3),
+  );
+  await page.goto('/practice?activity=exam');
+  const dialog = page.getByRole('dialog');
+  for (const name of [
+    'Word building',
+    'Kanji reading',
+    'Meaning in context',
+    'Sentence completion',
+  ])
+    await dialog.getByLabel(name, { exact: true }).uncheck();
+  await dialog.getByLabel('Question count', { exact: true }).fill('10');
+  await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await expect(page.getByLabel('Your answer')).toBeVisible();
   const s = await savedSession(page);
   expect(s.questions).toHaveLength(3);
   expect(new Set(s.questions.map((q) => q.targets[0].id)).size).toBe(3);
@@ -119,18 +144,14 @@ test('knowledge assessment defers feedback, samples distinct words and retains s
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   for (let i = 0; i < 3; i++) {
     await page.getByLabel('Your answer').fill('deliberately wrong test answer');
-    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-    await expect(page.locator('.feedback')).toHaveText(
-      /Answer saved. Feedback will appear in your results/,
-    );
-    await expect(page.locator('.feedback-incorrect')).toHaveCount(0);
-    await page.keyboard.press('Enter');
-    if (i < 2) await expect(page.locator('.feedback')).toHaveCount(0);
+    await page
+      .getByRole('button', { name: i === 2 ? 'Finish exam' : 'Continue', exact: true })
+      .click();
+    await expect(page.locator('.feedback')).toHaveCount(0);
   }
-  await expect(page.getByText('0 correct · 3 incorrect · 0 unanswered')).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Practice difficult words', exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Exam completed' })).toBeVisible();
+  await expect(page.locator('.exam-metrics')).toContainText('Incorrect3');
+  await expect(page.getByRole('button', { name: 'Practice mistakes', exact: true })).toBeEnabled();
 });
 test('quick practice introduces words, respects preferences and can finish immediately', async ({
   page,

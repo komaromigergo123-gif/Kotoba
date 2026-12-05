@@ -1,11 +1,12 @@
 import { starterWords } from '../src/domain/starter';
 import { characters } from '../src/domain/characters';
-import { packContents } from '../src/progression/policy';
+import { currentOfficialExam, finalExamConfig, packContents } from '../src/progression/policy';
 import { packExercises } from '../src/progression/skills';
 import { test, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
+import { generateQuestions } from '../src/practice/engine';
 import { registry, seeded } from '../src/practice/exercises';
-import { defaultConfig, type Session, type Word } from '../src/domain/models';
+import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
 
 async function seedPack(page: Page, fixture: ReturnType<typeof refinementFixture>) {
   await page.goto('/');
@@ -17,12 +18,30 @@ async function seedPack(page: Page, fixture: ReturnType<typeof refinementFixture
         open.onsuccess = () => {
           const db = open.result;
           const tx = db.transaction(
-            ['words', 'packs', 'sessions', 'attempts', 'settings', 'packLearning'],
+            [
+              'words',
+              'packs',
+              'sessions',
+              'attempts',
+              'settings',
+              'packLearning',
+              'examples',
+              'studyTime',
+            ],
             'readwrite',
           );
-          for (const name of ['words', 'packs', 'sessions', 'attempts'] as const)
+          for (const name of ['words', 'packs', 'sessions', 'attempts', 'examples'] as const)
             for (const row of f[name]) tx.objectStore(name).put(row);
           tx.objectStore('settings').put(f.settings);
+          if (f.sessions.some((s) => s.id === 'failed-final-exam'))
+            tx.objectStore('studyTime').put({
+              id: '2a204396-5902-47c6-9add-330a75356c5a',
+              day: '2026-01-01',
+              exercise: 'ja-en-type',
+              packId: f.packs[0].id,
+              sessionId: 'failed-final-exam',
+              durationMs: 762_000,
+            });
           tx.objectStore('packLearning').put({
             version: 1,
             preferences: {
@@ -78,7 +97,7 @@ async function rows<T>(page: Page, table: string) {
 
 test('official exam resumes, scores incomplete work, and preserves pack preparation', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   const fixture = refinementFixture();
   const original = fixture.words[0];
@@ -150,7 +169,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const exam = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
-  expect(exam.officialExam?.configuration).toBe('word-building-v1');
+  expect(currentOfficialExam(exam)).toBe(true);
   expect(exam.questions.some((q) => q.exercise === 'word-building')).toBe(true);
   expect(new Set(exam.questions.flatMap((q) => q.targets.map((word) => word.id)))).toEqual(
     new Set(fixture.words.map((word) => word.id)),
@@ -162,9 +181,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Resume exam' }).click();
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByText('Incomplete submission', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exam unfinished', exact: true })).toBeVisible();
   await expect(
-    page.getByText(`0 correct · 0 incorrect · ${count} unanswered`, { exact: true }),
+    page.locator('.exam-metrics').getByText('Unanswered', { exact: true }),
   ).toBeVisible();
   await page.goto('/packs/folders');
   await page
@@ -175,7 +194,8 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const retake = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
-  for (const q of retake.questions) {
+  let capturedConstruction = false;
+  for (const [index, q] of retake.questions.entries()) {
     await expect(page.locator('.feedback-saved')).toBeHidden();
     if (q.exercise === 'word-building') {
       await expect(page.getByLabel('Your answer')).toHaveCount(0);
@@ -194,12 +214,49 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
       await expect(page.getByLabel('Your answer')).toHaveValue('');
       await page.getByLabel('Your answer').fill(q.expected[0]);
     }
-    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-    await expect(page.locator('.feedback-saved')).toBeVisible();
+    const submit = page.getByRole('button', {
+      name: index === retake.questions.length - 1 ? 'Finish exam' : 'Continue',
+      exact: true,
+    });
+    if (index === 0) {
+      await page.setViewportSize({ width: 1440, height: 1000 });
+      await expect(submit.locator('kbd')).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('exam-submit-desktop.png') });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(submit.locator('kbd')).toBeHidden();
+      await page.screenshot({ path: testInfo.outputPath('exam-submit-mobile.png') });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+    if (q.exercise === 'word-building' && !capturedConstruction) {
+      capturedConstruction = true;
+      await page.screenshot({ path: testInfo.outputPath('exam-construction-desktop.png') });
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(submit.locator('kbd')).toBeHidden();
+      await page.screenshot({ path: testInfo.outputPath('exam-construction-mobile.png') });
+      await page.setViewportSize({ width: 1440, height: 1000 });
+    }
+    await submit.click();
+    await expect(page.locator('.feedback')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Accept manually', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await expect
+      .poll(async () =>
+        (await rows<Session>(page, 'sessions')).find((session) => session.id === retake.id)
+          ?.status === 'completed'
+          ? retake.questions.length
+          : (await rows<Session>(page, 'sessions')).find((session) => session.id === retake.id)
+              ?.index,
+      )
+      .toBe(index + 1);
   }
-  await expect(page.getByText('Pack learned for these contents', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exam passed', exact: true })).toBeVisible();
+  await expect(page.getByText('Pack learned', { exact: true })).toBeVisible();
+  await expect(page.locator('.exam-summary')).toContainText('Grade S');
+  await expect(page.locator('.exam-summary')).toContainText('100.0%');
+  await expect(page.getByRole('button', { name: 'Practice mistakes' })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('exam-passed-desktop.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath('exam-passed-mobile.png'), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/packs/folders');
   await page
     .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
@@ -224,6 +281,234 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   );
 });
 
+test('exam results show performance, snapshot answers and targeted practice on desktop and phones', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const fixture = refinementFixture();
+  const members = fixture.words.filter(
+    (word) => !word.archived && word.packIds.includes(fixture.packs[0].id),
+  );
+  const pack = fixture.packs[0];
+  const config = finalExamConfig(fixture.settings.config, pack.id, members);
+  const questions = generateQuestions(members, config, 32, undefined, {
+    officialExam: true,
+    examples: fixture.examples,
+  });
+  const session: Session = {
+    id: 'failed-final-exam',
+    seed: 32,
+    config,
+    questions,
+    index: questions.length - 1,
+    status: 'completed',
+    officialExam: { packId: pack.id, contents: packContents(members) },
+    startedAt: members[0].createdAt,
+    endedAt: members[0].createdAt,
+    hintedQuestionIds: [],
+    resolved: [],
+    planned: questions.length,
+  };
+  const incorrect = new Set([
+    questions.find((q) => q.exercise === 'ja-en-type')!.id,
+    questions.find((q) => q.exercise === 'context-meaning' || q.exercise === 'sentence-completion')!
+      .id,
+  ]);
+  fixture.sessions = [session, ...fixture.sessions];
+  fixture.attempts = [
+    ...fixture.attempts,
+    ...questions.map((q): Attempt => ({
+      id: `attempt-${q.id}`,
+      questionId: q.id,
+      sessionId: session.id,
+      vocabularyId: q.targets[0].id,
+      exercise: q.exercise,
+      variant: q.exercise,
+      skill: q.skill,
+      prompt: q.prompt,
+      expected: q.expected,
+      answer: incorrect.has(q.id) ? 'my wrong answer' : q.expected[0],
+      result: incorrect.has(q.id) ? 'incorrect' : 'correct',
+      phase: 'initial',
+      hint: false,
+      reveal: false,
+      durationMs: 2000,
+      timestamp: session.startedAt,
+    })),
+  ];
+  await seedPack(page, fixture);
+  const href = `/packs/${pack.id}/session?session=${session.id}`;
+  await page.goto(href);
+  await expect(page.getByRole('heading', { name: 'Exam not passed', exact: true })).toBeVisible();
+  await expect(page.locator('.exam-metrics')).toContainText('12m 42s');
+  await expect(page.locator('.exam-metrics')).toContainText(String(members.length));
+  await expect(page.getByRole('heading', { name: 'Performance by exercise' })).toBeVisible();
+  await expect(page.locator('.exam-review article')).toHaveCount(2);
+  await expect(page.locator('.exam-review')).toContainText('my wrong answer');
+  await expect(page.getByText('Pack learned', { exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('exam-failed-desktop.png'), fullPage: true });
+  await page.getByRole('button', { name: 'View all answers' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByRole('dialog').locator('article')).toHaveCount(members.length);
+  await expect(page.getByRole('dialog')).toContainText(/correct/i);
+  await page.screenshot({ path: testInfo.outputPath('exam-answers-desktop.png') });
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  await page.screenshot({ path: testInfo.outputPath('exam-failed-mobile.png'), fullPage: true });
+  await page.getByRole('button', { name: 'View all answers' }).click();
+  await page.screenshot({ path: testInfo.outputPath('exam-answers-mobile.png') });
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Practice mistakes' }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
+  const practice = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
+  expect(practice.config).toMatchObject({
+    mode: 'practice',
+    packActivity: 'practice',
+    packIds: [pack.id],
+  });
+  expect(practice.questions.map((q) => [q.targets[0].id, q.exercise]).sort()).toEqual(
+    questions
+      .filter((q) => incorrect.has(q.id))
+      .map((q) => [q.targets[0].id, q.exercise])
+      .sort(),
+  );
+  await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeVisible();
+  expect(
+    (await rows<Attempt>(page, 'attempts')).filter((attempt) => attempt.sessionId === session.id),
+  ).toHaveLength(questions.length);
+});
+test('protected custom exams resume older feedback and advance choice, skip, and matching once', async ({
+  page,
+}) => {
+  const fixture = refinementFixture();
+  const words = fixture.words.filter((word) => !word.archived);
+  const config = {
+    ...defaultConfig,
+    mode: 'exam' as const,
+    feedbackMode: 'deferred' as const,
+    unlimited: false,
+    exercises: ['ja-en-type', 'ja-en-choice', 'matching'] as Session['config']['exercises'],
+  };
+  const make = (id: Session['config']['exercises'][number], wordIndex: number) => ({
+    ...registry[id].generate(words[wordIndex], words.slice(wordIndex), seeded(24), config, 2),
+    phase: 'initial' as const,
+  });
+  const [first, choice, skip, next, matching] = [
+    make('ja-en-type', 0),
+    make('ja-en-choice', 1),
+    make('ja-en-type', 2),
+    make('ja-en-type', 3),
+    make('matching', 4),
+  ];
+  const session: Session = {
+    id: 'legacy-confirmation',
+    config,
+    seed: 24,
+    startedAt: words[0].createdAt,
+    status: 'active',
+    index: 0,
+    resolved: [first.targets[0].id],
+    hintedQuestionIds: [],
+    questions: [first, choice, skip, next, matching],
+    planned: 4 + matching.targets.length,
+  };
+  const saved: Attempt = {
+    id: 'legacy-submission',
+    questionId: first.id,
+    sessionId: session.id,
+    vocabularyId: first.targets[0].id,
+    exercise: first.exercise,
+    variant: first.exercise,
+    skill: first.skill,
+    prompt: first.prompt,
+    expected: first.expected,
+    answer: first.expected[0],
+    result: 'correct',
+    phase: 'initial',
+    hint: false,
+    reveal: false,
+    durationMs: 1,
+    timestamp: session.startedAt,
+  };
+  session.feedback = saved;
+  const mental = make('mental', 0);
+  const self = {
+    ...session,
+    id: 'self-assessment-history',
+    status: 'completed' as const,
+    feedback: undefined,
+    config: { ...config, mode: 'assessment' as const, assessmentKind: 'self-assessed' as const },
+    questions: [mental],
+    planned: 1,
+  };
+  fixture.settings.shortcuts = { skip: ['Alt+KeyK'] };
+  fixture.sessions = [session, self];
+  fixture.attempts = [
+    saved,
+    {
+      ...saved,
+      id: 'self-rating',
+      sessionId: self.id,
+      questionId: mental.id,
+      exercise: 'mental',
+      variant: 'mental',
+      result: 'self-assessed',
+      assessment: 'knew',
+      prompt: mental.prompt,
+      expected: mental.expected,
+    },
+  ];
+  await seedPack(page, fixture);
+  const href = '/practice?session=legacy-confirmation';
+  await page.goto(href);
+  await expect(page.locator('.answer-options')).toBeVisible();
+  expect(
+    (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === session.id),
+  ).toHaveLength(1);
+  await page
+    .locator('.answer-options')
+    .getByRole('button', { name: choice.targets[0].meanings[0], exact: true })
+    .click();
+  await expect(page.locator('.question-prompt')).toContainText(skip.prompt);
+  await expect(page.getByRole('button', { name: 'Skip', exact: true }).locator('kbd')).toHaveText(
+    'Alt+K',
+  );
+  await page.keyboard.down('Alt');
+  await page.keyboard.down('k');
+  await expect(page.locator('.question-prompt')).toContainText(next.prompt);
+  await page.keyboard.down('k');
+  await page.keyboard.up('k');
+  await page.keyboard.up('Alt');
+  await expect(page.locator('.question-prompt')).toContainText(next.prompt);
+  await page.getByLabel('Your answer').fill(next.expected[0]);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect(page.locator('.matching-board')).toBeVisible();
+  for (const word of matching.targets) {
+    await page
+      .locator('.matching-board')
+      .getByRole('button', { name: word.japanese, exact: true })
+      .click();
+    await page
+      .locator('.matching-board')
+      .getByRole('button', {
+        name: matching.choices.find((c) => c.id !== word.id)!.label,
+        exact: true,
+      })
+      .click();
+    await expect(page.locator('.feedback, .incorrect-choice, .matched')).toHaveCount(0);
+  }
+  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  await expect(page.locator('.exam-metrics').getByText('Skipped', { exact: true })).toBeVisible();
+  expect(
+    (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === session.id),
+  ).toHaveLength(session.planned);
+  await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
+  await page.goto('/practice?session=self-assessment-history');
+  await expect(page.getByRole('heading', { name: 'Exam completed' })).toBeVisible();
+  await expect(page.locator('.exam-score-line, .exam-performance')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Practice mistakes' })).toHaveCount(0);
+});
 test('mobile pack preparation credits manual acceptance, resumes feedback and unlocks the exam', async ({
   page,
 }, info) => {
@@ -538,10 +823,13 @@ test.describe('touch Word building', () => {
     fixture.sessions = [];
     fixture.attempts = [];
     await seedPack(page, fixture);
-    await page.goto('/practice');
-    await page.getByLabel('Activity').selectOption('specific');
-    await page.getByLabel('Exercise').selectOption('word-building');
-    await page.getByRole('button', { name: 'Start', exact: true }).tap();
+    await page.goto('/practice?activity=custom');
+    const setup = page.getByRole('dialog');
+    await setup.getByLabel('Choose exercises adaptively').uncheck();
+    const checked = setup.locator('.setup-exercises input:checked');
+    while (await checked.count()) await checked.first().uncheck();
+    await setup.getByLabel('Word building', { exact: true }).check();
+    await setup.getByRole('button', { name: 'Start practice', exact: true }).tap();
     const tiles = page.locator('.word-building-tiles button');
     const answer = page.locator('.word-building-answer');
     const check = page.getByRole('button', { name: 'Check answer', exact: true });

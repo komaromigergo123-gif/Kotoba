@@ -44,6 +44,11 @@ export function eligibleTileWords(pool: Word[], practiced: Pick<ReadonlySet<stri
   return pool.filter((word) => practiced.has(word.id) || word.familiarity === 'familiar');
 }
 
+// Apply to tiles only. These remain different written answers.
+const horizontalLines = new Set(characters('ーｰ一–—―‐‑-−﹘－⼀'));
+const confusable = (part: string, tiles: Iterable<string>) =>
+  horizontalLines.has(part) && [...tiles].some((tile) => horizontalLines.has(tile));
+
 const learnedCharacterCache = new WeakMap<Word[], string[]>();
 function learnedCharacters(words: Word[]) {
   const cached = learnedCharacterCache.get(words);
@@ -75,7 +80,7 @@ export function wordTiles(expected: string[], learned: Word[], rng: Random, avoi
   const add = (pool: string[], limit = targetCount - tiles.length) => {
     for (const part of shuffle([...new Set(pool)], rng)) {
       if (!limit || tiles.length === targetCount) break;
-      if (seen.has(part) || !japaneseCharacter.test(part)) continue;
+      if (seen.has(part) || !japaneseCharacter.test(part) || confusable(part, seen)) continue;
       if (avoidable.some((answer) => answer.includes(part) && canBuild([...tiles, part], answer))) {
         deferred.add(part);
         continue;
@@ -100,7 +105,10 @@ export function wordTiles(expected: string[], learned: Word[], rng: Random, avoi
   // Keep the board usable even if nearly every suitable distractor forms another answer.
   for (const part of deferred) {
     if (tiles.length === targetCount) break;
-    tiles.push(part);
+    if (!confusable(part, seen)) {
+      seen.add(part);
+      tiles.push(part);
+    }
   }
   const shuffled = shuffle(tiles, rng);
   if (target.length > 1 && target.every((part, i) => shuffled[i] === part)) {

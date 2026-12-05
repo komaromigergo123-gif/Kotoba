@@ -1,4 +1,12 @@
-# Kotoba v0.12.2
+# Kotoba v0.12.3
+
+- Pack preparation aims for ten unfinished requirements and can cover several exercise types for the same word. Matching support keeps its existing five-pair layout.
+- New official exams test every active word once. Questions are planned across five types based on the pack's vocabulary and authored examples.
+- Deferred exams advance on submission or Skip. Use Continue for a typed or constructed answer and Finish exam for the last answer.
+- Exam results show the score, grade, exercise performance and answers. Practice mistakes starts ordinary practice with the missed words and exercises. Previous results remain accessible.
+- New Word building boards avoid lookalike horizontal-line distractors. Update in place with no new database or synchronization migration.
+
+## v0.12.2 — Matching rounds, Undo and kana input
 
 - Matching practice fills five-pair boards when the learning scope has enough distinct pairs. Introduced words can fill empty slots without earning preparation credit or changing accuracy.
 - The configured Undo shortcut activates the enabled Undo button. Ctrl+Z can undo the last answer from a fresh answer field. Once you edit the field, Ctrl+Z keeps its usual text-editing behavior.

@@ -300,13 +300,10 @@ test('deferred assessments cannot play answers through buttons, shortcuts or aut
   await expect(page.locator('.pronunciation-button')).toHaveCount(0);
   await page.keyboard.press('Alt+p');
   await answerWordBuilding(page, s.questions[0]);
-  await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.locator('.feedback')).toContainText('Answer saved');
+  await page.getByRole('button', { name: 'Finish exam', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Exam results' })).toBeVisible();
+  await expect(page.locator('.feedback')).toHaveCount(0);
   await page.keyboard.press('Alt+p');
-  expect((await audioState(page)).spoken).toHaveLength(0);
-  await expect(page.locator('.pronunciation-button')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   expect((await audioState(page)).spoken).toHaveLength(0);
 });
 test('missing and failing speech never prevent practice; settings persist across reload', async ({

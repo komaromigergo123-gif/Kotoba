@@ -396,3 +396,9 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 
 - Passed 344 unit tests with two opt-in skips, TypeScript checking, the production build and Prettier checks on changed TypeScript files. Matching tests cover compatible pair selection, introduced fillers, scored target counts, saved rounds, preparation credit and protected assessment scoring.
 - Passed 11 selected Chromium journeys with silent audio fixtures. Reviewed a five-pair board at 412 × 892 and checked its geometry through selection and Undo. Desktop checks exercised customized Undo, the results screen, retained native text undo and a simulated Z/Y layout. Kana checks covered incremental conversion, insertion at the caret, submission and retained IME protections. No physical-device check or new migration was required for this patch.
+
+## v0.12.3
+
+- Passed 355 maintained unit tests with two opt-in skips, TypeScript checking, the production build and Prettier checks on changed TypeScript files. The deterministic 48-word fixture produced 24 Meaning recall, 10 Word building, 7 Kanji reading, 5 Meaning in context and 2 Sentence completion questions. The same fixture without examples produced 29 Meaning recall, 11 Word building and 8 Kanji reading questions.
+- Verified preparation size and matching support, incompatible or missing exercise content, retake assignments, atomic submission and rollback, earlier saved feedback, and practice built from actual mistakes. Existing backup and synchronization tests ran with the maintained suite. No database or synchronization migration was required.
+- Passed 19 selected headless Chromium journeys with silent audio. Reviewed passed and failed results at 1440 × 1000 and 390 × 844, including study metrics, exercise performance, mistake cards, the full answer dialog and exam submission controls. Phone checks used browser emulation.

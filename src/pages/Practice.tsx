@@ -7,25 +7,23 @@ import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { useShortcuts } from '../practice/shortcuts';
-import { examResult, packPreparation, WORD_BUILDING_EXAM } from '../progression/policy';
-import { VocabularyFeedback } from '../practice/VocabularyFeedback';
+import { packPreparation } from '../progression/policy';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
-import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Empty, ActionDialog } from '../components/ui';
+import { Button } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
-import { percent, summarize, outcomeLabel } from '../analytics/metrics';
+import { percent, summarize } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
-import { AssessmentComparison } from '../components/AssessmentComparison';
+import { ExamResults } from '../practice/ExamResults';
 export function PracticePage() {
   const { sessions, settings, packs, attempts, words, examples, run } = useApp();
   const navigate = useNavigate();
@@ -92,6 +90,9 @@ export function PracticePage() {
 
     const packId = packSessionId(session);
     const pack = packs.find((p) => p.id === packId);
+    if (session.config.mode && session.config.mode !== 'practice')
+      return <ExamResults key={session.id} session={session} blocked={!!interrupted} pack={pack} />;
+
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
     const packPractice =
       members.length && (!session.config.mode || session.config.mode === 'practice');
@@ -261,8 +262,6 @@ function Results({
     [session.id],
   );
   const studyTime = time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded';
-  const exam = session.config.mode && session.config.mode !== 'practice';
-  const result = exam ? examResult(session, attempts) : undefined;
   const [busy, setBusy] = useState(false);
   const start = async (action: () => Promise<unknown>) => {
     if (busy) return;
@@ -279,65 +278,32 @@ function Results({
       <div className="results-heading">
         <h1>Session results</h1>
       </div>
-      {result ? (
-        <section className="panel">
-          <h2>{session.officialExam ? 'Final pack exam' : 'Exam'}</h2>
-          {session.officialExam && session.officialExam.configuration !== WORD_BUILDING_EXAM && (
-            <p className="muted">Earlier exam format</p>
-          )}
-          <strong>
-            {m.objectiveTotal || session.officialExam
-              ? `${result.score.toFixed(1)}% · Grade ${result.grade}`
-              : 'Not assessed'}
-          </strong>
-          {(m.objectiveTotal > 0 || session.officialExam) && (
-            <p>
-              {result.correct} correct · {result.incorrect} incorrect · {result.unanswered}{' '}
-              unanswered
-            </p>
-          )}
-          <p>
-            {!result.complete
-              ? 'Incomplete submission'
-              : session.officialExam && result.score >= 90
-                ? 'Pack learned for these contents'
-                : 'Completed'}
-          </p>
-          <p>
-            <strong>Study time</strong> · {studyTime}
-          </p>
-        </section>
-      ) : (
-        <div className="metrics-grid results-metrics">
-          <div>
-            <span>Accuracy</span>
-            <strong>{m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}</strong>
-          </div>
-          <div>
-            <span>Words practiced</span>
-            <strong>
-              {
-                new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId))
-                  .size
-              }
-            </strong>
-          </div>
-          {preparation !== undefined && (
-            <div>
-              <span>Exam preparation</span>
-              <strong>{preparationPercent(preparation.percent)}</strong>
-              <small className={sessionGain > 0 ? 'result-correct' : undefined}>
-                {sessionGain > 0 ? '+' : ''}
-                {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
-              </small>
-            </div>
-          )}
-          <div>
-            <span>Study time</span>
-            <strong>{studyTime}</strong>
-          </div>
+      <div className="metrics-grid results-metrics">
+        <div>
+          <span>Accuracy</span>
+          <strong>{m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}</strong>
         </div>
-      )}
+        <div>
+          <span>Words practiced</span>
+          <strong>
+            {new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId)).size}
+          </strong>
+        </div>
+        {preparation !== undefined && (
+          <div>
+            <span>Exam preparation</span>
+            <strong>{preparationPercent(preparation.percent)}</strong>
+            <small className={sessionGain > 0 ? 'result-correct' : undefined}>
+              {sessionGain > 0 ? '+' : ''}
+              {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
+            </small>
+          </div>
+        )}
+        <div>
+          <span>Study time</span>
+          <strong>{studyTime}</strong>
+        </div>
+      </div>
       <div className="results-actions">
         <Button
           data-practice-primary
@@ -345,7 +311,7 @@ function Results({
           onClick={() => void start(onNew)}
         >
           <RotateCcw size={16} />
-          {continuation ?? (exam ? 'Retake exam' : 'New session')}{' '}
+          {continuation ?? 'New session'}{' '}
           <ShortcutKey action="repeat" active={canRestart && !busy} />
         </Button>
         <Button
@@ -361,110 +327,6 @@ function Results({
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}
-      {session.config.mode === 'assessment' && (
-        <AssessmentComparison session={session} attempts={attempts} />
-      )}
     </>
-  );
-}
-export function AttemptReview({ attempts }: { attempts: Attempt[] }) {
-  const { sessions } = useApp();
-  const questionSnapshots = useMemo(
-    () => new Map(sessions.flatMap((s) => s.questions.map((q) => [q.id, q] as const))),
-    [sessions],
-  );
-  const [page, setPage] = useState(0);
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(attempts.length / 50) - 1));
-  return attempts.length ? (
-    <div className="table-scroll">
-      <table>
-        <thead>
-          <tr>
-            <th>Outcome & vocabulary</th>
-            <th>Your answer</th>
-            <th>Evidence</th>
-          </tr>
-        </thead>
-        <tbody>
-          {attempts.slice(currentPage * 50, (currentPage + 1) * 50).map((a) => {
-            const snapshot = questionSnapshots.get(a.questionId);
-            const word = snapshot?.targets.find((word) => word.id === a.vocabularyId);
-            return (
-              <tr key={a.id}>
-                <td>
-                  <strong className={`result-${a.assessment ? 'self-assessed' : a.result}`}>
-                    {outcomeLabel(a)}
-                  </strong>
-                  {word ? (
-                    <VocabularyFeedback
-                      word={word}
-                      wordAudio={
-                        <PronunciationButton
-                          text={a.targetReading ?? (word.reading || word.japanese)}
-                          source={{ text: word.japanese, reading: a.targetReading ?? word.reading }}
-                        />
-                      }
-                      example={snapshot?.example}
-                      contextual={[
-                        'context-meaning',
-                        'sentence-completion',
-                        'sentence-choice',
-                      ].includes(a.exercise)}
-                      expected={a.expected}
-                      sentenceAudio={
-                        snapshot?.example && (
-                          <PronunciationButton
-                            text={snapshot.example.japanese}
-                            label="Pronounce sentence"
-                          />
-                        )
-                      }
-                    />
-                  ) : (
-                    <p>{a.expected.join(' / ')}</p>
-                  )}
-                  <ActionDialog title="Question">
-                    <p>{a.prompt}</p>
-                    <p>{registry[a.exercise].name}</p>
-                  </ActionDialog>
-                </td>
-                <td>{a.answer || '\u2014'}</td>
-                <td>
-                  {a.hint && <small>Assisted</small>}
-                  {a.reveal && !a.assessment && a.phase !== 'introduction' && (
-                    <small>Answer revealed</small>
-                  )}
-                  {a.assessment && <small>Mental recall</small>}
-                  {a.readingAssisted && <small>Reading assistance</small>}
-                  {a.audioAssisted && <small>Audio assistance</small>}
-                  {a.contextualVariant && <small>Context: {a.contextualVariant}</small>}
-                  {a.phase === 'followup' && <small>Introduction follow-up</small>}
-                  {a.phase === 'corrective' && <small>Corrective retry</small>}
-                  {a.equivalent && <small>Equivalent · target untested</small>}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {attempts.length > 50 && (
-        <div className="pagination">
-          <Button disabled={!currentPage} onClick={() => setPage(currentPage - 1)}>
-            Previous answers
-          </Button>
-          <span>
-            {currentPage + 1} / {Math.ceil(attempts.length / 50)}
-          </span>
-          <Button
-            disabled={(currentPage + 1) * 50 >= attempts.length}
-            onClick={() => setPage(currentPage + 1)}
-          >
-            Next answers
-          </Button>
-        </div>
-      )}
-    </div>
-  ) : (
-    <Empty title="No answers recorded" />
   );
 }

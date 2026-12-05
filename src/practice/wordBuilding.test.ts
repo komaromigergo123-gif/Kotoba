@@ -73,6 +73,19 @@ describe('character construction', () => {
     expect(() => questionSchema.parse({ ...q, tiles: ['偽'] })).toThrow(/buildable/);
   });
 
+  it('keeps visually confusable line distractors out of new boards without changing accepted answers', () => {
+    const learned = ['一', 'ー', '―', '–', '―-'].map((form) => word(form));
+    const longVowel = generate(word('セーブー', { acceptedJapanese: ['せーぶー'] }), learned);
+    expect(longVowel.tiles?.filter((tile) => tile === 'ー')).toHaveLength(2);
+    expect(longVowel.tiles).not.toEqual(expect.arrayContaining(['一']));
+    expect(longVowel.tiles?.some((tile) => /[-―–]/u.test(tile))).toBe(false);
+    expect(registry['word-building'].evaluate(longVowel, 'セ一ブ一')).toBe(false);
+    expect(registry['word-building'].evaluate(longVowel, 'せーぶー')).toBe(true);
+    const kanji = generate(word('一日'), learned);
+    expect(kanji.tiles).toContain('一');
+    expect(kanji.tiles).not.toContain('ー');
+  });
+
   it('prefers visually related and learned characters and excludes unlearned pool characters', () => {
     const target = word('未');
     const learned = word('鱗');

@@ -430,9 +430,9 @@ test('protected deferred assessments expose no editor, undo, quick capture or an
   await expect(page.locator('.vocabulary-feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Quick add/ })).toHaveCount(0);
   await page.getByLabel('Your answer').fill('wrong');
-  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-  await expect(page.locator('.feedback')).toContainText('Answer saved');
-  await expect(page.locator('.vocabulary-feedback')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Finish exam', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
+  await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit vocabulary' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 });

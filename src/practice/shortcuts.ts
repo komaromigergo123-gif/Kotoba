@@ -56,7 +56,7 @@ function dispatch(e: KeyboardEvent) {
   // The dispatcher handles keyboard submission; the form still handles button and mobile submits.
   if (answer && e.key === 'Enter') e.preventDefault();
   const primary = submitTakesPriority(key);
-  if (e.repeat && primary && element.closest('[data-practice-primary]')) {
+  if (e.repeat && primary && element.closest('[data-practice-primary], .practice-active button')) {
     e.preventDefault();
     return;
   }

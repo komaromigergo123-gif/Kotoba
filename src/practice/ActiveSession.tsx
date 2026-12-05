@@ -33,6 +33,7 @@ import {
   resumeLegacyPractice,
 } from './engine';
 import { automaticReading, canShowReading, readingKey } from './readings';
+import { deferredExam } from './assessmentPolicy';
 import { assessmentLabels } from '../analytics/metrics';
 import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
@@ -46,13 +47,17 @@ export function ActiveSession(props: { session: Session; onPause?: () => void })
   const { session } = props;
   const needsRepair = hasLegacyPracticeQuestions(session);
   const [retry, setRetry] = useState(0);
+  const savedFeedback = deferredExam(session.config) ? session.feedback?.id : undefined;
+  useEffect(() => {
+    if (savedFeedback) void run(() => advance(session.id, savedFeedback));
+  }, [session.id, savedFeedback, retry]);
   useEffect(() => {
     if (needsRepair) void run(() => resumeLegacyPractice(session.id));
   }, [session.id, session.revision, needsRepair, retry]);
-  if (needsRepair)
+  if (needsRepair || savedFeedback)
     return (
       <div className="stack">
-        <p role="status">Updating saved questions…</p>
+        <p role="status">{savedFeedback ? 'Resuming exam…' : 'Updating saved questions…'}</p>
         <Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>
           Retry
         </Button>
@@ -82,10 +87,14 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         },
   );
   const exercise = registry[q.exercise];
-  const [answer, setAnswer] = useState('');
+  const [typed, setTyped] = useState<{ questionId: string; value: string }>();
+  const answer = typed?.questionId === q.id ? typed.value : '';
+  const setAnswer = (value: string) => setTyped({ questionId: q.id, value });
   const [construction, setConstruction] = useState<{ questionId: string; tiles: number[] }>();
   const selectedTiles = construction?.questionId === q.id ? construction.tiles : [];
-  const [left, setLeft] = useState('');
+  const [pair, setPair] = useState<{ questionId: string; id: string }>();
+  const left = pair?.questionId === q.id ? pair.id : '';
+  const setLeft = (id: string) => setPair({ questionId: q.id, id });
   const audio = useSessionAudio(s, left);
   const [busy, setBusy] = useState(false);
   const [lastPair, setMatchFlash] = useState<Attempt>();
@@ -95,8 +104,12 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   const input = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const feedback = s.feedback;
-  const deferred =
-    s.config.mode !== 'practice' && !!s.config.mode && s.config.feedbackMode === 'deferred';
+  const deferred = deferredExam(s.config);
+  const submitLabel = deferred
+    ? s.index + 1 === s.questions.length
+      ? 'Finish exam'
+      : 'Continue'
+    : 'Check answer';
   const assessment = s.config.mode === 'assessment' || s.config.guidedCheck;
   const exam = !!s.config.mode && s.config.mode !== 'practice';
   function matchingStyle(resolved: boolean, result?: string) {
@@ -127,8 +140,15 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
       ? Object.values(s.matchingResults ?? {}).find((a) => a.choiceId === id)?.result
       : s.matchingResults?.[id]?.result;
   const mentalRevealed = !!s.mentalRevealedIds?.includes(q.id);
+  const scoredCount = (question: typeof q) =>
+    question.targets.length -
+    (s.config.preparation ? (question.matchingSupportIds?.length ?? 0) : 0);
+  const planned = s.config.preparation
+    ? s.questions.reduce((n, q) => n + scoredCount(q), 0)
+    : s.planned;
   const completed =
-    s.questions.slice(0, s.index).reduce((n, q) => n + q.targets.length, 0) + s.resolved.length;
+    s.questions.slice(0, s.index).reduce((n, q) => n + scoredCount(q), 0) +
+    s.resolved.filter((id) => !s.config.preparation || !q.matchingSupportIds?.includes(id)).length;
   const target = q.targets[0];
   const productionPrompt =
     q.exercise === 'word-building' ||
@@ -157,9 +177,6 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     }
   }
   useEffect(() => {
-    setAnswer('');
-    setLeft('');
-    setMatchFlash(undefined);
     composing.current = false;
     started.current = performance.now();
     // A new question owns its scroll position. Touch keyboards open on explicit input taps.
@@ -191,26 +208,29 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     input.current?.blur();
     lock.current = true;
     setBusy(true);
-    await audio.settled();
-    const saved = await run(() =>
-      submitAnswer(s.id, id, value, {
-        hint: false, // The engine preserves assistance recorded before v0.6.2.
-        audioAssisted: audio.wasAssisted(id),
-        durationMs: performance.now() - started.current,
-        result,
-        assessment: selfAssessment,
-        known,
-        questionId: q.id,
-        revision: s.revision ?? 0,
-      }),
-    );
-    if (saved && exercise.render === 'matching') {
-      setMatchFlash(saved);
-      setLeft('');
-      started.current = performance.now();
+    try {
+      await audio.settled();
+      const saved = await run(() =>
+        submitAnswer(s.id, id, value, {
+          hint: false, // The engine preserves assistance recorded before v0.6.2.
+          audioAssisted: audio.wasAssisted(id),
+          durationMs: performance.now() - started.current,
+          result,
+          assessment: selfAssessment,
+          known,
+          questionId: q.id,
+          revision: s.revision ?? 0,
+        }),
+      );
+      if (saved && exercise.render === 'matching') {
+        if (!deferred) setMatchFlash(saved);
+        setLeft('');
+        started.current = performance.now();
+      }
+    } finally {
+      setBusy(false);
+      lock.current = false;
     }
-    setBusy(false);
-    lock.current = false;
   }
   async function next() {
     if (lock.current) return;
@@ -436,7 +456,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         <span>
           {s.config.unlimited
             ? `${completed} questions completed`
-            : `${completed} of ${s.planned} questions — ${Math.round((completed / s.planned) * 100)}%`}
+            : `${completed} of ${planned} questions — ${Math.round((completed / planned) * 100)}%`}
         </span>
         {s.config.unlimited && <span>Unlimited</span>}
         {followUps > 0 && (
@@ -446,7 +466,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         )}
       </div>
       <div className="progress-track">
-        <div style={{ width: `${(completed / s.planned) * 100}%` }} />
+        <div style={{ width: `${(completed / planned) * 100}%` }} />
       </div>
       <section className="question-area" data-renderer={exercise.render} key={q.id}>
         <div className="eyebrow">
@@ -539,13 +559,11 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               </div>
             </div>
             <p role="status" className="muted">
-              {deferred
-                ? 'Pairs save automatically. Feedback appears after finishing.'
-                : matchFlash?.result === 'incorrect'
-                  ? exam
-                    ? 'Incorrect pair saved. Continue with another word.'
-                    : 'Incorrect pair. Try another pairing.'
-                  : ''}
+              {!deferred && matchFlash?.result === 'incorrect'
+                ? exam
+                  ? 'Incorrect pair saved. Continue with another word.'
+                  : 'Incorrect pair. Try another pairing.'
+                : ''}
             </p>
           </>
         ) : (
@@ -653,6 +671,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   onRemove={(index) => setTiles(selectedTiles.filter((i) => i !== index))}
                   onClear={() => setTiles([])}
                   onCheck={submitConstruction}
+                  submitLabel={submitLabel}
                 />
               )
             ) : exercise.render === 'choice' ? (
@@ -715,8 +734,12 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                     composing.current = false;
                   }}
                 />
-                <Button type="submit" disabled={busy || !!feedback || !answer.trim()}>
-                  Check answer {shortcut('submit')}
+                <Button
+                  type="submit"
+                  data-practice-primary
+                  disabled={busy || !!feedback || !answer.trim()}
+                >
+                  {submitLabel} {shortcut('submit')}
                 </Button>
               </form>
             )}
@@ -751,106 +774,96 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         )}
         {feedback ? (
           <div
-            className={`feedback feedback-${deferred ? 'saved' : feedback.assessment ? 'self-assessed' : feedback.result}`}
+            className={`feedback feedback-${feedback.assessment ? 'self-assessed' : feedback.result}`}
             role="status"
           >
-            {deferred ? (
-              <p>Answer saved. Feedback will appear in your results.</p>
-            ) : (
-              <div>
-                <strong>
-                  {feedback.equivalent ? (
-                    <>
-                      Valid answer, but this question was testing{' '}
-                      <span className="feedback-target" lang="ja">
-                        {target.japanese}
-                      </span>
-                      . No progress added.
-                    </>
-                  ) : feedback.assessment ? (
-                    assessmentLabels[feedback.assessment]
-                  ) : feedback.known !== undefined ? (
-                    'Word studied'
-                  ) : feedback.result === 'correct' ? (
-                    manuallyAccepted(feedback) ? (
-                      feedback.hint || feedback.readingAssisted || feedback.audioAssisted ? (
-                        'Accepted manually with assistance'
-                      ) : (
-                        'Accepted manually'
-                      )
-                    ) : feedback.readingAssisted ? (
-                      'Correct with reading assistance'
-                    ) : feedback.audioAssisted ? (
-                      'Correct with audio assistance'
+            <div>
+              <strong>
+                {feedback.equivalent ? (
+                  <>
+                    Valid answer, but this question was testing{' '}
+                    <span className="feedback-target" lang="ja">
+                      {target.japanese}
+                    </span>
+                    . No progress added.
+                  </>
+                ) : feedback.assessment ? (
+                  assessmentLabels[feedback.assessment]
+                ) : feedback.known !== undefined ? (
+                  'Word studied'
+                ) : feedback.result === 'correct' ? (
+                  manuallyAccepted(feedback) ? (
+                    feedback.hint || feedback.readingAssisted || feedback.audioAssisted ? (
+                      'Accepted manually with assistance'
                     ) : (
-                      'Correct'
+                      'Accepted manually'
                     )
-                  ) : feedback.result === 'incorrect' ? (
-                    'Incorrect'
-                  ) : feedback.result === 'manual' ? (
-                    'Accepted by you.'
-                  ) : feedback.result === 'skipped' ? (
-                    'Skipped'
+                  ) : feedback.readingAssisted ? (
+                    'Correct with reading assistance'
+                  ) : feedback.audioAssisted ? (
+                    'Correct with audio assistance'
                   ) : (
-                    'Answer revealed.'
-                  )}
-                </strong>
-                <VocabularyFeedback
-                  word={q.targets.find((w) => w.id === feedback.vocabularyId) ?? target}
-                  example={q.example}
-                  otherMeanings={q.otherMeanings}
-                  contextual={[
-                    'context-meaning',
-                    'sentence-completion',
-                    'sentence-choice',
-                  ].includes(q.exercise)}
-                  submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
-                  wordAudio={
-                    q.exercise === 'en-ja-type' ||
-                    q.exercise === 'word-building' ||
-                    (q.exercise === 'mental' && productionPrompt) ||
-                    q.exercise === 'reading' ||
-                    ['sentence-completion', 'sentence-choice', 'context-meaning'].includes(
-                      q.exercise,
-                    )
-                      ? audio.button(
-                          vocabularySpeech(
-                            q.targets.find((w) => w.id === feedback.vocabularyId) ?? target,
-                          ),
-                          feedback.vocabularyId,
-                        )
-                      : undefined
-                  }
-                  expected={feedback.expected}
-                  sentenceAudio={
-                    q.example && audio.button(q.example.japanese, target.id, 'sentence')
-                  }
-                />
-                {canAcceptManually(s) && (
-                  <div className="inline">
-                    <Button variant="ghost" disabled={busy} onClick={() => void accept()}>
-                      Accept manually
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense.`,
-                          )
-                        )
-                          void accept(feedback.answer);
-                      }}
-                    >
-                      {['ja-en-type', 'context-meaning'].includes(q.exercise)
-                        ? 'Accept & save alternative meaning'
-                        : 'Accept & save alternative'}
-                    </Button>
-                  </div>
+                    'Correct'
+                  )
+                ) : feedback.result === 'incorrect' ? (
+                  'Incorrect'
+                ) : feedback.result === 'manual' ? (
+                  'Accepted by you.'
+                ) : feedback.result === 'skipped' ? (
+                  'Skipped'
+                ) : (
+                  'Answer revealed.'
                 )}
-              </div>
-            )}
+              </strong>
+              <VocabularyFeedback
+                word={q.targets.find((w) => w.id === feedback.vocabularyId) ?? target}
+                example={q.example}
+                otherMeanings={q.otherMeanings}
+                contextual={['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
+                  q.exercise,
+                )}
+                submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
+                wordAudio={
+                  q.exercise === 'en-ja-type' ||
+                  q.exercise === 'word-building' ||
+                  (q.exercise === 'mental' && productionPrompt) ||
+                  q.exercise === 'reading' ||
+                  ['sentence-completion', 'sentence-choice', 'context-meaning'].includes(q.exercise)
+                    ? audio.button(
+                        vocabularySpeech(
+                          q.targets.find((w) => w.id === feedback.vocabularyId) ?? target,
+                        ),
+                        feedback.vocabularyId,
+                      )
+                    : undefined
+                }
+                expected={feedback.expected}
+                sentenceAudio={q.example && audio.button(q.example.japanese, target.id, 'sentence')}
+              />
+              {canAcceptManually(s) && (
+                <div className="inline">
+                  <Button variant="ghost" disabled={busy} onClick={() => void accept()}>
+                    Accept manually
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        confirm(
+                          `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense.`,
+                        )
+                      )
+                        void accept(feedback.answer);
+                    }}
+                  >
+                    {['ja-en-type', 'context-meaning'].includes(q.exercise)
+                      ? 'Accept & save alternative meaning'
+                      : 'Accept & save alternative'}
+                  </Button>
+                </div>
+              )}
+            </div>
             {!deferred && !assessment && (
               <PracticeEditor
                 session={s}
@@ -872,8 +885,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               hidden={!assessment && !deferred}
             >
               <SkipForward size={16} />
-              Skip{exercise.render === 'matching' ? ' a pair' : ''}{' '}
-              {shortcut('skip', available && !!nextTarget)}
+              Skip {shortcut('skip', available && !!nextTarget)}
             </Button>
             <Button
               variant="ghost"

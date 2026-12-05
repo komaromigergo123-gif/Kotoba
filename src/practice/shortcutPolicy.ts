@@ -52,7 +52,7 @@ export const actionLabel = (action: string) =>
   ({
     reveal: 'Reveal answer',
     repeat: 'New session',
-    submit: 'Check answer',
+    submit: 'Submit answer',
     removeTile: 'Remove last character',
     next: 'Continue',
     unknown: 'New to me / Did not know',
@@ -115,7 +115,7 @@ export function answerInputBinding(action: string, key: string) {
   const modified = /(?:^|\+)(?:Alt|Ctrl)\+/.test(key);
   return (
     (action === 'submit' && !key.endsWith('Space') && (key.endsWith('Enter') || modified)) ||
-    (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))
+    (modified && ['audio', 'reading', 'reveal', 'undo', 'skip'].includes(action))
   );
 }
 

@@ -13,6 +13,7 @@ export function WordBuilding({
   onRemove,
   onClear,
   onCheck,
+  submitLabel,
 }: {
   tiles: string[];
   selected: number[];
@@ -21,6 +22,7 @@ export function WordBuilding({
   onRemove: (index: number) => void;
   onClear: () => void;
   onCheck: () => void;
+  submitLabel: string;
 }) {
   const answer = useRef<HTMLDivElement>(null);
   const previousCount = useRef(0);
@@ -73,8 +75,13 @@ export function WordBuilding({
         })}
       </div>
       <div className="word-building-actions">
-        <Button type="button" disabled={disabled || !selected.length} onClick={onCheck}>
-          Check answer <ShortcutKey action="submit" active={!disabled && !!selected.length} />
+        <Button
+          type="button"
+          data-practice-primary
+          disabled={disabled || !selected.length}
+          onClick={onCheck}
+        >
+          {submitLabel} <ShortcutKey action="submit" active={!disabled && !!selected.length} />
         </Button>
         <Button
           type="button"

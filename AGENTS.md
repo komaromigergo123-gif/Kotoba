@@ -197,7 +197,15 @@ Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTE
 
 ## v0.12.1 exercise usability and answer acceptance
 
-- Use the Continue bindings when seeing the answer is part of the exercise. Use Check answer for Mental recall and typed submissions, Continue for introduction reveals and feedback, and Reveal answer when giving up.
+- Use the Continue bindings when seeing the answer is part of the exercise. Use Check answer for Mental recall and ordinary typed submissions, Continue for introduction reveals and immediate feedback, and Reveal answer when giving up. Deferred exam submissions use Continue and Finish exam.
 - Pack practice results show the whole-number preparation total and the session’s gain in percentage points with up to two decimals. Derive the gain from the same weighted preparation and the same full active pack.
 - The previous blanket exclusion of manual overrides applies to historical overrides only. New acceptance preserves the automated verdict and receives ordinary practice correctness, preparation and difficulty recovery under existing eligibility rules. Keep manual acceptance out of protected assessments. Saving an alternative is a separate, explicit vocabulary edit. Undo removes the attempt’s credit and keeps any saved alternative and durable group unlock.
 - Keep WanaKana and native IME behavior. Accept both du and dzu for づ, both di and dzi for ぢ, and preserve zu for ず and ji for じ.
+
+## v0.12.3 preparation and exams
+
+- Aim for ten eligible unfinished scored requirements in both progressive group and full-pack preparation. Cover distinct vocabulary first, then select additional unfinished types for the same words. Matching support stays unscored and shares the ten-distinct-word cap. Preserve newest-group priority and the 40% gate on the next continuation.
+- Official pack exams cover every active word once. The eligible mix targets 50% Meaning recall, 20% Word building, 15% Kanji reading, 10% Meaning in context and 5% Sentence completion. Plan the full mix, redistribute unavailable slots, and use only authored content. Preserve earlier formats, interrupted questions, grades, earned access and the 90% learned threshold.
+- Protected deferred exam submissions advance atomically and immediately, including Skip and the last answer. Use Continue and Finish exam for typed or constructed submissions. Preserve immediate ordinary practice feedback and existing custom exam options.
+- Keep visually indistinguishable horizontal-line distractors off new Word building boards. Preserve required multiplicities, accepted alternatives, and saved boards.
+- Exam results prioritize score, grade, status, study metrics, exercise performance, and mistake review. Keep technical assessment terminology internal. Practice mistakes uses incorrect and explicitly skipped answers, current eligible content, and the ordinary practice engine. Keep earlier exam history accessible without equating different formats or pack contents.

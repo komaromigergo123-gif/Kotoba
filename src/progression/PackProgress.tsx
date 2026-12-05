@@ -2,7 +2,9 @@ import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { preparationPercent } from '../guided/progression';
 import type { packPreparation } from './policy';
-import type { packExamHistory } from './examHistory';
+import { officialExamStatus, type packExamHistory } from './examHistory';
+import { Link } from 'react-router-dom';
+import { sessionHref } from '../guided/activity';
 
 export function WordPreparation({
   progress,
@@ -42,17 +44,19 @@ export function ExamHistory({
     <ul className="exam-history">
       {history.map(({ session, result, currentContents, currentFormat }) => (
         <li key={session.id}>
-          <strong>
-            {result.score.toFixed(1)}% <span>Grade {result.grade}</span>
-          </strong>
+          <Link to={sessionHref(session)}>
+            <strong>
+              {result.score.toFixed(1)}% <span>Grade {result.grade}</span>
+            </strong>
+          </Link>
           <div>
             <time dateTime={session.endedAt ?? session.startedAt}>
               {new Date(session.endedAt ?? session.startedAt).toLocaleDateString()}
             </time>
             <small>
               {[
-                result.complete ? 'Completed' : 'Incomplete',
-                !currentContents && 'Previous contents',
+                officialExamStatus(result),
+                !currentContents && 'Pack vocabulary has changed',
                 !currentFormat && 'Earlier exam format',
               ]
                 .filter(Boolean)

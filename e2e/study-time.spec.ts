@@ -2,7 +2,7 @@ import { test, expect, type BrowserContext, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
-import { packContents, WORD_BUILDING_EXAM } from '../src/progression/policy';
+import { packContents } from '../src/progression/policy';
 import { localDay, type StudyTime } from '../src/study/ledger';
 
 type ClockWindow = Window & {
@@ -199,7 +199,7 @@ function finishedExam(id: string, packId: string, words: Word[], complete: boole
     hintedQuestionIds: [],
     planned: words.length,
     status: complete ? 'completed' : 'abandoned',
-    officialExam: { packId, contents: packContents(words), configuration: WORD_BUILDING_EXAM },
+    officialExam: { packId, contents: packContents(words), configuration: 'word-building-v1' },
   };
   const attempts = complete
     ? questions.map((question): Attempt => ({
@@ -384,8 +384,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await tick(page, 5000);
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session' }).click();
-  await expect(page.getByText('Incomplete submission')).toBeVisible();
-  await expect(page.getByText(/Study time.*12s/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();
   await page.screenshot({
     animations: 'disabled',
     path: info.outputPath('study-exam-results-mobile.png'),
