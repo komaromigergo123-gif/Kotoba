@@ -268,6 +268,52 @@ describe('persisted exam answers and targeted practice', () => {
     expect((await db.sessions.get(session.id))?.feedback).toBeUndefined();
   });
 
+  it.each(['ja-en-choice', 'matching'] as const)(
+    'uses scoped partners for a single missed %s target',
+    async (exercise) => {
+      const config = {
+        ...defaultConfig,
+        mode: 'exam' as const,
+        feedbackMode: 'deferred' as const,
+        packIds: [packId],
+        exercises: [exercise],
+        unlimited: false,
+        count: 2,
+      };
+      const questions = generateQuestions(words, config, 14);
+      const question = questions[0];
+      const exam: Session = {
+        id: 'custom-exam',
+        config,
+        seed: 14,
+        questions,
+        index: 0,
+        status: 'completed',
+        startedAt: words[0].createdAt,
+        hintedQuestionIds: [],
+        resolved: [],
+        planned: 2,
+      };
+      await db.sessions.add(exam);
+      await db.attempts.add(
+        attempt(1, {
+          sessionId: exam.id,
+          questionId: question.id,
+          vocabularyId: question.targets[0].id,
+          exercise,
+          result: 'incorrect',
+          phase: 'initial',
+        }),
+      );
+      const practice = await practiceExamMistakes(exam.id, 0);
+      expect(scored(practice.questions)).toEqual([[question.targets[0].id, exercise]]);
+      expect(practice.questions[0].choices.length).toBeGreaterThan(1);
+      expect(practice.questions[0].targets.every((word) => word.packIds.includes(packId))).toBe(
+        true,
+      );
+    },
+  );
+
   it('practices only incorrect and skipped requirements with current content and leaves exam history intact', async () => {
     const questions = newExam(words.slice(0, 12), 21);
     const legacy: Session = {

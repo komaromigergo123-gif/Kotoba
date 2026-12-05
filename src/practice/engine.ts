@@ -218,7 +218,7 @@ export function generateQuestions(
           return exerciseEligible(
             id,
             word,
-            id === 'matching' ? matchingEligibleWords : pool,
+            id === 'matching' ? matchingEligibleWords : evidence.targetExercises ? packWords : pool,
             config,
             wordExamples,
           );
@@ -663,8 +663,12 @@ async function createSession(
     config.introducedOnly && introducedIds(await db.packLearning.get(config.packIds[0]));
   const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
   const pool = selectPool(introduced ? (packWords ?? []) : words, attempts, config);
+  const generationScope =
+    packWords ??
+    (targetExercises ? selectPool(words, [], { ...config, wordIds: undefined }) : undefined);
   const matchingScope =
-    packWords ?? selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
+    generationScope ??
+    selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
   const seed = Math.floor(Math.random() * 2 ** 31);
   const questions = generateQuestions(pool, config, seed, undefined, {
     attempts,
@@ -676,7 +680,7 @@ async function createSession(
       introduced && fullPack && packWords
         ? availablePackExamples(examples, fullPack, packWords)
         : examples,
-    packWords,
+    packWords: generationScope,
     matchingScope,
     requirementWords: introduced ? fullPack : undefined,
     answerWords: introduced ? packWords : words.filter((w) => !w.archived),
