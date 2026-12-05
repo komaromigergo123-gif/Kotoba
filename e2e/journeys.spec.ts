@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 async function starter(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toBeEnabled();
 }
 async function sessions(page: Page): Promise<Session[]> {
   return page.evaluate(
@@ -170,10 +170,15 @@ test('XLSX spreadsheet preview and transactional import', async ({ page }) => {
 });
 test('matching records attempts per target and completes the round', async ({ page }) => {
   await starter(page);
-  await configure(page, ['matching'], 6);
-  await expect(page.locator('.japanese-card')).toHaveCount(6);
+  await configure(page, ['matching'], 5);
+  await expect(page.locator('.japanese-card')).toHaveCount(5);
   await complete(page);
-  await expect(page.getByText('6 correct / 6 eligible initial answers')).toBeVisible();
+  const metrics = page.locator('.results-metrics > div');
+  await expect(metrics.filter({ hasText: 'Accuracy' }).locator('strong')).toHaveText('100%');
+  await expect(metrics.filter({ hasText: 'Words practiced' }).locator('strong')).toHaveText('5');
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  await page.keyboard.press('Alt+z');
+  await expect(page.locator('.progress-caption')).toContainText('4 of 5');
 });
 test('both multiple-choice variants work with keyboard controls', async ({ page }) => {
   await starter(page);

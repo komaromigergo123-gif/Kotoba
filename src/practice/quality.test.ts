@@ -282,8 +282,11 @@ describe('content and preferences', () => {
     await submitAnswer(s.id, first.targets[0].id, first.targets[0].id, options);
     await savePracticeWord({ ...future.targets[0], meanings: future.targets[1].meanings });
     const saved = await current(s);
-    expect(saved.questions).toEqual([first]);
-    expect(saved.planned).toBe(first.targets.length);
+    expect(saved.questions[0]).toEqual(first);
+    expect(saved.questions.some((question) => question.id === future.id)).toBe(false);
+    expect(saved.planned).toBe(
+      saved.questions.reduce((n, question) => n + question.targets.length, 0),
+    );
     expect(saved.resolved).toEqual([first.targets[0].id]);
     expect(await db.attempts.count()).toBe(1);
   });

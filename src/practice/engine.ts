@@ -46,7 +46,15 @@ import {
   plannedContextKey,
 } from './contextRotation';
 import { eligibleTileWords, wordTiles } from './wordBuilding';
-import { currentExercises, registry, replacementExercise, seeded } from './exercises';
+import {
+  currentExercises,
+  MATCHING_PAIRS,
+  matchingRound,
+  registry,
+  replacementExercise,
+  seeded,
+  shuffle,
+} from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
 import {
@@ -73,7 +81,7 @@ export function selectPool(
       : new Map<string, ReturnType<typeof wordMetrics>>();
   const practiced =
     config.selection === 'unpracticed'
-      ? new Set(attempts.map((a) => a.vocabularyId))
+      ? new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId))
       : new Set<string>();
   const ids = config.wordIds ? new Set(config.wordIds) : undefined;
   return words.filter((w) => {
@@ -111,6 +119,7 @@ export interface GenerationEvidence {
   tileWords?: Word[];
   covered?: string[];
   packWords?: Word[];
+  matchingScope?: Word[];
   requirementWords?: Word[];
   savedPackWordIds?: ReadonlySet<string>;
 }
@@ -176,9 +185,15 @@ export function generateQuestions(
       else examplesByWord.set(id, [example]);
     }
   const packWords = evidence.packWords ?? pool;
+  const matchingScope = evidence.matchingScope ?? packWords;
+  const practice = (!config.mode || config.mode === 'practice') && !config.guidedCheck;
   const packPractice =
     (!config.mode || config.mode === 'practice') && (config.preparation || isPackPractice(config));
-  const groups = groupAttempts(evidence.attempts ?? []);
+  const groups = groupAttempts(evidence.attempts?.filter((a) => !a.preparationSupport) ?? []);
+  const knownPartners = matchingScope.filter(
+    (word) => config.introducedOnly || word.familiarity !== undefined || groups.has(word.id),
+  );
+  const matchingEligibleWords = practice ? [...pool, ...knownPartners] : pool;
   const tileWords = evidence.tileWords ?? eligibleTileWords(packWords, groups);
   const packEligible = packPractice
     ? packExerciseEligibility(packWords, config.acceptKana)
@@ -209,13 +224,14 @@ export function generateQuestions(
         ) {
           if (!registry.reading.eligible(word, packWords)) return false;
         }
-        if (!packEligible) return exerciseEligible(id, word, pool, config, wordExamples);
-        if (
-          config.packActivity === 'difficult' &&
-          id === 'matching' &&
-          !registry.matching.eligible(word, pool)
-        )
-          return false;
+        if (!packEligible)
+          return exerciseEligible(
+            id,
+            word,
+            id === 'matching' ? matchingEligibleWords : pool,
+            config,
+            wordExamples,
+          );
         return (
           !completed?.has(id) &&
           packEligible(id, word, wordExamples) &&
@@ -233,13 +249,6 @@ export function generateQuestions(
     throw new Error(
       'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences. Japanese-only completion needs author-approved disambiguated sentences.',
     );
-  if (
-    !config.unlimited &&
-    config.count === 1 &&
-    requested.length === 1 &&
-    requested[0] === 'matching'
-  )
-    throw new Error('Matching needs at least two planned targets.');
   let count = assessment
     ? Math.min(config.count, usable.length)
     : config.unlimited
@@ -257,14 +266,17 @@ export function generateQuestions(
       }))
       .sort((a, b) => a.priority - b.priority)
       .map(({ word }) => word);
-  let matchingWords = packWords;
+  let selectedPackIds: Set<string> | undefined;
   if (packPractice) {
     let selectedIds = evidence.savedPackWordIds;
     if (!selectedIds) {
       const selected = new Map<string, Word>();
-      const limit = Math.min(PACK_PRACTICE_WORD_LIMIT, count);
+      const limit = Math.min(
+        PACK_PRACTICE_WORD_LIMIT,
+        requested.includes('matching') ? Math.max(MATCHING_PAIRS, count) : count,
+      );
       const ranked = usable.length > limit ? weightedOrder(usable) : usable;
-      const partners = config.preparation ? packWords : ranked;
+      const partners = [...ranked, ...knownPartners];
       for (const word of ranked) {
         if (selected.has(word.id)) continue;
         if (selected.size >= limit) break;
@@ -282,11 +294,16 @@ export function generateQuestions(
       }
       selectedIds = new Set(selected.keys());
     }
-    matchingWords = packWords.filter((word) => selectedIds.has(word.id));
+    selectedPackIds = new Set(selectedIds);
+    const savedPartners = matchingScope.filter((word) => selectedIds.has(word.id));
+    const partnerPool =
+      !evidence.savedPackWordIds && selectedIds.size < PACK_PRACTICE_WORD_LIMIT
+        ? [...savedPartners, ...knownPartners]
+        : savedPartners;
     usable = usable.filter((word) => {
       if (!selectedIds.has(word.id)) return false;
       const ids = eligible.get(word.id)!;
-      if (ids.includes('matching') && !registry.matching.eligible(word, matchingWords))
+      if (ids.includes('matching') && !registry.matching.eligible(word, partnerPool))
         eligible.set(
           word.id,
           ids.filter((id) => id !== 'matching'),
@@ -300,6 +317,13 @@ export function generateQuestions(
   const questions: Question[] = [];
   let total = 0;
   const introduced = new Set<string>();
+  const seenTargets = new Set(covered);
+  const matchingComplete = new Map<string, boolean>();
+  const needsMatching = (word: Word) => {
+    if (!matchingComplete.has(word.id))
+      matchingComplete.set(word.id, skillProgress(groups.get(word.id) ?? []).has('matching'));
+    return !matchingComplete.get(word.id);
+  };
   while (total < count) {
     if (!queue.length) {
       if (config.preparation && covered.size) break;
@@ -310,7 +334,7 @@ export function generateQuestions(
     const w = queue.shift()!;
     let ids = eligible.get(w.id)!;
     if (introduced.has(w.id)) ids = ids.filter((id) => id !== 'introduction');
-    if (!config.preparation && count - total === 1) ids = ids.filter((id) => id !== 'matching');
+    if (!practice && count - total === 1) ids = ids.filter((id) => id !== 'matching');
     if (!ids.length)
       throw new Error(
         'This vocabulary selection needs an even question count or another exercise to avoid a one-pair matching round.',
@@ -373,25 +397,53 @@ export function generateQuestions(
           : questionConfig.mentalDirection === 'reading'
             ? 'reading'
             : 'ja-en-type';
-    let limit = config.preparation ? 2 : Math.min(6, count - total);
-    if (!config.preparation && id === 'matching' && count - total - limit === 1) limit--;
-    const matchingPool = config.preparation
-      ? [w, ...queue.filter((candidate) => eligible.get(candidate.id)?.includes('matching'))]
-      : [
-          w,
-          ...queue.filter(
-            (candidate) => !packPractice || eligible.get(candidate.id)?.includes('matching'),
-          ),
-        ];
-    // A sole matching exercise may need a new coverage cycle to fill a meaningful round.
-    if (
-      !packPractice &&
-      !config.preparation &&
-      id === 'matching' &&
-      matchingPool.length < 2 &&
-      !assessment
-    )
-      matchingPool.push(...usable.filter((x) => x.id !== w.id));
+    const remaining = count - total;
+    let limit = practice ? MATCHING_PAIRS : Math.min(MATCHING_PAIRS, remaining);
+    if (!practice && id === 'matching' && remaining - limit === 1) limit--;
+    const makeMatching = () => {
+      const targets = queue.filter((candidate) => eligible.get(candidate.id)?.includes('matching'));
+      if (practice) targets.sort((a, b) => Number(needsMatching(b)) - Number(needsMatching(a)));
+      const targetIds = new Set([w.id, ...targets.map((word) => word.id)]);
+      const introducedPartners = new Map(
+        practice
+          ? [...knownPartners, ...matchingScope.filter((word) => seenTargets.has(word.id))].map(
+              (word) => [word.id, word],
+            )
+          : [],
+      );
+      const support = shuffle(
+        [...introducedPartners.values()].filter((word) => !targetIds.has(word.id)),
+        rng,
+      );
+      const packIds = selectedPackIds;
+      const extraSlots = evidence.savedPackWordIds
+        ? 0
+        : PACK_PRACTICE_WORD_LIMIT - (packIds?.size ?? 0);
+      const board = matchingRound(
+        w,
+        [...targets, ...support],
+        matchingScope,
+        limit,
+        (word, selected) =>
+          (introducedPartners.has(word.id) ||
+            selected.filter((item) => targetIds.has(item.id)).length < remaining) &&
+          (!packIds ||
+            packIds.has(word.id) ||
+            selected.filter((item) => !packIds.has(item.id)).length < extraSlots),
+      );
+      const question = registry.matching.generate(w, board, rng, config, limit);
+      const scored = new Set(
+        board
+          .filter((word) => targetIds.has(word.id))
+          .slice(0, remaining)
+          .map((word) => word.id),
+      );
+      const supportIds = question.targets
+        .filter((word) => !scored.has(word.id))
+        .map((word) => word.id);
+      if (supportIds.length) question.matchingSupportIds = supportIds;
+      return question;
+    };
     const wordExamples = examplesByWord.get(w.id) ?? [];
     const rotated = (exercise: ExerciseId) =>
       nextContextExamples(
@@ -402,15 +454,18 @@ export function generateQuestions(
         plannedContexts,
         questionConfig.contextualVariant === 'japanese-only',
       );
-    let q = registry[id].generate(
-      w,
-      id === 'matching' ? matchingPool : id === 'word-building' ? tileWords : packWords,
-      rng,
-      questionConfig,
-      limit,
-      rotated(id),
-      answerPool,
-    );
+    let q =
+      id === 'matching'
+        ? makeMatching()
+        : registry[id].generate(
+            w,
+            id === 'word-building' ? tileWords : packWords,
+            rng,
+            questionConfig,
+            limit,
+            rotated(id),
+            answerPool,
+          );
     if (
       (config.mode === 'exam' || config.mode === 'assessment') &&
       id === 'word-building' &&
@@ -421,11 +476,7 @@ export function generateQuestions(
       q = registry[id].generate(w, packWords, rng, questionConfig, 1, wordExamples, answerPool);
     }
     if (id === 'matching' && q.targets.length < 2) {
-      if (config.preparation && ids.every((candidate) => candidate === 'matching')) {
-        q = registry.matching.generate(w, matchingWords, rng, config, 2, examples, answerPool);
-        q.matchingSupportIds = q.targets.slice(1).map((partner) => partner.id);
-      }
-      const fallback = q.targets.length < 2 ? ids.find((x) => x !== 'matching') : undefined;
+      const fallback = ids.find((x) => x !== 'matching');
       if (fallback) {
         id = fallback;
         q = registry[id].generate(
@@ -437,10 +488,14 @@ export function generateQuestions(
           rotated(id),
           answerPool,
         );
-      } else if (!assessment && q.targets.length < 2)
-        q = registry.matching.generate(w, matchingWords, rng, config, limit, examples, answerPool);
+      }
     }
-    if (id === 'matching' && count - total - q.targets.length === 1 && requested.length === 1) {
+    if (
+      !practice &&
+      id === 'matching' &&
+      count - total - q.targets.length === 1 &&
+      requested.length === 1
+    ) {
       if (q.targets.length <= 2)
         throw new Error(
           'This vocabulary selection needs an even question count or another exercise.',
@@ -450,7 +505,7 @@ export function generateQuestions(
     }
     if (id === 'matching' && q.targets.length < 2)
       throw new Error(
-        'Matching needs at least two distinct unambiguous targets. Choose another exercise or an even question count.',
+        'Matching needs at least two distinct, unambiguous pairs. Choose another exercise or include more words.',
       );
     q.phase = id === 'introduction' ? 'introduction' : 'initial';
     if (id === 'introduction') introduced.add(w.id);
@@ -464,9 +519,13 @@ export function generateQuestions(
     const used = new Set(
       q.targets.filter((t) => !q.matchingSupportIds?.includes(t.id)).map((t) => t.id),
     );
-    for (const id of used) covered.add(id);
+    for (const word of q.targets) selectedPackIds?.add(word.id);
+    for (const id of used) {
+      covered.add(id);
+      seenTargets.add(id);
+    }
     queue = queue.filter((t) => !used.has(t.id));
-    total += config.preparation ? used.size : q.targets.length;
+    total += used.size;
     previous = q.targets.at(-1)?.id;
   }
   return questions;
@@ -535,6 +594,8 @@ async function createSession(
     config.introducedOnly && introducedIds(await db.packLearning.get(config.packIds[0]));
   const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
   const pool = selectPool(introduced ? (packWords ?? []) : words, attempts, config);
+  const matchingScope =
+    packWords ?? selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
   const seed = Math.floor(Math.random() * 2 ** 31);
   const questions = generateQuestions(pool, config, seed, undefined, {
     attempts,
@@ -543,6 +604,7 @@ async function createSession(
         ? availablePackExamples(examples, fullPack, packWords)
         : examples,
     packWords,
+    matchingScope,
     requirementWords: introduced ? fullPack : undefined,
     answerWords: introduced ? packWords : words.filter((w) => !w.archived),
   });
@@ -1142,7 +1204,7 @@ async function advanceSaved(s: Session) {
     for (const question of s.questions)
       if (question.phase !== 'corrective' && question.phase !== 'followup')
         for (const w of question.targets) {
-          if (!usableIds.has(w.id)) continue;
+          if (!usableIds.has(w.id) || question.matchingSupportIds?.includes(w.id)) continue;
           if (covered.size === usableIds.size) covered.clear();
           covered.add(w.id);
         }
@@ -1158,6 +1220,9 @@ async function advanceSaved(s: Session) {
           savedPackWordIds,
           covered: [...covered],
           packWords: isPackPractice(s.config) ? packWords : undefined,
+          matchingScope: isPackPractice(s.config)
+            ? packWords
+            : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
           answerWords: introduced ? packWords : words.filter((w) => !w.archived),
         },
       );

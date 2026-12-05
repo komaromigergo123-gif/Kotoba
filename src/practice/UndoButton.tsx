@@ -1,4 +1,5 @@
 import { ShortcutKey } from './ShortcutKey';
+import { useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Undo2 } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -18,6 +19,7 @@ export function UndoButton({
   answerInput?: boolean;
 }) {
   const { run, notify } = useApp();
+  const button = useRef<HTMLButtonElement>(null);
   const checkpoint = useLiveQuery(async () => {
     const value = await db.undoCheckpoints.get(scope);
     return value ? { value, available: await canUndo(value) } : undefined;
@@ -28,24 +30,26 @@ export function UndoButton({
       if (!(await undoAnswer(scope)))
         notify('Undo unavailable because the session or vocabulary changed.');
     });
-  useShortcuts({ undo: checkpoint?.available && !disabled ? undo : undefined });
+  const available = !!checkpoint?.available && !disabled;
+  useShortcuts({ undo: available ? () => button.current?.click() : undefined });
   if (!checkpoint) return null;
   return (
     <Button
+      ref={button}
+      type="button"
       variant="ghost"
-      disabled={disabled || !checkpoint.available}
+      disabled={!available}
       title={
-        checkpoint.available ? 'Undo the last answer' : 'Undo unavailable after conflicting changes'
+        !checkpoint.available
+          ? 'Undo unavailable after conflicting changes'
+          : answerInput
+            ? 'Undo the last answer. Editing keys keep their usual behavior while typing.'
+            : 'Undo the last answer'
       }
       onClick={undo}
     >
       <Undo2 size={16} />
-      Undo{' '}
-      <ShortcutKey
-        action="undo"
-        active={!disabled && checkpoint.available}
-        answerInput={answerInput}
-      />
+      Undo <ShortcutKey action="undo" active={available} />
     </Button>
   );
 }

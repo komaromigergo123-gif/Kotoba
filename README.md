@@ -1,4 +1,11 @@
-# Kotoba v0.12.1
+# Kotoba v0.12.2
+
+- Matching practice fills five-pair boards when the learning scope has enough distinct pairs. Introduced words can fill empty slots without earning preparation credit or changing accuracy.
+- The configured Undo shortcut activates the enabled Undo button. Ctrl+Z can undo the last answer from a fresh answer field. Once you edit the field, Ctrl+Z keeps its usual text-editing behavior.
+- Type a hyphen for the long vowel mark in Japanese inputs. Both `se-bu` → `せーぶ` and `SE-BU` → `セーブ` work while typing or pasting. Repeated vowels keep their usual kana spelling.
+- Update in place. No database or synchronization migration is required.
+
+## v0.12.1 — Exercise usability and answer acceptance
 
 - Use your Continue shortcuts to check Mental recall and reveal vocabulary introductions. Desktop exercise buttons show all applicable active shortcuts. Reveal answer remains available when you choose to give up.
 - Pack results show how many preparation percentage points you gained across the whole pack during the session.

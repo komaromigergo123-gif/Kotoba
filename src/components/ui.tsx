@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
+  type ComponentPropsWithRef,
   type ReactElement,
   type ReactNode,
 } from 'react';
@@ -32,7 +33,7 @@ export function Button({
   className,
   variant,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & VariantProps<typeof buttonVariants>) {
+}: ComponentPropsWithRef<'button'> & VariantProps<typeof buttonVariants>) {
   return <button className={cn(buttonVariants({ variant }), className)} {...props} />;
 }
 export function IconButton({

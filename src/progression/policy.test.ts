@@ -163,7 +163,8 @@ describe('pack preparation', () => {
     expect(rest).toHaveLength(0);
     expect(question.exercise).toBe('matching');
     expect(question.targets[0].id).toBe(word.id);
-    expect(question.matchingSupportIds).toEqual([question.targets[1].id]);
+    expect(question.targets).toHaveLength(3);
+    expect(question.matchingSupportIds).toEqual(question.targets.slice(1).map((word) => word.id));
 
     const practice = packPracticeConfig(defaultConfig, packId, false);
     const first = new Set<string>();
@@ -175,7 +176,12 @@ describe('pack preparation', () => {
       });
       first.add(questions[0].targets[0].id);
       expect(
-        new Set(questions.flatMap((q) => q.targets.map((w) => w.id)).slice(0, words.length)).size,
+        new Set(
+          questions
+            .flatMap((q) => q.targets.filter((w) => !q.matchingSupportIds?.includes(w.id)))
+            .slice(0, words.length)
+            .map((w) => w.id),
+        ).size,
       ).toBe(words.length);
       questions.forEach((q) => types.add(q.exercise));
     }

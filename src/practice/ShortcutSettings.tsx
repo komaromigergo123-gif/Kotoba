@@ -53,7 +53,7 @@ export function ShortcutSettings() {
       setError('');
       return;
     }
-    const key = eventBinding(e.nativeEvent);
+    const key = eventBinding(e.nativeEvent, action);
     if (!e.code || !canCaptureBinding(key, action)) {
       setError('Choose a key that preserves browser and text controls.');
       return;

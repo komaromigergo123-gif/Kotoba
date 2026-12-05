@@ -198,11 +198,26 @@ describe('readings, conversion, preferences and context', () => {
     ['ji', 'じ'],
     ['tsudzuki', 'つづき'],
     ['tsuduki', 'つづき'],
+    ['se-bu', 'せーぶ'],
+    ['SE-BU', 'セーブ'],
+    ['ko-hi-', 'こーひー'],
+    ['KO-HI-', 'コーヒー'],
+    ['ookii', 'おおきい'],
+    ["kan'i", 'かんい'],
+    ['xtsu', 'っ'],
+    ['ltsu', 'っ'],
   ])('converts %s to %s as incremental input, pasted text and final input', (romaji, kana) => {
     const typed = [...romaji].reduce((value, char) => convertKana(value + char), '');
     expect(typed).toBe(kana);
     expect(convertKana(romaji)).toBe(kana);
     expect(finalizeKana(romaji, true)).toBe(kana);
+  });
+
+  it('converts an inserted hyphen beside committed kana and preserves standalone punctuation', () => {
+    expect(convertKana('セ-ブ こ-ひ- - カナ')).toBe('セーブ こーひー - カナ');
+    expect(convertKana('-カナ / カナ- / -')).toBe('ーカナ / カナー / -');
+    expect(convertKana('1-2 - 猫')).toBe('1-2 - 猫');
+    expect(finalizeKana('セ-ブ', false)).toBe('セ-ブ');
   });
 
   it('does not weaken kanji requirements when conversion yields kana', () => {

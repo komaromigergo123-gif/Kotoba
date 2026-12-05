@@ -254,7 +254,9 @@ function checkedRate(attempts: Attempt[]) {
     : null;
 }
 export function wordMetrics(attempts: Attempt[]) {
-  const sorted = [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const sorted = attempts
+    .filter((a) => !a.preparationSupport)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   const bySkill = Object.fromEntries(
     [...dimensions, 'recall', 'context'].map((skill) => [skill, [] as Attempt[]]),
   ) as Record<Skill, Attempt[]>;
@@ -320,7 +322,7 @@ export function wordMetrics(attempts: Attempt[]) {
     ]),
   ) as Record<Objective, ReturnType<typeof objectiveKnowledge>>;
   let status: Status = 'Learning';
-  if (!attempts.length) status = 'Unpracticed';
+  if (!sorted.length) status = 'Unpracticed';
   else if (errors >= 2 && difficultyRate > 1 - RULES.strugglingAccuracy) status = 'Struggling';
   else if (
     independentObservations >= RULES.minStrong &&
@@ -341,7 +343,7 @@ export function wordMetrics(attempts: Attempt[]) {
   return {
     status,
     accuracy,
-    count: attempts.length,
+    count: sorted.length,
     bySkill,
     errors,
     ...difficultyState(sorted),
@@ -356,6 +358,7 @@ export function wordMetrics(attempts: Attempt[]) {
   };
 }
 export function summarize(attempts: Attempt[]) {
+  attempts = attempts.filter((a) => !a.preparationSupport);
   const objective = objectiveEvidence(attempts);
   const recall = objective.filter((a) => !['recognition', 'construction'].includes(dimension(a)));
   const construction = objective.filter((a) => dimension(a) === 'construction');

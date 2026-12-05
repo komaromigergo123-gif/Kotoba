@@ -7,12 +7,15 @@ import {
   independent,
   type Config,
   type Session,
+  type Question,
 } from '../domain/models';
 import { undoAnswer } from './undo';
 import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup } from '../transfer/files';
 import { summarize, wordMetrics } from '../analytics/metrics';
 import { starterWords } from '../domain/starter';
+import { attempt } from '../test-fixtures';
+import { matchingRound } from './exercises';
 import {
   generateQuestions,
   startSession,
@@ -32,6 +35,8 @@ const packConfig: Config = {
   count: 18,
 };
 const targetIds = (s: Session) => new Set(s.questions.flatMap((q) => q.targets.map((w) => w.id)));
+const scoredCount = (questions: Question[]) =>
+  questions.reduce((n, q) => n + q.targets.length - (q.matchingSupportIds?.length ?? 0), 0);
 beforeEach(async () => {
   await db.delete();
   await db.open();
@@ -47,7 +52,7 @@ describe('session engine', () => {
       random.mockReturnValueOnce(0.1);
       const session = await startSession({ ...config, exercises: [...config.exercises] });
       expect(targetIds(session).size).toBe(10);
-      expect(session.planned).toBe(18);
+      expect(scoredCount(session.questions)).toBe(18);
       expect(new Set(session.questions.map((q) => q.exercise)).size).toBeGreaterThan(1);
       await finishSession(session.id);
       random.mockReturnValueOnce(0.7);
@@ -135,7 +140,7 @@ describe('session engine', () => {
     for (const count of [1, 6, 7, 12, 13]) {
       const c = { ...defaultConfig, count };
       const q = generateQuestions(words, c, 42);
-      expect(q.reduce((n, q) => n + q.targets.length, 0)).toBe(count);
+      expect(scoredCount(q)).toBe(count);
       expect(q.map((q) => [q.exercise, q.targets.map((w) => w.id)])).toEqual(
         generateQuestions(words, c, 42).map((q) => [q.exercise, q.targets.map((w) => w.id)]),
       );
@@ -147,24 +152,96 @@ describe('session engine', () => {
     ).toThrow(/two/);
     for (const count of [2, 3, 6, 7, 13, 19]) {
       const q = generateQuestions(words, { ...defaultConfig, count, exercises: ['matching'] }, 3);
-      expect(q.reduce((n, q) => n + q.targets.length, 0)).toBe(count);
+      expect(scoredCount(q)).toBe(count);
       expect(q.every((q) => q.targets.length >= 2)).toBe(true);
+      if (count >= 5) expect(q.every((q) => q.targets.length === 5)).toBe(true);
     }
   });
-  it('explains counts that a small matching pool cannot fill without one-pair rounds', () => {
-    expect(() =>
-      generateQuestions(
-        words.slice(0, 2),
-        { ...defaultConfig, count: 5, exercises: ['matching'] },
-        1,
-      ),
-    ).toThrow(/even question count/);
-    const q = generateQuestions(
-      words.slice(0, 3),
-      { ...defaultConfig, count: 4, exercises: ['matching'] },
-      1,
+
+  it('finds five unambiguous pairs even when the first candidate blocks a full round', () => {
+    const [target, ...partners] = words.slice(0, 5);
+    const blocker = {
+      ...words[5],
+      meaningDetails: undefined,
+      meanings: partners.flatMap((w) => w.meanings),
+    };
+    const candidates = [blocker, ...partners, partners[0]];
+    expect(matchingRound(target, candidates, [target, ...candidates], 5)).toEqual([
+      target,
+      ...partners,
+    ]);
+  });
+
+  it('fills a preparation round with introduced pack words and only credits pending targets', async () => {
+    const [first, second, ...partners] = packWords.slice(0, 7);
+    const introduced = partners
+      .slice(0, 4)
+      .map((w) => ({ ...w, familiarity: 'familiar' as const }));
+    await db.words.bulkPut([first, second, ...introduced, partners[4]]);
+    const options = { hint: false, durationMs: 1 };
+    const s = await startSession({
+      ...packConfig,
+      preparation: true,
+      wordIds: [first.id, second.id],
+      exercises: ['matching'],
+      count: 3,
+    });
+    const [q] = s.questions;
+    expect(s.questions).toHaveLength(1);
+    expect(q.targets).toHaveLength(5);
+    expect(
+      q.targets
+        .filter((w) => !q.matchingSupportIds?.includes(w.id))
+        .map((w) => w.id)
+        .sort(),
+    ).toEqual([first.id, second.id].sort());
+    expect(q.matchingSupportIds).toHaveLength(3);
+    expect(q.matchingSupportIds?.every((id) => introduced.some((w) => w.id === id))).toBe(true);
+    for (const word of q.targets) await submitAnswer(s.id, word.id, word.id, options);
+    const saved = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(saved).toHaveLength(5);
+    expect(saved.filter(independent)).toHaveLength(2);
+    expect(summarize(saved)).toMatchObject({ total: 2, correct: 2, accuracy: 1 });
+    expect(wordMetrics(saved.filter((a) => a.preparationSupport)).count).toBe(0);
+  });
+
+  it('keeps out-of-target partners unscored in focused practice and out of protected assessments', () => {
+    const [target, ...partners] = words.slice(0, 6);
+    const config = { ...defaultConfig, count: 1, exercises: ['matching' as const] };
+    const history = partners.map((word, i) => attempt(i, { vocabularyId: word.id }));
+    const [q] = generateQuestions([target], config, 2, undefined, {
+      attempts: history,
+      matchingScope: [target, ...partners],
+    });
+    expect(q.targets).toHaveLength(5);
+    expect(q.matchingSupportIds).toHaveLength(4);
+    const assessment = generateQuestions(
+      [target, ...partners],
+      { ...config, count: 5, mode: 'assessment' },
+      2,
+      undefined,
+      {
+        attempts: history,
+        matchingScope: [target, ...partners],
+      },
     );
-    expect(q.map((q) => q.targets.length)).toEqual([2, 2]);
+    expect(assessment).toHaveLength(1);
+    expect(assessment[0].targets).toHaveLength(5);
+    expect(assessment[0].matchingSupportIds).toBeUndefined();
+  });
+  it('keeps short rounds usable even when the last planned target needs a repeat partner', () => {
+    for (const [poolSize, count, sizes] of [
+      [2, 5, [2, 2, 2]],
+      [3, 4, [3, 3]],
+    ] as const) {
+      const q = generateQuestions(
+        words.slice(0, poolSize),
+        { ...defaultConfig, count, exercises: ['matching'] },
+        1,
+      );
+      expect(q.map((q) => q.targets.length)).toEqual(sizes);
+      expect(scoredCount(q)).toBe(count);
+    }
   });
   it('prevents duplicate submissions and persists completion', async () => {
     const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
@@ -188,7 +265,9 @@ describe('session engine', () => {
     await submitAnswer(s.id, a.id, a.id, { hint: false, durationMs: 10 });
     expect((await db.sessions.get(s.id))?.resolved).toEqual([a.id]);
     expect(await db.attempts.count()).toBe(2);
-    expect((await db.sessions.get(s.id))?.planned).toBe(6);
+    expect(s.planned).toBe(10);
+    expect(scoredCount(s.questions)).toBe(6);
+    expect((await db.sessions.get(s.id))?.planned).toBe(s.planned);
     await advance(s.id);
     await submitAnswer(s.id, a.id, a.id, { hint: false, durationMs: 10 });
     expect(await db.attempts.count()).toBe(2);

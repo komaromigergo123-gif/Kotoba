@@ -391,3 +391,8 @@ Build the v0.11.0 source at commit `0931d14` with `VITE_BASE_PATH=/Kotoba/` unde
 The focused policy checks cover weighted session gains across the full active pack, manual acceptance eligibility, difficulty recovery, retries, undo, durable group unlocks, and backup and sync snapshot round trips. Dexie version 13 and backup/sync format 12 carry forward from v0.12.0.
 
 The focused browser journeys exercise desktop shortcuts, touch layout, native composition handling, incremental kana aliases, caret placement, protected exam feedback, and pack results after resuming manual acceptance. Use the existing silent audio fixtures.
+
+## v0.12.2
+
+- Passed 344 unit tests with two opt-in skips, TypeScript checking, the production build and Prettier checks on changed TypeScript files. Matching tests cover compatible pair selection, introduced fillers, scored target counts, saved rounds, preparation credit and protected assessment scoring.
+- Passed 11 selected Chromium journeys with silent audio fixtures. Reviewed a five-pair board at 412 × 892 and checked its geometry through selection and Undo. Desktop checks exercised customized Undo, the results screen, retained native text undo and a simulated Z/Y layout. Kana checks covered incremental conversion, insertion at the caret, submission and retained IME protections. No physical-device check or new migration was required for this patch.

@@ -4,10 +4,12 @@ import { toKana } from 'wanakana';
 
 const customKanaMapping = { dzu: 'づ', dzi: 'ぢ' };
 
-// Leave Japanese text, punctuation and spaces intact. WanaKana owns syllable rules.
+// Include hyphens next to kana already committed during incremental conversion.
+// Leave standalone punctuation and spaces intact.
 export function convertKana(text: string, final = false) {
-  return text.replace(/[a-zA-Z']+/g, (romaji) =>
-    toKana(romaji, { IMEMode: !final, customKanaMapping }),
+  return text.replace(
+    /[a-zA-Z'][a-zA-Z'-]*|(?<=[\p{Script=Hiragana}\p{Script=Katakana}ー])-+|-+(?=[\p{Script=Hiragana}\p{Script=Katakana}ー])/gu,
+    (romaji) => toKana(romaji, { IMEMode: !final, customKanaMapping }),
   );
 }
 export const finalizeKana = (text: string, enabled: boolean) =>

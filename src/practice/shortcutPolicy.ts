@@ -82,13 +82,15 @@ export const shortcutLabel = (settings: Shortcuts | undefined, action: string) =
   bindings(settings, action).map(keyLabel).join(' / ');
 export function eventBinding(
   e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
+  action?: string,
 ) {
+  const code = action === 'undo' && /^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : e.code;
   return [
     e.ctrlKey && 'Ctrl',
     e.altKey && 'Alt',
     e.shiftKey && 'Shift',
     e.metaKey && 'Meta',
-    e.code || (e.key === 'Enter' ? 'Enter' : ''),
+    code || (e.key === 'Enter' ? 'Enter' : ''),
   ]
     .filter(Boolean)
     .join('+');

@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-05 for Kotoba v0.12.1. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-05 for Kotoba v0.12.2. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -85,3 +85,9 @@ If revisited: one plain-language request field and one generation action, no dif
 - Accept manually credits the current ordinary practice attempt under the usual correctness, preparation and difficulty rules and leaves vocabulary unchanged. Accept & save alternative explicitly saves the wording as well. The original automated verdict remains on the attempt. The earlier blanket exclusion is superseded for new acceptances. Historical overrides and protected assessments retain their scoring.
 - Undo removes the answer and its credit using the single-step checkpoint. Explicitly saved alternatives and durably unlocked groups remain available. The v0.12.0 database and format-12 backups and sync RPC carry forward.
 - Automatic romaji conversion supports du/dzu for づ and di/dzi for ぢ alongside the existing zu for ず and ji for じ.
+
+## v0.12.2 — Matching rounds, Undo and kana input
+
+- New matching practice aims for five distinct, unambiguous pairs. Prioritize pending targets and add introduced words from the current scope as needed. Keep filler separate from scored progress, keep the ten-word pack practice limit, and preserve saved rounds and assessment safeguards.
+- Undo uses the enabled button's action and configured binding. A fresh, empty exercise answer field allows Ctrl+Z to undo the last answer. After any edit, including deletion back to empty, Ctrl+Z stays with native text editing. Plain letter shortcuts remain ordinary text in the answer field.
+- Convert romaji hyphens and hyphens next to committed kana to ー. Preserve standalone punctuation, repeated vowels, native composition and the existing romaji aliases. No migration is required.

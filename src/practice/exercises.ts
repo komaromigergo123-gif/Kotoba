@@ -102,6 +102,49 @@ export function distractors(target: Word, words: Word[], reverse = false) {
   const indexed = formsByWriting(words);
   return words.filter((word) => safePair(target, word, indexed, reverse));
 }
+
+export const MATCHING_PAIRS = 5;
+
+/** Search past incompatible early picks before accepting a shorter board. */
+export function matchingRound(
+  target: Word,
+  candidates: Word[],
+  scope: Word[],
+  limit: number,
+  canAdd: (word: Word, selected: Word[]) => boolean = () => true,
+) {
+  const index = formsByWriting(scope);
+  let best = [target];
+  const search = (selected: Word[], remaining: Word[]): boolean => {
+    if (selected.length > best.length) best = selected;
+    if (best.length >= limit) return true;
+    for (
+      let i = 0;
+      i < remaining.length && selected.length + remaining.length - i > best.length;
+      i++
+    ) {
+      const word = remaining[i];
+      if (!canAdd(word, selected)) continue;
+      if (selected.length + 1 === limit) {
+        best = [...selected, word];
+        return true;
+      }
+      if (
+        search(
+          [...selected, word],
+          remaining.slice(i + 1).filter((other) => safePair(word, other, index)),
+        )
+      )
+        return true;
+    }
+    return false;
+  };
+  search(
+    [target],
+    candidates.filter((word) => safePair(target, word, index)),
+  );
+  return best;
+}
 export interface Exercise {
   id: ExerciseId;
   name: string;
@@ -186,10 +229,7 @@ function create(
           : availableSenses[Math.floor(rng() * availableSenses.length)]
         : undefined;
       if (id === 'matching') {
-        for (const other of shuffle(pool, rng)) {
-          if (targets.length >= Math.min(6, limit)) break;
-          if (targets.every((target) => safePair(target, other, indexed))) targets.push(other);
-        }
+        targets = matchingRound(w, shuffle(pool, rng), pool, Math.min(6, limit));
         choices = shuffle(targets, rng).map((t) => ({ id: t.id, label: t.meanings[0] }));
         prompt = 'Match each Japanese word to its meaning';
       }

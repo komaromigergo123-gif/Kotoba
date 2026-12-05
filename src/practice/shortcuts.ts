@@ -18,6 +18,11 @@ interface Registration {
   composing?: () => boolean;
 }
 const registrations = new Set<RefObject<Registration>>();
+const editedAnswers = new WeakSet<HTMLInputElement>();
+const recordEdit = (e: Event) => {
+  if (e.target instanceof HTMLInputElement && e.target.hasAttribute('data-practice-answer'))
+    editedAnswers.add(e.target);
+};
 let compositionTarget: EventTarget | null = null;
 const start = (e: CompositionEvent) => {
   compositionTarget = e.target;
@@ -42,6 +47,12 @@ function dispatch(e: KeyboardEvent) {
     answer || element.isContentEditable || !!element.closest('input,textarea,select');
   if (editable && !answer) return;
   const key = eventBinding(e);
+  const undoKey = eventBinding(e, 'undo');
+  // Desktop autofocus can land on the next answer before the learner asks to undo
+  // the previous one. Preserve browser undo after any edit, even if it cleared the input.
+  const emptyAnswerUndo =
+    answer && undoKey === 'Ctrl+KeyZ' && !element.value && !editedAnswers.has(element);
+  if (answer && undoKey === 'Ctrl+KeyZ' && !emptyAnswerUndo) return;
   // The dispatcher handles keyboard submission; the form still handles button and mobile submits.
   if (answer && e.key === 'Enter') e.preventDefault();
   const primary = submitTakesPriority(key);
@@ -52,13 +63,18 @@ function dispatch(e: KeyboardEvent) {
   const dialog = !!document.querySelector('[role="dialog"]');
   let matches = [...registrations].flatMap(({ current: entry }) => {
     if (entry.composing?.() || (dialog && !entry.dialog)) return [];
-    return Object.entries(entry.handlers).filter(
-      ([action, handler]) =>
+    return Object.entries(entry.handlers).filter(([action, handler]) => {
+      const binding = action === 'undo' ? undoKey : key;
+      return (
         handler &&
-        dispatchableBinding(action, key) &&
-        (!answer || answerInputBinding(action, key)) &&
-        bindings(entry.settings, action).includes(key),
-    );
+        dispatchableBinding(action, binding) &&
+        (!answer ||
+          answerInputBinding(action, binding) ||
+          (action === 'undo' && emptyAnswerUndo)) &&
+        (!emptyAnswerUndo || action === 'undo') &&
+        bindings(entry.settings, action).includes(binding)
+      );
+    });
   });
   // Shared primary keys submit in typing context; reveal remains available on other keys.
   if (primary && matches.some(([action]) => action === 'submit'))
@@ -96,6 +112,7 @@ export function useShortcuts(
   useEffect(() => {
     if (!registrations.size) {
       window.addEventListener('keydown', dispatch);
+      window.addEventListener('input', recordEdit, true);
       window.addEventListener('compositionstart', start);
       window.addEventListener('compositionend', end);
       window.addEventListener('focusout', end);
@@ -105,6 +122,7 @@ export function useShortcuts(
       registrations.delete(entry);
       if (!registrations.size) {
         window.removeEventListener('keydown', dispatch);
+        window.removeEventListener('input', recordEdit, true);
         window.removeEventListener('compositionstart', start);
         window.removeEventListener('compositionend', end);
         window.removeEventListener('focusout', end);

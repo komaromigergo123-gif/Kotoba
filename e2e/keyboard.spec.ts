@@ -3,6 +3,8 @@ import type { Locator } from '@playwright/test';
 import { refinementFixture } from './refinement-fixture';
 import { defaultConfig, type ExerciseId, type Session, type Config } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
+import { generateQuestions } from '../src/practice/engine';
+import type { Shortcuts } from '../src/practice/shortcutPolicy';
 
 test.use({ hasTouch: true });
 
@@ -34,21 +36,31 @@ async function expectAnchoredPrompt(page: Page) {
   return prompt.y;
 }
 
-async function seed(page: Page, exercise: ExerciseId, protectedExam = false, reading?: string) {
+async function seed(
+  page: Page,
+  exercise: ExerciseId,
+  protectedExam = false,
+  reading?: string,
+  shortcuts?: Shortcuts,
+) {
   const fixture = refinementFixture();
+  if (shortcuts) fixture.settings.shortcuts = shortcuts;
   const words = fixture.words.filter((w) => !w.archived);
   const config: Config = {
     ...defaultConfig,
     adaptive: false,
     exercises: [exercise],
-    count: 2,
+    count: exercise === 'matching' ? 5 : 2,
     maxRetries: 0,
     mode: protectedExam ? 'assessment' : 'practice',
     feedbackMode: protectedExam ? 'deferred' : 'immediate',
   };
   const word = words.find((w) => registry[exercise].eligible(w, words, fixture.examples))!;
   if (reading) Object.assign(word, { japanese: '続き', reading, readings: [reading] });
-  const question = registry[exercise].generate(word, words, seeded(2), config, 2, fixture.examples);
+  const question =
+    exercise === 'matching'
+      ? generateQuestions(words, config, 2)[0]
+      : registry[exercise].generate(word, words, seeded(2), config, 2, fixture.examples);
   const session: Session = {
     id: 'keyboard',
     config,
@@ -91,6 +103,39 @@ async function seed(page: Page, exercise: ExerciseId, protectedExam = false, rea
 }
 test.describe('desktop answer shortcuts', () => {
   test.use({ hasTouch: false });
+
+  test('custom Undo uses the enabled button and leaves native text undo intact', async ({
+    page,
+  }) => {
+    const q = await seed(page, 'ja-en-type', false, undefined, {
+      undo: ['Ctrl+KeyZ', 'Alt+KeyU', 'KeyU'],
+    });
+    const input = page.getByLabel('Your answer');
+    const progress = page.locator('.progress-caption');
+    const undo = page.getByRole('button', { name: 'Undo', exact: true });
+    async function answerAndContinue() {
+      await input.fill(q.expected[0]);
+      await input.press('Enter');
+      await expect(page.locator('.feedback-correct')).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(input).toBeFocused();
+      await expect(progress).toContainText('1 of 2');
+      await expect(undo).toBeEnabled();
+      await expect(undo.locator('kbd')).toHaveText('Ctrl+Z / Alt+U / U');
+    }
+    await answerAndContinue();
+    await page.keyboard.press('u');
+    await expect(input).toHaveValue('u');
+    await page.keyboard.press('Control+z');
+    await expect(input).toHaveValue('');
+    await page.keyboard.press('Control+z');
+    await expect(progress).toContainText('1 of 2');
+    await page.keyboard.press('Alt+u');
+    await expect(progress).toContainText('0 of 2');
+    await answerAndContinue();
+    await input.dispatchEvent('keydown', { key: 'z', code: 'KeyY', ctrlKey: true });
+    await expect(progress).toContainText('0 of 2');
+  });
 
   test('reveal, undo, reading and Enter work from the autofocus field', async ({ page }) => {
     const q = await seed(page, 'ja-en-type');
@@ -287,7 +332,8 @@ for (const exercise of ['ja-en-choice', 'en-ja-choice', 'sentence-choice'] as co
 
 test('matching reveal resolves one target and undo restores the pair', async ({ page }, info) => {
   await setPhone(page);
-  await seed(page, 'matching');
+  await seed(page, 'matching', false, undefined, { undo: ['KeyU'] });
+  await expect(page.locator('.matching-board .japanese-card')).toHaveCount(5);
   await page.screenshot({ path: info.outputPath('matching.png') });
   const card = page.locator('.matching-board .japanese-card').first();
   const initial = await card.boundingBox();
@@ -301,9 +347,33 @@ test('matching reveal resolves one target and undo restores the pair', async ({ 
   await expect(page.locator('.feedback')).toBeVisible();
   await page.screenshot({ path: info.outputPath('matching-feedback.png'), fullPage: true });
   await expectAction(page.getByRole('button', { name: 'Continue', exact: true }));
+  await expect(page.getByRole('button', { name: 'Undo' }).locator('kbd')).toBeHidden();
+  await page.keyboard.press('u');
+  await expect(page.locator('.feedback')).toBeHidden();
+  await reveal.tap();
+  await expect(page.locator('.feedback')).toBeVisible();
   await page.getByRole('button', { name: /Undo/ }).first().click();
   await expect(page.locator('.feedback')).toBeHidden();
   expect(await card.boundingBox()).toEqual(initial);
+});
+
+test('kana long marks work when typing and inserting text before submission', async ({ page }) => {
+  await seed(page, 'reading', false, 'セーブ');
+  const input = page.getByLabel('Your answer');
+  await input.focus();
+  await input.pressSequentially('SE-BU');
+  await expect(input).toHaveValue('セーブ');
+  await input.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Check answer', exact: true })).toBeVisible();
+  await input.fill('セブ');
+  await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(1, 1));
+  await page.keyboard.insertText('-');
+  await expect(input).toHaveValue('セーブ');
+  expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
+  await input.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
 });
 
 test('guided introduction and ratings keep the Japanese prompt anchored', async ({
