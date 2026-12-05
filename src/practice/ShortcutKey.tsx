@@ -1,5 +1,5 @@
 import { useApp } from '../app/context';
-import { preferredShortcut } from './shortcutPolicy';
+import { exerciseShortcutLabel } from './shortcutPolicy';
 
 export function ShortcutKey({
   action,
@@ -14,7 +14,7 @@ export function ShortcutKey({
 }) {
   const { settings } = useApp();
   const label =
-    active && preferredShortcut(settings.shortcuts, action, { answerInput, submitActive });
+    active && exerciseShortcutLabel(settings.shortcuts, action, { answerInput, submitActive });
   return label ? (
     <kbd className="shortcut-key" aria-hidden="true">
       {label}

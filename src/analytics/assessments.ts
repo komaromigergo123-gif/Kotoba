@@ -1,4 +1,9 @@
-import { eligibleIndependent, type Attempt, type Session } from '../domain/models';
+import {
+  eligibleIndependent,
+  manuallyAccepted,
+  type Attempt,
+  type Session,
+} from '../domain/models';
 import { dimension } from './metrics';
 
 // Compare only the same word, skill, interaction, prompt, answers and kana policy.
@@ -13,7 +18,7 @@ export function compareAssessments(
     const questions = new Map(session.questions.map((q) => [q.id, q]));
     const result = new Map<string, Attempt>();
     for (const a of attempts) {
-      if (a.sessionId !== session.id || !eligibleIndependent(a)) continue;
+      if (a.sessionId !== session.id || !eligibleIndependent(a) || manuallyAccepted(a)) continue;
       const q = questions.get(a.questionId);
       if (!q) continue;
       const key = JSON.stringify([

@@ -35,9 +35,8 @@ export function RecallCard({
   return (
     <div className="recall-answer stack">
       {!revealed ? (
-        <Button disabled={busy} onClick={onReveal}>
-          {discovery ? 'Reveal word' : 'Reveal answer'}{' '}
-          <ShortcutKey action="reveal" active={!busy} />
+        <Button data-practice-primary disabled={busy} onClick={onReveal}>
+          {discovery ? 'Continue' : 'Check answer'} <ShortcutKey action="next" active={!busy} />
         </Button>
       ) : (
         <>

@@ -255,6 +255,7 @@ function Results({
   onDifficult?: () => Promise<unknown>;
 }) {
   const m = summarize(attempts);
+  const sessionGain = preparation?.sessionGain ?? 0;
   const time = useLiveQuery(
     () => db.studyTime.where('sessionId').equals(session.id).toArray(),
     [session.id],
@@ -325,6 +326,10 @@ function Results({
             <div>
               <span>Exam preparation</span>
               <strong>{preparationPercent(preparation.percent)}</strong>
+              <small className={sessionGain > 0 ? 'result-correct' : undefined}>
+                {sessionGain > 0 ? '+' : ''}
+                {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
+              </small>
             </div>
           )}
           <div>
@@ -334,7 +339,11 @@ function Results({
         </div>
       )}
       <div className="results-actions">
-        <Button disabled={!canRestart || busy} onClick={() => void start(onNew)}>
+        <Button
+          data-practice-primary
+          disabled={!canRestart || busy}
+          onClick={() => void start(onNew)}
+        >
           <RotateCcw size={16} />
           {continuation ?? (exam ? 'Retake exam' : 'New session')}{' '}
           <ShortcutKey action="repeat" active={canRestart && !busy} />

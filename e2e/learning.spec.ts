@@ -58,7 +58,7 @@ test('mental recall reveals and assesses with keyboard, retaining state after re
   await selectExercise(page, 'Mental recall');
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.locator('.question-area').waitFor();
-  await page.getByRole('button', { name: /Reveal answer/ }).focus();
+  await page.getByRole('button', { name: 'Check answer', exact: true }).focus();
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
   await page.reload();

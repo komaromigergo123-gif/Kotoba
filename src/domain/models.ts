@@ -280,6 +280,8 @@ export const attemptSchema = z.object({
   recallDirection: z.enum(recallDirections).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
+export const manuallyAccepted = (a: Attempt) =>
+  a.result === 'correct' && a.automaticResult === 'incorrect';
 export const sessionSchema = z.object({
   id: z.string(),
   guided: z

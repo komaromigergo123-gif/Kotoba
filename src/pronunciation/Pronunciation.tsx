@@ -18,6 +18,7 @@ export function PronunciationButton({
   play,
   source,
   shortcut = false,
+  answerInput = false,
 }: {
   text: string;
   label?: string;
@@ -27,6 +28,7 @@ export function PronunciationButton({
   play?: () => void;
   source?: AudioSource;
   shortcut?: boolean;
+  answerInput?: boolean;
 }) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
@@ -48,7 +50,7 @@ export function PronunciationButton({
       }}
     >
       <Volume2 size={19} />
-      <ShortcutKey action="audio" active={shortcut && available} answerInput />
+      <ShortcutKey action="audio" active={shortcut && available} answerInput={answerInput} />
     </IconButton>
   );
 }

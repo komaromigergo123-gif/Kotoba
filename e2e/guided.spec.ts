@@ -87,7 +87,7 @@ async function discover(page: Page) {
   while ((await journey(page)).groups.at(-1)!.phase === 'discover') {
     const group = (await journey(page)).groups.at(-1)!;
     const id = group.wordIds.find((id) => !group.introduced[id])!;
-    await expect(page.getByRole('button', { name: /Reveal word/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
     await expect(page.locator('.question-area ruby')).toHaveCount(0);
     await blur(page);
     await page.keyboard.press('Space');
@@ -125,7 +125,7 @@ async function phase(
         await expect(page.getByRole('button', { name: /Reveal answer/ })).toHaveCount(0);
       await expect(page.getByText('Review words in this group', { exact: true })).toHaveCount(0);
     }
-    if (s.feedback) await page.getByRole('button', { name: /Next question|See results/ }).click();
+    if (s.feedback) await page.getByRole('button', { name: 'Continue', exact: true }).click();
     else if (q.exercise === 'mental') {
       await blur(page);
       await page.keyboard.press('Enter');
@@ -144,19 +144,19 @@ async function phase(
         }
       }
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-      await page.getByRole('button', { name: /Next question|See results/ }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
     } else if (q.choices.length) {
       await page
         .getByRole('button')
         .filter({ hasText: q.choices.find((c) => c.id === q.targets[0].id)!.label })
         .click();
-      await page.getByRole('button', { name: /Next question|See results/ }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
     } else {
       await page
         .getByLabel('Your answer', { exact: true })
         .fill(failFirst && count === 0 ? 'wrong synthetic response' : q.expected[0]);
       await page.getByLabel('Your answer', { exact: true }).press('Enter');
-      await page.getByRole('button', { name: /Next question|See results/ }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
     }
     await expect
       .poll(async () => {
@@ -191,9 +191,9 @@ test('complete mixed-evidence 50-word guided journey with independent checks, ea
   expect((await journey(page)).groups[0].wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
   // Before reveal and after reveal must both survive a full reload.
   await page.reload();
-  await page.getByRole('button', { name: /Reveal word/ }).waitFor();
+  await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
   await expect(page.locator('.question-area')).not.toContainText('water');
-  await page.getByRole('button', { name: /Reveal word/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('I drink water.', { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: /New to me/ }).click();
@@ -265,7 +265,7 @@ for (const size of [1, 5, 13, 220])
     await page.getByLabel('Learning objective', { exact: true }).selectOption('comprehension');
     await page.goto('/packs/folders');
     await card.getByRole('button', { name: 'Start learning', exact: true }).click();
-    await expect(page.getByRole('button', { name: /Reveal word/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
       false,
     );
@@ -293,7 +293,10 @@ for (const size of [1, 5, 13, 220])
       await card.getByRole('button', { name: 'Continue practice', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
       await card.getByRole('button', { name: /More actions for/ }).click();
-      await page.getByRole('dialog').getByRole('link', { name: 'Custom practice', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByRole('link', { name: 'Custom practice', exact: true })
+        .click();
       await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
       await expect(
         page.getByRole('checkbox', { name: `Synthetic ${size}-word pack`, exact: true }),
@@ -322,7 +325,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
       .filter({ has: page.getByRole('heading', { name: 'Synthetic 13-word pack', exact: true }) })
       .getByRole('button', { name: 'Start learning', exact: true })
       .click();
-    await page.getByRole('button', { name: /Reveal word/ }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     const saved = await journey(page);
     await context.close();
     context = await chromium.launchPersistentContext(profile, {
@@ -348,7 +351,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
       await page.getByLabel('Your answer').fill('wrong');
       await page.getByLabel('Your answer').press('Enter');
     }
-    await page.getByRole('button', { name: /Next question|See results/ }).waitFor();
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
     s = (await active(page))!;
     expect(s.feedback?.result).toBe('incorrect');
     await page.reload();
@@ -362,7 +365,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
     });
     page = await context.newPage();
     await page.goto('/packs/guided-pack/learn');
-    await page.getByRole('button', { name: /Next question|See results/ }).waitFor();
+    await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
     expect(await active(page)).toEqual(s);
     await phase(page, 'practice');
     await phase(page, 'check');
@@ -466,7 +469,10 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await page.screenshot({ path: 'artifacts/v061-guided-actions-390.png', fullPage: true });
   expect(await active(page)).toEqual(a);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await page
     .locator('.pack-card')
     .filter({ hasText: 'Shared synthetic vocabulary' })
@@ -474,11 +480,17 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .click();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await page
     .locator('.pack-card')
     .filter({ hasText: 'Shared synthetic vocabulary' })
@@ -487,7 +499,10 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/shared-pack$/);
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   expect(await active(page)).toEqual(a);
   await phase(page, 'practice');
@@ -549,7 +564,7 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await card.getByRole('button', { name: 'Resume learning', exact: true }).click();
   for (let i = 0; i < 3; i++) {
-    await page.getByRole('button', { name: /Reveal word/ }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByRole('button', { name: /New to me/ }).click();
   }
   page.once('dialog', (d) => d.accept());
@@ -604,7 +619,10 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   );
   expect((await journey(page)).groups[0].id).toBe(original.id);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await expect(page.locator('.pack-card').first()).toContainText('Synthetic 20-word pack');
   await page
     .locator('.pack-card')
@@ -612,7 +630,10 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
     .getByRole('button', { name: 'Start learning', exact: true })
     .click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Unfiled packs' }).click();
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Unfiled packs' })
+    .click();
   await expect(page.locator('.pack-card').first()).toContainText('Shared synthetic vocabulary');
   await page.reload();
   await expect(page.locator('.pack-card').first()).toContainText('Shared synthetic vocabulary');

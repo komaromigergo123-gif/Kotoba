@@ -1,5 +1,5 @@
 import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
-import { eligibleIndependent } from '../domain/models';
+import { eligibleIndependent, manuallyAccepted } from '../domain/models';
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
 type DifficultyState = Pick<ReturnType<typeof wordMetrics>, 'weak' | 'recoveryStartedAt'>;
@@ -117,7 +117,9 @@ export function outcomeLabel(a: Attempt) {
       ? 'Word studied'
       : a.equivalent
         ? 'Valid equivalent'
-        : a.result;
+        : manuallyAccepted(a)
+          ? 'Accepted manually'
+          : a.result;
 }
 export const assisted = (a: Attempt) =>
   !a.assessment &&
@@ -403,7 +405,7 @@ export function summarize(attempts: Attempt[]) {
     self: selfAssessment(attempts),
     missed: new Set(attempts.filter(difficulty).map((a) => a.vocabularyId)).size,
     selfAssessed: attempts.filter((a) => a.assessment).length,
-    overrides: attempts.filter((a) => a.result === 'manual').length,
+    overrides: attempts.filter((a) => a.result === 'manual' || manuallyAccepted(a)).length,
     corrective: attempts.filter((a) => a.phase === 'corrective').length,
     initial: attempts.filter((a) => !a.phase || a.phase === 'initial').length,
     accuracy: rate(attempts),

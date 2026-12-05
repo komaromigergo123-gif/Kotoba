@@ -1,5 +1,5 @@
 import { expect, test, type Page } from './fixtures';
-import type { Attempt, Session, Settings } from '../src/domain/models';
+import type { Attempt, Session, Settings, Word } from '../src/domain/models';
 import { refinementFixture } from './refinement-fixture';
 
 async function rows<T>(page: Page, table: string): Promise<T[]> {
@@ -94,11 +94,11 @@ for (const objective of ['comprehension', 'production', 'balanced'])
           .getByRole('button')
           .filter({ hasText: q.choices.find((c) => c.id === q.targets[0].id)!.label })
           .click();
-        await page.getByRole('button', { name: /Next question|See results/ }).click();
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
       } else {
         await page.getByLabel('Your answer').fill(q.expected[0]);
         await page.getByLabel('Your answer').press('Enter');
-        await page.getByRole('button', { name: /Next question|See results/ }).click();
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
       }
       await expect
         .poll(
@@ -166,7 +166,10 @@ test('library filters, full-filter selection and familiarization keep objective 
   await expect(page.locator('tbody')).toContainText('装備');
   await page.getByRole('button', { name: 'Select all 1 matching entries' }).click();
   await page.getByRole('button', { name: 'Familiarize selected', exact: true }).click();
-  await page.getByRole('button', { name: /Show reading & meaning/ }).click();
+  const next = page.getByRole('button', { name: 'Continue', exact: true });
+  await expect(next.locator('kbd')).toHaveText('Enter / Space');
+  await next.focus();
+  await page.keyboard.press('Enter');
   await bodyFocus(page);
   await page.keyboard.press('1');
   await expect(
@@ -174,10 +177,11 @@ test('library filters, full-filter selection and familiarization keep objective 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Close familiarization' }).click();
   await page.getByLabel('Search vocabulary', { exact: true }).fill('');
-  await page.getByLabel('Filter practice evidence').selectOption('unfamiliar');
-  await expect(page.locator('tbody tr')).toHaveCount(1);
+  const familiarity = async () =>
+    (await rows<Word>(page, 'words')).find((word) => word.japanese === '装備')?.familiarity;
+  expect(await familiarity()).toBe('unfamiliar');
   await page.getByRole('button', { name: 'Clear selected familiarity' }).click();
-  await expect(page.locator('tbody tr')).toHaveCount(0);
+  await expect.poll(familiarity).toBeUndefined();
   expect(await rows<Attempt>(page, 'attempts')).toEqual(before);
   const settings = (await rows<Settings>(page, 'settings'))[0];
   await page
@@ -215,7 +219,7 @@ test('distinct deferred assessments resume and offer matched-word comparisons', 
         await page.reload();
         await expect(page.locator('.feedback-saved')).toBeVisible();
       }
-      await page.getByRole('button', { name: /Next question|See results/ }).click();
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect.poll(async () => (await active(page))?.index ?? -1).not.toBe(s.index);
     }
     await expect(page.getByRole('heading', { name: 'Assessment evidence' })).toBeVisible();

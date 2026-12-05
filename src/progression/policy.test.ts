@@ -389,6 +389,7 @@ it('attributes progress only to current session evidence under the same eligibil
     [word.id, 16],
     [zero.id, 0],
   ]);
+  expect(result.sessionGain).toBeCloseTo(16 / words.length);
   expect(result.wordProgress[0].percent).toBe(result.entries[0].percent);
   expect(
     packPreparation(words, [...base, failure, retry], [example], sessionId).wordProgress.map(
@@ -399,4 +400,33 @@ it('attributes progress only to current session evidence under the same eligibil
     packPreparation(words, [...base, first, failure], [example], sessionId).wordProgress,
   ).toEqual(result.wordProgress);
   expect(result.entries.find((entry) => entry.word.id === untouched.id)?.percent).toBe(0);
+});
+
+it('attributes only newly completed requirements across the full active pack', () => {
+  const members = guidedFixture(100, false).words;
+  const [first, second, third, support] = members;
+  const sessionId = 'result';
+  const base = [attempt({ vocabularyId: third.id, sessionId: 'earlier' }, 1)];
+  const checked = [
+    attempt({ vocabularyId: first.id, sessionId, automaticResult: 'incorrect' }, 2),
+    attempt({ vocabularyId: second.id, sessionId, exercise: 'matching' }, 3),
+    attempt({ vocabularyId: third.id, sessionId }, 4),
+    attempt(
+      { vocabularyId: support.id, sessionId, exercise: 'matching', preparationSupport: true },
+      5,
+    ),
+    attempt({ vocabularyId: support.id, sessionId, automaticResult: 'incorrect', hint: true }, 6),
+  ];
+  const result = packPreparation(members, [...base, ...checked], [], sessionId);
+  const [manual, matching, previous, assisted] = result.wordProgress;
+  expect(manual.change).toBeGreaterThan(0);
+  expect(matching.change).toBeGreaterThan(0);
+  expect(previous.change).toBe(0);
+  expect(assisted.change).toBe(0);
+  expect(result.sessionGain).toBeCloseTo((manual.change + matching.change) / 100);
+  expect(result.sessionGain).toBeGreaterThan(0);
+  expect(result.sessionGain).toBeLessThan(1);
+  expect(packPreparation(members, [...base, ...checked.slice(2)], [], sessionId).sessionGain).toBe(
+    0,
+  );
 });

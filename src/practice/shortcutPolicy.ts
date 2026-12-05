@@ -54,7 +54,7 @@ export const actionLabel = (action: string) =>
     repeat: 'New session',
     submit: 'Check answer',
     removeTile: 'Remove last character',
-    next: 'Next question',
+    next: 'Continue',
     unknown: 'New to me / Did not know',
     partial: 'Partially knew',
     known: 'Already knew / Knew it',
@@ -112,27 +112,36 @@ export function answerInputBinding(action: string, key: string) {
   if (nativeEditingBinding(key)) return false;
   const modified = /(?:^|\+)(?:Alt|Ctrl)\+/.test(key);
   return (
-    (action === 'submit' && (key.endsWith('Enter') || modified)) ||
+    (action === 'submit' && !key.endsWith('Space') && (key.endsWith('Enter') || modified)) ||
     (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))
   );
 }
 
-export function preferredShortcut(
+export const dispatchableBinding = (action: string, key: string) =>
+  key === 'Backspace' ? action === 'removeTile' : !reservedBinding(key);
+
+export function exerciseShortcutLabel(
   settings: Shortcuts | undefined,
   action: string,
   { answerInput = false, submitActive = false } = {},
 ) {
-  const keys = bindings(settings, action).filter(
-    (key) =>
-      (key === 'Backspace' ? action === 'removeTile' : !reservedBinding(key)) &&
-      !(action === 'reveal' && submitActive && ['Enter', 'Space'].includes(key)),
-  );
-  const fallback = keys[0];
-  const key = answerInput
-    ? (keys.find((key) => answerInputBinding(action, key)) ?? fallback)
-    : fallback;
-  return key ? keyLabel(key) : undefined;
+  return bindings(settings, action)
+    .filter(
+      (key) =>
+        dispatchableBinding(action, key) &&
+        (!answerInput || answerInputBinding(action, key)) &&
+        !(
+          action === 'reveal' &&
+          submitActive &&
+          submitTakesPriority(key) &&
+          bindings(settings, 'submit').includes(key)
+        ),
+    )
+    .map(keyLabel)
+    .join(' / ');
 }
+
+export const submitTakesPriority = (key: string) => key === 'Enter' || key === 'Space';
 
 export function canCaptureBinding(key: string, action?: string) {
   if (key === 'Backspace' && action === 'removeTile') return true;
@@ -147,7 +156,9 @@ const contexts = [
   ['reveal', 'skip', 'reading', 'audio', 'undo'],
   ['repeat', 'undo'],
   ['submit', 'reveal', 'skip', 'reading', 'audio', 'undo'],
-  ['next', 'audio', 'undo'],
+  ['next', 'reading', 'audio', 'undo'],
+  ['next', 'skip'],
+  ['skip', 'unknown', 'partial', 'known'],
   [...wordTileActions, 'removeTile', 'submit', 'reveal', 'skip', 'undo'],
   ['unknown', 'partial', 'known', 'audio', 'undo'],
   ['study', 'alreadyKnown', 'reading', 'audio', 'undo'],
@@ -156,7 +167,7 @@ const contexts = [
 ];
 
 function sharedPrimary(a: string, b: string, key: string) {
-  return [a, b].includes('submit') && [a, b].includes('reveal') && ['Enter', 'Space'].includes(key);
+  return [a, b].includes('submit') && [a, b].includes('reveal') && submitTakesPriority(key);
 }
 
 function bindingConflicts(action: string, key: string, getBindings: (action: string) => string[]) {

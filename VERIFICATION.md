@@ -385,3 +385,9 @@ These are emulated touch and viewport-resize checks in silent headless Chromium.
 The release-specific Playwright journey in `e2e/v012.spec.ts` covers the desktop and emulated touch layouts, tag editing, read-only group and word preparation views, and continuation before and after the group unlock. Its screenshots stay in the local Playwright output. Automated playback is mocked and silent.
 
 Build the v0.11.0 source at commit `0931d14` with `VITE_BASE_PATH=/Kotoba/` under `artifacts/upgrade/v0110-base`. Build v0.12.0 with the same base to `artifacts/upgrade/v0120`, then run `node scripts/test-pwa-upgrade.mjs --v0120-only`. The harness uses an isolated persistent profile and can select installed Chromium through `KOTOBA_TEST_CHROMIUM`. It checks that legacy fields disappear from live rows and that interrupted questions, history, cached audio and recovery remain intact.
+
+## v0.12.1
+
+The focused policy checks cover weighted session gains across the full active pack, manual acceptance eligibility, difficulty recovery, retries, undo, durable group unlocks, and backup and sync snapshot round trips. Dexie version 13 and backup/sync format 12 carry forward from v0.12.0.
+
+The focused browser journeys exercise desktop shortcuts, touch layout, native composition handling, incremental kana aliases, caret placement, protected exam feedback, and pack results after resuming manual acceptance. Use the existing silent audio fixtures.

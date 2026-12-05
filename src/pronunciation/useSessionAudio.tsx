@@ -5,6 +5,7 @@ import { audioEligibility, audioIsAssistance, vocabularySpeech, type AudioKind }
 import { recordAudioAssistance } from './assistance';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 import { speech } from './speech';
+import { registry } from '../practice/exercises';
 
 export function useSessionAudio(session: Session, selectedId: string) {
   const { settings, run } = useApp();
@@ -76,6 +77,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
               : 'Pronounce word'
         }
         shortcut={kind === 'word' && id === primaryTarget?.id}
+        answerInput={!session.feedback && registry[q.exercise].render === 'typing'}
         allowed={() => canPlay(id, kind)}
         play={() => play(text, id, kind)}
       />

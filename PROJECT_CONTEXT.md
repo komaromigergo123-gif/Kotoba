@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-03 for Kotoba v0.11.0. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-05 for Kotoba v0.12.1. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -17,7 +17,7 @@ A simple, efficient Japanese vocabulary trainer for voluntary learning. Prioriti
 
 - Use the approved minimal layout with compact cards, prominent titles, subtle surface borders, restrained purple accents and muted secondary information. Keep useful feedback and controls readily discoverable. Preserve light-theme contrast and practical mobile touch targets.
 - Japanese words and English meanings should be large/readable. Reading hidden by default except introduction or explicit reveal; matching pairs show written Japanese without kana clutter. Speaker adjacent to Japanese text, with comfortable spacing, never leaking protected answers.
-- Desktop practice supports answer autofocus, customizable bindings, and Enter or Space where appropriate. Show active bindings on desktop buttons. Give interactive icon-only buttons hover and keyboard-focus tooltips. Mobile practice hides shortcut labels and lets learners focus answers on tap. Use bounded vertical spacing with stable prompts and thumb-reachable primary controls. Ordinary Mental recall content should fit all three ratings without scrolling. Allow long content to scroll and preserve touch targets, safe areas, native Japanese IME, and matching and tile positions during interaction.
+- Desktop practice supports answer autofocus, customizable bindings, and Enter or Space where appropriate. Show all applicable active bindings on desktop buttons. Give interactive icon-only buttons hover and keyboard-focus tooltips. Mobile practice hides shortcut labels and lets learners focus answers on tap. Use bounded vertical spacing with stable prompts and thumb-reachable primary controls. Ordinary Mental recall content should fit all three ratings without scrolling. Allow long content to scroll and preserve touch targets, safe areas, native Japanese IME, and matching and tile positions during interaction.
 - Use consistent mobile button typography and center icons with their labels. Use concise, familiar feedback. Omit redundant contextual labels when the target is highlighted. Show ambiguity only when the board offers another accepted word. Explain specifically when a valid equivalent earns no preparation credit for the intended word.
 - Packs opens to a searchable folder overview or the last opened folder on the device. Folders show unique active vocabulary across their packs. Unfiled packs is permanent. Open a folder to search its packs. Moving a pack keeps its learning history. Use wider, denser cards as decision surfaces with a clear stage, a prominent continuation action, a quiet Overview link and compact secondary actions. Put detailed preparation and exam history in Overview or their dialogs.
 - Home is a quick continuation point, not another pack list. Always show Resume pack for the most recently practiced pack regardless of introduction or exam completion; resume exact interrupted activity or the relevant next pack stage. Portable recency.
@@ -77,3 +77,11 @@ If revisited: one plain-language request field and one generation action, no dif
 - Statistics emphasizes recorded study time, words practiced, checked accuracy by exercise and current difficult words. Mental recall ratings stay separate from checked accuracy.
 - Normal guided continuation alternates introductions with weighted preparation of the newest group. The initial gate is 40% of the existing per-word preparation averaged across its active vocabulary. Introduced groups stay available, future vocabulary stays outside the guided practice pool, and unrestricted Practice stays available.
 - Existing introductions, evidence, historical exam access, study time and interrupted snapshots carry forward. The next group is offered on continuation after the active session. Once recorded, the unlock survives undo and later eligibility changes.
+
+## v0.12.1 — Exercise usability and answer acceptance
+
+- Mental recall uses Check answer and natural introduction reveals use Continue. Both use the configured Continue bindings. Feedback advances with Continue, typed answers submit with Check answer, and Reveal answer is reserved for giving up. Desktop buttons list the applicable active bindings. Preserve native keyboard editing, IME, autofocus and protected assessments.
+- Pack practice results show the whole-number preparation total plus the session’s preparation gain across the entire active pack. The gain uses percentage points and displays up to two decimals. Word progress uses the same weighted evidence comparison.
+- Accept manually credits the current ordinary practice attempt under the usual correctness, preparation and difficulty rules and leaves vocabulary unchanged. Accept & save alternative explicitly saves the wording as well. The original automated verdict remains on the attempt. The earlier blanket exclusion is superseded for new acceptances. Historical overrides and protected assessments retain their scoring.
+- Undo removes the answer and its credit using the single-step checkpoint. Explicitly saved alternatives and durably unlocked groups remain available. The v0.12.0 database and format-12 backups and sync RPC carry forward.
+- Automatic romaji conversion supports du/dzu for づ and di/dzi for ぢ alongside the existing zu for ず and ji for じ.

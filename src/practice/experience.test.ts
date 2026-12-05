@@ -189,6 +189,22 @@ describe('readings, conversion, preferences and context', () => {
     expect(finalizeKana('hon', false)).toBe('hon');
     expect(finalizeKana('ほn', true)).toBe('ほん');
   });
+  it.each([
+    ['du', 'づ'],
+    ['dzu', 'づ'],
+    ['di', 'ぢ'],
+    ['dzi', 'ぢ'],
+    ['zu', 'ず'],
+    ['ji', 'じ'],
+    ['tsudzuki', 'つづき'],
+    ['tsuduki', 'つづき'],
+  ])('converts %s to %s as incremental input, pasted text and final input', (romaji, kana) => {
+    const typed = [...romaji].reduce((value, char) => convertKana(value + char), '');
+    expect(typed).toBe(kana);
+    expect(convertKana(romaji)).toBe(kana);
+    expect(finalizeKana(romaji, true)).toBe(kana);
+  });
+
   it('does not weaken kanji requirements when conversion yields kana', () => {
     const q = registry['en-ja-type'].generate(
       words[0],

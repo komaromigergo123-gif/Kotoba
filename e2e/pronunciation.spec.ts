@@ -240,7 +240,7 @@ test('production mental reveal attaches word audio to Japanese feedback, never t
   await mockSpeech(page);
   const session = await seed(page, 'mental', { mentalDirection: 'production' });
   await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
-  await page.getByRole('button', { name: /Reveal answer/ }).click();
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
   const row = page.locator('.recall-answer .learning-reading');
   await expect(row).toContainText(session.questions[0].targets[0].japanese);
@@ -305,7 +305,7 @@ test('deferred assessments cannot play answers through buttons, shortcuts or aut
   await page.keyboard.press('Alt+p');
   expect((await audioState(page)).spoken).toHaveLength(0);
   await expect(page.locator('.pronunciation-button')).toHaveCount(0);
-  await page.getByRole('button', { name: /See results/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   expect((await audioState(page)).spoken).toHaveLength(0);
 });

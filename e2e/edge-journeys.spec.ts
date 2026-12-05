@@ -66,11 +66,11 @@ test('legacy hint usage survives upgrade without hint UI and manual acceptance r
         }),
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: 'Accept my answer manually', exact: true }).click();
-  await expect(page.getByText('Accepted by you.', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: /See results/ }).click();
+  await page.getByRole('button', { name: 'Accept manually', exact: true }).click();
+  await expect(page.getByText('Accepted manually with assistance', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
-  await expect(page.locator('.result-manual')).toBeVisible();
+  await expect(page.getByText('Accepted manually', { exact: true })).toBeVisible();
 });
 test('unlimited practice can be finished voluntarily and navigation preserves interrupted progress', async ({
   page,
@@ -80,7 +80,7 @@ test('unlimited practice can be finished voluntarily and navigation preserves in
   await page.getByLabel('Unlimited · finish whenever you like').check();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
-  await page.getByRole('button', { name: 'Next question' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
@@ -116,7 +116,9 @@ test('packs can be created, edited, assigned, and deleted without deleting words
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Renamed collection', exact: true }) });
   await expect(card.getByText('1 word', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'More actions for Renamed collection', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'More actions for Renamed collection', exact: true })
+    .click();
   await page.getByRole('button', { name: 'Delete pack', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Renamed collection', exact: true })).toHaveCount(
     0,

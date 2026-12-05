@@ -1,7 +1,13 @@
 import { beforeEach, expect, it } from 'vitest';
 import { archiveWords, db } from '../db/database';
 import { type Session } from '../domain/models';
-import { startSession, submitAnswer, advance, finishSession } from '../practice/engine';
+import {
+  startSession,
+  submitAnswer,
+  advance,
+  finishSession,
+  acceptManually,
+} from '../practice/engine';
 import { undoAnswer } from '../practice/undo';
 import { createBackup, restoreBackup } from '../transfer/files';
 import { guidedFixture } from './fixture';
@@ -137,4 +143,35 @@ it('opens full-pack preparation after the final short introduction', async () =>
   expect(next.config.preparation).toBe(true);
   expect((await journey()).groups[0].wordIds).toHaveLength(2);
   expect((await journey()).groups).toHaveLength(1);
+});
+
+it('records a group unlock immediately when manual acceptance crosses the threshold', async () => {
+  await saveGuidedPreferences(packId, { groupSize: 5, retrieval: 'typed' });
+  await continuePack(packId);
+  await finishIntroduction();
+  const group = (await journey()).groups[0];
+  const [wordId, ...otherIntroduced] = group.wordIds;
+  await archiveWords(otherIntroduced);
+  const config = {
+    ...fixture.settings.config,
+    adaptive: false,
+    count: 1,
+    wordIds: [wordId],
+  };
+  for (const exercise of ['reading', 'word-building'] as const) {
+    const s = await startSession({ ...config, exercises: [exercise] });
+    expect(await answerCurrent(s)).toMatchObject({ result: 'correct' });
+    await advance(s.id);
+  }
+
+  const s = await startSession({ ...config, exercises: ['ja-en-type'] });
+  await submitAnswer(s.id, wordId, 'unlisted equivalent', { hint: false, durationMs: 1 });
+  expect((await journey()).groups[0].nextGroupUnlocked).toBeFalsy();
+  await acceptManually(s.id);
+  expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);
+  await finishSession(s.id);
+  expect(await undoAnswer('practice')).toBe(true);
+  expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);
+  await finishSession(s.id);
+  expect(await continuePack(packId)).toBe('/packs/guided-pack/learn');
 });

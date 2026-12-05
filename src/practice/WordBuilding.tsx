@@ -74,7 +74,7 @@ export function WordBuilding({
       </div>
       <div className="word-building-actions">
         <Button type="button" disabled={disabled || !selected.length} onClick={onCheck}>
-          Check answer <ShortcutKey action="submit" active={!disabled} />
+          Check answer <ShortcutKey action="submit" active={!disabled && !!selected.length} />
         </Button>
         <Button
           type="button"

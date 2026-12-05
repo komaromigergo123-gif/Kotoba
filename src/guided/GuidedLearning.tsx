@@ -4,6 +4,7 @@ import { currentGroup, recoverLearning } from './lifecycle';
 import { touchPackActivity } from './activity';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
+import { ShortcutKey } from '../practice/ShortcutKey';
 import { useShortcuts } from '../practice/shortcuts';
 import { UndoButton } from '../practice/UndoButton';
 import { PracticeEditor } from '../practice/PracticeEditor';
@@ -108,9 +109,39 @@ export function GuidedLearningPage() {
   const reveal = () => {
     if (group && discovery) void work(() => revealIntroduction(packId, group.id, discovery.id));
   };
-  const discovering = group?.phase === 'discover' && !!discovery && !review && !busy && !active;
+  const discovering =
+    group?.phase === 'discover' &&
+    !!discovery &&
+    !group.finishedEarly &&
+    !review &&
+    !editing &&
+    !busy &&
+    !active;
+  const progress = learningProgress(learning, members, attempts);
+  const stage =
+    pack && (group?.phase === 'complete' || !group)
+      ? packProgression(packId, members, savedLearning, sessions, attempts, examples)
+      : undefined;
+  const continueGroup = () => void work(async () => navigate(await continuePack(packId)));
+  const canContinue =
+    resultGroup !== undefined &&
+    !group?.finishedEarly &&
+    !!stage &&
+    stage.next !== 'empty' &&
+    !busy &&
+    !active &&
+    !review;
+  const resumeGroup = () => void work(() => startLearning(packId));
+  const canResume = !!group?.finishedEarly && !busy;
   useShortcuts({
-    reveal: discovering && !revealed ? reveal : undefined,
+    next:
+      discovering && !revealed
+        ? reveal
+        : canResume
+          ? resumeGroup
+          : canContinue
+            ? continueGroup
+            : undefined,
     unknown: discovering && revealed ? () => rate(0) : undefined,
     partial: discovering && revealed ? () => rate(1) : undefined,
     known: discovering && revealed ? () => rate(2) : undefined,
@@ -121,11 +152,6 @@ export function GuidedLearningPage() {
         <Link to="/packs">Return to packs</Link>
       </Empty>
     );
-  const progress = learningProgress(learning, members, attempts);
-  const stage =
-    group?.phase === 'complete' || !group
-      ? packProgression(packId, members, savedLearning, sessions, attempts, examples)
-      : undefined;
   const groupAttempts = group
     ? groupEvidence(group, attempts)
     : { evidence: [], practiced: new Set<string>() };
@@ -218,8 +244,8 @@ export function GuidedLearningPage() {
             </div>
           )}
           {group.finishedEarly ? (
-            <Button disabled={busy} onClick={() => work(() => startLearning(packId))}>
-              Continue group
+            <Button data-practice-primary disabled={busy} onClick={resumeGroup}>
+              Continue group <ShortcutKey action="next" active={canResume} />
             </Button>
           ) : active ? (
             <ActiveSession
@@ -250,7 +276,7 @@ export function GuidedLearningPage() {
                 example={discoveryExample}
                 audio={discoveryAudio}
                 revealed={revealed}
-                busy={busy}
+                busy={busy || editing}
                 onReveal={reveal}
                 onRate={rate}
               />
@@ -305,11 +331,8 @@ export function GuidedLearningPage() {
 
               <div className="inline">
                 {stage && stage.next !== 'empty' && (
-                  <Button
-                    disabled={busy}
-                    onClick={() => work(async () => navigate(await continuePack(packId)))}
-                  >
-                    {stage.action}
+                  <Button data-practice-primary disabled={busy} onClick={continueGroup}>
+                    {stage.action} <ShortcutKey action="next" active={canContinue} />
                   </Button>
                 )}
                 <Button

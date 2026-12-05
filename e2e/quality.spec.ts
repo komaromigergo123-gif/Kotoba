@@ -138,7 +138,8 @@ for (const exercise of [
   }) => {
     const s = await seed(page, exercise);
     const q = s.questions[0];
-    if (exercise === 'mental') await page.getByRole('button', { name: /Reveal answer/ }).click();
+    if (exercise === 'mental')
+      await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     else if (q.choices.length)
       await page
         .locator('.answer-card')
@@ -188,6 +189,9 @@ test('custom submit and multiple bindings preserve spaces, IME, undo and reload'
     { shortcuts: { submit: ['Ctrl+Enter', 'Alt+KeyS'], next: ['KeyN'], undo: ['Ctrl+KeyZ'] } },
   );
   const input = page.getByLabel('Your answer');
+  await expect(
+    page.getByRole('button', { name: 'Check answer', exact: true }).locator('kbd'),
+  ).toHaveText('Ctrl+Enter / Alt+S');
   await input.fill('to eat');
   await input.press('Enter');
   await expect(page.locator('.feedback')).toHaveCount(0);
@@ -269,10 +273,23 @@ test('custom mental, choice and matching keys display their active bindings and 
     page,
     'mental',
     {},
-    { shortcuts: { reveal: ['KeyQ'], unknown: ['KeyU'], partial: ['KeyI'], known: ['KeyK'] } },
+    {
+      shortcuts: {
+        reveal: ['KeyQ'],
+        next: ['KeyN', 'Space'],
+        unknown: ['KeyU'],
+        partial: ['KeyI'],
+        known: ['KeyK'],
+      },
+    },
   );
   await page.locator('h2').first().click();
+  const check = page.getByRole('button', { name: 'Check answer', exact: true });
+  await expect(check.locator('kbd')).toHaveText('N / Space');
   await page.keyboard.press('q');
+  await page.keyboard.press('Enter');
+  await expect(check).toBeVisible();
+  await page.keyboard.press('n');
   await expect(page.locator('.recall-answer')).toContainText('Knew it');
   await page.keyboard.press('k');
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
@@ -288,7 +305,7 @@ test('custom mental, choice and matching keys display their active bindings and 
   await expect(page.locator('.answer-card kbd').nth(n - 1)).toHaveText('Alt+' + n);
   await page.keyboard.press('Alt+' + n);
   await expect(page.locator('.feedback-correct')).toBeVisible();
-  await page.getByRole('button', { name: /See results/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const matching = await seed(
     page,
     'matching',
@@ -395,7 +412,10 @@ test('guided final discovery undo returns to the same group without familiarity 
     .filter({ hasText: 'Synthetic 1-word pack' })
     .getByRole('button', { name: 'Start learning', exact: true })
     .click();
-  await page.getByRole('button', { name: /Reveal word/ }).click();
+  await expect(
+    page.getByRole('button', { name: 'Continue', exact: true }).locator('kbd'),
+  ).toHaveText('Enter / Space');
+  await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: /New to me/ })).toBeEnabled();
   await page.keyboard.press('1');
   await expect(page.locator('.practice-active')).toBeVisible();
@@ -548,7 +568,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
     await page
       .locator('.results-metrics')
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
-  ).toBe(2);
+  ).toBe(3);
   await page.screenshot({ path: 'artifacts/v073-results-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: /New session/ }).locator('kbd')).toBeHidden();
@@ -615,7 +635,7 @@ test.describe('mobile exercise polish', () => {
     expect(before).toBeGreaterThan(track.y + track.height + 16);
     await expect(page.locator('.progress-caption')).toHaveText('0 of 1 questions — 0%');
     await page.screenshot({ path: info.outputPath('mental-unanswered-412.png') });
-    await page.getByRole('button', { name: 'Reveal answer', exact: true }).tap();
+    await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
     const ratings = page.locator('.recall-ratings').getByRole('button');
     await expect(ratings).toHaveText(['Did not know', 'Partially knew', 'Knew it'], {
       useInnerText: true,
@@ -649,7 +669,7 @@ test.describe('mobile exercise polish', () => {
         'I went to eat at the new bakery with a friend who lives near the station.'.repeat(3);
       q.example!.explanation = undefined;
     });
-    await page.getByRole('button', { name: 'Reveal answer', exact: true }).tap();
+    await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
     await expect(page.locator('.learning-meaning')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
     await page.screenshot({ path: info.outputPath('mental-long-light.png'), fullPage: true });

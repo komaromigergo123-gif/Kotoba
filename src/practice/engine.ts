@@ -19,6 +19,7 @@ import {
   now,
   uid,
   japanese,
+  manuallyAccepted,
   configSchema,
   exampleSchema,
   type Config,
@@ -48,7 +49,14 @@ import { eligibleTileWords, wordTiles } from './wordBuilding';
 import { currentExercises, registry, replacementExercise, seeded } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
-import { checkpointAnswer, sealSession, undoScope, canUndo, undoAllowed } from './undo';
+import {
+  checkpointAnswer,
+  sealSession,
+  undoScope,
+  canUndo,
+  undoAllowed,
+  readUndoGuard,
+} from './undo';
 
 export function selectPool(
   words: Word[],
@@ -1217,32 +1225,43 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
   };
 }
 export async function finishSession(id: string, status: 'completed' | 'abandoned' = 'completed') {
-  await db.sessions.update(id, { status, endedAt: now() });
+  await db.transaction('rw', db.tables, async () => {
+    const s = await db.sessions.get(id);
+    if (!s) return;
+    const checkpoint =
+      status === 'completed' && s.status === 'active' && s.feedback && manuallyAccepted(s.feedback)
+        ? await db.undoCheckpoints.get(undoScope(s))
+        : undefined;
+    const keepUndo = checkpoint?.session?.id === id && (await canUndo(checkpoint));
+    await db.sessions.update(id, { status, endedAt: now() });
+    if (keepUndo) await sealSession(s);
+  });
 }
-export async function acceptManually(sessionId: string, alternative?: string) {
-  await db.transaction('rw', [db.sessions, db.attempts, db.words, db.examples], async () => {
+export function canAcceptManually(s: Session): s is Session & { feedback: Attempt } {
+  const a = s.feedback;
+  return (
+    undoAllowed(s) &&
+    !s.officialExam &&
+    s.status === 'active' &&
+    a?.result === 'incorrect' &&
+    !!a.answer.trim() &&
+    registry[a.exercise].render === 'typing' &&
+    s.questions[s.index]?.id === a.questionId
+  );
+}
+
+export async function acceptManually(sessionId: string, alternative?: string, feedbackId?: string) {
+  await db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
-    const a = s?.feedback;
-    if (!s || !a || a.result !== 'incorrect' || s.status !== 'active') return;
+    if (!s || !canAcceptManually(s)) return;
+    const a = s.feedback;
+    if (feedbackId && feedbackId !== a.id) return;
     const q = s.questions[s.index];
-    if (
-      !['ja-en-type', 'en-ja-type', 'reading', 'context-meaning', 'sentence-completion'].includes(
-        a.exercise,
-      )
-    )
-      return;
-    const updated = { ...a, result: 'manual' as const };
-    await db.attempts.put(updated);
-    const questions = s.questions.filter(
-      (question, i) => i <= s.index || question.retryOf !== q.id,
-    );
-    await db.sessions.update(s.id, {
-      feedback: updated,
-      questions,
-      planned: questions.reduce((n, question) => n + question.targets.length, 0),
-    });
-    if (alternative?.trim() && alternative.trim() === a.answer.trim()) {
-      const value = alternative.trim();
+    const value = alternative?.trim();
+    if (alternative !== undefined && value !== a.answer.trim()) return;
+    const checkpoint = await db.undoCheckpoints.get(undoScope(s));
+    const refreshGuard = value && checkpoint?.attemptId === a.id && (await canUndo(checkpoint));
+    if (value) {
       if (a.exercise === 'context-meaning' || a.exercise === 'sentence-completion') {
         const example = q.example?.id ? await db.examples.get(q.example.id) : undefined;
         // Do not apply a historical prompt's acceptance to a sentence edited since generation.
@@ -1267,18 +1286,44 @@ export async function acceptManually(sessionId: string, alternative?: string) {
                 ),
               };
         await db.examples.put(exampleSchema.parse({ ...example, ...changes }));
-        return;
+      } else {
+        const w = await db.words.get(a.vocabularyId);
+        if (w)
+          await db.words.update(w.id, {
+            ...(a.exercise === 'ja-en-type'
+              ? { meanings: [...new Set([...w.meanings, value])] }
+              : a.exercise === 'reading'
+                ? { readings: [...new Set([...w.readings, value])] }
+                : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
+            updatedAt: now(),
+          });
       }
-      const w = await db.words.get(a.vocabularyId);
-      if (w)
-        await db.words.update(w.id, {
-          ...(a.exercise === 'ja-en-type'
-            ? { meanings: [...new Set([...w.meanings, value])] }
-            : a.exercise === 'reading'
-              ? { readings: [...new Set([...w.readings, value])] }
-              : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
-          updatedAt: now(),
-        });
     }
+
+    // Keep the original automated verdict while granting ordinary practice credit.
+    const updated: Attempt = {
+      ...a,
+      result: 'correct',
+      automaticResult: 'incorrect',
+      progressionPolicy: 'skills-v1',
+    };
+    await db.attempts.put(updated);
+    await recordUnlocksForAttempt(updated, (await db.words.get(a.vocabularyId))?.packIds ?? []);
+    const questions = s.questions.filter(
+      (question, i) =>
+        i <= s.index ||
+        question.phase !== 'corrective' ||
+        question.retryOf !== q.id ||
+        difficulty(updated),
+    );
+    await db.sessions.update(s.id, {
+      feedback: updated,
+      questions,
+      planned: questions.reduce((n, question) => n + question.targets.length, 0),
+    });
+    // The explicit vocabulary edit remains saved when the answer itself is undone.
+    if (refreshGuard)
+      await db.undoCheckpoints.update(undoScope(s), { guard: await readUndoGuard() });
+    await sealSession(s);
   });
 }

@@ -136,11 +136,15 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.goto('/packs/folders');
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
+  await page
+    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
+    .click();
   await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
+  await page
+    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
+    .click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const exam = (await rows<Session>(page, 'sessions')).find(
@@ -163,13 +167,15 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     page.getByText(`0 correct · 0 incorrect · ${count} unanswered`, { exact: true }),
   ).toBeVisible();
   await page.goto('/packs/folders');
-  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
+  await page
+    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
+    .click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const retake = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
-  for (const [index, q] of retake.questions.entries()) {
+  for (const q of retake.questions) {
     await expect(page.locator('.feedback-saved')).toBeHidden();
     if (q.exercise === 'word-building') {
       await expect(page.getByLabel('Your answer')).toHaveCount(0);
@@ -190,19 +196,20 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     }
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await expect(page.locator('.feedback-saved')).toBeVisible();
-    await page
-      .getByRole('button', { name: index === count - 1 ? /See results/ : /Next question/ })
-      .click();
+    await expect(page.getByRole('button', { name: 'Accept manually', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
   }
   await expect(page.getByText('Pack learned for these contents', { exact: true })).toBeVisible();
   await page.goto('/packs/folders');
-  await page.getByRole('button', { name: 'More actions for Synthetic refinement collection' }).click();
+  await page
+    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
+    .click();
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText('Exam · 100.0% · Grade S')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue practice', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack\/session/);
   const practice = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
@@ -217,7 +224,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   );
 });
 
-test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh in Packs', async ({
+test('mobile pack preparation credits manual acceptance, resumes feedback and unlocks the exam', async ({
   page,
 }, info) => {
   await page.setViewportSize({ width: 412, height: 892 });
@@ -295,7 +302,7 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
     .toEqual([false, true]);
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue practice', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Kanji reading', exact: true })).toBeVisible();
   const original = page.url();
   const question = page.locator('.question-area');
@@ -314,26 +321,38 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
   const check = page.getByRole('button', { name: 'Check answer', exact: true });
   const checkBox = (await check.boundingBox())!;
   expect(checkBox.y + checkBox.height).toBeLessThanOrEqual(430 - 24);
-  await input.fill(first.reading);
+  await input.fill('つづき');
   expect(await page.evaluate(() => scrollY)).toBe(0);
   await page.screenshot({ path: info.outputPath('mobile-pack-preparation-keyboard.png') });
   await check.click();
-  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await expect(page.locator('.feedback-incorrect')).toBeVisible();
+  await page.getByRole('button', { name: 'Accept manually', exact: true }).click();
+  await expect(page.locator('.feedback-correct')).toContainText('Accepted manually');
   await page.setViewportSize({ width: 412, height: 892 });
   await page.screenshot({ path: info.outputPath('mobile-pack-preparation-feedback.png') });
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack$/);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  await expect(page).toHaveURL(original);
   await page.reload();
   await expect(page).toHaveURL(original);
   await expect(page.locator('.feedback-correct')).toBeVisible();
-  await page.getByRole('button', { name: 'See results', exact: false }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect(
     page.locator('.results-metrics').getByText('Exam preparation', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
+  const gain = page.locator('.results-metrics small.result-correct');
+  await expect(
+    page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' }),
+  ).toContainText('100%');
+  await expect(gain).toHaveText(/^\+\d+(?:\.\d{1,2})?% this session$/);
+  expect(
+    (await rows<Word>(page, 'words')).find((word) => word.id === first.id)?.readings,
+  ).not.toContain('つづき');
+  await page.screenshot({ path: info.outputPath('mobile-pack-session-results.png') });
   await expect(page.locator('.word-progress-row')).toHaveCount(1);
   await expect(page.locator('.word-progress-row')).toContainText(first.japanese);
   await expect(page.locator('.word-progress-row .result-correct')).toBeVisible();
@@ -343,23 +362,13 @@ test('mobile pack preparation resumes exactly, unlocks the exam and starts fresh
   );
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
 
-  await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume pack', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Take exam' })).toBeVisible();
-  await page.goto(original);
-  await page.getByRole('button', { name: /New session/ }).click();
+  await page.getByRole('button', { name: 'Take exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
-  await expect(page.locator('.progress-caption > span')).toHaveText([
-    '0 questions completed',
-    'Unlimited',
-  ]);
   expect(page.url()).not.toBe(original);
   const sessions = await rows<Session>(page, 'sessions');
-  const fresh = sessions.find((session) => session.status === 'active')!;
-  expect(fresh.config).toMatchObject({ packActivity: 'practice', unlimited: true });
-  expect(fresh.questions[0].id).not.toBe(
-    sessions.find((session) => original.endsWith(session.id))!.questions[0].id,
-  );
+  const exam = sessions.find((session) => session.status === 'active')!;
+  expect(exam.officialExam).toMatchObject({ packId: fixture.packs[0].id });
+  expect(exam.config).toMatchObject({ packActivity: 'exam', feedbackMode: 'deferred' });
 });
 
 test('desktop Word building uses shortcuts and keeps session actions above long progress results', async ({
@@ -464,7 +473,15 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveText([/Accuracy/, /Words practiced/, /Exam preparation/, /Study time/]);
+  await expect(metrics).toHaveText([
+    /Accuracy/,
+    /Words practiced/,
+    /Exam preparation/,
+    /Study time/,
+  ]);
+  await expect(metrics.nth(2).locator('small.result-correct')).toHaveText(
+    /^\+\d+(?:\.\d{1,2})?% this session$/,
+  );
   const [first, second, third, fourth] = await Promise.all(
     [0, 1, 2, 3].map((i) => metrics.nth(i).boundingBox()),
   );

@@ -1,5 +1,6 @@
 import {
   independent,
+  manuallyAccepted,
   type Attempt,
   type Config,
   type Example,
@@ -63,6 +64,9 @@ export function packPreparation(
   return {
     entries,
     wordProgress,
+    sessionGain: entries.length
+      ? wordProgress.reduce((sum, entry) => sum + entry.change, 0) / entries.length
+      : 0,
     percent: entries.length
       ? entries.reduce((sum, entry) => sum + entry.percent, 0) / entries.length
       : 0,
@@ -221,7 +225,7 @@ export function examResult(session: Session, attempts: Attempt[]) {
     for (const word of question.targets) {
       const answer = answers.get(question.id + '/' + word.id);
       if (!answer || answer.result === 'skipped' || answer.result === 'revealed') unanswered++;
-      else if (independent(answer)) correct++;
+      else if (independent(answer) && !manuallyAccepted(answer)) correct++;
       else incorrect++;
     }
   const total = correct + incorrect + unanswered;

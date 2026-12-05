@@ -133,7 +133,7 @@ test('desktop pages and every exercise retain centered, readable layouts', async
       await page.locator('.answer-card').first().click();
       await expect(page.locator('.feedback')).toBeVisible();
     } else if (exercise.render === 'mental') {
-      await page.getByRole('button', { name: /Reveal answer/ }).click();
+      await page.getByRole('button', { name: 'Check answer', exact: true }).click();
       await expect(page.locator('.learning-meaning')).toBeVisible();
     }
     if (before) expect((await prompt.boundingBox())!.y).toBe(before.y);
@@ -154,7 +154,7 @@ test('desktop pages and every exercise retain centered, readable layouts', async
   await page.setViewportSize(viewports[0]);
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
-  await page.getByRole('button', { name: /Reveal word/ }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.learning-meaning')).toBeVisible();
   await centered(page);
   await contained(page);

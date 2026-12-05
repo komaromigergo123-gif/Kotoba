@@ -327,14 +327,14 @@ describe('familiarity, corrections, alternatives and backups', () => {
     await acceptManually(s.id, 'authored alternative');
     const saved = (await db.sessions.get(s.id))!;
     expect(saved.feedback).toMatchObject({
-      result: 'manual',
+      result: 'correct',
       automaticResult: 'incorrect',
       expected: q.expected,
     });
     expect(saved.questions).toHaveLength(8);
     expect(saved.questions[0]).toEqual(q);
     expect((await db.words.get(q.targets[0].id))?.meanings).toContain('authored alternative');
-    expect(independent(saved.feedback!)).toBe(false);
+    expect(independent(saved.feedback!)).toBe(true);
   });
   it('persists contextual alternatives only to the authored example and keeps immutable expected answers', async () => {
     const w = words[0];
@@ -433,7 +433,7 @@ describe('familiarity, corrections, alternatives and backups', () => {
       const word = (await db.words.get(words[0].id))!;
       expect(exercise === 'reading' ? word.readings : word.acceptedJapanese).toContain(alternative);
       expect((await db.sessions.get(s.id))?.feedback).toMatchObject({
-        result: 'manual',
+        result: 'correct',
         automaticResult: 'incorrect',
       });
     });

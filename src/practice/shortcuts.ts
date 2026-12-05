@@ -3,8 +3,9 @@ import { useApp } from '../app/context';
 import {
   bindings,
   eventBinding,
-  nativeEditingBinding,
-  reservedBinding,
+  answerInputBinding,
+  dispatchableBinding,
+  submitTakesPriority,
   shortcutLabel,
   type Shortcuts,
 } from './shortcutPolicy';
@@ -25,7 +26,13 @@ const end = (e: Event) => {
   if (compositionTarget === e.target) compositionTarget = null;
 };
 function dispatch(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.target === compositionTarget)
+  if (
+    e.defaultPrevented ||
+    e.isComposing ||
+    e.keyCode === 229 ||
+    e.target === compositionTarget ||
+    e.getModifierState('AltGraph')
+  )
     return;
   const element = e.target;
   if (!(element instanceof HTMLElement)) return;
@@ -37,28 +44,24 @@ function dispatch(e: KeyboardEvent) {
   const key = eventBinding(e);
   // The dispatcher handles keyboard submission; the form still handles button and mobile submits.
   if (answer && e.key === 'Enter') e.preventDefault();
-  if (
-    e.getModifierState('AltGraph') ||
-    (key !== 'Backspace' && reservedBinding(key)) ||
-    (answer && nativeEditingBinding(key))
-  )
+  const primary = submitTakesPriority(key);
+  if (e.repeat && primary && element.closest('[data-practice-primary]')) {
+    e.preventDefault();
     return;
-  const modified = e.altKey || e.ctrlKey;
+  }
   const dialog = !!document.querySelector('[role="dialog"]');
   let matches = [...registrations].flatMap(({ current: entry }) => {
     if (entry.composing?.() || (dialog && !entry.dialog)) return [];
     return Object.entries(entry.handlers).filter(
       ([action, handler]) =>
         handler &&
-        (key !== 'Backspace' || action === 'removeTile') &&
-        (!answer ||
-          (action === 'submit' && (e.key === 'Enter' || modified)) ||
-          (modified && ['audio', 'reading', 'reveal', 'undo'].includes(action))) &&
+        dispatchableBinding(action, key) &&
+        (!answer || answerInputBinding(action, key)) &&
         bindings(entry.settings, action).includes(key),
     );
   });
   // Shared primary keys submit in typing context; reveal remains available on other keys.
-  if (['Enter', 'Space'].includes(key) && matches.some(([action]) => action === 'submit'))
+  if (primary && matches.some(([action]) => action === 'submit'))
     matches = matches.filter(([action]) => action !== 'reveal');
   if (matches.length !== 1) return;
   const [action, handler] = matches[0];
@@ -67,7 +70,7 @@ function dispatch(e: KeyboardEvent) {
     return;
   }
   if (
-    (key === 'Enter' || key === 'Space') &&
+    primary &&
     element.closest('button') &&
     !element.closest('[data-practice-primary]') &&
     !(action === 'submit' && key === 'Enter' && element.closest('.word-building-tiles'))

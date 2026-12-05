@@ -1,4 +1,12 @@
-# Kotoba v0.12.0
+# Kotoba v0.12.1
+
+- Use your Continue shortcuts to check Mental recall and reveal vocabulary introductions. Desktop exercise buttons show all applicable active shortcuts. Reveal answer remains available when you choose to give up.
+- Pack results show how many preparation percentage points you gained across the whole pack during the session.
+- Accept manually gives the current answer normal practice credit. Accept & save alternative also adds the wording for future questions. Protected assessments and historical overrides keep their original scoring.
+- Romaji input accepts **du/dzu → づ** and **di/dzi → ぢ**, alongside **zu → ず** and **ji → じ**. Both **tsudzuki** and **tsuduki** produce **つづき**.
+- Update in place. Database, backup and synchronization formats carry forward from v0.12.0.
+
+## v0.12.0 — Interface and progressive group learning
 
 - Home shows the latest pack and today's recorded learning. Practice organizes Quick practice, difficult words, custom sessions, exams and vocabulary review around their own setup screens.
 - Pack Overview reports introduction and preparation by group and shows per-word progress. Guided learning prepares each group to 40% before offering the next introduction. Existing progress, exam access and interrupted sessions carry forward.

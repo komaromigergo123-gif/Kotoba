@@ -190,12 +190,12 @@ for (const width of [360, 390, 412, 430])
     await seed(page, 'mental', true);
     await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
     await expect(page.getByRole('navigation')).toBeHidden();
-    await page.getByRole('button', { name: /Reveal answer/ }).click();
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await noOverflow(page);
     await page.getByRole('button', { name: /Mark .* as difficult/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
     await page.getByRole('button', { name: /Partially knew/ }).click();
-    await page.getByRole('button', { name: /Reveal answer/ }).click();
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await expect(page.getByRole('navigation')).toBeVisible();
     await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(6);
@@ -420,7 +420,8 @@ for (const exercise of exerciseIds)
       await expect(
         page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
       ).toHaveCount(0);
-      if (exercise === 'mental') await page.getByRole('button', { name: /Reveal answer/ }).click();
+      if (exercise === 'mental')
+        await page.getByRole('button', { name: 'Check answer', exact: true }).click();
       else if (registry[exercise].render === 'typing') {
         const session = (await rows<Session>(page, 'sessions')).find(
           (s) => s.id === 'synthetic-release',

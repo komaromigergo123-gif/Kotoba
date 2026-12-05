@@ -4,9 +4,14 @@ import { db } from '../db/database';
 import {
   defaultConfig as adaptiveDefaults,
   defaultSettings,
+  independent,
   type Config,
   type Session,
 } from '../domain/models';
+import { undoAnswer } from './undo';
+import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
+import { createBackup, restoreBackup } from '../transfer/files';
+import { summarize, wordMetrics } from '../analytics/metrics';
 import { starterWords } from '../domain/starter';
 import {
   generateQuestions,
@@ -188,15 +193,105 @@ describe('session engine', () => {
     await submitAnswer(s.id, a.id, a.id, { hint: false, durationMs: 10 });
     expect(await db.attempts.count()).toBe(2);
   });
-  it('keeps manual overrides separate and preserves expected answer snapshots', async () => {
+  it('preserves manual acceptance provenance and the original expected answer snapshot', async () => {
     const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
     const q = s.questions[0];
     await submitAnswer(s.id, q.targets[0].id, 'my alternative', { hint: false, durationMs: 3 });
     await acceptManually(s.id, 'my alternative');
-    expect((await db.attempts.toArray())[0].result).toBe('manual');
+    expect((await db.attempts.toArray())[0]).toMatchObject({
+      result: 'correct',
+      automaticResult: 'incorrect',
+    });
     expect((await db.words.get(q.targets[0].id))?.meanings).toContain('my alternative');
     expect((await db.attempts.toArray())[0].expected).not.toContain('my alternative');
+    expect(await undoAnswer('practice')).toBe(true);
+    expect(await db.attempts.count()).toBe(0);
+    expect((await db.words.get(q.targets[0].id))?.meanings).toContain('my alternative');
+    await finishSession(s.id);
+    const future = await startSession({ ...s.config, wordIds: [q.targets[0].id] });
+    expect(
+      await submitAnswer(future.id, q.targets[0].id, 'my alternative', {
+        hint: false,
+        durationMs: 1,
+      }),
+    ).toMatchObject({ result: 'correct', automaticResult: 'correct' });
   });
+  it('awards one-time practice credit and keeps accepted feedback and undo portable', async () => {
+    await db.words.bulkPut(words.map((word) => ({ ...word, packIds: [] })));
+    const s = await startSession({
+      ...defaultConfig,
+      count: 8,
+      maxRetries: 1,
+      exercises: ['ja-en-type'],
+    });
+    const q = s.questions[0];
+    const word = q.targets[0];
+    const answer = 'valid but unlisted wording';
+    const options = { hint: false, durationMs: 1 };
+    const rejected = (await submitAnswer(s.id, word.id, answer, options))!;
+    const rejectedBackup = portable(await createBackup());
+    expect((await db.sessions.get(s.id))?.questions).toHaveLength(9);
+    await acceptManually(s.id);
+    const acceptedBackup = checkedSnapshot(portable(await createBackup()));
+    const accepted = acceptedBackup.attempts.find(({ id }) => id === rejected.id)!;
+    expect(snapshotDelta(rejectedBackup, acceptedBackup).tables.attempts.upsert).toEqual([
+      accepted,
+    ]);
+    expect(accepted).toMatchObject({ result: 'correct', automaticResult: 'incorrect' });
+    expect(summarize([accepted])).toMatchObject({ accuracy: 1, correct: 1, overrides: 1 });
+    expect(summarize([{ ...accepted, result: 'manual' }])).toMatchObject({
+      accuracy: null,
+      correct: 0,
+    });
+    const history = [false, false, true, true].map((correct, i) => ({
+      ...rejected,
+      id: 'history-' + i,
+      sessionId: 'earlier-' + i,
+      result: correct ? ('correct' as const) : ('incorrect' as const),
+      automaticResult: correct ? ('correct' as const) : ('incorrect' as const),
+      timestamp: new Date(Date.UTC(2020, 0, 1, 0, 0, i)).toISOString(),
+    }));
+    expect(wordMetrics(history).weak).toBe(true);
+    expect(wordMetrics([...history, accepted]).weak).toBe(false);
+    expect(independent({ ...accepted, readingAssisted: true })).toBe(false);
+    expect(independent({ ...accepted, phase: 'corrective' })).toBe(false);
+    await restoreBackup(acceptedBackup);
+    const restored = await db.sessions.get(s.id);
+    expect(restored?.feedback).toMatchObject({
+      id: rejected.id,
+      result: 'correct',
+      automaticResult: 'incorrect',
+    });
+    expect(restored?.questions).toEqual(s.questions);
+    expect((await db.words.get(word.id))?.meanings).toEqual(word.meanings);
+    expect(await undoAnswer('practice')).toBe(true);
+    expect(await db.attempts.get(rejected.id)).toBeUndefined();
+    expect((await db.sessions.get(s.id))?.feedback).toBeUndefined();
+    expect(await submitAnswer(s.id, word.id, answer, options)).toMatchObject({
+      result: 'incorrect',
+    });
+  });
+
+  it.each([
+    { mode: 'exam', feedbackMode: 'immediate' },
+    { mode: 'exam', feedbackMode: 'deferred' },
+    { mode: 'assessment' },
+    { guidedCheck: true },
+  ] satisfies Partial<Config>[])(
+    'rejects manual acceptance in protected activity %o',
+    async (protection) => {
+      const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+      await db.sessions.update(s.id, { config: { ...s.config, ...protection } });
+      const word = s.questions[0].targets[0];
+      const answer = 'unlisted wording';
+      const rejected = await submitAnswer(s.id, word.id, answer, { hint: false, durationMs: 1 });
+      await acceptManually(s.id);
+      await acceptManually(s.id, answer);
+      expect((await db.sessions.get(s.id))?.feedback).toEqual(rejected);
+      expect((await db.words.get(word.id))?.meanings).toEqual(word.meanings);
+      expect((await db.attempts.toArray())[0].result).toBe('incorrect');
+    },
+  );
   it('keeps unpracticed separate from weak selection and excludes archives', () => {
     expect(selectPool(words, [], { ...defaultConfig, selection: 'weak' })).toHaveLength(0);
     expect(selectPool([{ ...words[0], archived: true }], [], defaultConfig)).toHaveLength(0);

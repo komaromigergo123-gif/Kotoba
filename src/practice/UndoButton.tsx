@@ -8,7 +8,15 @@ import { useShortcuts } from './shortcuts';
 import { undoAnswer, canUndo } from './undo';
 import { speech } from '../pronunciation/speech';
 
-export function UndoButton({ scope, disabled = false }: { scope: string; disabled?: boolean }) {
+export function UndoButton({
+  scope,
+  disabled = false,
+  answerInput = false,
+}: {
+  scope: string;
+  disabled?: boolean;
+  answerInput?: boolean;
+}) {
   const { run, notify } = useApp();
   const checkpoint = useLiveQuery(async () => {
     const value = await db.undoCheckpoints.get(scope);
@@ -32,7 +40,12 @@ export function UndoButton({ scope, disabled = false }: { scope: string; disable
       onClick={undo}
     >
       <Undo2 size={16} />
-      Undo <ShortcutKey action="undo" active={!disabled && checkpoint.available} answerInput />
+      Undo{' '}
+      <ShortcutKey
+        action="undo"
+        active={!disabled && checkpoint.available}
+        answerInput={answerInput}
+      />
     </Button>
   );
 }

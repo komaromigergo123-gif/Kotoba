@@ -2,9 +2,13 @@ import { IconButton } from './ui';
 import { useLayoutEffect, useRef, type InputHTMLAttributes, type RefObject } from 'react';
 import { toKana } from 'wanakana';
 
+const customKanaMapping = { dzu: 'づ', dzi: 'ぢ' };
+
 // Leave Japanese text, punctuation and spaces intact. WanaKana owns syllable rules.
 export function convertKana(text: string, final = false) {
-  return text.replace(/[a-zA-Z']+/g, (romaji) => toKana(romaji, { IMEMode: !final }));
+  return text.replace(/[a-zA-Z']+/g, (romaji) =>
+    toKana(romaji, { IMEMode: !final, customKanaMapping }),
+  );
 }
 export const finalizeKana = (text: string, enabled: boolean) =>
   enabled ? convertKana(text, true) : text;

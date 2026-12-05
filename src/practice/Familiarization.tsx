@@ -36,7 +36,7 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
   }
   useShortcuts(
     {
-      reveal: word && !revealed ? () => setRevealed(true) : undefined,
+      next: word && !revealed ? () => setRevealed(true) : undefined,
       unknown: word && revealed ? () => void mark('unfamiliar') : undefined,
       partial: word && revealed ? () => void mark('partial') : undefined,
       known: word && revealed ? () => void mark('familiar') : undefined,
@@ -78,8 +78,8 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
               </Button>
             </>
           ) : (
-            <Button onClick={() => setRevealed(true)}>
-              Show reading & meaning <ShortcutKey action="reveal" />
+            <Button data-practice-primary onClick={() => setRevealed(true)}>
+              Continue <ShortcutKey action="next" />
             </Button>
           )}
           <Button

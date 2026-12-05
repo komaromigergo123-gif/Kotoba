@@ -346,7 +346,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         ),
       )
       .toBe(1);
-    await pc.getByRole('button', { name: /Reveal word/ }).click();
+    await pc.getByRole('button', { name: 'Continue', exact: true }).click();
     await expect
       .poll(() =>
         pc.evaluate(

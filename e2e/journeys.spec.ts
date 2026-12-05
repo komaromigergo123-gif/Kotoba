@@ -122,10 +122,7 @@ async function complete(page: Page) {
         .not.toBe(active.revision);
       continue;
     }
-    await page
-      .locator('.feedback')
-      .getByRole('button', { name: /Next question|Continue matching|See results/ })
-      .click();
+    await page.locator('.feedback').getByRole('button', { name: 'Continue', exact: true }).click();
     await expect
       .poll(async () => {
         const s = (await sessions(page)).find((s) => s.id === active.id);
@@ -204,7 +201,7 @@ test('reading accepts kana answers and respects Japanese IME Enter', async ({ pa
   await input.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await page.keyboard.press('Tab');
-  await page.getByRole('button', { name: 'See results' }).click();
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.results-metrics').getByText('100%', { exact: true })).toBeVisible();
 });
 test('mixed session completes and reports actual results', async ({ page }) => {

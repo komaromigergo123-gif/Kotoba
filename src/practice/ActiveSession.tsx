@@ -14,13 +14,20 @@ import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import { skillLabels, type Session, type Attempt, type InputCategory } from '../domain/models';
+import {
+  manuallyAccepted,
+  skillLabels,
+  type Session,
+  type Attempt,
+  type InputCategory,
+} from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
   advance,
   finishSession,
   acceptManually,
+  canAcceptManually,
   revealReading,
   hasLegacyPracticeQuestions,
   resumeLegacyPractice,
@@ -232,8 +239,31 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   }, [feedback?.id, s.config.autoAdvanceMs, editing]);
   const revealMental = () =>
     void run(() =>
-      db.sessions.update(s.id, { mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id] }),
+      db.transaction('rw', db.sessions, async () => {
+        const saved = await db.sessions.get(s.id);
+        if (
+          saved?.status !== 'active' ||
+          saved.feedback ||
+          saved.questions[saved.index]?.id !== q.id ||
+          saved.mentalRevealedIds?.includes(q.id)
+        )
+          return;
+        await db.sessions.update(s.id, {
+          mentalRevealedIds: [...(saved.mentalRevealedIds ?? []), q.id],
+        });
+      }),
     );
+  async function accept(alternative?: string) {
+    if (lock.current || !feedback) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await run(() => acceptManually(s.id, alternative, feedback.id));
+    } finally {
+      setBusy(false);
+      lock.current = false;
+    }
+  }
   const submitTyped = () => {
     if (!answer.trim() || feedback || composing.current) return;
     const finalized = finalizeKana(input.current?.value ?? answer, kanaEnabled);
@@ -243,12 +273,13 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   const available = !busy && !feedback && !editing;
   const typing = exercise.render === 'typing';
   const building = exercise.render === 'word-building';
+  const nextTarget = q.targets.find((w) => !s.resolved.includes(w.id));
   const shortcut = (action: string, active = available) => (
     <ShortcutKey
       action={action}
       active={active}
-      answerInput={typing}
-      submitActive={typing || building}
+      answerInput={typing && !feedback}
+      submitActive={available && (typing || building)}
     />
   );
   const tiles = q.tiles ?? [];
@@ -261,7 +292,12 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   };
   useShortcuts(
     {
-      next: feedback && !busy ? () => void next() : undefined,
+      next:
+        feedback && !busy && !editing
+          ? () => void next()
+          : available && exercise.render === 'mental' && !mentalRevealed
+            ? revealMental
+            : undefined,
       submit: !available
         ? undefined
         : exercise.render === 'typing'
@@ -282,15 +318,13 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         ]),
       ),
       reveal:
-        available && !mentalRevealed && !assessment && !deferred
-          ? exercise.render === 'mental'
-            ? revealMental
-            : exercise.render !== 'introduction'
-              ? () => void submit('', nextTarget?.id, 'revealed')
-              : undefined
-          : available && exercise.render === 'mental' && !mentalRevealed
-            ? revealMental
-            : undefined,
+        available &&
+        !assessment &&
+        !deferred &&
+        nextTarget &&
+        !['mental', 'introduction'].includes(exercise.render)
+          ? () => void submit('', nextTarget.id, 'revealed')
+          : undefined,
       unknown:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'did-not-know')
@@ -322,7 +356,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
       skip:
         available &&
         (assessment || deferred) &&
-        !mentalRevealed &&
+        nextTarget &&
         !['mental', 'introduction'].includes(exercise.render)
           ? () => void submit('', nextTarget?.id, 'skipped')
           : undefined,
@@ -369,7 +403,6 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     )
       void run(() => finishSession(s.id));
   }
-  const nextTarget = q.targets.find((w) => !s.resolved.includes(w.id));
   const followUps = s.config.unlimited
     ? 0
     : s.questions.filter(
@@ -599,7 +632,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                 otherMeanings={q.otherMeanings}
                 audio={(text, kind) => audio.button(text, target.id, kind)}
                 revealed={mentalRevealed}
-                busy={busy || !!feedback}
+                busy={busy || !!feedback || editing}
                 onReveal={revealMental}
                 onRate={(i) =>
                   void submit(
@@ -739,7 +772,13 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   ) : feedback.known !== undefined ? (
                     'Word studied'
                   ) : feedback.result === 'correct' ? (
-                    feedback.readingAssisted ? (
+                    manuallyAccepted(feedback) ? (
+                      feedback.hint || feedback.readingAssisted || feedback.audioAssisted ? (
+                        'Accepted manually with assistance'
+                      ) : (
+                        'Accepted manually'
+                      )
+                    ) : feedback.readingAssisted ? (
                       'Correct with reading assistance'
                     ) : feedback.audioAssisted ? (
                       'Correct with audio assistance'
@@ -787,25 +826,26 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                     q.example && audio.button(q.example.japanese, target.id, 'sentence')
                   }
                 />
-                {feedback.result === 'incorrect' && exercise.render === 'typing' && (
+                {canAcceptManually(s) && (
                   <div className="inline">
-                    <Button variant="ghost" onClick={() => run(() => acceptManually(s.id))}>
-                      Accept my answer manually
+                    <Button variant="ghost" disabled={busy} onClick={() => void accept()}>
+                      Accept manually
                     </Button>
                     <Button
                       variant="ghost"
+                      disabled={busy}
                       onClick={() => {
                         if (
                           confirm(
-                            `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense. This attempt remains a manual override.`,
+                            `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense.`,
                           )
                         )
-                          void run(() => acceptManually(s.id, feedback.answer));
+                          void accept(feedback.answer);
                       }}
                     >
-                      {q.exercise === 'ja-en-type'
-                        ? 'Accept & add alternative meaning'
-                        : 'Accept & save alternative answer'}
+                      {['ja-en-type', 'context-meaning'].includes(q.exercise)
+                        ? 'Accept & save alternative meaning'
+                        : 'Accept & save alternative'}
                     </Button>
                   </div>
                 )}
@@ -820,14 +860,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               />
             )}
             <Button data-practice-primary disabled={busy} onClick={() => next()}>
-              {s.index === s.questions.length - 1 &&
-              s.resolved.length === q.targets.length &&
-              !s.config.unlimited
-                ? 'See results'
-                : exercise.render === 'matching' && s.resolved.length < q.targets.length
-                  ? 'Continue matching'
-                  : 'Next question'}{' '}
-              {shortcut('next', !busy)}
+              Continue {shortcut('next', !busy && !editing)}
             </Button>
           </div>
         ) : exercise.render === 'introduction' || exercise.render === 'mental' ? null : (
@@ -860,7 +893,11 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
             <UndoButton scope={undoScope(s)} disabled={busy || editing} />
           </span>
         ) : (
-          <UndoButton scope={undoScope(s)} disabled={busy || editing} />
+          <UndoButton
+            scope={undoScope(s)}
+            disabled={busy || editing}
+            answerInput={typing && !feedback}
+          />
         )}
         {!s.guided && (
           <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>

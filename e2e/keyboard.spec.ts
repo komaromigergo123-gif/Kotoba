@@ -20,21 +20,21 @@ async function expectAction(control: Locator) {
   await expect(control).toBeVisible();
   const box = (await control.boundingBox())!;
   expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(box.y + box.height / 2).toBeGreaterThanOrEqual(phoneHeight * 0.43);
+  expect(box.y).toBeGreaterThan(150);
   expect(box.y).toBeLessThan(phoneHeight + 120);
 }
 
-async function expectCenteredPrompt(page: Page) {
+async function expectAnchoredPrompt(page: Page) {
   const bar = (await page.locator('.practice-active > .progress-track').boundingBox())!;
   const prompt = (await page.locator('.question-prompt').boundingBox())!;
   expect(bar.y).toBeLessThan(115);
   const center = prompt.y + prompt.height / 2;
-  expect(center).toBeGreaterThan(phoneHeight * 0.31);
+  expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 16);
   expect(center).toBeLessThan(phoneHeight * 0.49);
   return prompt.y;
 }
 
-async function seed(page: Page, exercise: ExerciseId, protectedExam = false) {
+async function seed(page: Page, exercise: ExerciseId, protectedExam = false, reading?: string) {
   const fixture = refinementFixture();
   const words = fixture.words.filter((w) => !w.archived);
   const config: Config = {
@@ -47,6 +47,7 @@ async function seed(page: Page, exercise: ExerciseId, protectedExam = false) {
     feedbackMode: protectedExam ? 'deferred' : 'immediate',
   };
   const word = words.find((w) => registry[exercise].eligible(w, words, fixture.examples))!;
+  if (reading) Object.assign(word, { japanese: '続き', reading, readings: [reading] });
   const question = registry[exercise].generate(word, words, seeded(2), config, 2, fixture.examples);
   const session: Session = {
     id: 'keyboard',
@@ -97,6 +98,10 @@ test.describe('desktop answer shortcuts', () => {
     const shortcuts = page.locator('.practice-active').locator('kbd, .key-hint, .keyboard-note');
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');
+    await page.keyboard.press('Space');
+    await expect(input).toHaveValue(' ');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await input.fill('');
     await expect(shortcuts.first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check answer' }).locator('kbd')).toHaveText(
       'Enter',
@@ -176,9 +181,11 @@ test.describe('desktop answer shortcuts', () => {
     await page.keyboard.press('Alt+z');
     await expect(page.locator('.feedback-revealed')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[role="dialog"]')).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Next question', exact: true }).focus();
+    const next = page.getByRole('button', { name: 'Continue', exact: true });
+    await next.focus();
+    await expect(next).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(input).toBeFocused();
     await input.fill(q.expected[0]);
@@ -199,7 +206,7 @@ for (const width of [360, 412])
       const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
       await expect(input).toBeVisible();
       await expect(input).not.toBeFocused();
-      const promptY = await expectCenteredPrompt(page);
+      const promptY = await expectAnchoredPrompt(page);
       if (width === 412) await page.screenshot({ path: info.outputPath('question.png') });
       await expectAction(check);
       await expectAction(reveal);
@@ -222,9 +229,9 @@ for (const width of [360, 412])
       await expect(page.locator('.feedback')).toBeVisible();
       await expect(input).not.toBeFocused();
       await page.setViewportSize({ width, height: phoneHeight });
-      const next = page.getByRole('button', { name: /Next question/ });
+      const next = page.getByRole('button', { name: 'Continue', exact: true });
       await expectAction(next);
-      expect(await expectCenteredPrompt(page)).toBeCloseTo(promptY, 0);
+      expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
       if (width === 412)
         await page.screenshot({ path: info.outputPath('feedback.png'), fullPage: true });
       await next.tap();
@@ -247,15 +254,16 @@ test('mental recall keeps its prompt in place when revealing the answer', async 
 }, info) => {
   await setPhone(page);
   await seed(page, 'mental');
-  const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+  const reveal = page.getByRole('button', { name: 'Check answer', exact: true });
   const reading = page.getByRole('button', { name: 'Show reading', exact: true });
   await expectAction(reveal);
+  await expect(reveal.locator('kbd')).toBeHidden();
   await expectAction(reading);
-  const promptY = await expectCenteredPrompt(page);
+  const promptY = await expectAnchoredPrompt(page);
   await page.screenshot({ path: info.outputPath('mental-question.png') });
   await reading.tap();
   await reveal.tap();
-  expect(await expectCenteredPrompt(page)).toBeCloseTo(promptY, 0);
+  expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
   await page.screenshot({ path: info.outputPath('mental-feedback.png'), fullPage: true });
   for (const rating of ['Did not know', 'Partially knew', 'Knew it'])
     await expectAction(page.getByRole('button', { name: rating, exact: true }));
@@ -268,11 +276,11 @@ for (const exercise of ['ja-en-choice', 'en-ja-choice', 'sentence-choice'] as co
     await seed(page, exercise);
     const choice = page.locator('.answer-card').last();
     await expectAction(choice);
-    const promptY = await expectCenteredPrompt(page);
+    const promptY = await expectAnchoredPrompt(page);
     await page.screenshot({ path: info.outputPath('choice-question.png') });
     await choice.tap();
-    await expectAction(page.getByRole('button', { name: /Next question/ }));
-    expect(await expectCenteredPrompt(page)).toBeCloseTo(promptY, 0);
+    await expectAction(page.getByRole('button', { name: 'Continue', exact: true }));
+    expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
     await page.screenshot({ path: info.outputPath('choice-feedback.png'), fullPage: true });
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });
@@ -292,7 +300,7 @@ test('matching reveal resolves one target and undo restores the pair', async ({ 
   await reveal.tap();
   await expect(page.locator('.feedback')).toBeVisible();
   await page.screenshot({ path: info.outputPath('matching-feedback.png'), fullPage: true });
-  await expectAction(page.getByRole('button', { name: /Continue matching/ }));
+  await expectAction(page.getByRole('button', { name: 'Continue', exact: true }));
   await page.getByRole('button', { name: /Undo/ }).first().click();
   await expect(page.locator('.feedback')).toBeHidden();
   expect(await card.boundingBox()).toEqual(initial);
@@ -312,9 +320,9 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   const progress = (await page.locator('.discovery-question > .eyebrow').boundingBox())!;
   expect(progress.y).toBeLessThan(150);
   const before = (await question.boundingBox())!;
-  expect(before.y + before.height / 2).toBeGreaterThan(phoneHeight * 0.31);
+  expect(before.y).toBeGreaterThan(progress.y + progress.height);
   expect(before.y + before.height / 2).toBeLessThan(phoneHeight * 0.49);
-  const reveal = page.getByRole('button', { name: 'Reveal word' });
+  const reveal = page.getByRole('button', { name: 'Continue', exact: true });
   await expectAction(reveal);
   await page.screenshot({ path: info.outputPath('introduction.png') });
   await reveal.tap();
@@ -353,4 +361,25 @@ test('native IME Enter commits composition before submitting', async ({ page }) 
   await input.dispatchEvent('compositionend');
   await input.press('Enter');
   await expect(page.locator('.feedback')).toBeVisible();
+});
+
+test('kana aliases convert while typing and when inserting pasted romaji at the caret', async ({
+  page,
+}) => {
+  await seed(page, 'reading', false, 'つづき');
+  const input = page.getByLabel('Your answer');
+  await input.focus();
+  await input.pressSequentially('tsudzuki');
+  await expect(input).toHaveValue('つづき');
+  await input.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Check answer', exact: true })).toBeVisible();
+  await input.fill('つき');
+  await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(1, 1));
+  await page.keyboard.insertText('du');
+  await expect(input).toHaveValue('つづき');
+  expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
+  await input.press('Enter');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
 });
