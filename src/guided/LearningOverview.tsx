@@ -8,7 +8,8 @@ import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
-import { groupPreparation, NEXT_GROUP_THRESHOLD, packProgression } from './progression';
+import { groupPreparation, packProgression } from './progression';
+import { NextGroupUnlock } from './NextGroupUnlock';
 import { continuePack } from './continuePack';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
@@ -46,11 +47,7 @@ export function LearningOverviewPage() {
   const { learning, group, preparation, exams, allowed, pending } = stage;
   const groups = learning?.groups ?? [];
   const assigned = new Set(groups.flatMap((item) => item.wordIds));
-  const upcoming = pending.filter(
-    (word) =>
-      !assigned.has(word.id) ||
-      !groups.some((item) => item.phase !== 'complete' && item.wordIds.includes(word.id)),
-  );
+  const upcoming = pending.filter((word) => !assigned.has(word.id));
   const size = learning?.preferences.groupSize ?? 10;
 
   return (
@@ -101,14 +98,25 @@ export function LearningOverviewPage() {
       </div>
       {!!members.length && (
         <section className="panel overview-preparation stack">
-          <ProgressLine label="Exam preparation" value={preparation.percent} />
+          {stage.nextGroupUnlock ? (
+            <NextGroupUnlock {...stage.nextGroupUnlock} />
+          ) : (
+            <ProgressLine label="Exam preparation" value={preparation.percent} />
+          )}
           <div className="heading-actions">
             <span className="muted">
               {preparation.ready} of {members.length} words ready
             </span>
             <div className="inline">
               <ActionDialog title="Word preparation">
-                {() => <WordPreparation progress={preparation} />}
+                {() => (
+                  <>
+                    {stage.nextGroupUnlock && (
+                      <ProgressLine label="Exam preparation" value={preparation.percent} />
+                    )}
+                    <WordPreparation progress={preparation} />
+                  </>
+                )}
               </ActionDialog>
               {!!exams.history.length && (
                 <ActionDialog title="Final exam history">
@@ -139,11 +147,20 @@ export function LearningOverviewPage() {
                 current &&
                 (stage.next === 'group-practice' ||
                   (stage.active?.config.preparation && pending.length > 0));
+              const seen = progress.entries.some(
+                ({ word }) => item.introduced[word.id] || item.revealedWordId === word.id,
+              );
               const status = practicing
                 ? 'Currently practicing'
                 : item.phase === 'complete'
                   ? 'Introduced'
-                  : 'Introduction in progress';
+                  : current
+                    ? item.finishedEarly || item.resumeSessionId
+                      ? 'Introduction paused'
+                      : 'Introduction in progress'
+                    : seen || item.resumeSessionId
+                      ? 'Introduction paused'
+                      : 'Upcoming';
               return (
                 <article
                   className="panel group-card stack"
@@ -156,24 +173,25 @@ export function LearningOverviewPage() {
                       {progress.entries.length} words · {status}
                     </span>
                   </div>
-                  {!!progress.entries.length && (
-                    <ProgressLine label="Preparation" value={progress.percent} />
-                  )}
-                  {practicing && !item.nextGroupUnlocked && (
-                    <p className="muted">Next group unlocks at {NEXT_GROUP_THRESHOLD}%</p>
-                  )}
-                  <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
-                    {() => (
-                      <>
-                        <p className="muted">
-                          {progress.entries.length} words ·{' '}
-                          {item.phase === 'complete' ? 'Introduction complete' : status}
-                        </p>
-                        <ProgressLine label="Exam preparation" value={progress.percent} />
-                        <WordPreparation progress={progress} />
-                      </>
+                  {status !== 'Upcoming' &&
+                    !!progress.entries.length &&
+                    !(current && stage.nextGroupUnlock) && (
+                      <ProgressLine label="Preparation" value={progress.percent} />
                     )}
-                  </ActionDialog>
+                  {status !== 'Upcoming' && (
+                    <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
+                      {() => (
+                        <>
+                          <p className="muted">
+                            {progress.entries.length} words ·{' '}
+                            {item.phase === 'complete' ? 'Introduction complete' : status}
+                          </p>
+                          <ProgressLine label="Exam preparation" value={progress.percent} />
+                          <WordPreparation progress={progress} />
+                        </>
+                      )}
+                    </ActionDialog>
+                  )}
                 </article>
               );
             })}

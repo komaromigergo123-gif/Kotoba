@@ -1,5 +1,6 @@
 import {
   availablePackExamples,
+  introducedThrough,
   recordPackUnlocks,
   recordUnlocksForAttempt,
 } from '../guided/progression';
@@ -569,6 +570,17 @@ export function generateQuestions(
   if (!questions.length) throw new Error('No eligible questions remain in this session.');
   return questions;
 }
+async function sessionIntroductions(config: Config) {
+  if (!config.introducedOnly) return undefined;
+  const learning = await db.packLearning.get(config.packIds[0]);
+  const group =
+    config.preparationGroupId &&
+    learning?.groups.find((item) => item.id === config.preparationGroupId);
+  if (config.preparationGroupId)
+    return learning && group ? introducedThrough(learning, group) : new Set<string>();
+  return introducedIds(learning);
+}
+
 export async function startSession(
   input: Config,
   persistPreferences = false,
@@ -659,8 +671,7 @@ async function createSession(
   const fullPack = isPackPractice(config)
     ? words.filter((w) => !w.archived && w.packIds.includes(config.packIds[0]))
     : undefined;
-  const introduced =
-    config.introducedOnly && introducedIds(await db.packLearning.get(config.packIds[0]));
+  const introduced = await sessionIntroductions(config);
   const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
   const pool = selectPool(introduced ? (packWords ?? []) : words, attempts, config);
   const generationScope =
@@ -1089,8 +1100,7 @@ async function advanceSaved(s: Session) {
       const fullPack = (
         await db.words.where('packIds').equals(s.config.packIds[0]).toArray()
       ).filter((word) => !word.archived);
-      const introduced =
-        s.config.introducedOnly && introducedIds(await db.packLearning.get(s.config.packIds[0]));
+      const introduced = await sessionIntroductions(s.config);
       const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
       const members = new Map(packWords.map((word) => [word.id, word]));
       const eligible = packExerciseEligibility(fullPack, s.config.acceptKana);
@@ -1261,8 +1271,7 @@ async function advanceSaved(s: Session) {
     const fullPack = words.filter(
       (word) => !word.archived && word.packIds.includes(s.config.packIds[0]),
     );
-    const introduced =
-      s.config.introducedOnly && introducedIds(await db.packLearning.get(s.config.packIds[0]));
+    const introduced = await sessionIntroductions(s.config);
     const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
     const pool = selectPool(introduced ? packWords : words, attempts, s.config);
     if (!pool.length) {

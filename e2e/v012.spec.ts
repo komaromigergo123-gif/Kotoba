@@ -149,7 +149,9 @@ for (const mobile of [false, true]) {
       await page.getByLabel('Theme').selectOption('dark');
       await page.goto('/packs/' + packId + '/overview');
       await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
-      await expect(page.getByText('Next group unlocks at 40%')).toBeVisible();
+      await expect(
+        page.getByRole('progressbar', { name: 'Next group unlock', exact: true }),
+      ).toBeVisible();
       await shot(page, info, 'overview-practice');
       await page.getByRole('button', { name: 'View words', exact: true }).click();
       const group = page.getByRole('dialog', { name: 'Group 1 vocabulary' });
@@ -159,7 +161,13 @@ for (const mobile of [false, true]) {
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: 'View words', exact: true })).toBeFocused();
       await page.getByRole('button', { name: 'Word preparation', exact: true }).click();
-      await expect(page.getByRole('dialog').getByRole('progressbar')).toHaveCount(15);
+      const wordPreparation = page.getByRole('dialog', { name: 'Word preparation' });
+      await expect(
+        wordPreparation.getByRole('progressbar', { name: 'Exam preparation', exact: true }),
+      ).toBeVisible();
+      await expect(
+        wordPreparation.locator('.preparation-list').getByRole('progressbar'),
+      ).toHaveCount(15);
       await shot(page, info, 'word-preparation');
       await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
       await page.getByRole('button', { name: 'Continue practice', exact: true }).click();

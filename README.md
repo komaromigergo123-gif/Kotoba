@@ -1,4 +1,10 @@
-# Kotoba v0.12.3
+# Kotoba v0.12.4
+
+- Pack learning prepares each group to 40% before offering the next introduction. Previously encountered words and saved work carry forward when an older pack has overlapping introduction states.
+- Guided introductions use Session results. The primary action follows the pack’s next activity, and Next group unlock reaches 100% when the next introduction becomes available.
+- Update in place. Database, backup and synchronization formats carry forward.
+
+## v0.12.3 — Preparation and exams
 
 - Pack preparation aims for ten unfinished requirements and can cover several exercise types for the same word. Matching support keeps its existing five-pair layout.
 - New official exams test every active word once. Questions are planned across five types based on the pack's vocabulary and authored examples.

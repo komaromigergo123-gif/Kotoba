@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-05 for Kotoba v0.12.3. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-06 for Kotoba v0.12.4. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -98,4 +98,11 @@ If revisited: one plain-language request field and one generation action, no dif
 - Use the five-type official exam mix only for new exams. Keep earlier assignments and earned access. Deferred protected answers advance immediately after saving. Use Continue and Finish exam where correctness stays hidden.
 - Keep horizontal lookalikes out of new Word building distractors. Preserve written distinctions, repeated target characters, accepted alternatives and saved boards.
 - Exam results use prominent scores and grades, recorded metrics, exercise accuracy and readable answer review. Preserve assessment analytics internally. Practice mistakes starts ordinary practice from actual wrong or skipped answers using current eligible content.
+- Database version 13 and backup/sync format 12 carry forward.
+
+## v0.12.4 — Progressive group repair and guided introduction results
+
+- A saved 76-word journey with two unfinished assignments reproduced the continuation problem. The old coordinator chose the first unfinished group before checking the previous group's gate. The old availability exception also accepted missing introduction evidence or an empty group scope. A fresh, fully introduced group with eligible unfinished requirements still needed 40% in the baseline. The original Zelda snapshot was not available for inspection.
+- One eligibility-driven continuation uses the unrounded 40% gate, prioritizes the current group during preparation and keeps later words out of its practice. Premature assignments stay in place with their existing identity, introductions, vocabulary ratings, snapshots and evidence. Existing earned unlocks survive recovery, backup, undo and synchronization.
+- The previous results renderer treated any early-finish marker as an interruption, even on a completed introduction. Completed activities use the shared Session results layout. Saved interruptions resume directly. The Next group unlock bar normalizes the current objective to 100% at the earned unlock and full-pack Exam preparation returns after the final introduction.
 - Database version 13 and backup/sync format 12 carry forward.

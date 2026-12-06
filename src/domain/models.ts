@@ -170,6 +170,7 @@ export const configSchema = z.object({
   adaptive: z.boolean().optional(),
   preparation: z.boolean().optional(),
   introducedOnly: z.boolean().optional(),
+  preparationGroupId: z.string().min(1).optional(),
   packActivity: z.enum(['preparation', 'practice', 'difficult', 'exam']).optional(),
   mode: z.enum(['practice', 'exam', 'assessment']).optional(),
   feedbackMode: z.enum(['immediate', 'deferred']).optional(),

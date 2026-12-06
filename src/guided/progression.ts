@@ -1,5 +1,5 @@
 import { independent, type Attempt, type Example, type Session, type Word } from '../domain/models';
-import { currentGroup, recoverLearning } from './lifecycle';
+import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
 import type { LearningGroup, PackLearning } from './models';
 import { introducedIds } from './policy';
 import { packExamUnlocked, packPreparation } from '../progression/policy';
@@ -34,10 +34,13 @@ export function availablePackExamples(examples: Example[], members: Word[], allo
       .flatMap((word) => [word.japanese, ...word.acceptedJapanese])
       .map((form) => form.normalize('NFKC')),
   );
-  for (const word of allowed) forms.delete(word.japanese.normalize('NFKC'));
+  for (const word of allowed)
+    for (const form of [word.japanese, ...word.acceptedJapanese])
+      forms.delete(form.normalize('NFKC'));
   return examples.filter(
     (example) =>
       !example.vocabularyIds.some((id) => futureIds.has(id)) &&
+      !futureIds.has(example.targetVocabularyId ?? '') &&
       ![
         ...(example.distractors ?? []),
         ...example.segments.flatMap((part) => part.acceptedAnswers),
@@ -53,17 +56,89 @@ export function canIntroduceNext(
 ) {
   if (group.phase !== 'complete') return false;
   const { entries, percent } = groupPreparation(group, preparation);
-  if (group.nextGroupUnlocked || percent >= NEXT_GROUP_THRESHOLD || !entries.length) return true;
-  const eligible = packExerciseEligibility(allowed, false);
   const introduced = new Set(allowed.map((word) => word.id));
+  // An empty or incomplete scope cannot prove that the available work is exhausted.
+  if (!entries.length || entries.some(({ word }) => !introduced.has(word.id))) return false;
+  // Combining weighted fractions can put a mathematically exact 40% a few
+  // floating-point units below 40. Compare at arithmetic precision.
+  const arithmeticError = Number.EPSILON * NEXT_GROUP_THRESHOLD * entries.length;
+  if (group.nextGroupUnlocked || percent >= NEXT_GROUP_THRESHOLD - arithmeticError) return true;
+  const eligible = packExerciseEligibility(allowed, false);
   const byWord = examplesByTarget(examples);
   // A changed pool can leave only exercises whose partners or authored answers
   // are still in future groups. Keep the score honest and allow learning to proceed.
-  return entries.every(
-    ({ word, remaining }) =>
-      !introduced.has(word.id) ||
-      remaining.every((id) => !eligible(id, word, byWord.get(word.id) ?? [])),
+  return entries.every(({ word, remaining }) =>
+    remaining.every((id) => !eligible(id, word, byWord.get(word.id) ?? [])),
   );
+}
+
+export function nextGroupUnlockPercent(preparation: number, unlocked: boolean) {
+  return unlocked
+    ? 100
+    : Math.min(99, Math.max(0, Math.round((preparation * 100) / NEXT_GROUP_THRESHOLD)));
+}
+
+export const NEXT_GROUP_UNLOCK_LABEL = 'Next group unlock';
+
+export function introducedThrough(learning: PackLearning, group: LearningGroup) {
+  return new Set(
+    learning.groups
+      .slice(0, learning.groups.indexOf(group) + 1)
+      .flatMap((item) => Object.keys(item.introduced)),
+  );
+}
+
+/** Choose the first incomplete activity or unmet gate in saved group order. */
+export function groupFrontier(
+  learning: PackLearning | undefined,
+  members: Word[],
+  examples: Example[],
+  preparation: () => Preparation,
+) {
+  const live = new Set(members.map((word) => word.id));
+  const groups = learning?.groups.filter((group) => group.wordIds.some((id) => live.has(id))) ?? [];
+  if (!learning || !groups.length) return undefined;
+  const incomplete = groups.findIndex((group) => group.phase !== 'complete');
+  const current = incomplete < 0 ? groups.at(-1)! : groups[incomplete];
+  const previous = incomplete > 0 ? groups[incomplete - 1] : undefined;
+
+  function scope(group: LearningGroup) {
+    const introduced = introducedThrough(learning!, group);
+    const allowed = members.filter((word) => introduced.has(word.id));
+    return { group, allowed, availableExamples: availablePackExamples(examples, members, allowed) };
+  }
+
+  if (previous && (!previous.nextGroupUnlocked || current.deferred)) {
+    const frontier = scope(previous);
+    return {
+      ...frontier,
+      next: current,
+      count: current.wordIds.filter((id) => live.has(id) && !current.introduced[id]).length,
+      ready: canIntroduceNext(
+        previous,
+        preparation(),
+        frontier.allowed,
+        frontier.availableExamples,
+      ),
+    };
+  }
+  const frontier = scope(current);
+  const assigned = new Set(learning.groups.flatMap((group) => group.wordIds));
+  const count =
+    current.phase === 'complete'
+      ? Math.min(
+          learning.preferences.groupSize,
+          members.filter((word) => !assigned.has(word.id)).length,
+        )
+      : 0;
+  return {
+    ...frontier,
+    next: undefined,
+    count,
+    ready:
+      count > 0 &&
+      canIntroduceNext(current, preparation(), frontier.allowed, frontier.availableExamples),
+  };
 }
 
 function examplesByTarget(examples: Example[]) {
@@ -97,11 +172,12 @@ export function packProgression(
   attemptsBySession?: Map<string, Attempt[]>,
 ) {
   const learning = recoverLearning(saved, members, sessions);
-  const group = currentGroup(learning);
   const introduced = introducedIds(learning);
   const allowed = members.filter((word) => introduced.has(word.id));
   const pending = members.filter((word) => !introduced.has(word.id));
   const preparation = packPreparation(members, attempts, examples);
+  const frontier = groupFrontier(learning, members, examples, () => preparation);
+  const group = frontier?.group;
   const groupProgress = group && groupPreparation(group, preparation);
   const allIntroduced = !pending.length;
   const exams = packExamHistory(
@@ -118,11 +194,41 @@ export function packProgression(
     allIntroduced,
     preparation.ready,
   );
+  const activeScope = new Set(frontier?.allowed.map((word) => word.id));
   const active = sessions.find(
-    (session) => session.status === 'active' && packSessionId(session) === packId,
+    (session) =>
+      session.status === 'active' &&
+      packSessionId(session) === packId &&
+      (!session.guided ||
+        (session.guided.groupId === group?.id &&
+          (group.phase !== 'complete' || session.guided.phase === 'difficult') &&
+          guidedQuestionsWithin(session, activeScope))),
   );
-  const availableExamples = availablePackExamples(examples, members, allowed);
+  const availableExamples = frontier?.availableExamples ?? examples;
   const groupNumber = group && learning ? learning.groups.indexOf(group) + 1 : 0;
+  const nextNumber =
+    frontier?.next && learning
+      ? learning.groups.indexOf(frontier.next) + 1
+      : (learning?.groups.length ?? 0) + 1;
+  const nextCount = frontier?.count ?? 0;
+  const nextGroup = frontier?.next;
+  const interrupted =
+    nextGroup &&
+    (nextGroup.finishedEarly ||
+      nextGroup.revealedWordId ||
+      nextGroup.resumeSessionId ||
+      Object.keys(nextGroup.introduced).length > 0);
+  const nextGroupUnlock =
+    groupProgress && frontier?.group.phase === 'complete' && (frontier.next || nextCount > 0)
+      ? {
+          percent: nextGroupUnlockPercent(groupProgress.percent, frontier.ready),
+          detail: frontier.ready
+            ? `Group ${nextNumber} is ready to ${interrupted ? 'resume' : 'introduce'}`
+            : nextCount
+              ? `Group ${nextNumber} · ${nextCount} new ${nextCount === 1 ? 'word' : 'words'}`
+              : `Group ${nextNumber} · Introduction paused`,
+        }
+      : undefined;
   const info = {
     learning,
     group,
@@ -135,6 +241,8 @@ export function packProgression(
     unlocked,
     active,
     availableExamples,
+    practiceWords: frontier?.allowed ?? allowed,
+    nextGroupUnlock,
   };
   function stage(next: PackNext, label: string, action: string, percent?: number, detail?: string) {
     return { ...info, next, label, action, percent, detail };
@@ -158,19 +266,19 @@ export function packProgression(
       `${allowed.length} of ${members.length} words introduced`,
     );
   if (!group) return stage('introduce', 'Not started', 'Start learning');
-  if (!allIntroduced) {
-    if (canIntroduceNext(group, preparation, allowed, availableExamples))
-      return stage(
-        'introduce',
-        `Group ${learning!.groups.length + 1} ready`,
-        `Introduce group ${learning!.groups.length + 1}`,
-      );
+  if (frontier?.ready || nextGroupUnlock) {
     return stage(
-      'group-practice',
-      `Group ${groupNumber} preparation`,
-      'Continue practice',
-      groupProgress?.percent,
-      `Next group at ${NEXT_GROUP_THRESHOLD}%`,
+      frontier?.ready ? 'introduce' : 'group-practice',
+      frontier?.ready ? `Group ${nextNumber} ready` : `Group ${groupNumber} preparation`,
+      frontier?.ready
+        ? frontier.next?.finishedEarly ||
+          frontier.next?.resumeSessionId ||
+          Object.keys(frontier.next?.introduced ?? {}).length
+          ? 'Resume learning'
+          : `Introduce group ${nextNumber}`
+        : 'Continue practice',
+      nextGroupUnlock?.percent,
+      nextGroupUnlock?.detail,
     );
   }
   if (exams.learned && unlocked) {
@@ -200,16 +308,12 @@ export async function recordGroupUnlock(
   examples: Example[],
   attempts: Attempt[],
 ) {
-  const group = currentGroup(learning);
-  if (!group || group.phase !== 'complete' || group.nextGroupUnlocked) return;
-  const introduced = introducedIds(learning);
-  const allowed = members.filter((word) => introduced.has(word.id));
-  if (allowed.length === members.length) return;
-  const preparation = packPreparation(members, attempts, examples);
-  if (
-    canIntroduceNext(group, preparation, allowed, availablePackExamples(examples, members, allowed))
-  ) {
-    group.nextGroupUnlocked = true;
+  const frontier = groupFrontier(learning, members, examples, () =>
+    packPreparation(members, attempts, examples),
+  );
+  if (frontier?.ready && !frontier.group.nextGroupUnlocked) {
+    if (frontier.next) frontier.next.deferred = true;
+    frontier.group.nextGroupUnlocked = true;
     await db.packLearning.put(learning);
   }
 }
@@ -231,23 +335,27 @@ export async function recordUnlocksForAttempt(attempt: Attempt, packIds: string[
 export async function recordPackUnlocks(packIds: string[], practicedId?: string) {
   if (!packIds.length) return;
   for (const learning of await db.packLearning.where('packId').anyOf(packIds).toArray()) {
-    const group = currentGroup(learning);
+    const possibleGate = learning.groups.findIndex((group) => group.phase !== 'complete');
+    const candidate = possibleGate < 0 ? learning.groups.at(-1) : learning.groups[possibleGate - 1];
     if (
-      !group ||
-      group.phase !== 'complete' ||
-      group.nextGroupUnlocked ||
-      (practicedId && !group.wordIds.includes(practicedId))
+      !candidate ||
+      candidate.nextGroupUnlocked ||
+      (practicedId && !candidate.wordIds.includes(practicedId))
     )
       continue;
     const members = (await db.words.where('packIds').equals(learning.packId).toArray()).filter(
       (word) => !word.archived,
     );
-    if (practicedId && !members.some((word) => word.id === practicedId)) continue;
+    if (!members.length || (practicedId && !members.some((word) => word.id === practicedId)))
+      continue;
     const ids = members.map(({ id }) => id);
-    const [examples, attempts] = await Promise.all([
-      db.examples.where('vocabularyIds').anyOf(ids).distinct().toArray(),
-      db.attempts.where('vocabularyId').anyOf(group.wordIds).toArray(),
+    const [examples, attempts, sessions] = await Promise.all([
+      db.examples.toArray(),
+      db.attempts.where('vocabularyId').anyOf(ids).toArray(),
+      db.sessions.toArray(),
     ]);
+    // Do not turn a temporary recovery projection into a persisted phase transition.
+    if (recoverLearning(learning, members, sessions) !== learning) continue;
     await recordGroupUnlock(learning, members, examples, attempts);
   }
 }

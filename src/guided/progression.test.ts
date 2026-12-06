@@ -20,7 +20,13 @@ import {
   startLearning,
   syncLearning,
 } from './service';
-import { groupPreparation, packProgression, preparationPercent } from './progression';
+import {
+  canIntroduceNext,
+  groupPreparation,
+  nextGroupUnlockPercent,
+  packProgression,
+  preparationPercent,
+} from './progression';
 import { packPreparation } from '../progression/policy';
 
 const packId = 'guided-pack';
@@ -174,4 +180,184 @@ it('records a group unlock immediately when manual acceptance crosses the thresh
   expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);
   await finishSession(s.id);
   expect(await continuePack(packId)).toBe('/packs/guided-pack/learn');
+});
+
+it('finishes a 76-word introduction normally and keeps the next group behind the actual weighted gate', async () => {
+  const full = guidedFixture(76, false);
+  const words = full.words.map((word, i) => ({
+    ...word,
+    japanese: `よみ${i}`,
+    reading: `よみ${i}`,
+    readings: [],
+    meanings: [`test meaning ${i}`],
+    acceptedJapanese: [],
+  }));
+  await db.words.bulkPut(words);
+  await db.packs.bulkPut(full.packs);
+  await db.examples.clear();
+  await saveGuidedPreferences(packId, { retrieval: 'typed' });
+  await continuePack(packId);
+  const group = (await journey()).groups[0];
+  for (const id of group.wordIds) {
+    await revealIntroduction(packId, group.id, id);
+    await rateIntroduction(packId, group.id, id, 'unfamiliar');
+  }
+  for (const phase of ['practice', 'check']) {
+    let guided = (await db.sessions.where('status').equals('active').first())!;
+    expect(guided.guided?.phase).toBe(phase);
+    while (guided.status === 'active') {
+      const question = guided.questions[guided.index];
+      await submitAnswer(guided.id, question.targets[0].id, 'incorrect', {
+        hint: false,
+        durationMs: 1,
+      });
+      await advance(guided.id);
+      guided = (await db.sessions.get(guided.id))!;
+    }
+    await syncLearning(packId);
+  }
+  expect((await journey()).groups[0]).toMatchObject({ phase: 'complete', finishedEarly: false });
+  async function credit(
+    exercise: Session['config']['exercises'][number],
+    from: number,
+    to: number,
+  ) {
+    let row = await startSession({
+      ...full.settings.config,
+      count: to - from,
+      wordIds: group.wordIds.slice(from, to),
+      maxRetries: 0,
+      exercises: [exercise],
+    });
+    while (row.status === 'active') {
+      await answerCurrent(row);
+      await advance(row.id);
+      row = (await db.sessions.get(row.id))!;
+    }
+  }
+  const stage = async () =>
+    packProgression(
+      packId,
+      words,
+      await journey(),
+      await db.sessions.toArray(),
+      await db.attempts.toArray(),
+      [],
+    );
+  await credit('ja-en-type', 0, 5);
+  await credit('word-building', 0, 1);
+  expect((await stage()).groupProgress?.percent).toBeCloseTo(17, 0);
+  expect((await stage()).next).toBe('group-practice');
+  await startLearning(packId, true);
+  expect((await journey()).groups).toHaveLength(1);
+  const [first, repeated] = await Promise.all([continuePack(packId), continuePack(packId)]);
+  expect(repeated).toBe(first);
+  const preparation = await session(first);
+  expect(
+    preparation.questions.every(
+      (q) =>
+        q.targets.every(({ id }) => group.wordIds.includes(id)) &&
+        q.choices.every(({ id }) => group.wordIds.includes(id)),
+    ),
+  ).toBe(true);
+  await finishSession(preparation.id);
+  await credit('ja-en-type', 5, 9);
+  await credit('word-building', 1, 4);
+  await credit('mental', 0, 2);
+  expect((await stage()).groupProgress?.percent).toBeCloseTo(40, 10);
+  expect((await stage()).nextGroupUnlock?.percent).toBe(100);
+  expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);
+  await Promise.all([continuePack(packId), continuePack(packId), startLearning(packId, true)]);
+  const saved = await journey();
+  expect(saved.groups).toHaveLength(2);
+  expect(saved.groups[1].wordIds).toEqual(words.slice(10, 20).map(({ id }) => id));
+  expect((await stage()).group?.id).toBe(saved.groups[1].id);
+});
+
+it('defers saved premature groups without discarding the thirteen encountered words', async () => {
+  const full = guidedFixture(76, false);
+  await db.words.bulkPut(full.words);
+  await db.packs.bulkPut(full.packs);
+  await continuePack(packId);
+  await finishIntroduction();
+  const saved = await journey();
+  const ids = (from: number, to: number) => full.words.slice(from, to).map((w) => w.id);
+  saved.groups.push(
+    {
+      id: 'premature-2',
+      wordIds: ids(10, 20),
+      phase: 'discover',
+      sessionIds: [],
+      introduced: Object.fromEntries(
+        ids(10, 13).map((id) => [id, { source: 'discovered', familiarity: 'partial' }]),
+      ),
+      finishedEarly: false,
+      checkSkipped: false,
+    },
+    {
+      id: 'premature-3',
+      wordIds: ids(20, 30),
+      phase: 'discover',
+      sessionIds: [],
+      introduced: {},
+      finishedEarly: false,
+      checkSkipped: false,
+    },
+  );
+  const firstLaterWord = full.words[10];
+  await db.words.put({ ...firstLaterWord, familiarity: 'partial' });
+  await db.packLearning.put(saved);
+  await restoreBackup(await createBackup());
+  const preparation = await session(await continuePack(packId));
+  expect(preparation.config.preparationGroupId).toBe(saved.groups[0].id);
+  expect(
+    preparation.questions.every((q) => q.targets.every((w) => ids(0, 10).includes(w.id))),
+  ).toBe(true);
+  expect((await journey()).groups).toEqual(saved.groups);
+  expect((await db.words.get(firstLaterWord.id))?.familiarity).toBe('partial');
+  await finishSession(preparation.id);
+  const restored = await journey();
+  restored.groups[0].nextGroupUnlocked = true;
+  await db.packLearning.put(restored);
+  expect(await continuePack(packId)).toBe('/packs/guided-pack/learn');
+  expect((await journey()).groups.slice(1)).toMatchObject([
+    saved.groups[1],
+    { ...saved.groups[2], deferred: true },
+  ]);
+  const stage = packProgression(packId, full.words, await journey(), [], [], full.examples);
+  expect(stage.allowed).toHaveLength(13);
+  expect(stage.group?.id).toBe('premature-2');
+  await revealIntroduction(packId, 'premature-3', ids(20, 21)[0]);
+  expect((await journey()).groups[2].revealedWordId).toBeUndefined();
+});
+
+it('uses exact eligibility and only completes the displayed bar after access is available', async () => {
+  await startLearning(packId);
+  const group = (await journey()).groups[0];
+  group.phase = 'complete';
+  const base = packPreparation(fixture.words, [], fixture.examples);
+  const allowed = fixture.words.slice(0, 10);
+  const score = (value: number, remaining: 'ja-en-type' | 'matching') => ({
+    ...base,
+    entries: base.entries.map((entry) => ({ ...entry, percent: value, remaining: [remaining] })),
+  });
+  // This represents a legacy score for a matching-only remainder with no safe partner.
+  const singleton = { ...group, wordIds: [allowed[0].id] };
+  expect(canIntroduceNext(singleton, score(17, 'matching'), [allowed[0]], [])).toBe(true);
+  expect(canIntroduceNext(group, score(17, 'matching'), allowed, [])).toBe(false);
+  expect(canIntroduceNext(group, score(17, 'ja-en-type'), [], [])).toBe(false);
+  expect(canIntroduceNext(group, packPreparation([], []), [], [])).toBe(false);
+  for (const [actual, shown] of [
+    [0, 0],
+    [17, 43],
+    [20, 50],
+    [39.99, 99],
+    [40, 100],
+    [56, 100],
+  ]) {
+    const eligible = canIntroduceNext(group, score(actual, 'ja-en-type'), allowed, []);
+    expect(eligible).toBe(actual >= 40);
+    expect(nextGroupUnlockPercent(actual, eligible)).toBe(shown);
+  }
+  expect(nextGroupUnlockPercent(17, true)).toBe(100);
 });

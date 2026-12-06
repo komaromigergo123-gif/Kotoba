@@ -112,7 +112,7 @@ it('projects legacy unfinished discovery read-only and recovers it ahead of a la
   await startLearning(packId, true);
   expect(currentGroup(await state())?.id).toBe(original.id);
   expect((await state()).groups[0].introduced).toEqual(original.introduced);
-  expect((await state()).groups[1]).toEqual(learning.groups[1]);
+  expect((await state()).groups[1]).toEqual({ ...learning.groups[1], deferred: true });
   await restoreBackup(checkedSnapshot(await createBackup()));
   expect(currentGroup(await state())?.wordIds).toEqual(original.wordIds);
 });
@@ -140,39 +140,51 @@ it('preserves a later active group while recovering history and excludes its wor
   await startLearning(packId);
   await introduce(3);
   const learning = await state();
-  Object.assign(learning.groups[0], { phase: 'complete', finishedEarly: true });
+  const earlier = structuredClone(learning.groups[0]);
   const laterIds = guidedFixture(25, false)
     .words.slice(10, 20)
     .map((w) => w.id);
+  // Seed the already saved later session before reinstating the legacy contradiction.
+  Object.assign(learning.groups[0], {
+    phase: 'complete',
+    nextGroupUnlocked: true,
+    introduced: Object.fromEntries(earlier.wordIds.map((id) => [id, { source: 'shared' }])),
+  });
   learning.groups.push({
-    ...structuredClone(learning.groups[0]),
+    ...structuredClone(earlier),
     id: 'later',
     wordIds: laterIds,
     introduced: Object.fromEntries(laterIds.map((id) => [id, { source: 'shared' as const }])),
     phase: 'practice',
-    finishedEarly: false,
     sessionIds: [],
   });
   await db.packLearning.put(learning);
   await syncLearning(packId);
   const later = (await db.sessions.where('status').equals('active').first())!;
+  const contradictory = await state();
+  Object.assign(contradictory.groups[0], {
+    phase: 'complete',
+    finishedEarly: true,
+    introduced: earlier.introduced,
+  });
+  await db.packLearning.put(contradictory);
   await startLearning(packId);
   expect((await state()).groups[1].resumeSessionId).toBe(later.id);
   expect((await db.sessions.get(later.id))?.questions).toEqual(later.questions);
   await restoreBackup(checkedSnapshot(await createBackup()));
   await introduce(7);
-  const earlier = (await db.sessions.where('status').equals('active').first())!;
+  const earlierSession = (await db.sessions.where('status').equals('active').first())!;
   expect(
-    earlier.questions.every(
+    earlierSession.questions.every(
       (q) =>
         q.targets.every((w) => !laterIds.includes(w.id)) &&
         q.choices.every((c) => !laterIds.includes(c.id)),
     ),
   ).toBe(true);
-  await db.sessions.update(earlier.id, { status: 'completed' });
+  await db.sessions.update(earlierSession.id, { status: 'completed' });
   await syncLearning(packId);
   await finishGroup(packId, true);
-  await startLearning(packId);
+  await startLearning(packId, true);
   expect((await db.sessions.get(later.id))?.status).toBe('active');
   expect((await db.sessions.get(later.id))?.questions).toEqual(later.questions);
 });

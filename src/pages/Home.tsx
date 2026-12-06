@@ -1,3 +1,4 @@
+import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useState } from 'react';
 import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -93,7 +94,9 @@ export function HomePage() {
                 <h3>{pack.name}</h3>
                 <p>{[folder?.name, `${members.length} words`].filter(Boolean).join(' · ')}</p>
               </div>
-              {stage.percent !== undefined ? (
+              {stage.nextGroupUnlock ? (
+                <NextGroupUnlock {...stage.nextGroupUnlock} />
+              ) : stage.percent !== undefined ? (
                 <ProgressLine label={stage.label} value={stage.percent} />
               ) : (
                 <p className="stage-text">{stage.label}</p>

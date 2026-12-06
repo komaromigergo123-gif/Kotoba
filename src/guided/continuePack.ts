@@ -5,7 +5,7 @@ import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progr
 import { sessionHref } from './activity';
 import { orderedMembers } from './policy';
 import { packProgression } from './progression';
-import { startLearning } from './service';
+import { startLearning, syncLearning } from './service';
 
 export function continuePack(packId: string) {
   return db.transaction('rw', db.tables, async () => {
@@ -38,7 +38,7 @@ export function continuePack(packId: string) {
     const scope =
       stage.next === 'group-practice'
         ? {
-            allowed: stage.allowed,
+            allowed: stage.practiceWords,
             newest: new Set(stage.group?.wordIds),
             examples: stage.availableExamples,
           }
@@ -47,6 +47,13 @@ export function continuePack(packId: string) {
       stage.next === 'learned'
         ? packPracticeConfig(base, packId, false)
         : preparationConfig(base, packId, members, attempts, examples, scope);
-    return sessionHref(await startSession({ ...config, introducedOnly: true }));
+    if (scope) await syncLearning(packId);
+    return sessionHref(
+      await startSession({
+        ...config,
+        introducedOnly: true,
+        preparationGroupId: scope ? stage.group?.id : undefined,
+      }),
+    );
   });
 }

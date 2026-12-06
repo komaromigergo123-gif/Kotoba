@@ -4945,3 +4945,22 @@ progress::-moz-progress-bar {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.guided-results {
+  width: min(100%, 760px);
+  margin-inline: auto;
+}
+
+.next-group-unlock {
+  display: grid;
+  gap: 5px;
+}
+
+.next-group-unlock > p {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.guided-results > :is(.results-heading, .results-metrics, .results-actions) {
+  margin-block: 0;
+}

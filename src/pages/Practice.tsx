@@ -24,6 +24,8 @@ import { percent, summarize } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
 import { ExamResults } from '../practice/ExamResults';
+import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
+import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 export function PracticePage() {
   const { sessions, settings, packs, attempts, words, examples, run } = useApp();
   const navigate = useNavigate();
@@ -121,6 +123,7 @@ export function PracticePage() {
         session={session}
         attempts={attempts.filter((a) => a.sessionId === session.id)}
         preparation={preparation}
+        unlock={session.config.preparation ? stage?.nextGroupUnlock : undefined}
         back={back}
         canRestart={
           !interrupted &&
@@ -240,6 +243,7 @@ function Results({
   session,
   attempts,
   preparation,
+  unlock,
   back,
   canRestart,
   continuation,
@@ -249,6 +253,7 @@ function Results({
   session: Session;
   attempts: Attempt[];
   preparation?: ReturnType<typeof packPreparation>;
+  unlock?: ReturnType<typeof packProgression>['nextGroupUnlock'];
   back: string;
   canRestart: boolean;
   continuation?: string;
@@ -272,38 +277,33 @@ function Results({
       setBusy(false);
     }
   };
-  useShortcuts({ repeat: canRestart && !busy ? () => void start(onNew) : undefined });
+  const primaryShortcut = continuation ? 'next' : 'repeat';
+  useShortcuts({ [primaryShortcut]: canRestart && !busy ? () => void start(onNew) : undefined });
   return (
     <>
-      <div className="results-heading">
-        <h1>Session results</h1>
-      </div>
+      <ResultHeading />
       <div className="metrics-grid results-metrics">
-        <div>
-          <span>Accuracy</span>
-          <strong>{m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}</strong>
-        </div>
-        <div>
-          <span>Words practiced</span>
-          <strong>
-            {new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId)).size}
-          </strong>
-        </div>
-        {preparation !== undefined && (
-          <div>
-            <span>Exam preparation</span>
-            <strong>{preparationPercent(preparation.percent)}</strong>
+        <ResultMetric
+          label="Accuracy"
+          value={m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}
+        />
+        <ResultMetric
+          label="Words practiced"
+          value={
+            new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId)).size
+          }
+        />
+        {preparation !== undefined && !unlock && (
+          <ResultMetric label="Exam preparation" value={preparationPercent(preparation.percent)}>
             <small className={sessionGain > 0 ? 'result-correct' : undefined}>
               {sessionGain > 0 ? '+' : ''}
               {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
             </small>
-          </div>
+          </ResultMetric>
         )}
-        <div>
-          <span>Study time</span>
-          <strong>{studyTime}</strong>
-        </div>
+        <ResultMetric label="Study time" value={studyTime} />
       </div>
+      {unlock && <NextGroupUnlock {...unlock} />}
       <div className="results-actions">
         <Button
           data-practice-primary
@@ -312,7 +312,7 @@ function Results({
         >
           <RotateCcw size={16} />
           {continuation ?? 'New session'}{' '}
-          <ShortcutKey action="repeat" active={canRestart && !busy} />
+          <ShortcutKey action={primaryShortcut} active={canRestart && !busy} />
         </Button>
         <Button
           variant="secondary"

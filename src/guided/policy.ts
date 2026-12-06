@@ -12,7 +12,7 @@ import { dimension, groupAttempts, effectiveDifficulty, wordMetrics } from '../a
 import { chooseAdaptive } from '../practice/policy';
 import { generateQuestions } from '../practice/engine';
 import { registry, seeded } from '../practice/exercises';
-import type { GuidedPreferences, LearningGroup, PackLearning } from './models';
+import type { GuidedPreferences, PackLearning } from './models';
 
 // Adjustable engineering defaults, not a validated memory model or a schedule.
 export const GUIDED_POLICY = { scaffoldFraction: 0.6, previousFraction: 0.2, retryGap: 3 };
@@ -221,11 +221,4 @@ export function planGuidedQuestions(
     );
   }
   return questions;
-}
-export function groupEvidence(group: LearningGroup, attempts: Attempt[]) {
-  const sessionIds = new Set(group.sessionIds);
-  const ids = new Set(group.wordIds);
-  const evidence = attempts.filter((a) => sessionIds.has(a.sessionId) && ids.has(a.vocabularyId));
-  const practiced = new Set(evidence.map((a) => a.vocabularyId));
-  return { evidence, practiced };
 }

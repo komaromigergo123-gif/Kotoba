@@ -403,3 +403,9 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - Verified preparation size and matching support, incompatible or missing exercise content, retake assignments, atomic submission and rollback, earlier saved feedback, and practice built from actual mistakes. Existing backup and synchronization tests ran with the maintained suite. No database or synchronization migration was required.
 - Passed 19 selected headless Chromium journeys with silent audio. Reviewed passed and failed results at 1440 × 1000 and 390 × 844, including study metrics, exercise performance, mistake cards, the full answer dialog and exam submission controls. Phone checks used browser emulation.
 - The follow-up for single-target mistake practice passed both new regression cases and the existing engine tests. Custom choice and matching practice use current partners within scope while scoring only the missed requirement.
+
+## v0.12.4
+
+- Reproduced the saved 13-of-76 progression fault against the v0.12.3 baseline using synthetic data. Checked normal group completion, the 17%, 39.99% and 40% gate cases, an unavailable matching requirement, introduction scope, repeated continuation, interrupted snapshots and portable recovery. The maintained suite passed 360 tests with two opt-in skips.
+- TypeScript, the production build and `git diff --check` passed. Nine selected Chromium journeys passed with mocked and muted audio. Reviewed the introduction results at 1440 × 1000 and 390 × 844. Journeys covered normal completion, explicit early finish, browser restart, pack continuation, preparation, protected exams and practice results.
+- Dexie 13 and backup/sync format 12 carry forward. The patch needs no database migration.

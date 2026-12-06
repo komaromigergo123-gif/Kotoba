@@ -1,11 +1,16 @@
-import { availablePackExamples, canIntroduceNext, recordGroupUnlock } from './progression';
+import {
+  availablePackExamples,
+  groupFrontier,
+  introducedThrough,
+  recordGroupUnlock,
+} from './progression';
 import { packPreparation } from '../progression/policy';
-import { currentGroup, recoverLearning } from './lifecycle';
-import { touchPackActivity } from './activity';
+import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
+import { packSessionId, touchPackActivity } from './activity';
 import { reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
 import { readUndoGuard, sealLearning } from '../practice/undo';
-import { now, uid, type Attempt, type Session, type Word } from '../domain/models';
+import { now, uid, type Attempt, type Example, type Session, type Word } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
 import { missedPractice, generateQuestions } from '../practice/engine';
 import {
@@ -28,7 +33,11 @@ const transaction = <T>(work: () => Promise<T>) => db.transaction('rw', db.table
 async function context(packId: string) {
   const pack = await db.packs.get(packId);
   if (!pack) throw new Error('This pack no longer exists.');
-  const words = orderedMembers(await db.words.toArray(), packId, pack.wordOrder);
+  const words = orderedMembers(
+    await db.words.where('packIds').equals(packId).toArray(),
+    packId,
+    pack.wordOrder,
+  );
   const learning = await db.packLearning.get(packId);
   return { pack, words, learning };
 }
@@ -50,10 +59,52 @@ export async function saveGuidedPreferences(
     });
   });
 }
+async function learningContext(packId: string, includeEvidence = true) {
+  const { words, learning: saved } = await context(packId);
+  const [sessions, attempts, examples] = await Promise.all([
+    db.sessions.toArray(),
+    includeEvidence ? db.attempts.toArray() : [],
+    includeEvidence ? db.examples.toArray() : [],
+  ]);
+  const learning = recoverLearning(saved, words, sessions);
+  const frontier = groupFrontier(learning, words, examples, () =>
+    packPreparation(words, attempts, examples),
+  );
+  return { words, saved, learning, sessions, attempts, examples, frontier };
+}
+
+async function parkOtherGroups(
+  learning: PackLearning,
+  group: LearningGroup | undefined,
+  sessions: Session[],
+) {
+  for (const other of sessions) {
+    if (
+      other.status !== 'active' ||
+      other.guided?.packId !== learning.packId ||
+      other.guided?.groupId === group?.id
+    )
+      continue;
+    const owner = learning.groups.find((item) => item.id === other.guided?.groupId);
+    if (owner?.phase !== 'complete' && owner && other.guided.phase !== 'difficult') {
+      owner.resumeSessionId = other.id;
+      owner.deferred = true;
+    }
+    await endInvalidSession(other);
+  }
+}
+
 export async function startLearning(packId: string, next = false) {
   await transaction(async () => {
-    const { words, learning: existing } = await context(packId);
-    const learning: PackLearning = existing ?? {
+    const {
+      words,
+      saved,
+      learning: repaired,
+      sessions,
+      attempts,
+      frontier,
+    } = await learningContext(packId);
+    const learning: PackLearning = repaired ?? {
       version: 1,
       packId,
       preferences: guidedPreferencesSchema.parse({}),
@@ -62,63 +113,41 @@ export async function startLearning(packId: string, next = false) {
       packDeleted: false,
       deletedVocabularyIds: [],
     };
-    const repaired = recoverLearning(learning, words, await db.sessions.toArray())!;
-    Object.assign(learning, repaired);
-    const last = currentGroup(learning);
-    await touchPackActivity([packId]);
-    if (last && last.phase !== 'complete') {
-      if (last.finishedEarly || repaired !== existing) {
-        // Only one guided session per pack may be active, including a later saved group.
-        for (const other of await db.sessions.where('status').equals('active').toArray()) {
-          if (other.guided?.packId !== packId || other.id === last.resumeSessionId) continue;
-          const owner = learning.groups.find((g) => g.id === other.guided?.groupId);
-          if (owner) {
-            owner.resumeSessionId = other.id;
-            owner.finishedEarly = true;
-          }
-          await endInvalidSession(other);
-        }
-        if (last.resumeSessionId)
-          await db.sessions.update(last.resumeSessionId, { status: 'active', endedAt: undefined });
-        last.resumeSessionId = undefined;
-        await db.undoCheckpoints.delete('guided:' + packId);
+    const last = frontier?.group;
+    const resume =
+      last?.phase !== 'complete' ? last : next && frontier?.ready ? frontier.next : undefined;
+    if (resume) {
+      if (resume !== last && last) last.nextGroupUnlocked = true;
+      await touchPackActivity([packId]);
+      await parkOtherGroups(learning, resume, sessions);
+      if (resume.resumeSessionId) {
+        const session = sessions.find((row) => row.id === resume.resumeSessionId);
+        if (session?.status === 'abandoned' && session.index < session.questions.length)
+          await db.sessions.update(session.id, { status: 'active', endedAt: undefined });
       }
-      last.finishedEarly = false;
+      if (resume.finishedEarly || resume.resumeSessionId || resume.deferred || repaired !== saved)
+        await db.undoCheckpoints.delete('guided:' + packId);
+      resume.resumeSessionId = undefined;
+      resume.finishedEarly = false;
+      delete resume.deferred;
       await db.packLearning.put(learning);
       return;
     }
+    if (last && (!next || !frontier?.ready)) return;
     if (
-      last &&
-      (!next ||
-        (await db.sessions.where('status').equals('active').toArray()).some(
-          (session) => session.config.preparation && session.config.packIds[0] === packId,
-        ))
+      sessions.some(
+        (session) =>
+          session.status === 'active' && !session.guided && packSessionId(session) === packId,
+      )
     )
       return;
-    const attempts = await db.attempts.toArray();
-    const introduced = introducedIds(learning);
-    if (last) {
-      const examples = await db.examples.toArray();
-      const allowed = words.filter((word) => introduced.has(word.id));
-      if (
-        !canIntroduceNext(
-          last,
-          packPreparation(words, attempts, examples),
-          allowed,
-          availablePackExamples(examples, words, allowed),
-        )
-      )
-        return;
-      last.nextGroupUnlocked = true;
-    }
-    const assigned = new Set(learning.groups.flatMap((g) => g.wordIds));
-    const pending = words.filter((w) => !introduced.has(w.id));
-    // Unfinished groups are resumed above before assigning any new membership.
-    const candidates = [
-      ...pending.filter((w) => !assigned.has(w.id)),
-      ...pending.filter((w) => assigned.has(w.id)),
-    ].slice(0, learning.preferences.groupSize);
+    const assigned = new Set(learning.groups.flatMap((group) => group.wordIds));
+    const candidates = words
+      .filter((word) => !assigned.has(word.id))
+      .slice(0, learning.preferences.groupSize);
     if (!candidates.length) return;
+    if (last) last.nextGroupUnlocked = true;
+    await touchPackActivity([packId]);
     // Moving on ends optional review of the previous completed group.
     for (const session of await db.sessions.bulkGet(last?.sessionIds ?? []))
       if (session?.status === 'active' && session.guided?.phase === 'difficult')
@@ -145,9 +174,16 @@ export async function startLearning(packId: string, next = false) {
 }
 export async function revealIntroduction(packId: string, groupId: string, wordId: string) {
   await transaction(async () => {
-    const { learning, words } = await context(packId);
-    const group = currentGroup(learning);
-    if (!learning || !group || group.id !== groupId || group.phase !== 'discover') return;
+    const { learning, words, frontier } = await learningContext(packId, false);
+    const group = frontier?.group;
+    if (
+      !learning ||
+      !group ||
+      group.id !== groupId ||
+      group.phase !== 'discover' ||
+      group.finishedEarly
+    )
+      return;
     const next = group.wordIds.find(
       (id) => words.some((w) => w.id === id) && !group.introduced[id],
     );
@@ -164,14 +200,15 @@ export async function rateIntroduction(
   familiarity: Word['familiarity'],
 ) {
   if (!familiarity) return;
-  await transaction(async () => {
-    const { learning, words } = await context(packId);
-    const group = currentGroup(learning);
+  const finishedDiscovery = await transaction(async () => {
+    const { learning, words, frontier } = await learningContext(packId, false);
+    const group = frontier?.group;
     if (
       !learning ||
       !group ||
       group.id !== groupId ||
       group.phase !== 'discover' ||
+      group.finishedEarly ||
       group.revealedWordId !== wordId ||
       group.introduced[wordId] ||
       !words.some((w) => w.id === wordId)
@@ -194,8 +231,9 @@ export async function rateIntroduction(
       guard: await readUndoGuard(),
       createdSessions: [],
     });
+    return words.every((word) => !group.wordIds.includes(word.id) || group.introduced[word.id]);
   });
-  await syncLearning(packId);
+  if (finishedDiscovery) await syncLearning(packId);
 }
 function makeSession(
   learning: PackLearning,
@@ -225,33 +263,28 @@ async function endInvalidSession(session: Session) {
     revision: (session.revision ?? 0) + 1,
   });
 }
-async function sync(learning: PackLearning, words: Word[]) {
-  const group = currentGroup(learning);
-  if (!group || group.finishedEarly) return;
+async function sync(
+  learning: PackLearning,
+  words: Word[],
+  group: LearningGroup,
+  attempts: Attempt[],
+  allExamples: Example[],
+) {
+  if (group.finishedEarly || group.resumeSessionId) return;
   const liveIds = new Set(words.map((w) => w.id));
-  const current = words.filter((w) => group.wordIds.includes(w.id));
-  const introduced = new Set(
-    learning.groups
-      .slice(0, learning.groups.indexOf(group) + 1)
-      .flatMap((g) => Object.keys(g.introduced)),
-  );
+  const current = group.wordIds.flatMap((id) => words.find((word) => word.id === id) ?? []);
+  const introduced = introducedThrough(learning, group);
   const allowed = new Set(words.filter((w) => introduced.has(w.id)).map((w) => w.id));
   const sessions = await db.sessions.bulkGet(group.sessionIds);
-  let active = sessions.find((s) => s?.status === 'active');
+  const active = sessions.find((s) => s?.status === 'active');
   if (active) {
-    const remaining = active.questions.slice(active.index);
-    const invalid = remaining.some(
-      (q) => q.targets.some((w) => !allowed.has(w.id)) || q.choices.some((c) => !allowed.has(c.id)),
-    );
-    if (!invalid) return;
+    if (guidedQuestionsWithin(active, allowed)) return;
     await endInvalidSession(active);
-    active = undefined;
   }
   if (group.phase === 'complete') {
-    const attempts = await db.attempts.toArray();
     const completed = completedIds(learning, attempts);
     if (words.every((w) => completed.has(w.id))) learning.completedCollection = true;
-    await recordGroupUnlock(learning, words, await db.examples.toArray(), attempts);
+    await recordGroupUnlock(learning, words, allExamples, attempts);
     await db.packLearning.put(learning);
     return;
   }
@@ -260,6 +293,7 @@ async function sync(learning: PackLearning, words: Word[]) {
     await db.packLearning.put(learning);
     return;
   }
+  if (current.some((word) => !group.introduced[word.id])) group.phase = 'discover';
   if (group.phase === 'discover') {
     const next = group.wordIds.find((id) => liveIds.has(id) && !group.introduced[id]);
     if (next) {
@@ -269,8 +303,6 @@ async function sync(learning: PackLearning, words: Word[]) {
     }
     group.phase = 'practice';
   }
-  const attempts = await db.attempts.toArray();
-  const allExamples = await db.examples.toArray();
   const examples = availablePackExamples(
     allExamples,
     words,
@@ -320,6 +352,10 @@ async function sync(learning: PackLearning, words: Word[]) {
       phase === 'check',
       reviewCounts,
     );
+    if (!questions.length) {
+      group.phase = phase === 'practice' ? 'check' : 'complete';
+      continue;
+    }
     const session = makeSession(learning, group, questions, config, phase);
     await db.sessions.add(session);
     group.sessionIds.push(session.id);
@@ -333,28 +369,64 @@ async function sync(learning: PackLearning, words: Word[]) {
 }
 export async function syncLearning(packId: string) {
   await transaction(async () => {
-    const { learning, words } = await context(packId);
-    if (learning) {
-      const sessions = await db.sessions.where('status').equals('active').toArray();
-      const repaired = reconcileHistoricalReviews(sessions, [learning]);
-      const changed = repaired.filter((s, i) => s !== sessions[i]);
-      if (changed.length) await db.sessions.bulkPut(changed);
-      const before = structuredClone(learning);
-      await sync(learning, words);
-      await sealLearning(packId, before);
+    const { saved, learning, words, frontier, sessions, attempts, examples } =
+      await learningContext(packId);
+    if (!learning || !frontier) return;
+    const group = frontier.group;
+    const before = structuredClone(saved);
+    const repaired = reconcileHistoricalReviews(sessions, [learning]);
+    const changed = repaired.filter((s, i) => s !== sessions[i]);
+    if (changed.length) await db.sessions.bulkPut(changed);
+    await parkOtherGroups(learning, group, repaired);
+    let deferred = false;
+    if (group.phase !== 'complete') {
+      for (const later of learning.groups.slice(learning.groups.indexOf(group) + 1)) {
+        if (later.phase === 'complete' || later.deferred) continue;
+        later.deferred = true;
+        deferred = true;
+      }
     }
+    if (
+      deferred ||
+      learning !== saved ||
+      sessions.some(
+        (session) =>
+          session.status === 'active' &&
+          session.guided?.packId === packId &&
+          session.guided.groupId !== group.id,
+      )
+    )
+      await db.packLearning.put(learning);
+    await sync(learning, words, group, attempts, examples);
+    await sealLearning(packId, before);
   });
 }
-export async function finishGroup(packId: string, skipCheckOnly = false) {
+
+export async function finishGroup(
+  packId: string,
+  skipCheckOnly = false,
+  groupId?: string,
+  phase?: LearningGroup['phase'],
+) {
   await transaction(async () => {
-    const { learning, words } = await context(packId);
-    const group = currentGroup(learning);
+    const { learning, words, frontier, attempts, examples } = await learningContext(packId);
+    const group = frontier?.group;
     if (!learning || !group || group.phase === 'complete') return;
+    if ((groupId && groupId !== group.id) || (phase && phase !== group.phase)) return;
     if (skipCheckOnly && group.phase !== 'check') return;
-    for (const s of await db.sessions.bulkGet(group.sessionIds))
-      if (s?.status === 'active') {
-        if (!skipCheckOnly) group.resumeSessionId = s.id;
-        await endInvalidSession(s);
+    const phaseSessions = await db.sessions.bulkGet(group.sessionIds);
+    if (
+      phaseSessions.some(
+        (session) => session?.guided?.phase === group.phase && session?.status === 'completed',
+      )
+    ) {
+      await sync(learning, words, group, attempts, examples);
+      return;
+    }
+    for (const session of phaseSessions)
+      if (session?.status === 'active') {
+        if (!skipCheckOnly) group.resumeSessionId = session.id;
+        await endInvalidSession(session);
       }
     await touchPackActivity([packId]);
     await db.undoCheckpoints.delete('guided:' + packId);
@@ -362,16 +434,16 @@ export async function finishGroup(packId: string, skipCheckOnly = false) {
     group.finishedEarly = !skipCheckOnly;
     if (skipCheckOnly) group.phase = 'complete';
     await db.packLearning.put(learning);
-    if (skipCheckOnly) await sync(learning, words);
+    if (skipCheckOnly) await sync(learning, words, group, attempts, examples);
   });
 }
 export async function practiceDifficult(packId: string, ids: string[], evidence: Attempt[]) {
   await transaction(async () => {
-    const { learning, words } = await context(packId);
-    const group = currentGroup(learning);
+    const { learning, frontier, attempts } = await learningContext(packId);
+    const group = frontier?.group;
     if (!learning || !group || group.phase !== 'complete') return;
     if ((await db.sessions.bulkGet(group.sessionIds)).some((s) => s?.status === 'active')) return;
-    const allowed = words.filter((w) => introducedIds(learning).has(w.id));
+    const allowed = frontier.allowed;
     const targets = allowed.filter((w) => ids.includes(w.id));
     if (!targets.length) return;
     const base = guidedConfig(
@@ -387,8 +459,8 @@ export async function practiceDifficult(packId: string, ids: string[], evidence:
     const questions = planGuidedQuestions(
       targets,
       [],
-      await db.attempts.toArray(),
-      await db.examples.toArray(),
+      attempts,
+      frontier.availableExamples,
       learning.preferences,
       { ...base, maxRetries: 0 },
       73,
@@ -408,7 +480,7 @@ export async function practiceDifficult(packId: string, ids: string[], evidence:
           },
           i + 13,
           undefined,
-          { targetIds: [target.id], examples: await db.examples.toArray(), answerWords: allowed },
+          { targetIds: [target.id], examples: frontier.availableExamples, answerWords: allowed },
         )[0];
       }
     }

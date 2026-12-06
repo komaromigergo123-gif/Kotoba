@@ -1,3 +1,4 @@
+import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
@@ -188,14 +189,22 @@ export function PackCard({
         className="pack-stage"
         data-tone={stage.next === 'learned' || stage.next === 'exam' ? 'success' : undefined}
       >
-        <div className="pack-stage-heading">
-          <strong>{stage.label}</strong>
-          {stage.percent !== undefined && <span>{preparationPercent(stage.percent)}</span>}
-        </div>
-        {stage.percent !== undefined && (
+        {(!stage.nextGroupUnlock || stage.active) && (
+          <div className="pack-stage-heading">
+            <strong>{stage.label}</strong>
+            {!stage.nextGroupUnlock && stage.percent !== undefined && (
+              <span>{preparationPercent(stage.percent)}</span>
+            )}
+          </div>
+        )}
+        {!stage.nextGroupUnlock && stage.percent !== undefined && (
           <progress aria-label={stage.label} max={100} value={stage.percent} />
         )}
-        {stage.detail && <p className="muted">{stage.detail}</p>}
+        {stage.nextGroupUnlock ? (
+          <NextGroupUnlock {...stage.nextGroupUnlock} />
+        ) : (
+          stage.detail && <p className="muted">{stage.detail}</p>
+        )}
       </div>
       <div className="pack-card-actions">
         <Button
