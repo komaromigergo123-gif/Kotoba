@@ -1,4 +1,15 @@
-# Kotoba v0.13.1
+# Kotoba v0.13.2
+
+- Home shows today's Study time and Words practiced in a compact card. Accuracy remains available in Statistics.
+- Pack cards offer Difficult words for eligible introduced vocabulary and Retake exam when a previous official exam exists and another is available. The primary action and Overview stay together at the bottom.
+- Home, pack cards and Pack Overview distinguish new practice, introductions and exams from saved activities. Previous exam results and interrupted sessions carry forward.
+- Update in place. No database or synchronization migration is required.
+
+## v0.13.1 — Guided learning and Pack Overview
+
+- Initial guided practice ends at Session results. The separate Recall check has been retired. Introduced groups show their actual preparation in Pack Overview, with the Next group unlock above them.
+
+## v0.13.0 — Learning methodology
 
 - Meaning in context is retired because it duplicated Meaning recall in practice. Kotoba has nine active practice exercises plus Vocabulary introduction. Saved results, authored examples and interrupted exams carry forward.
 - Adaptive practice favors recognition for unfamiliar words. Independent recall and Sentence completion appear more often as each word becomes familiar. Scaffolded completion gives earlier practice with authored sentences.

@@ -1,7 +1,6 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { useState } from 'react';
 import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { Button } from '../components/ui';
@@ -11,11 +10,23 @@ import { startSession } from '../practice/engine';
 import { quickPractice } from '../practice/quickPractice';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { installStarter } from '../domain/starter';
-import { packSessionId, recentPacks, sessionHref } from '../guided/activity';
-import { packProgression } from '../guided/progression';
+import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '../guided/activity';
+import { packProgression, startsOrdinaryPackSession } from '../guided/progression';
 import { continuePack } from '../guided/continuePack';
-import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
-import { percent, summarize } from '../analytics/metrics';
+import { usePackLaunch } from '../guided/PackLaunch';
+import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
+
+function TodayStudyTime({ duration }: { duration?: number }) {
+  if (duration === undefined) return '—';
+  const { hours, minutes, seconds } = studyTimeParts(duration);
+  if (!hours && !minutes) return <small>{formatStudyTime(duration)}</small>;
+  return (
+    <>
+      {hours > 0 && <span>{hours}h </span>}
+      <span>{minutes}m</span> <small>{seconds}s</small>
+    </>
+  );
+}
 
 export function HomePage() {
   const {
@@ -29,8 +40,7 @@ export function HomePage() {
     settings,
     run,
   } = useApp();
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const { busy, launch, launchPack, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const day = localDay(Date.now());
@@ -43,7 +53,6 @@ export function HomePage() {
       .filter((attempt) => !attempt.preparationSupport && attempt.exercise !== 'introduction')
       .map((attempt) => attempt.vocabularyId),
   );
-  const todayAccuracy = summarize(todayAttempts).accuracy;
   const active = sessions.find((session) => session.status === 'active' && !session.guided);
   const interrupted = active && !packSessionId(active) ? active : undefined;
   const available = words.filter((word) => !word.archived);
@@ -72,14 +81,6 @@ export function HomePage() {
       attemptsBySession,
     );
   const folder = folders.find((item) => item.id === pack?.folderId);
-  async function launch(action: () => Promise<string>) {
-    setBusy(true);
-    try {
-      await run(async () => navigate(await action()));
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <div className="dashboard stack">
       <div className="page-heading">
@@ -104,15 +105,9 @@ export function HomePage() {
               <Button
                 disabled={busy}
                 onClick={() =>
-                  void launch(() => {
-                    if (
-                      active &&
-                      packSessionId(active) !== pack.id &&
-                      ['group-practice', 'prepare', 'exam', 'learned'].includes(stage.next)
-                    )
-                      return Promise.resolve(`/packs/${pack.id}`);
-                    return continuePack(pack.id);
-                  })
+                  launchPack(pack.id, startsOrdinaryPackSession(stage.next), () =>
+                    continuePack(pack.id),
+                  )
                 }
               >
                 <Play size={16} /> {stage.action}
@@ -133,7 +128,7 @@ export function HomePage() {
           )}
           {interrupted && (
             <Link className="btn btn-secondary" to={sessionHref(interrupted)}>
-              Resume practice
+              {sessionResumeAction(interrupted)}
             </Link>
           )}
         </section>
@@ -142,13 +137,13 @@ export function HomePage() {
           <div className="today-metrics">
             <SummaryMetric
               label="Study time"
-              value={todayTime?.length ? formatStudyTime(sumStudyTime(todayTime)) : '—'}
+              value={
+                <TodayStudyTime
+                  duration={todayTime?.length ? sumStudyTime(todayTime) : undefined}
+                />
+              }
             />
             <SummaryMetric label="Words practiced" value={todayWords.size} />
-            <SummaryMetric
-              label="Accuracy"
-              value={todayAccuracy === null ? '—' : percent(todayAccuracy)}
-            />
           </div>
         </section>
       </div>
@@ -162,14 +157,12 @@ export function HomePage() {
               onClick={() =>
                 void launch(async () =>
                   active
-                    ? interrupted
-                      ? sessionHref(interrupted)
-                      : '/practice?paused=1'
+                    ? '/practice?paused=1'
                     : sessionHref(await startSession(quickPractice(settings.config))),
                 )
               }
             >
-              Start practice
+              {active ? 'Open Practice' : 'Start practice'}
             </Button>
           </ActivityCard>
           <ActivityCard icon={<Target size={19} />} title="Difficult words">
@@ -189,6 +182,7 @@ export function HomePage() {
           </ActivityCard>
         </div>
       </section>
+      {conflictDialog}
     </div>
   );
 }

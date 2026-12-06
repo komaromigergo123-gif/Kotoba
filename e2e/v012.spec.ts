@@ -94,7 +94,12 @@ for (const mobile of [false, true]) {
       });
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Synthetic 15-word pack' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Continue practice' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
+      const duration = page.locator('.today-panel .summary-metric strong').first();
+      await expect(duration).toHaveText('3m 54s');
+      const minutes = (await duration.locator('span').boundingBox())!;
+      const seconds = (await duration.locator('small').boundingBox())!;
+      expect(seconds.x).toBeGreaterThan(minutes.x + minutes.width);
       await shot(page, info, 'home');
       await page.getByRole('link', { name: 'Practice', exact: true }).click();
       await expect(page.getByText('Matching pairs · All vocabulary · 7 questions')).toBeVisible();
@@ -170,12 +175,18 @@ for (const mobile of [false, true]) {
       ).toHaveCount(15);
       await shot(page, info, 'word-preparation');
       await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
-      await page.getByRole('button', { name: 'Continue practice', exact: true }).click();
+      await page.getByRole('button', { name: 'Practice', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
       await shot(page, info, 'active-exercise');
       page.once('dialog', (confirmation) => confirmation.accept());
       await page.getByRole('button', { name: 'Finish session', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+      await page.getByRole('link', { name: 'Return to pack' }).click();
+      await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Resume practice', exact: true })).toHaveCount(
+        0,
+      );
+      await page.goBack();
       if (mobile) {
         const accuracy = page
           .locator('.results-metrics > div')
@@ -189,10 +200,10 @@ for (const mobile of [false, true]) {
       });
       await page.reload();
       await expect(
-        page.getByRole('button', { name: 'Introduce group 2', exact: true }),
+        page.getByRole('button', { name: 'Learn new words', exact: true }),
       ).toBeVisible();
       await shot(page, info, 'results-introduce');
-      await page.getByRole('button', { name: 'Introduce group 2', exact: true }).click();
+      await page.getByRole('button', { name: 'Learn new words', exact: true }).click();
       await expect(page.getByText(/Group 2 · Discover/)).toBeVisible();
       expect(errors).toEqual([]);
     });

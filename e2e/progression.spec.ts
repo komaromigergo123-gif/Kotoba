@@ -211,9 +211,6 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await page
-    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
-    .click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const exam = (await rows<Session>(page, 'sessions')).find(
@@ -236,9 +233,6 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     page.locator('.exam-metrics').getByText('Unanswered', { exact: true }),
   ).toBeVisible();
   await page.goto('/packs/folders');
-  await page
-    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
-    .click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   const retake = (await rows<Session>(page, 'sessions')).find(
@@ -308,15 +302,11 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.screenshot({ path: testInfo.outputPath('exam-passed-mobile.png'), fullPage: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/packs/folders');
-  await page
-    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
-    .click();
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText('Exam · 100.0% · Grade S')).toBeVisible();
-  await page.keyboard.press('Escape');
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Continue practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack\/session/);
   const practice = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
@@ -636,7 +626,7 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
     .toEqual([false, true]);
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Continue practice', exact: true }).click();
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Kanji reading', exact: true })).toBeVisible();
   const original = page.url();
   const question = page.locator('.question-area');

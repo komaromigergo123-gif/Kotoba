@@ -15,14 +15,10 @@ import { db } from '../db/database';
 import type { Attempt, Pack, Question, Session } from '../domain/models';
 import { sessionHref } from '../guided/activity';
 import { packProgression } from '../guided/progression';
+import { startOfficialExam } from '../guided/continuePack';
 import { officialExamStatus, packExamHistory } from '../progression/examHistory';
 import { ExamHistory } from '../progression/PackProgress';
-import {
-  currentOfficialExam,
-  examResult,
-  finalExamConfig,
-  OFFICIAL_EXAM_MIX,
-} from '../progression/policy';
+import { currentOfficialExam, examResult, OFFICIAL_EXAM_MIX } from '../progression/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { practiceExamMistakes, startSession } from './engine';
@@ -124,10 +120,7 @@ export function ExamResults({
   const retake = () =>
     launch(() =>
       official
-        ? startSession(finalExamConfig(settings.config, official.packId, members), false, {
-            packId: official.packId,
-            contents: history!.contents,
-          })
+        ? startOfficialExam(settings.config, official.packId, members, history!.contents)
         : startSession(session.config),
     );
   useShortcuts({ repeat: canRetake && !busy ? () => void retake() : undefined });

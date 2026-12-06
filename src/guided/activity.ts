@@ -27,6 +27,12 @@ export function sessionHref(session: Session) {
   return `${packId ? `/packs/${packId}/session` : '/practice'}?session=${encodeURIComponent(session.id)}`;
 }
 
+export function sessionResumeAction(session: Session) {
+  return session.config.mode && session.config.mode !== 'practice'
+    ? 'Resume exam'
+    : 'Resume practice';
+}
+
 export function recentPacks(
   packs: Pack[],
   sessions: Session[],

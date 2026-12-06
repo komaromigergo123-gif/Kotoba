@@ -1,5 +1,5 @@
 import { db } from '../db/database';
-import { defaultSettings } from '../domain/models';
+import { defaultSettings, type Config, type Word } from '../domain/models';
 import { startSession } from '../practice/engine';
 import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progression/policy';
 import { sessionHref } from './activity';
@@ -7,6 +7,10 @@ import { orderedMembers } from './policy';
 import { packProgression } from './progression';
 import { isActiveRecallCheck } from './reconcile';
 import { startLearning, syncLearning } from './service';
+
+export function startOfficialExam(base: Config, packId: string, members: Word[], contents: string) {
+  return startSession(finalExamConfig(base, packId, members), false, { packId, contents });
+}
 
 export function continuePack(packId: string) {
   return db.transaction('rw', db.tables, async () => {
@@ -41,12 +45,7 @@ export function continuePack(packId: string) {
     if (stage.next === 'empty') return `/packs/${packId}/overview`;
     const base = (settings ?? defaultSettings).config;
     if (stage.next === 'exam')
-      return sessionHref(
-        await startSession(finalExamConfig(base, packId, members), false, {
-          packId,
-          contents: stage.exams.contents,
-        }),
-      );
+      return sessionHref(await startOfficialExam(base, packId, members, stage.exams.contents));
     const scope =
       stage.next === 'group-practice'
         ? {
@@ -56,7 +55,7 @@ export function continuePack(packId: string) {
           }
         : undefined;
     const config =
-      stage.next === 'learned'
+      stage.next === 'learned' || stage.next === 'exam-review'
         ? packPracticeConfig(base, packId, false)
         : preparationConfig(base, packId, members, attempts, examples, scope);
     if (scope && !hasRecallCheck) await syncLearning(packId);

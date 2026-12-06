@@ -5,7 +5,7 @@ import { introducedIds } from './policy';
 import { packExamUnlocked, packPreparation } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
 import { groupAttempts } from '../analytics/metrics';
-import { packSessionId } from './activity';
+import { packSessionId, sessionResumeAction } from './activity';
 import { packExerciseEligibility } from '../progression/skills';
 import { db } from '../db/database';
 
@@ -160,6 +160,7 @@ export type PackNext =
   | 'group-practice'
   | 'prepare'
   | 'exam'
+  | 'exam-review'
   | 'learned';
 
 export function packProgression(
@@ -213,6 +214,18 @@ export function packProgression(
       : (learning?.groups.length ?? 0) + 1;
   const nextCount = frontier?.count ?? 0;
   const nextGroup = frontier?.next;
+  function groupAction(candidate: LearningGroup) {
+    if (candidate.phase === 'discover') return 'Resume introduction';
+    const savedPractice = sessions.some(
+      (session) =>
+        session.guided?.phase === 'practice' &&
+        session.guided.groupId === candidate.id &&
+        session.index < session.questions.length &&
+        (session.status === 'active' ||
+          (session.status === 'abandoned' && session.id === candidate.resumeSessionId)),
+    );
+    return savedPractice ? 'Resume practice' : 'Practice';
+  }
   const interrupted =
     nextGroup &&
     (nextGroup.finishedEarly ||
@@ -230,6 +243,10 @@ export function packProgression(
               : `Group ${nextNumber} · Introduction paused`,
         }
       : undefined;
+  const learned = exams.learned && unlocked;
+  const latest = exams.completed[0];
+  const examDetail =
+    latest && `Exam · ${latest.result.score.toFixed(1)}% · Grade ${latest.result.grade}`;
   const info = {
     learning,
     group,
@@ -244,25 +261,27 @@ export function packProgression(
     availableExamples,
     practiceWords: frontier?.allowed ?? allowed,
     nextGroupUnlock,
+    canRetake: unlocked && !active && exams.history.length > 0,
   };
   function stage(next: PackNext, label: string, action: string, percent?: number, detail?: string) {
     return { ...info, next, label, action, percent, detail };
   }
   if (active) {
-    if (active.guided) return stage('resume', 'Introduction in progress', 'Resume learning');
-    const exam = active.config.mode && active.config.mode !== 'practice';
+    const action = sessionResumeAction(active);
     return stage(
       'resume',
-      exam ? 'Exam in progress' : 'Practice in progress',
-      exam ? 'Resume exam' : 'Resume practice',
+      learned ? 'Learned' : action === 'Resume exam' ? 'Exam in progress' : 'Practice in progress',
+      action,
+      undefined,
+      learned ? examDetail : undefined,
     );
   }
   if (!members.length) return stage('empty', 'Not started', 'Add word');
   if (group && group.phase !== 'complete')
     return stage(
       'finish-intro',
-      `Group ${groupNumber} introduction`,
-      'Resume learning',
+      `Group ${groupNumber} ${group.phase === 'discover' ? 'introduction' : 'practice'}`,
+      groupAction(group),
       (100 * allowed.length) / members.length,
       `${allowed.length} of ${members.length} words introduced`,
     );
@@ -271,35 +290,32 @@ export function packProgression(
     return stage(
       frontier?.ready ? 'introduce' : 'group-practice',
       frontier?.ready ? `Group ${nextNumber} ready` : `Group ${groupNumber} preparation`,
-      frontier?.ready
-        ? frontier.next?.finishedEarly ||
-          frontier.next?.resumeSessionId ||
-          Object.keys(frontier.next?.introduced ?? {}).length
-          ? 'Resume learning'
-          : `Introduce group ${nextNumber}`
-        : 'Continue practice',
+      frontier?.ready ? (interrupted ? groupAction(nextGroup) : 'Learn new words') : 'Practice',
       nextGroupUnlock?.percent,
       nextGroupUnlock?.detail,
     );
   }
-  if (exams.learned && unlocked) {
-    const best = exams.learnedResult;
-    return stage(
-      'learned',
-      'Learned',
-      'Continue practice',
-      undefined,
-      best && `Exam · ${best.result.score.toFixed(1)}% · Grade ${best.result.grade}`,
-    );
-  }
+  if (learned) return stage('learned', 'Learned', 'Practice', undefined, examDetail);
   if (unlocked)
-    return stage('exam', 'Ready for exam', exams.completed.length ? 'Retake exam' : 'Take exam');
+    return exams.history.length
+      ? stage('exam-review', 'Ready for exam', 'Practice', undefined, examDetail)
+      : stage('exam', 'Ready for exam', 'Take exam');
   return stage(
     'prepare',
     'Exam preparation',
-    'Continue practice',
+    'Practice',
     preparation.percent,
     `${preparation.ready} of ${members.length} words ready`,
+  );
+}
+
+export function startsOrdinaryPackSession(next: PackNext) {
+  return (
+    next === 'group-practice' ||
+    next === 'prepare' ||
+    next === 'exam' ||
+    next === 'exam-review' ||
+    next === 'learned'
   );
 }
 

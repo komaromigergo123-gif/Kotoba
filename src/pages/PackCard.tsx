@@ -7,11 +7,17 @@ import { effectiveDifficulty } from '../analytics/metrics';
 import { Button, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
-import { orderedMembers } from '../guided/policy';
+import { introducedIds, orderedMembers } from '../guided/policy';
+import { startOfficialExam } from '../guided/continuePack';
 import { startSession } from '../practice/engine';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
-import { finalExamConfig, packPracticeConfig } from '../progression/policy';
-import { packProgression, preparationPercent } from '../guided/progression';
+import { packPracticeConfig } from '../progression/policy';
+import {
+  introducedThrough,
+  packProgression,
+  preparationPercent,
+  startsOrdinaryPackSession,
+} from '../guided/progression';
 import { formatStudyTime } from '../study/ledger';
 
 type Action = { label: string; run: () => void };
@@ -67,31 +73,18 @@ export function PackCard({
     [pack.id, members, journey, sessions, evidence, authored, attemptsBySession],
   );
   const [dialog, setDialog] = useState<'actions' | 'preparation' | 'history'>();
-  const { preparation, exams, unlocked } = stage;
-  const difficult = members.some((word) => effectiveDifficulty(word, metrics.get(word.id)));
+  const { preparation, exams } = stage;
+  const practiceGroup = journey?.groups.find((group) => group.id === stage.group?.id);
+  const introduced =
+    journey && practiceGroup ? introducedThrough(journey, practiceGroup) : introducedIds(journey);
+  const difficult =
+    !stage.active &&
+    stage.practiceWords.some(
+      (word) => introduced.has(word.id) && effectiveDifficulty(word, metrics.get(word.id)),
+    );
+  const canRetake =
+    stage.canRetake && !sessions.some((session) => session.status === 'active' && !session.guided);
   const learningActions: Action[] = [];
-  if (unlocked && stage.next === 'learned')
-    learningActions.push({
-      label: 'Retake exam',
-      run: () =>
-        launch(() =>
-          startSession(finalExamConfig(settings.config, pack.id, members), false, {
-            packId: pack.id,
-            contents: exams.contents,
-          }),
-        ),
-    });
-  if (members.length && !stage.pending.length && !stage.active && difficult)
-    learningActions.push({
-      label: 'Practice difficult words',
-      run: () =>
-        launch(() =>
-          startSession({
-            ...packPracticeConfig(settings.config, pack.id, true),
-            introducedOnly: true,
-          }),
-        ),
-    });
   if (members.length)
     learningActions.push({ label: 'Word preparation', run: () => setDialog('preparation') });
   if (exams.history.length)
@@ -187,7 +180,11 @@ export function PackCard({
       </div>
       <div
         className="pack-stage"
-        data-tone={stage.next === 'learned' || stage.next === 'exam' ? 'success' : undefined}
+        data-tone={
+          (exams.learned && stage.unlocked) || stage.next === 'exam' || stage.next === 'exam-review'
+            ? 'success'
+            : undefined
+        }
       >
         {(!stage.nextGroupUnlock || stage.active) && (
           <div className="pack-stage-heading">
@@ -207,22 +204,53 @@ export function PackCard({
         )}
       </div>
       <div className="pack-card-actions">
-        <Button
-          disabled={busy}
-          onClick={
-            stage.next === 'empty'
-              ? add
-              : () =>
-                  continueLearning(
-                    ['group-practice', 'prepare', 'exam', 'learned'].includes(stage.next),
+        {(difficult || canRetake) && (
+          <div className="pack-secondary-actions">
+            {difficult && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  launch(() =>
+                    startSession({
+                      ...packPracticeConfig(settings.config, pack.id, true),
+                      introducedOnly: true,
+                      preparationGroupId: practiceGroup?.id,
+                    }),
                   )
-          }
-        >
-          <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
-        </Button>
-        <Link className="btn btn-ghost" to={`/packs/${pack.id}/overview`}>
-          Overview <ChevronRight size={15} aria-hidden="true" />
-        </Link>
+                }
+              >
+                Difficult words
+              </Button>
+            )}
+            {canRetake && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  launch(() => startOfficialExam(settings.config, pack.id, members, exams.contents))
+                }
+              >
+                Retake exam
+              </Button>
+            )}
+          </div>
+        )}
+        <div className="pack-bottom-actions">
+          <Button
+            disabled={busy}
+            onClick={
+              stage.next === 'empty'
+                ? add
+                : () => continueLearning(startsOrdinaryPackSession(stage.next))
+            }
+          >
+            <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
+          </Button>
+          <Link className="btn btn-ghost" to={`/packs/${pack.id}/overview`}>
+            Overview <ChevronRight size={15} aria-hidden="true" />
+          </Link>
+        </div>
       </div>
     </article>
   );

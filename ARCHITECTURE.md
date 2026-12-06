@@ -414,3 +414,10 @@ The new official exam targets 50% Meaning recall, 20% Word building, 15% Kanji r
 The lifecycle projects saved `check` groups as finished with their initial practice. On pack continuation or opening the guided route, the coordinator clears obsolete continuation markers and abandons active check sessions with a revision increment. Saved questions, feedback, attempts, study time and historical completion status remain readable. Checks recorded in backup and synchronization format 12 retain their original fields. There is no database or server migration.
 
 The normal controller completes initial guided practice and leaves the learner at Session results. Continued preparation still uses the existing weighted evidence, introduced-word scope and newest-group priority. The overview keeps the normalized unlock indicator on top and shows the actual group average on each introduced card, including the current group.
+
+## v0.13.2 Home and pack actions
+
+- Home uses the foreground study ledger and the same distinct-word count. Its Today presentation includes hours, minutes and seconds. Statistics keeps its existing accuracy and duration presentation.
+- Pack cards, Pack Overview and Home resolve the primary action from the same saved pack and session state. Pack launches use the interrupted-session dialog for conflicts with the ordinary session slot. A confirmed switch commits the finish and new launch together.
+- Difficult words launches the existing pack practice configuration with the introduced group scope. Retake exam uses the same official launch as Exam results, preserving historical sessions and using the current exam distribution.
+- Dexie 13 and backup/sync format 12 carry forward. There are no schema changes or migration steps.

@@ -422,3 +422,9 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - The maintained suite passed 365 tests with two opt-in skips. The focused regressions cover the unchanged initial question count, Session results without a new guided session, weighted preparation below and at the 40% gate, and exact resumption of ordinary interruptions.
 - Active, paused and completed legacy Recall checks round-tripped through validated format-12 backups and synchronization snapshots. Reconciliation retained question snapshots, attempts, earned preparation and recorded study time. Dexie remains at version 13. No migration is required.
 - Twenty headless Chromium journeys passed across focused runs with mocked and muted audio. The Pack Overview checks compare each shown percentage with its actual group preparation, verify the normalized unlock separately, and check saved and projected next-group labels and card heights at desktop and mobile widths.
+
+## v0.13.2
+
+- The maintained suite passed 365 tests with two opt-in skips. The focused guided, exam, progression and study-time suite passed 98 tests. Strict TypeScript, the production build and `git diff --check` passed.
+- Twelve selected journeys passed across focused runs in fresh headless Chromium profiles with muted and mocked audio. The Today fixtures cover seconds, minutes, hours and a five-digit word count. Pack layouts cover desktop and phone widths, long names, fixed-width Overview links and both secondary actions.
+- The guided and exam journeys check saved introductions, practice and exams, return to Practice after a finished session, pack study-time attribution and the current official exam distribution. Dexie remains at version 13 and backup/sync format 12 carries forward. No migration is required.

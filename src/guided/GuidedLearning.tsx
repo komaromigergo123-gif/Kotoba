@@ -286,7 +286,7 @@ export function GuidedLearningPage() {
                 {group.phase === 'practice' ? 'Guided practice paused' : 'Introduction paused'}
               </h2>
               <Button data-practice-primary disabled={busy} onClick={resumeGroup}>
-                Resume learning <ShortcutKey action="next" active={canResume} />
+                {stage?.action} <ShortcutKey action="next" active={canResume} />
               </Button>
             </section>
           ) : active ? (

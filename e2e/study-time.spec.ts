@@ -124,7 +124,7 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
     ],
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Quick practice' }).click();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await clockHeld(page);
   await tick(page, 4000);
@@ -171,6 +171,9 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
     animations: 'disabled',
     path: info.outputPath('study-results-desktop.png'),
   });
+  await second.goto('/');
+  await expect(second.locator('.today-panel')).toContainText('24s');
+  await expect(second.locator('.today-panel')).not.toContainText('Accuracy');
   await tick(second, 20000, 'blur');
   await tick(second, 0, 'focus');
   await second.getByRole('link', { name: 'Statistics' }).click();
@@ -231,7 +234,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   const fixture = refinementFixture();
   const names = [
     '01 — Game menus and settings',
-    '02 — Village shops and market conversations',
+    '02 — Village shops and market conversations ' + 'LongUnbrokenPackName'.repeat(4),
     '03 — Travel and directions',
     '04 — Quest rewards and equipment',
     '05 — Character abilities',
@@ -243,7 +246,11 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
     starter: false,
     folderId: 'games',
   }));
-  const words = fixture.words.map((word) => ({ ...word, packIds: packs.map((pack) => pack.id) }));
+  const words = fixture.words.map((word, i) => ({
+    ...word,
+    packIds: packs.map((pack) => pack.id),
+    manuallyDifficult: i === 0 || i === 4,
+  }));
   const members = words.filter((word) => !word.archived);
   const folders = [
     { id: 'games', name: 'Adventure games and Japanese interface vocabulary' },
@@ -322,14 +329,34 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
       .locator('.pack-card')
       .filter({ has: page.getByRole('heading', { name: names[i], exact: true }) });
   await expect(card(0)).toContainText('7 words · 1h 24m');
-  await expect(card(0).getByRole('button', { name: 'Continue practice' })).toBeVisible();
+  await expect(card(0).getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
   await expect(card(1)).toContainText('3 of 7 words introduced');
-  await expect(card(1).getByRole('button', { name: 'Resume learning' })).toBeVisible();
-  await expect(card(2).getByRole('button', { name: 'Take exam' })).toBeVisible();
+  await expect(card(1).getByRole('button', { name: 'Resume introduction' })).toBeVisible();
+  await expect(card(1).getByRole('button', { name: 'Difficult words' })).toBeVisible();
+  await expect(card(2).getByRole('button', { name: 'Retake exam' })).toBeVisible();
   await expect(card(3)).toContainText('Learned');
+  await expect(card(3).locator('.pack-secondary-actions').getByRole('button')).toHaveText([
+    'Difficult words',
+    'Retake exam',
+  ]);
   await expect(card(4)).toContainText('Not started');
   await expect(card(4).getByRole('button', { name: 'Start learning' })).toBeVisible();
+  await expect(card(4).locator('.pack-secondary-actions')).toHaveCount(0);
   expect((await card(0).boundingBox())!.width).toBeGreaterThan(500);
+  const firstOverview = (await card(0).getByRole('link', { name: 'Overview' }).boundingBox())!;
+  const firstCard = (await card(0).boundingBox())!;
+  const inset = firstCard.x + firstCard.width - firstOverview.x - firstOverview.width;
+  for (const i of [0, 1, 2, 3, 4]) {
+    const overview = (await card(i).getByRole('link', { name: 'Overview' }).boundingBox())!;
+    const cardBox = (await card(i).boundingBox())!;
+    expect(overview.width).toBe(firstOverview.width);
+    expect(cardBox.x + cardBox.width - overview.x - overview.width).toBeCloseTo(inset);
+    if (i === 1) expect(overview.y + overview.height).toBe(firstOverview.y + firstOverview.height);
+    expect(overview.height).toBeGreaterThanOrEqual(44);
+    expect(overview.height).toBe(
+      (await card(i).locator('.pack-bottom-actions button').boundingBox())!.height,
+    );
+  }
   await page.screenshot({
     animations: 'disabled',
     path: info.outputPath('study-packs-desktop.png'),
@@ -368,17 +395,67 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   });
   await page.keyboard.press('Escape');
 
+  await page.setViewportSize({ width: 320, height: 700 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expect(card(1).getByRole('link', { name: 'Overview' })).toHaveCSS('white-space', 'nowrap');
+  await card(1).getByRole('button', { name: 'Difficult words' }).click();
+  await clockHeld(page);
+  const review = await page.evaluate(async () => {
+    const open = indexedDB.open('kotoba');
+    return new Promise<Session>((resolve) => {
+      open.onsuccess = () => {
+        const db = open.result;
+        const tx = db.transaction('sessions');
+        const request = tx.objectStore('sessions').index('status').get('active');
+        request.onsuccess = () => resolve(request.result);
+        tx.oncomplete = () => db.close();
+      };
+    });
+  });
+  expect(review.config).toMatchObject({
+    packActivity: 'difficult',
+    packIds: [packs[1].id],
+    introducedOnly: true,
+  });
+  expect([
+    ...new Set(
+      review.questions.flatMap((question) =>
+        question.targets
+          .filter((target) => !question.matchingSupportIds?.includes(target.id))
+          .map((target) => target.id),
+      ),
+    ),
+  ]).toEqual([members[0].id]);
+  expect(
+    review.questions
+      .flatMap((q) => [...q.targets, ...q.choices])
+      .every(({ id }) => members.slice(0, 3).some((word) => word.id === id)),
+  ).toBe(true);
+  await tick(page, 4000);
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(page.getByRole('button', { name: 'Resume practice', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Difficult words', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`session=${review.id}$`));
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Finish session' }).click();
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  await expect
+    .poll(async () => (await ledger(page)).find((row) => row.sessionId === review.id)?.packId)
+    .toBe(packs[1].id);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/packs');
   await page.screenshot({
     animations: 'disabled',
     path: info.outputPath('study-folders-mobile.png'),
   });
   await page.goto(folderUrl);
-  await card(2).getByRole('button', { name: 'Take exam' }).click();
+  await card(2).getByRole('button', { name: 'Retake exam' }).click();
   await clockHeld(page);
   await tick(page, 7000);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await expect(page.getByRole('button', { name: 'Resume exam' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Resume exam' }).click();
   await clockHeld(page);
   await tick(page, 5000);
@@ -411,6 +488,47 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(page.getByText('No study time recorded for this pack.')).toBeVisible();
 });
 
+test('Today stays compact with large totals and formats hours, minutes and seconds', async ({
+  page,
+}) => {
+  const fixture = refinementFixture();
+  const timestamp = new Date().toISOString();
+  const activity = finishedExam('today-example', fixture.packs[0].id, fixture.words, true);
+  await seed(page, {
+    attempts: Array.from({ length: 12345 }, (_, i) => ({
+      ...activity.attempts[0],
+      id: `today-attempt-${i}`,
+      vocabularyId: `today-word-${i}`,
+      timestamp,
+    })),
+    studyTime: [
+      {
+        id: crypto.randomUUID(),
+        day: localDay(Date.parse(timestamp)),
+        exercise: 'ja-en-type',
+        durationMs: (123 * 3600 + 17 * 60 + 24) * 1000,
+      },
+    ],
+  });
+  await page.reload();
+  const today = page.locator('.today-panel');
+  for (const width of [1440, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    const time = today.locator('.summary-metric').first();
+    const words = today.locator('.summary-metric').last();
+    await expect(time.locator('strong')).toHaveText('123h 17m 24s');
+    await expect(time.locator('small')).toHaveText('24s');
+    await expect(words.locator('strong')).toHaveText('12345');
+    await expect(today.locator('.summary-metric')).toHaveCount(2);
+    const left = (await time.boundingBox())!;
+    const right = (await words.boundingBox())!;
+    expect(right.x - left.x - left.width).toBeGreaterThanOrEqual(18);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+  }
+});
+
 test('guided introduction counts reveal viewing and pauses on a mobile freeze', async ({
   context,
   page,
@@ -428,8 +546,7 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   await tick(page, 5000);
   await page
     .locator('.discovery-question')
-    .getByRole('button', { name: /Show|Reveal/ })
-    .first()
+    .getByRole('button', { name: 'Continue', exact: true })
     .click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
   await tick(page, 6000, 'freeze');
@@ -442,6 +559,6 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   expect(rows).toEqual([
     expect.objectContaining({ packId: pack.id, exercise: 'introduction', durationMs: 24000 }),
   ]);
-  await page.getByRole('button', { name: 'Resume learning', exact: true }).click();
+  await page.getByRole('button', { name: 'Resume introduction', exact: true }).click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
 });

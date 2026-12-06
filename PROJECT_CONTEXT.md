@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-06 for Kotoba v0.13.1. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-06 for Kotoba v0.13.2. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -20,7 +20,7 @@ A simple, efficient Japanese vocabulary trainer for voluntary learning. Prioriti
 - Desktop practice supports answer autofocus, customizable bindings, and Enter or Space where appropriate. Show all applicable active bindings on desktop buttons. Give interactive icon-only buttons hover and keyboard-focus tooltips. Mobile practice hides shortcut labels and lets learners focus answers on tap. Use bounded vertical spacing with stable prompts and thumb-reachable primary controls. Ordinary Mental recall content should fit all three ratings without scrolling. Allow long content to scroll and preserve touch targets, safe areas, native Japanese IME, and matching and tile positions during interaction.
 - Use consistent mobile button typography and center icons with their labels. Use concise, familiar feedback. Omit redundant contextual labels when the target is highlighted. Show ambiguity only when the board offers another accepted word. Explain specifically when a valid equivalent earns no preparation credit for the intended word.
 - Packs opens to a searchable folder overview or the last opened folder on the device. Folders show unique active vocabulary across their packs. Unfiled packs is permanent. Open a folder to search its packs. Moving a pack keeps its learning history. Use wider, denser cards as decision surfaces with a clear stage, a prominent continuation action, a quiet Overview link and compact secondary actions. Put detailed preparation and exam history in Overview or their dialogs.
-- Home is a quick continuation point, not another pack list. Always show Resume pack for the most recently practiced pack regardless of introduction or exam completion; resume exact interrupted activity or the relevant next pack stage. Portable recency.
+- Home is a quick continuation point for the most recently practiced pack, with portable recency. Show the action for its exact interrupted activity or next stage and summarize today's study time and distinct words practiced.
 - Keep Packs and Practice distinct in navigation, session origin, results and return destinations even though they share an engine. Practice is unrestricted and may itself be pack-scoped. Preserve origin through reload/resume/sync.
 - Results: Accuracy, Words practiced and Exam preparation where applicable. The owner approved the v0.10.1 results structure and weighted word progress after testing on Android. Pack practice results show current preparation and the change attributable to the session. New session generates fresh questions. Practice difficult words uses the existing difficulty classification. Exam results lead with score, grade, pack status and study metrics, then exercise performance and mistake review. Ordinary practice offers Reveal. Protected exams offer Skip and advance immediately.
 - Settings categories follow actual purpose, not arbitrary placement. Application version/update/install belong together (Application, not Appearance). Keep learning, appearance, audio, keyboard, data/backups and account/sync logically grouped.
@@ -121,3 +121,9 @@ If revisited: one plain-language request field and one generation action, no dif
 - Show Session results immediately after initial adaptive guided practice. Learners choose whether to continue or return to the pack. Keep the 40% gate and all v0.13.0 exercise weights, practice priorities and official exam rules.
 - Retire the separate Recall check. Existing active and paused checks carry forward as historical records. Preserve introductions, questions, attempts, preparation and study time. Genuine interrupted initial practice remains resumable. Dexie 13 and backup/sync format 12 carry forward.
 - Give every introduced card its actual preparation bar and percentage, including the current group. Keep the normalized Next group unlock at the top. Label the immediate next group Next group whether or not its assignment is saved.
+
+## v0.13.2 — Home and pack actions
+
+- Keep Today to Study time and Words practiced. Use muted seconds alongside hours and minutes. Accuracy stays in Statistics.
+- Show Difficult words directly on eligible pack cards. Apply the same difficulty classification to the introduced vocabulary within the pack's current guide scope and use the pack practice engine. Keep official exam retakes available as a secondary action when the current pack can sit another exam.
+- Use the exact saved activity to distinguish Practice from Resume practice and to label interrupted introductions and exams. Keep the primary action and Overview at the bottom of every pack card. Dexie 13, backup/sync format 12 and the hosted RPC carry forward.

@@ -25,12 +25,16 @@ export function sumStudyTime(rows: StudyTime[]) {
   return rows.reduce((total, row) => total + row.durationMs, 0);
 }
 
-export function formatStudyTime(ms: number) {
+export function studyTimeParts(ms: number) {
   const seconds = Math.floor(ms / 1000);
   const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  if (hours) return `${hours}h ${minutes % 60}m`;
-  if (minutes) return `${minutes}m ${seconds % 60}s`;
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60, seconds: seconds % 60 };
+}
+
+export function formatStudyTime(ms: number) {
+  const { hours, minutes, seconds } = studyTimeParts(ms);
+  if (hours) return `${hours}h ${minutes}m`;
+  if (minutes) return `${minutes}m ${seconds}s`;
   return seconds ? `${seconds}s` : '<1s';
 }
 

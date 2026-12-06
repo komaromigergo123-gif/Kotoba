@@ -1,31 +1,30 @@
 import { officialExamStatus } from '../progression/examHistory';
 import { ChevronRight, Play } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useState } from 'react';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
-import { groupPreparation, packProgression } from './progression';
+import { groupPreparation, packProgression, startsOrdinaryPackSession } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { continuePack } from './continuePack';
+import { usePackLaunch } from './PackLaunch';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, attemptsBySession, attemptsByWord, run } = useApp();
+  const { packs, words, examples, sessions, attemptsBySession, attemptsByWord } = useApp();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
   const folder = useLiveQuery(async () => {
     const pack = await db.packs.get(packId);
     return pack?.folderId ? db.folders.get(pack.folderId) : undefined;
   }, [packId]);
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
+  const { busy, launchPack, conflictDialog } = usePackLaunch();
   const pack = packs.find((p) => p.id === packId);
   if (!pack)
     return (
@@ -73,12 +72,9 @@ export function LearningOverviewPage() {
         {!!members.length && (
           <Button
             disabled={busy}
-            onClick={() => {
-              setBusy(true);
-              void run(async () => navigate(await continuePack(packId))).finally(() =>
-                setBusy(false),
-              );
-            }}
+            onClick={() =>
+              launchPack(packId, startsOrdinaryPackSession(stage.next), () => continuePack(packId))
+            }
           >
             <Play size={16} /> {stage.action}
           </Button>
@@ -218,6 +214,7 @@ export function LearningOverviewPage() {
           </div>
         </section>
       )}
+      {conflictDialog}
     </div>
   );
 }

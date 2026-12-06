@@ -1,34 +1,27 @@
 import { continuePack } from '../guided/continuePack';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
-import { recentPacks, packSessionId, sessionHref } from '../guided/activity';
+import { recentPacks, sessionHref } from '../guided/activity';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportPack, exportExclusionList } from '../transfer/packFormat';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  Link,
-  Navigate,
-  useLocation,
-  useNavigate,
-  useParams,
-  useSearchParams,
-} from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Pencil, Trash2, Download, FolderPlus, Folder, ChevronRight } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { db, deletePack } from '../db/database';
 import { packSchema, uid, type Pack, type PackFolder } from '../domain/models';
-import { finishSession } from '../practice/engine';
+import { usePackLaunch } from '../guided/PackLaunch';
 import { FolderOptions } from '../components/FolderOptions';
 import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, attempts, sessions, run } = useApp();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
-  const [conflict, setConflict] = useState<() => Promise<string>>();
+  const { busy, launchPack, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
@@ -64,10 +57,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
     />
   );
   const importing = params.has('import');
-  const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
-  const [busyPack, setBusyPack] = useState<string>();
   const [edit, setEdit] = useState<Pack | 'new' | null>(null);
-  const navigate = useNavigate();
   const directFolder = folders.find((item) => item.id === directPack?.folderId);
   const summaries = useMemo(
     () => (overview ? folderSummaries(folders, packs, words) : undefined),
@@ -214,29 +204,14 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               pack={pack}
               journey={journeys.find((journey) => journey.packId === pack.id)}
               studyTime={timeByPack?.get(pack.id)}
-              busy={busyPack === pack.id}
+              busy={busy}
               standalone={!!packId}
-              launch={(operation) => {
-                if (interrupted && packSessionId(interrupted) !== pack.id) {
-                  setConflict(() => async () => sessionHref(await operation()));
-                  return;
-                }
-                setBusyPack(pack.id);
-                void run(async () => {
-                  const session = await operation();
-                  navigate(sessionHref(session));
-                }).finally(() => setBusyPack(undefined));
-              }}
-              continueLearning={(ordinary) => {
-                if (ordinary && interrupted && packSessionId(interrupted) !== pack.id) {
-                  setConflict(() => () => continuePack(pack.id));
-                  return;
-                }
-                setBusyPack(pack.id);
-                void run(async () => navigate(await continuePack(pack.id))).finally(() =>
-                  setBusyPack(undefined),
-                );
-              }}
+              launch={(operation) =>
+                launchPack(pack.id, true, async () => sessionHref(await operation()))
+              }
+              continueLearning={(ordinary) =>
+                launchPack(pack.id, ordinary, () => continuePack(pack.id))
+              }
               add={() => openQuickCapture(pack.id)}
               move={() => setMoving(pack.id)}
               edit={() => setEdit(pack)}
@@ -284,54 +259,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
           </form>
         )}
       </Dialog>
-      <Dialog
-        open={!!conflict && !!interrupted}
-        onOpenChange={() => setConflict(undefined)}
-        title="Interrupted practice"
-      >
-        <p>
-          {interrupted?.config.mode === 'assessment'
-            ? 'Assessment'
-            : interrupted?.config.mode === 'exam'
-              ? 'Exam'
-              : 'Practice'}{' '}
-          {'\u00b7'}{' '}
-          {interrupted?.config.packIds
-            .map((id) => packs.find((p) => p.id === id)?.name ?? 'Deleted pack')
-            .join(', ') || 'Whole collection'}{' '}
-          {'\u00b7'} {(interrupted?.index ?? 0) + 1} / {interrupted?.questions.length} questions.
-          Submitted answers and progress are saved.
-        </p>
-        <div className="dialog-actions">
-          <Button onClick={() => navigate(sessionHref(interrupted!))}>
-            Resume interrupted practice
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              if (
-                !interrupted ||
-                !conflict ||
-                !confirm(
-                  'Finish the interrupted practice and start this pack? Submitted answers remain in history.',
-                )
-              )
-                return;
-              void run(async () => {
-                await finishSession(interrupted.id);
-                const next = await conflict();
-                setConflict(undefined);
-                navigate(next);
-              });
-            }}
-          >
-            Finish interrupted practice & start pack
-          </Button>
-          <Button variant="ghost" onClick={() => setConflict(undefined)}>
-            Keep paused
-          </Button>
-        </div>
-      </Dialog>
+      {conflictDialog}
       <Dialog
         open={!!edit}
         onOpenChange={() => setEdit(null)}
