@@ -1,6 +1,14 @@
 import type { Session } from '../domain/models';
 import type { PackLearning } from './models';
 
+export function isActiveRecallCheck(session: Session, packId: string) {
+  return (
+    session.status === 'active' &&
+    session.guided?.packId === packId &&
+    session.guided.phase === 'check'
+  );
+}
+
 /** End only sessions contradicted by explicit completed group state; preserve all snapshots. */
 export function reconcileHistoricalReviews(sessions: Session[], journeys: PackLearning[]) {
   const obsolete = new Set(

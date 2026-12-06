@@ -5,6 +5,7 @@ import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progr
 import { sessionHref } from './activity';
 import { orderedMembers } from './policy';
 import { packProgression } from './progression';
+import { isActiveRecallCheck } from './reconcile';
 import { startLearning, syncLearning } from './service';
 
 export function continuePack(packId: string) {
@@ -20,7 +21,18 @@ export function continuePack(packId: string) {
     ]);
     if (!pack) throw new Error('This pack no longer exists.');
     const members = orderedMembers(words, packId, pack.wordOrder);
-    const stage = packProgression(packId, members, saved, sessions, attempts, examples);
+    const hasRecallCheck =
+      saved?.groups.some((group) => group.phase === 'check') ||
+      sessions.some((session) => isActiveRecallCheck(session, packId));
+    if (hasRecallCheck) await syncLearning(packId);
+    const stage = packProgression(
+      packId,
+      members,
+      hasRecallCheck ? await db.packLearning.get(packId) : saved,
+      hasRecallCheck ? await db.sessions.toArray() : sessions,
+      attempts,
+      examples,
+    );
     if (stage.active) return sessionHref(stage.active);
     if (stage.next === 'introduce' || stage.next === 'finish-intro') {
       await startLearning(packId, stage.next === 'introduce');
@@ -47,7 +59,7 @@ export function continuePack(packId: string) {
       stage.next === 'learned'
         ? packPracticeConfig(base, packId, false)
         : preparationConfig(base, packId, members, attempts, examples, scope);
-    if (scope) await syncLearning(packId);
+    if (scope && !hasRecallCheck) await syncLearning(packId);
     return sessionHref(
       await startSession({
         ...config,

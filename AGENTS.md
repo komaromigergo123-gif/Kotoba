@@ -5,7 +5,7 @@ Kotoba is a local-first, single-user Japanese vocabulary learning application. O
 ## Product invariants
 
 - Prioritize vocabulary recognition, comprehension and recall that directly facilitate Japanese immersion. Use active retrieval, useful corrective feedback, authored context, weak-skill practice and minimal interaction overhead. Kotoba is not a minigame collection or gamification platform.
-- Guided pack learning is the primary acquisition workflow: stable small groups (default 10; optional 5/15), hidden-answer discovery, retrieval practice, a short optional recall check and honest group results. Continue voluntarily without a passing score; ordinary custom practice always remains available.
+- Guided pack learning is the primary acquisition workflow: stable small groups (default 10; optional 5/15), hidden-answer discovery, adaptive retrieval practice and Session results. Continue voluntarily using preparation-based group unlocks. Ordinary custom practice always remains available.
 - Keep guided progress pack-specific and resumable while vocabulary identities, familiarity and attempts remain globally shared. Use existing evidence to avoid redundant discovery. Never target or use distractors/equivalents from unintroduced future groups. A small evidence-based share of earlier vocabulary is optional, never scheduled.
 - Discovery ratings after revealing are editable familiarity, not retrieval attempts. Collection coverage and workflow completion never imply mastery or retention. Preserve active group ordering when preferences or pack membership change; reconcile archive/restore/removal/deletion without losing historical evidence. Full backups must retain interrupted guided journeys.
 - No XP, currencies, achievements, survival modes, speed challenges, leaderboards or artificial progression. No sentence-building puzzles, scrambles or odd-one-out games.
@@ -100,7 +100,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 ## v0.6.1 interface and interruption invariants
 
 - Guided Save & finish for now and confirmed Finish group early remain visible in discovery and applicable later phases. Ordinary session actions remain visible buttons. Do not reintroduce action dropdowns, all-group answer-review disclosures or redundant guided navigation. Current optional difficult-word reviews retain pause and finish.
-- Per-pack group size, learning objective, recall interaction and earlier-vocabulary preference belong only in Settings > Learning > Pack settings with a pack selector. Preserve saved questions and stable active group boundaries.
+- Per-pack group size, learning objective, guided practice interaction and earlier-vocabulary preference belong only in Settings > Learning > Pack settings with a pack selector. Preserve saved questions and stable active group boundaries.
 - Pack launches resume matching ordinary sessions; genuine ordinary conflicts identify the exact activity and offer direct resume or confirmed finish-and-start. Early group completion never closes an unrelated ordinary activity. Repair only explicitly contradictory completed-group sessions; preserve valid interrupted activities and all evidence.
 - No global routine synchronization status. Keep status, diagnostics and manual controls in Account & synchronization, with concise actionable failure/conflict notifications elsewhere.
 - Pronunciation cleanup must be owned by its question/introduction; never cancel another activity from an inactive hook. Browser-blocked neural autoplay must permit manual neural retry without silently substituting a local voice. Keep safe playback-source/fallback diagnostics in Settings only.
@@ -110,7 +110,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 - Order Packs by meaningful learning activity, persisting explicit activity across reloads and synchronization; viewing/editing/renaming are not learning. Never change pack vocabulary order for recency.
 - Learning overview is a separate read-only route. Opening it never starts/resumes sessions, writes learning state or triggers pronunciation; Resume learning explicitly enters the activity.
-- Finish group early ends the current activity while preserving original group membership, introductions/ratings, phase and exact remaining saved questions/feedback. Resume unfinished groups before assigning new groups. Save & finish for now preserves the exact active state; Skip recall check is a separate voluntary conclusion.
+- Finish group early ends the current activity while preserving original group membership, introductions/ratings, phase and exact remaining saved questions/feedback. Resume unfinished groups before assigning new groups. Save & exit preserves the exact active state.
 - Recover legacy finishedEarly/complete groups from actual saved introductions and interrupted sessions, including historical groups before later saved groups. Preserve attempts/snapshots and later groups, serialize session continuation, invalidate only conflicting undo checkpoints, and keep Home/Packs/overview/guided state consistent. No artificial completion or passing threshold.
 
 ## v0.7.0 progression and efficient verification
@@ -214,7 +214,7 @@ Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTE
 
 - Route all guided reads and writes through saved group order and the same preparation gate. A later assigned group only becomes current after the preceding live group completes its initial activities and has access. Treat empty or incomplete scopes as insufficient evidence for the unavailable-exercise exception. Determine availability from the entire introduced scope through the current group, including safe matching partners and authored examples.
 - Preserve group and word identities, evidence, study time, valid paused snapshots and durable unlocks. Defer a premature group in place and resume from prior preparation. Preserve its introduced vocabulary. Reuse an existing group before assigning new membership.
-- Show shared Session results for normal guided completion. Report independent checked accuracy when available and identify introduction study time by scope. Resume interrupted work directly. Use Next group unlock as the primary progressive preparation indicator and retain actual word, historical group and exam preparation in detail views. The bar reaches 100% at the unrounded 40% gate or a confirmed unavailable-exercise unlock.
+- Show shared Session results for normal guided completion. Report independent checked accuracy when available and identify introduction study time by scope. Resume interrupted work directly. Use Next group unlock as the primary progressive preparation indicator and show actual preparation on every introduced group card and retain word and exam preparation in detail views. The bar reaches 100% at the unrounded 40% gate or a confirmed unavailable-exercise unlock.
 
 ## v0.13.0 learning methodology
 
@@ -222,3 +222,9 @@ Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTE
 - Use one qualifying initial success per applicable exercise. The weights are Matching pairs 5, Japanese → English 4, English → Japanese 5, Meaning recall 14, Word building 15, Kanji reading 14, Mental recall 20, Sentence completion 16 and Scaffolded completion 7. Normalize by the applicable total. Keep separate credit, valid historical successes and durable progression. Compare session gains with the same weights on both sides.
 - Use flexible, per-word priorities. Favor recognition early and independent recall as evidence grows. Favor Scaffolded completion before Sentence completion when an authored example is eligible. Keep softer priorities, question variety, earlier-group review and the 40% gate. A Mental recall Knew it rating means the learner recalled both meaning and reading and can satisfy only Mental recall.
 - New official exams target 50% Meaning recall, 20% Word building, 15% Kanji reading and 15% Sentence completion. Plan across the entire exam using eligible authored examples. Preserve saved exams, earned access, grades and the 90% learned threshold. Identify earlier formats in history.
+
+## v0.13.1 guided learning and Pack Overview
+
+- End initial guided practice at Session results. Continue only on learner action using the existing weighted preparation gate. Preserve initial question counts, adaptive exercise selection, earlier-group eligibility and the official exam.
+- Project legacy Recall check groups as finished with initial practice. On learning continuation, retire active check sessions while preserving session snapshots, earned preparation, attempts and study time. Retain the old fields for backups and synchronization. Preserve genuine guided practice interruptions.
+- Show actual preparation on every introduced group card and the normalized Next group unlock above the cards. Label only the immediate next group Next group, including an existing saved assignment.

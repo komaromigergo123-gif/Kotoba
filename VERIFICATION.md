@@ -416,3 +416,9 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - Seeded selection checks covered recognition, independent recall, scaffolded and independent completion, variety, unfinished requirements, and the 40% gate with the introduced group scope. A 76-word exam produced 38 Meaning recall, 15 Word building, 12 Kanji reading and 11 Sentence completion questions. Tests also covered constrained eligibility, retakes and the 90% learned threshold.
 - Format-12 backup and synchronization validation round-tripped v0.12.4 snapshots with historical Meaning in context, interrupted preparation and exams, saved preferences, durable unlocks and Study time. Dexie remains at version 13. No migration is required.
 - Fourteen selected Playwright journeys passed across focused runs with mocked and muted audio. These covered old preferences, Mental recall and mobile ratings, historical feedback, group continuation and recovery, exam results, and Word building and preparation gains. Phone checks used browser emulation.
+
+## v0.13.1
+
+- The maintained suite passed 365 tests with two opt-in skips. The focused regressions cover the unchanged initial question count, Session results without a new guided session, weighted preparation below and at the 40% gate, and exact resumption of ordinary interruptions.
+- Active, paused and completed legacy Recall checks round-tripped through validated format-12 backups and synchronization snapshots. Reconciliation retained question snapshots, attempts, earned preparation and recorded study time. Dexie remains at version 13. No migration is required.
+- Twenty headless Chromium journeys passed across focused runs with mocked and muted audio. The Pack Overview checks compare each shown percentage with its actual group preparation, verify the normalized unlock separately, and check saved and projected next-group labels and card heights at desktop and mobile widths.

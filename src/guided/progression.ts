@@ -200,7 +200,8 @@ export function packProgression(
       session.status === 'active' &&
       packSessionId(session) === packId &&
       (!session.guided ||
-        (session.guided.groupId === group?.id &&
+        (session.guided.phase !== 'check' &&
+          session.guided.groupId === group?.id &&
           (group.phase !== 'complete' || session.guided.phase === 'difficult') &&
           guidedQuestionsWithin(session, activeScope))),
   );

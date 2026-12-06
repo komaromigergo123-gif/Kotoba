@@ -83,7 +83,6 @@ export function guidedConfig(
   preferences: GuidedPreferences,
   packId: string,
   ids: string[],
-  check = false,
 ): Config {
   return {
     packIds: [packId],
@@ -99,11 +98,10 @@ export function guidedConfig(
     objective: preferences.objective,
     retrieval: preferences.retrieval,
     adaptive: false,
-    mode: check ? 'exam' : 'practice',
+    mode: 'practice',
     feedbackMode: 'immediate',
-    maxRetries: check ? 0 : 1,
+    maxRetries: 1,
     retryGap: GUIDED_POLICY.retryGap,
-    guidedCheck: check,
   };
 }
 export function planGuidedQuestions(
@@ -114,7 +112,7 @@ export function planGuidedQuestions(
   preferences: GuidedPreferences,
   config: Config,
   seed: number,
-  check = false,
+  recallOnly = false,
   reviewCounts = new Map<string, number>(),
 ) {
   const history = groupAttempts(attempts);
@@ -128,11 +126,11 @@ export function planGuidedQuestions(
           (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
       ),
   );
-  const extraPractice = check
+  const extraPractice = recallOnly
     ? []
     : unfamiliar.slice(0, Math.ceil(current.length * GUIDED_POLICY.extraPracticeFraction));
   const count =
-    !check && preferences.includePrevious
+    !recallOnly && preferences.includePrevious
       ? Math.min(
           previous.length,
           Math.round(
@@ -180,7 +178,9 @@ export function planGuidedQuestions(
             : (['ja-en-type', 'word-building', 'reading'] as const);
       const recognition = ['ja-en-choice', 'en-ja-choice'] as const;
       const candidates =
-        recallOnly || preferences.retrieval === 'mental' ? [...recall] : [...recognition, ...recall];
+        recallOnly || preferences.retrieval === 'mental'
+          ? [...recall]
+          : [...recognition, ...recall];
       const eligible = candidates.filter((id) => registry[id].eligible(word, pool));
       const ids = eligible.length ? eligible : (['ja-en-type'] as const);
       const last = lastExercise.get(word.id);
@@ -225,7 +225,7 @@ export function planGuidedQuestions(
     );
   };
   // Give every current word an initial question before returning to unfamiliar words.
-  add(current, check);
+  add(current, recallOnly);
   add(extraPractice, false);
   if (reviews.length) {
     const before = questions.length;

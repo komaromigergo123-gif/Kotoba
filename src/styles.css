@@ -4317,7 +4317,6 @@ progress::-moz-progress-bar {
 }
 .group-grid {
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: start;
 }
 .group-card h3 {
   font-size: 1.2rem;
@@ -4327,11 +4326,13 @@ progress::-moz-progress-bar {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
 }
 .group-card.upcoming {
+  align-self: start;
   color: var(--muted);
   background: transparent;
 }
 .group-card .dialog-action {
   align-self: start;
+  margin-top: auto;
 }
 .compact-exam {
   display: flex;

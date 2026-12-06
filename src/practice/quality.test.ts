@@ -169,7 +169,7 @@ describe('single-step transactional correction', () => {
     await syncLearning('guided-pack');
     expect((await db.packLearning.get('guided-pack'))!.groups[0].phase).toBe('discover');
   });
-  it('undoes the final guided practice answer across an untouched protected check transition', async () => {
+  it('undoes the final guided practice answer across guided practice completion', async () => {
     const f = guidedFixture(1, false);
     await db.words.clear();
     await db.words.bulkPut(f.words);
@@ -199,27 +199,14 @@ describe('single-step transactional correction', () => {
       await advance(s.id);
     }
     await syncLearning('guided-pack');
-    expect((await db.packLearning.get('guided-pack'))!.groups[0].phase).toBe('check');
+    expect((await db.packLearning.get('guided-pack'))!.groups[0].phase).toBe('complete');
     const count = await db.attempts.count();
     expect(await undoAnswer('guided:guided-pack')).toBe(true);
     expect((await current(practice)).status).toBe('active');
     expect((await current(practice)).index).toBe(last.index);
     expect((await db.packLearning.get('guided-pack'))!.groups[0].phase).toBe('practice');
     expect(await db.attempts.count()).toBe(count - 1);
-    expect((await db.sessions.toArray()).filter((s) => s.guided?.phase === 'check')).toHaveLength(
-      0,
-    );
-    const resumed = await current(practice);
-    const q = resumed.questions[resumed.index];
-    await submitAnswer(resumed.id, q.targets[0].id, '', { ...options, assessment: 'knew' });
-    await syncLearning('guided-pack');
-    const check = (await db.sessions.toArray()).find(
-      (s) => s.status === 'active' && s.guided?.phase === 'check',
-    )!;
-    expect(check.questions[0].exercise).toBe('mental');
-    await db.sessions.update(check.id, { mentalRevealedIds: [check.questions[0].id] });
-    await syncLearning('guided-pack'); // Coordinator must not bless changed protected state.
-    expect(await undoAnswer('guided:guided-pack')).toBe(false);
+    expect(await db.sessions.toArray()).toEqual([await current(practice)]);
   });
 });
 describe('content and preferences', () => {

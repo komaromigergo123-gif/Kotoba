@@ -14,6 +14,9 @@ import { advance, submitAnswer } from '../practice/engine';
 import { createBackup, restoreBackup } from '../transfer/files';
 import { checkedSnapshot } from '../sync/snapshot';
 import { undoAnswer } from '../practice/undo';
+import { continuePack } from './continuePack';
+import { packProgression } from './progression';
+import { registry, seeded } from '../practice/exercises';
 
 const packId = 'guided-pack';
 const state = async () => (await db.packLearning.get(packId))!;
@@ -50,44 +53,126 @@ for (const count of [0, 3])
     expect(await db.attempts.count()).toBe(0);
   });
 
-for (const phase of ['practice', 'check'] as const)
-  it(`keeps exact ${phase} questions, feedback, submitted work and undo protection across early exit`, async () => {
+it('keeps exact practice questions, feedback, submitted work and undo protection across early exit', async () => {
+  await startLearning(packId);
+  await introduce(10);
+  const learning = await state();
+  const s = (await db.sessions.get(learning.groups[0].sessionIds[0]))!;
+  const q = s.questions[0];
+  if (q.exercise === 'mental') await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
+  await submitAnswer(s.id, q.targets[0].id, 'wrong', {
+    hint: false,
+    durationMs: 100,
+    assessment: q.exercise === 'mental' ? 'partial' : undefined,
+  });
+  const before = (await db.sessions.get(s.id))!;
+  const attempts = await db.attempts.toArray();
+  await finishGroup(packId);
+  expect((await state()).groups[0].phase).toBe('practice');
+  expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+  await restoreBackup(checkedSnapshot(await createBackup()));
+  await startLearning(packId, true);
+  const resumed = (await db.sessions.get(s.id))!;
+  expect(resumed.questions).toEqual(before.questions);
+  expect(resumed.feedback).toEqual(before.feedback);
+  expect(resumed.index).toBe(before.index);
+  expect(resumed.resolved).toEqual(before.resolved);
+  expect(resumed.status).toBe('active');
+  expect(await db.attempts.toArray()).toEqual(attempts);
+  expect(await db.undoCheckpoints.get(`guided:${packId}`)).toBeUndefined();
+  await advance(s.id);
+  expect(await db.attempts.toArray()).toEqual(attempts);
+});
+
+it.each(['active', 'abandoned', 'completed'] as const)(
+  'reconciles an old %s Recall check after backup and sync validation without dropping evidence',
+  async (status) => {
     await startLearning(packId);
     await introduce(10);
-    let learning = await state();
-    let s = (await db.sessions.get(learning.groups[0].sessionIds[0]))!;
-    if (phase === 'check') {
-      // Synthetic completed practice isolates check continuation behavior.
-      await db.sessions.update(s.id, { status: 'completed' });
-      await syncLearning(packId);
-      learning = await state();
-      s = (await db.sessions.get(learning.groups[0].sessionIds.at(-1)!))!;
-    }
-    const q = s.questions[0];
-    if (q.exercise === 'mental') await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
-    await submitAnswer(s.id, q.targets[0].id, 'wrong', {
+    const learning = await state();
+    const group = learning.groups[0];
+    const practice = (await db.sessions.get(group.sessionIds[0]))!;
+    const members = await db.words.where('packIds').equals(packId).toArray();
+    const words = members.filter((word) => group.wordIds.includes(word.id));
+    const config = { ...practice.config, mode: 'exam' as const, guidedCheck: true, maxRetries: 0 };
+    const questions = words.map((word) =>
+      registry['ja-en-type'].generate(word, words, seeded(7), config, 1),
+    );
+    const check = {
+      ...practice,
+      id: 'legacy-check',
+      config,
+      questions,
+      planned: questions.length,
+      guided: { ...practice.guided!, phase: 'check' as const },
+    };
+    await db.sessions.update(practice.id, {
+      status: 'completed',
+      index: practice.questions.length - 1,
+    });
+    await db.sessions.add(check);
+    await submitAnswer(check.id, words[0].id, questions[0].expected[0], {
       hint: false,
       durationMs: 100,
-      assessment: q.exercise === 'mental' ? 'partial' : undefined,
     });
-    const before = (await db.sessions.get(s.id))!;
-    const attempts = await db.attempts.toArray();
-    await finishGroup(packId);
-    expect((await state()).groups[0].phase).toBe(phase);
-    expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
+    await advance(check.id);
+    await db.sessions.update(check.id, {
+      status,
+      index: status === 'completed' ? questions.length - 1 : 1,
+    });
+    Object.assign(group, {
+      phase: 'check',
+      finishedEarly: status === 'abandoned',
+      resumeSessionId: status === 'abandoned' ? check.id : undefined,
+    });
+    group.sessionIds.push(check.id);
+    await db.packLearning.put(learning);
+    await db.studyTime.put({
+      id: 'e0f7d15a-23b0-48f0-b10b-209a8f81dede',
+      day: '2026-01-01',
+      exercise: 'ja-en-type',
+      durationMs: 5_000,
+      packId,
+      groupId: group.id,
+      sessionId: check.id,
+    });
     await restoreBackup(checkedSnapshot(await createBackup()));
-    await startLearning(packId, true);
-    const resumed = (await db.sessions.get(s.id))!;
-    expect(resumed.questions).toEqual(before.questions);
-    expect(resumed.feedback).toEqual(before.feedback);
-    expect(resumed.index).toBe(before.index);
-    expect(resumed.resolved).toEqual(before.resolved);
-    expect(resumed.status).toBe('active');
+    const historical = (await db.sessions.get(check.id))!;
+    const attempts = await db.attempts.toArray();
+    expect(attempts).toHaveLength(1);
+    const time = await db.studyTime.toArray();
+    const stage = async () =>
+      packProgression(packId, members, await state(), await db.sessions.toArray(), attempts, []);
+    const before = await stage();
+    expect(before.next).toBe('group-practice');
+    expect(before.groupProgress!.percent).toBeGreaterThan(0);
+    expect(before.groupProgress!.percent).toBeLessThan(40);
+    expect((await state()).groups[0].phase).toBe('check');
+
+    expect(await continuePack(packId)).toMatch(/\/session\?session=/);
+    const after = await stage();
+    expect(after.active?.config.preparation).toBe(true);
+    expect(after.active?.config.preparationGroupId).toBe(group.id);
+    expect(after.groupProgress).toEqual(before.groupProgress);
+    expect((await state()).groups[0]).toMatchObject({
+      id: group.id,
+      phase: 'complete',
+      introduced: group.introduced,
+      sessionIds: group.sessionIds,
+      finishedEarly: false,
+    });
+    expect((await state()).groups[0].resumeSessionId).toBeUndefined();
+    await syncLearning(packId);
+    await restoreBackup(checkedSnapshot(await createBackup()));
+    expect(await db.sessions.get(check.id)).toEqual(
+      status === 'active'
+        ? { ...historical, status: 'abandoned', revision: (historical.revision ?? 0) + 1 }
+        : historical,
+    );
     expect(await db.attempts.toArray()).toEqual(attempts);
-    expect(await db.undoCheckpoints.get(`guided:${packId}`)).toBeUndefined();
-    await advance(s.id);
-    expect(await db.attempts.toArray()).toEqual(attempts);
-  });
+    expect(await db.studyTime.toArray()).toEqual(time);
+  },
+);
 
 it('projects legacy unfinished discovery read-only and recovers it ahead of a later group without rewriting membership', async () => {
   await startLearning(packId);
@@ -183,7 +268,6 @@ it('preserves a later active group while recovering history and excludes its wor
   ).toBe(true);
   await db.sessions.update(earlierSession.id, { status: 'completed' });
   await syncLearning(packId);
-  await finishGroup(packId, true);
   await startLearning(packId, true);
   expect((await db.sessions.get(later.id))?.status).toBe('active');
   expect((await db.sessions.get(later.id))?.questions).toEqual(later.questions);

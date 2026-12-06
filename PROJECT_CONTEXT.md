@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-06 for Kotoba v0.13.0. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-06 for Kotoba v0.13.1. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -115,3 +115,9 @@ If revisited: one plain-language request field and one generation action, no dif
 - Recalculate preparation under the active weights using existing qualifying evidence. Preserve durable group unlocks, earlier exam access and learned packs. Keep the 40% newest-group gate and the normalized Next group unlock indicator. Continue assigning some practice to earlier introduced groups within the ten-word cap.
 - Preserve existing Meaning in context snapshots and results. New sessions and preferences omit it. A retired-only configuration starts Meaning recall. An interrupted exam retains all assigned questions. Resumed preparation keeps completed evidence and rechecks pending requirements as it advances.
 - Dexie 13, backup/sync format 12 and recorded Study time carry forward. No migration is required.
+
+## v0.13.1 — Guided learning and Pack Overview
+
+- Show Session results immediately after initial adaptive guided practice. Learners choose whether to continue or return to the pack. Keep the 40% gate and all v0.13.0 exercise weights, practice priorities and official exam rules.
+- Retire the separate Recall check. Existing active and paused checks carry forward as historical records. Preserve introductions, questions, attempts, preparation and study time. Genuine interrupted initial practice remains resumable. Dexie 13 and backup/sync format 12 carry forward.
+- Give every introduced card its actual preparation bar and percentage, including the current group. Keep the normalized Next group unlock at the top. Label the immediate next group Next group whether or not its assignment is saved.

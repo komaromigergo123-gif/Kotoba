@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
-import { eligibleIndependent, type Session } from '../domain/models';
+import type { Session } from '../domain/models';
 import { advance, startSession, submitAnswer } from '../practice/engine';
 import {
   commitImport,
@@ -117,7 +117,6 @@ describe('guided pack acquisition', () => {
     await discover();
     await answerSession((await active())!);
     await syncLearning(packId);
-    await finishGroup(packId, true);
     await practiceDifficult(packId, [f.words[0].id], []);
     const review = (await active())!;
     expect(review.guided?.phase).toBe('difficult');
@@ -127,7 +126,6 @@ describe('guided pack acquisition', () => {
     await discover();
     await answerSession((await active())!);
     await syncLearning(packId);
-    await finishGroup(packId, true);
     await practiceDifficult(packId, [f.words[10].id], []);
     const currentReview = (await active())!;
     // Recreate the older-release state found in the read-only exported backup.
@@ -228,36 +226,16 @@ describe('guided pack acquisition', () => {
     }
     await answerSession(s);
     await syncLearning(packId);
-    const check = (await active())!;
-    expect(check.guided?.phase).toBe('check');
-    expect(check.questions).toHaveLength(10);
-    expect(new Set(check.questions.map((q) => q.targets[0].id)).size).toBe(10);
-    expect(check.questions.every((q) => !q.choices.length)).toBe(true);
+    expect(await active()).toBeUndefined();
     expect(await db.settings.get('user')).toEqual(f.settings);
     expect((await db.sessions.get(ordinary.id))?.status).toBe('active');
     expect(
       validateBackup(await createBackup()).sessions.filter((s) => s.status === 'active'),
-    ).toHaveLength(2);
-    await answerSession(check, true);
-    await syncLearning(packId);
+    ).toEqual([ordinary]);
     expect((await state()).groups[0].phase).toBe('complete');
     expect(learningAction(await state(), f.words, await db.attempts.toArray())).toBe(
       'Continue learning',
     );
-    const before = await db.attempts.toArray();
-    const checkAttempts = before.filter((a) => a.sessionId === check.id);
-    expect(checkAttempts.filter(eligibleIndependent).every((a) => a.result === 'incorrect')).toBe(
-      true,
-    );
-    await practiceDifficult(packId, [f.words[0].id], checkAttempts);
-    const retry = (await active())!;
-    expect(retry.guided?.phase).toBe('difficult');
-    expect(retry.questions[0].skill).toBe(
-      check.questions.find((q) => q.targets[0].id === f.words[0].id)?.skill,
-    );
-    await answerSession(retry);
-    await syncLearning(packId);
-    expect((await state()).groups[0].phase).toBe('complete');
     await recordAlreadyUnlockedGroup();
     await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
     expect((await state()).groups).toHaveLength(2);
@@ -289,10 +267,7 @@ describe('guided pack acquisition', () => {
         ).toBe(true);
         await answerSession(practice);
         await syncLearning(packId);
-        const check = (await active())!;
-        expect(check.questions.every((q) => q.recallDirection === 'production')).toBe(true);
-        await answerSession(check, true);
-        await syncLearning(packId);
+        expect(await active()).toBeUndefined();
         if (n < Math.ceil(size / 10) - 1) {
           await recordAlreadyUnlockedGroup();
           await startLearning(packId, true);
@@ -333,7 +308,6 @@ describe('guided pack acquisition', () => {
     await discover();
     await answerSession((await active())!);
     await syncLearning(packId);
-    await finishGroup(packId, true);
     await recordAlreadyUnlockedGroup();
     await startLearning(packId, true);
     expect((await state()).groups[1].wordIds).toHaveLength(3);

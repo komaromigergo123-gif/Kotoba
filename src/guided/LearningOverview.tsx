@@ -49,6 +49,14 @@ export function LearningOverviewPage() {
   const assigned = new Set(groups.flatMap((item) => item.wordIds));
   const upcoming = pending.filter((word) => !assigned.has(word.id));
   const size = learning?.preferences.groupSize ?? 10;
+  const liveIds = new Set(members.map((word) => word.id));
+  const nextSavedIndex = groups.findIndex(
+    (item, index) =>
+      index >= stage.groupNumber &&
+      item.phase !== 'complete' &&
+      item.wordIds.some((id) => liveIds.has(id)),
+  );
+  const nextGroupIndex = nextSavedIndex < 0 ? groups.length : nextSavedIndex;
 
   return (
     <div className="stack overview-page">
@@ -150,6 +158,7 @@ export function LearningOverviewPage() {
               const seen = progress.entries.some(
                 ({ word }) => item.introduced[word.id] || item.revealedWordId === word.id,
               );
+              const next = index === nextGroupIndex;
               const status = practicing
                 ? 'Currently practicing'
                 : item.phase === 'complete'
@@ -158,12 +167,18 @@ export function LearningOverviewPage() {
                     ? item.finishedEarly || item.resumeSessionId
                       ? 'Introduction paused'
                       : 'Introduction in progress'
-                    : seen || item.resumeSessionId
-                      ? 'Introduction paused'
-                      : 'Upcoming';
+                    : next
+                      ? 'Next group'
+                      : seen || item.resumeSessionId
+                        ? 'Introduction paused'
+                        : 'Upcoming';
+              const showPreparation = item.phase === 'complete' || current || seen;
+              const showWords = showPreparation || !!item.resumeSessionId;
               return (
                 <article
-                  className="panel group-card stack"
+                  className={
+                    showWords ? 'panel group-card stack' : 'panel group-card stack upcoming'
+                  }
                   data-current={current && (practicing || item.phase !== 'complete')}
                   key={item.id}
                 >
@@ -173,12 +188,8 @@ export function LearningOverviewPage() {
                       {progress.entries.length} words · {status}
                     </span>
                   </div>
-                  {status !== 'Upcoming' &&
-                    !!progress.entries.length &&
-                    !(current && stage.nextGroupUnlock) && (
-                      <ProgressLine label="Preparation" value={progress.percent} />
-                    )}
-                  {status !== 'Upcoming' && (
+                  {showPreparation && <ProgressLine label="Preparation" value={progress.percent} />}
+                  {showWords && (
                     <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
                       {() => (
                         <>
@@ -200,7 +211,7 @@ export function LearningOverviewPage() {
                 <h3>Group {groups.length + index + 1}</h3>
                 <p>
                   {Math.min(size, upcoming.length - index * size)} words ·{' '}
-                  {index === 0 ? 'Next group' : 'Upcoming'}
+                  {groups.length + index === nextGroupIndex ? 'Next group' : 'Upcoming'}
                 </p>
               </article>
             ))}

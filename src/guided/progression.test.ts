@@ -13,7 +13,6 @@ import { createBackup, restoreBackup } from '../transfer/files';
 import { guidedFixture } from './fixture';
 import { continuePack } from './continuePack';
 import {
-  finishGroup,
   rateIntroduction,
   revealIntroduction,
   saveGuidedPreferences,
@@ -75,7 +74,11 @@ async function finishIntroduction() {
   )!;
   await finishSession(guided.id);
   await syncLearning(packId);
-  await finishGroup(packId, true);
+  expect((await journey()).groups.at(-1)).toMatchObject({
+    phase: 'complete',
+    sessionIds: [guided.id],
+  });
+  expect(await db.sessions.where('status').equals('active').count()).toBe(0);
 }
 
 it('alternates introductions and scoped preparation, keeps a saved activity intact and persists access after undo and restore', async () => {
@@ -202,20 +205,20 @@ it('finishes a 76-word introduction normally and keeps the next group behind the
     await revealIntroduction(packId, group.id, id);
     await rateIntroduction(packId, group.id, id, 'unfamiliar');
   }
-  for (const phase of ['practice', 'check']) {
-    let guided = (await db.sessions.where('status').equals('active').first())!;
-    expect(guided.guided?.phase).toBe(phase);
-    while (guided.status === 'active') {
-      const question = guided.questions[guided.index];
-      await submitAnswer(guided.id, question.targets[0].id, 'incorrect', {
-        hint: false,
-        durationMs: 1,
-      });
-      await advance(guided.id);
-      guided = (await db.sessions.get(guided.id))!;
-    }
-    await syncLearning(packId);
+  let guided = (await db.sessions.where('status').equals('active').first())!;
+  expect(guided.guided?.phase).toBe('practice');
+  expect(guided.questions).toHaveLength(16);
+  while (guided.status === 'active') {
+    const question = guided.questions[guided.index];
+    await submitAnswer(guided.id, question.targets[0].id, 'incorrect', {
+      hint: false,
+      durationMs: 1,
+    });
+    await advance(guided.id);
+    guided = (await db.sessions.get(guided.id))!;
   }
+  await syncLearning(packId);
+  expect(await db.sessions.toArray()).toEqual([guided]);
   expect((await journey()).groups[0]).toMatchObject({ phase: 'complete', finishedEarly: false });
   async function credit(
     exercise: Session['config']['exercises'][number],

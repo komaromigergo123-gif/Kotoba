@@ -260,10 +260,7 @@ export function GuidedLearningPage() {
       {!group ? (
         <section className="panel stack">
           <h2>Start learning</h2>
-          <p>
-            Discover a small group, practice, then try a short recall check. Continue or stop
-            whenever you choose.
-          </p>
+          <p>Discover a small group and practice its words.</p>
           <Button
             disabled={busy || !members.length}
             onClick={() => work(async () => navigate(await continuePack(packId)))}
@@ -275,10 +272,7 @@ export function GuidedLearningPage() {
         <>
           {group.phase !== 'discover' && (
             <div className="inline">
-              <h2>
-                Group {stage?.groupNumber} ·{' '}
-                {group.phase === 'practice' ? 'Guided practice' : 'Recall check'}
-              </h2>
+              <h2>Group {stage?.groupNumber} · Guided practice</h2>
               <span>
                 {current.length} active words ·{' '}
                 {current.filter((word) => group.introduced[word.id]).length} introduced
@@ -287,7 +281,10 @@ export function GuidedLearningPage() {
           )}
           {(group.finishedEarly || group.resumeSessionId) && !active ? (
             <section className="panel stack">
-              <h2>Group {stage?.groupNumber} · Introduction paused</h2>
+              <h2>
+                Group {stage?.groupNumber} ·{' '}
+                {group.phase === 'practice' ? 'Guided practice paused' : 'Introduction paused'}
+              </h2>
               <Button data-practice-primary disabled={busy} onClick={resumeGroup}>
                 Resume learning <ShortcutKey action="next" active={canResume} />
               </Button>
@@ -358,7 +355,7 @@ export function GuidedLearningPage() {
                         )
                       )
                         void work(async () => {
-                          await finishGroup(packId, false, group.id, group.phase);
+                          await finishGroup(packId, group.id, group.phase);
                           navigate(`/packs/${packId}`);
                         });
                     }}
@@ -368,15 +365,6 @@ export function GuidedLearningPage() {
                 )}
               </div>
             </div>
-          )}
-          {group.phase === 'check' && !group.finishedEarly && !group.resumeSessionId && (
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => work(() => finishGroup(packId, true, group.id, group.phase))}
-            >
-              Skip recall check
-            </Button>
           )}
         </>
       )}
