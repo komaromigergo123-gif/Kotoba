@@ -409,3 +409,10 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - Reproduced the saved 13-of-76 progression fault against the v0.12.3 baseline using synthetic data. Checked normal group completion, the 17%, 39.99% and 40% gate cases, an unavailable matching requirement, introduction scope, repeated continuation, interrupted snapshots and portable recovery. The maintained suite passed 360 tests with two opt-in skips.
 - TypeScript, the production build and `git diff --check` passed. Nine selected Chromium journeys passed with mocked and muted audio. Reviewed the introduction results at 1440 × 1000 and 390 × 844. Journeys covered normal completion, explicit early finish, browser restart, pack continuation, preparation, protected exams and practice results.
 - Dexie 13 and backup/sync format 12 carry forward. The patch needs no database migration.
+
+## v0.13.0
+
+- The maintained suite passed 363 tests with two opt-in skips. TypeScript, local and GitHub Pages production builds, and `git diff --check` passed.
+- Seeded selection checks covered recognition, independent recall, scaffolded and independent completion, variety, unfinished requirements, and the 40% gate with the introduced group scope. A 76-word exam produced 38 Meaning recall, 15 Word building, 12 Kanji reading and 11 Sentence completion questions. Tests also covered constrained eligibility, retakes and the 90% learned threshold.
+- Format-12 backup and synchronization validation round-tripped v0.12.4 snapshots with historical Meaning in context, interrupted preparation and exams, saved preferences, durable unlocks and Study time. Dexie remains at version 13. No migration is required.
+- Fourteen selected Playwright journeys passed across focused runs with mocked and muted audio. These covered old preferences, Mental recall and mobile ratings, historical feedback, group continuation and recovery, exam results, and Word building and preparation gains. Phone checks used browser emulation.

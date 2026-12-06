@@ -12,7 +12,7 @@ import { meaningAnswers } from '../domain/meanings';
 import { exercises, registry, replacementExercise } from '../practice/exercises';
 
 export const packExercises = exercises.flatMap(({ id }) =>
-  id === 'introduction' || id === 'en-ja-type' ? [] : [id],
+  id === 'introduction' || id === 'en-ja-type' || id === 'context-meaning' ? [] : [id],
 );
 
 export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
@@ -76,6 +76,7 @@ export function skillProgress(attempts: Attempt[]) {
       a.phase === 'followup' ||
       a.phase === 'introduction' ||
       a.exercise === 'introduction' ||
+      a.exercise === 'context-meaning' ||
       a.preparationSupport ||
       (a.exercise === 'mental' && (a.recallDirection ?? 'meaning') !== 'meaning')
     )
@@ -101,17 +102,16 @@ export function skillProgress(attempts: Attempt[]) {
 
 // These weights balance preparation credit. Selection and difficulty have their own policies.
 export const preparationWeights = {
-  'ja-en-type': 16,
-  reading: 16,
+  'ja-en-type': 14,
+  reading: 14,
   'word-building': 15,
-  'sentence-completion': 13,
-  'context-meaning': 11,
-  mental: 10,
-  'ja-en-choice': 5,
+  'sentence-completion': 16,
+  mental: 20,
+  'ja-en-choice': 4,
   'en-ja-choice': 5,
   matching: 5,
-  'sentence-choice': 4,
-} satisfies Record<Exclude<ExerciseId, 'introduction' | 'en-ja-type'>, number>;
+  'sentence-choice': 7,
+} satisfies Record<Exclude<ExerciseId, 'introduction' | 'en-ja-type' | 'context-meaning'>, number>;
 
 export function preparationSkills(
   word: Word,

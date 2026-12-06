@@ -21,7 +21,7 @@ export function audioEligibility(s: Session, q: Question, targetId: string, kind
   if (kind === 'sentence') return q.exercise === 'context-meaning';
   return (
     ['matching', 'ja-en-choice', 'ja-en-type', 'context-meaning'].includes(q.exercise) ||
-    (q.exercise === 'mental' && (!q.recallDirection || q.recallDirection === 'meaning'))
+    (q.exercise === 'mental' && q.recallDirection === 'meaning')
   );
 }
 export function audioIsAssistance(s: Session, q: Question, targetId: string) {

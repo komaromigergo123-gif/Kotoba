@@ -5,6 +5,7 @@ import {
   type Attempt,
   type Config,
   type Example,
+  type ExerciseId,
   type Question,
   type Word,
 } from '../domain/models';
@@ -15,7 +16,7 @@ import { registry, seeded } from '../practice/exercises';
 import type { GuidedPreferences, PackLearning } from './models';
 
 // Adjustable engineering defaults, not a validated memory model or a schedule.
-export const GUIDED_POLICY = { scaffoldFraction: 0.6, previousFraction: 0.2, retryGap: 3 };
+export const GUIDED_POLICY = { extraPracticeFraction: 0.6, previousFraction: 0.2, retryGap: 3 };
 export function orderedMembers(words: Word[], packId: string, sourceOrder: string[] = []) {
   const positions = new Map(sourceOrder.map((id, index) => [id, index]));
   return words
@@ -127,15 +128,15 @@ export function planGuidedQuestions(
           (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
       ),
   );
-  const scaffold = check
+  const extraPractice = check
     ? []
-    : unfamiliar.slice(0, Math.ceil(current.length * GUIDED_POLICY.scaffoldFraction));
+    : unfamiliar.slice(0, Math.ceil(current.length * GUIDED_POLICY.extraPracticeFraction));
   const count =
     !check && preferences.includePrevious
       ? Math.min(
           previous.length,
           Math.round(
-            ((current.length + scaffold.length) * GUIDED_POLICY.previousFraction) /
+            ((current.length + extraPractice.length) * GUIDED_POLICY.previousFraction) /
               (1 - GUIDED_POLICY.previousFraction),
           ),
         )
@@ -165,7 +166,8 @@ export function planGuidedQuestions(
   const poolAttempts = attempts.filter((a) => poolIds.has(a.vocabularyId));
   const poolExamples = examples.filter((e) => e.vocabularyIds.some((id) => poolIds.has(id)));
   const questions: Question[] = [];
-  const add = (targets: Word[], scaffold = false) => {
+  const lastExercise = new Map<string, ExerciseId>();
+  const add = (targets: Word[], recallOnly: boolean) => {
     if (!targets.length) return;
     const preferredExercises: NonNullable<Config['preferredExercises']> = {};
     const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
@@ -176,14 +178,23 @@ export function planGuidedQuestions(
           : preferences.objective === 'comprehension'
             ? (['ja-en-type', 'reading'] as const)
             : (['ja-en-type', 'word-building', 'reading'] as const);
-      const eligible = recall.filter((id) => registry[id].eligible(word, pool));
+      const recognition = ['ja-en-choice', 'en-ja-choice'] as const;
+      const candidates =
+        recallOnly || preferences.retrieval === 'mental' ? [...recall] : [...recognition, ...recall];
+      const eligible = candidates.filter((id) => registry[id].eligible(word, pool));
       const ids = eligible.length ? eligible : (['ja-en-type'] as const);
-      const chosen =
-        scaffold && registry['ja-en-choice'].eligible(word, pool)
-          ? 'ja-en-choice'
-          : chooseAdaptive(word, [...ids], config, history.get(word.id) ?? [], rng);
+      const last = lastExercise.get(word.id);
+      const chosen = chooseAdaptive(
+        word,
+        [...ids],
+        config,
+        history.get(word.id) ?? [],
+        rng,
+        last ? [last] : [],
+      );
+      lastExercise.set(word.id, chosen);
       const mental =
-        chosen !== 'ja-en-choice' &&
+        !recognition.some((id) => id === chosen) &&
         (preferences.retrieval === 'mental' || (preferences.retrieval === 'mixed' && rng() < 0.5));
       preferredExercises[word.id] = mental ? 'mental' : chosen;
       preferredRecallDirections[word.id] =
@@ -191,7 +202,14 @@ export function planGuidedQuestions(
     }
     const batch: Config = {
       ...config,
-      exercises: ['ja-en-choice', 'ja-en-type', 'word-building', 'reading', 'mental'],
+      exercises: [
+        'ja-en-choice',
+        'en-ja-choice',
+        'ja-en-type',
+        'word-building',
+        'reading',
+        'mental',
+      ],
       count: targets.length,
       preferredExercises,
       preferredRecallDirections,
@@ -206,14 +224,12 @@ export function planGuidedQuestions(
       }),
     );
   };
-  const scaffoldIds = new Set(scaffold.map((w) => w.id));
-  add(scaffold, preferences.retrieval !== 'mental');
-  // Complete coverage before cycling, then give scaffolded words independent retrieval.
-  add(current.filter((w) => !scaffoldIds.has(w.id)));
-  add(scaffold);
+  // Give every current word an initial question before returning to unfamiliar words.
+  add(current, check);
+  add(extraPractice, false);
   if (reviews.length) {
     const before = questions.length;
-    add(reviews);
+    add(reviews, true);
     const reviewQuestions = questions.splice(before);
     // Spread earlier vocabulary between current-group questions.
     reviewQuestions.forEach((q, i) =>

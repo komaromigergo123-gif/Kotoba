@@ -115,7 +115,7 @@ it('removes targeted sentences, detaches other references and safely ends only a
   ]);
   const active = await startSession({
     ...config,
-    exercises: ['context-meaning'],
+    exercises: ['sentence-completion'],
     count: 2,
     wordIds: ['incoming'],
   });

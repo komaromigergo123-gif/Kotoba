@@ -61,7 +61,9 @@ export function StatisticsPage() {
           id,
           result: summarize(byExercise.get(id) ?? []),
         }))
-        .filter(({ id, result }) => id !== 'en-ja-type' || result.total > 0),
+        .filter(
+          ({ id, result }) => !['en-ja-type', 'context-meaning'].includes(id) || result.total > 0,
+        ),
     };
   }, [filtered]);
   const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));

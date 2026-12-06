@@ -3,8 +3,8 @@ export const assessmentFocus: Record<string, ExerciseId[]> = {
   meaning: ['ja-en-type'],
   reading: ['reading'],
   production: ['word-building'],
-  receptive: ['ja-en-type', 'reading', 'context-meaning'],
-  balanced: ['ja-en-type', 'word-building', 'reading', 'context-meaning', 'sentence-completion'],
+  receptive: ['ja-en-type', 'reading'],
+  balanced: ['ja-en-type', 'word-building', 'reading', 'sentence-completion'],
 };
 export function assessmentPreset(config: Config, focus: string, selfAssessed = false): Config {
   return {

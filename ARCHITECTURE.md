@@ -369,7 +369,7 @@ Pack session results divide the sum of the existing per-word preparation changes
 
 Preparation generation tracks unfinished exercise types per candidate. It starts with diverse vocabulary and consumes additional eligible requirements for selected words on later passes. Matching support remains outside scored progress, and every displayed matching word shares the ten-word cap. The same scheduler handles progressive and full-pack preparation. The coordinator offers a newly unlocked group on continuation while the running session keeps its scope.
 
-Official exams allocate whole question quotas with largest remainders for 50% Meaning recall, 20% Word building, 15% Kanji reading, 10% Meaning in context and 5% Sentence completion. Seeded assignment can move flexible words between types to accommodate constrained words. It validates Word building prompts, redistributes any unfilled quota across eligible types, covers every active word once and interleaves renderers. Only the official launch uses this plan. The saved ordered five-type policy identifies the current format even when some planned types are unavailable. Earlier identifiers and question snapshots remain readable. Comparing overall scores across different assignments or pack contents would be misleading, so the results screen presents dated history without score-change claims.
+The v0.12.3 official exam allocated whole question quotas with largest remainders for 50% Meaning recall, 20% Word building, 15% Kanji reading, 10% Meaning in context and 5% Sentence completion. Seeded assignment can move flexible words between types to accommodate constrained words. It validates Word building prompts, redistributes any unfilled quota across eligible types, covers every active word once and interleaves renderers. Only the official launch uses this plan. The saved ordered exercise policy identifies the format even when some types are unavailable. History presents dated results with earlier formats and changed vocabulary identified.
 
 Protected deferred exams commit the attempt and session transition together. A saved intermediate feedback record from a previous version advances through the guarded transaction using the existing attempt ID. Choice and matching interactions progress naturally, and typed and constructed answers use Continue or Finish exam. Ordinary practice and immediate-feedback custom exams keep their existing feedback paths.
 
@@ -384,3 +384,27 @@ Pack continuation, guided mutations and recovery use the same group-order policy
 A later saved group is deferred behind the preceding gate. New group allocation excludes any previously assigned word. The guarded write transaction reuses the saved next group and preserves discoveries, ratings, attempts, study time and earlier unlock flags. An out-of-order active guided session is parked with its question and feedback snapshot intact. Explicit continuation reactivates it when eligible. Completed historical groups retain their order. The optional saved group deferral and preparation group reference fit the existing format-12 JSON snapshots. Progressive preparation reuses the v0.12.3 question scheduler and binds its vocabulary and example scope to the group it serves.
 
 Normal guided completion uses the shared Session results heading, metric cards and primary action. Completed phase evidence takes priority over stale pause markers. An explicit early stop preserves an unfinished activity. Introduction study time covers the whole group introduction, including resumed portions, and accuracy reflects eligible checked answers. Next group unlock normalizes the raw group percentage against the 40% gate and shows 100% only when the transition is available. Pack and word preparation calculations still use the full active pack.
+
+## v0.13.0 exercise selection, preparation and exams
+
+The active catalog contains nine practice exercises plus Vocabulary introduction. Meaning in context retired after learners could answer from the highlighted word alone, effectively duplicating Meaning recall. Its persisted identifier, answer evaluator, rendering, authored meanings and historical statistics remain supported. New settings and generation remove it from mixed preferences and use Meaning recall for retired-only preferences. Existing exams keep their original questions and format. Ordinary saved questions remain playable. Preparation rechecks its pending requirements as it advances and drops obsolete work while retaining completed snapshots and attempts. Practice mistakes can review a retired exam target with fresh Meaning recall.
+
+| Preparation exercise | Weight |
+| --- | ---: |
+| Matching pairs | 5 |
+| Japanese → English | 4 |
+| English → Japanese | 5 |
+| Meaning recall | 14 |
+| Word building | 15 |
+| Kanji reading | 14 |
+| Mental recall | 20 |
+| Sentence completion | 16 |
+| Scaffolded completion | 7 |
+
+The first qualifying initial success completes one requirement. Each word divides its completed weight by the total weight of its applicable types. Existing evidence is re-evaluated in place. Session gain compares the same eligibility and weights with and without that session’s evidence. Saved unlock flags and prior official exams preserve progression. The group gate stays at 40% actual preparation and the Next group unlock indicator scales it to 100%.
+
+The adaptive selector adjusts per-word probabilities using introduction familiarity, completed requirements, recent failures, assistance and effective difficulty. Guided retrieval covers every current word before revisiting unfamiliar words and keeps its dedicated recall check. Recognizing unfamiliar words is the priority early. Independent recall receives more weight as familiarity increases. Valid authored sentences can appear early as Scaffolded completion, with independent Sentence completion more likely once the word is familiar. Preparation considers unfinished requirements and keeps nonzero probabilities for eligible types. Recent repetition reduces a type’s priority, especially after a multi-word matching round. Existing pack scope, earlier-group review and session limits apply.
+
+Default Mental recall hides reading and pronunciation until the answer reveal, which shows written form, reading and English meaning. Its rating remains subjective evidence for Mental recall alone. Existing directional question snapshots and attempts keep their earlier meaning. New default question snapshots use the existing optional direction field and store the combined recall description in the attempt’s existing variant field.
+
+The new official exam targets 50% Meaning recall, 20% Word building, 15% Kanji reading and 15% Sentence completion. The existing allocation algorithm redistributes ineligible slots and covers each active word exactly once. The saved four-type policy distinguishes the new format, including on packs with no authored blanks. Scores, grades, deferred advancement and the 90% learned threshold carry forward. Dexie 13 and backup/sync format 12 require no migration.

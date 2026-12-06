@@ -24,7 +24,11 @@ const examples: Example[] = word.meaningDetails.map((sense, i) => ({
   targetVocabularyId: word.id,
   targetSurface: word.japanese,
   meaningId: sense.id,
-  segments: [],
+  segments: [
+    { text: ['コートを', '電話を', '眼鏡を'][i], blank: false, acceptedAnswers: [] },
+    { text: word.japanese, blank: true, acceptedAnswers: [word.japanese] },
+    { text: '。', blank: false, acceptedAnswers: [] },
+  ],
 }));
 
 it('snapshots ordinary recall with every accepted sense and prompts production with one distinct meaning', () => {
@@ -64,7 +68,7 @@ it('rotates distinct context senses before repeating and uses only the intended 
       ...defaultConfig,
       count: 6,
       adaptive: false,
-      exercises: ['context-meaning'],
+      exercises: ['sentence-completion'],
     },
     13,
     undefined,
@@ -75,8 +79,8 @@ it('rotates distinct context senses before repeating and uses only the intended 
   );
   expect(new Set(questions.slice(3).map((question) => question.example?.meaningId)).size).toBe(3);
   const phone = questions.find((question) => question.example?.meaningId === 'call')!;
-  expect(registry['context-meaning'].evaluate(phone, 'phone someone')).toBe(true);
-  expect(registry['context-meaning'].evaluate(phone, 'to hang')).toBe(false);
+  expect(registry['sentence-completion'].evaluate(phone, 'かける')).toBe(true);
+  expect(registry['sentence-completion'].evaluate(phone, '電話')).toBe(false);
 });
 
 it('protects matching, both choice directions, reading and exam evaluation from overlapping answers', () => {

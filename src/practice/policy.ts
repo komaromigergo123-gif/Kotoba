@@ -1,7 +1,7 @@
-import { difficulty } from '../analytics/metrics';
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
-import { dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
-import { currentExercises, registry, seeded, type Random } from './exercises';
+import { difficulty, dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
+import { currentExercises, exercises, registry, seeded, type Random } from './exercises';
+import { skillProgress } from '../progression/skills';
 
 // Engineering hypotheses, not an optimized or validated memory model.
 export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
@@ -12,7 +12,7 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     understanding: 4,
     production: 0,
     construction: 0,
-    contextual: 0,
+    contextual: 2,
     recall: 0,
     context: 0,
   },
@@ -45,15 +45,9 @@ export function permittedExercises(config: Config): ExerciseId[] {
   const ids: ExerciseId[] =
     config.preparation || !config.adaptive || (config.mode && config.mode !== 'practice')
       ? config.exercises
-      : [
-          'introduction',
-          'ja-en-choice',
-          'ja-en-type',
-          'word-building',
-          'reading',
-          'context-meaning',
-          'sentence-completion',
-        ];
+      : exercises.flatMap(({ id }) =>
+          id === 'mental' && config.retrieval === 'typed' ? [] : [id],
+        );
   return config.weakSkill
     ? ids.filter((id) =>
         id === 'mental'
@@ -62,74 +56,99 @@ export function permittedExercises(config: Config): ExerciseId[] {
       )
     : ids;
 }
+
+const recognition: ReadonlySet<ExerciseId> = new Set(['matching', 'ja-en-choice', 'en-ja-choice']);
+const usefulObservation = (a: Attempt) =>
+  !a.preparationSupport && a.phase !== 'corrective' && a.phase !== 'followup';
+const unassistedRating = (a: Attempt) =>
+  a.exercise === 'mental' && a.readingAssisted === false && !a.audioAssisted && !a.hint;
+
+function familiarity(w: Word, history: Attempt[], metrics: ReturnType<typeof wordMetrics>) {
+  const completed = [...skillProgress(history)];
+  const recognized = completed.filter((id) => recognition.has(id)).length;
+  const recalled = completed.length - recognized;
+  const reported =
+    w.familiarity === 'familiar' || history.some((a) => a.known)
+      ? 0.9
+      : w.familiarity === 'partial' ||
+          history.some((a) => unassistedRating(a) && a.assessment === 'partial')
+        ? 0.45
+        : 0.05;
+  const demonstrated = recalled ? 0.7 + 0.1 * recalled : 0.05 + 0.16 * recognized;
+  const recent = history.slice(-5);
+  const struggles = recent.filter(difficulty).length;
+  return Math.max(
+    0,
+    Math.min(1, Math.max(reported, demonstrated)) -
+      0.15 * Number(effectiveDifficulty(w, metrics)) -
+      (0.25 * struggles) / Math.max(1, recent.length),
+  );
+}
+
+function familiarityWeight(id: ExerciseId, known: number) {
+  if (recognition.has(id)) return 10 - 9.4 * known;
+  if (id === 'sentence-choice') return 2.7 - 1.8 * known;
+  if (id === 'sentence-completion') return 0.25 + 3.2 * known;
+  return 0.35 + 2.5 * known;
+}
+
 export function chooseAdaptive(
   w: Word,
   ids: ExerciseId[],
   config: Config,
   attempts: Attempt[],
   random?: Random,
+  recentExercises: ExerciseId[] = [],
 ): ExerciseId {
-  if (config.preparation && (!config.mode || config.mode === 'practice')) {
-    const weighted = ids.map((id) => {
-      const sample = attempts.filter((a) => a.exercise === id).slice(-5);
-      const failures = sample.filter(difficulty).length;
-      return { id, weight: 1 + failures / Math.max(1, sample.length) };
-    });
-    const rng = random ?? seeded(attempts.length + 17);
-    let draw = rng() * weighted.reduce((sum, item) => sum + item.weight, 0);
-    return weighted.find((item) => (draw -= item.weight) < 0)?.id ?? ids[0];
-  }
-  const m = wordMetrics(attempts);
-  const available = ids.filter((id) => id !== 'introduction');
-  const familiar =
-    w.familiarity === 'familiar' ||
-    attempts.some(
-      (a) => a.known || a.assessment === 'knew' || (a.result === 'correct' && !a.equivalent),
-    );
   if (
     !attempts.length &&
     (!w.familiarity || w.familiarity === 'unfamiliar') &&
     ids.includes('introduction')
   )
     return 'introduction';
-  const restricted = config.weakSkill
-    ? available.filter((id) => registry[id].skill === config.weakSkill)
-    : available;
-  if (config.weakSkill && restricted.length) ids = restricted;
-  else ids = available;
+  const skillOf = (id: ExerciseId) =>
+    id === 'mental'
+      ? (config.preferredRecallDirections?.[w.id] ?? config.mentalDirection ?? 'meaning')
+      : registry[id].skill;
+  ids = ids.filter((id) => id !== 'introduction');
+  const restricted = ids.filter((id) => skillOf(id) === config.weakSkill);
+  if (restricted.length) ids = restricted;
   if (!ids.length) return 'introduction';
-  if (!config.weakSkill && !familiar && ids.includes('ja-en-choice')) return 'ja-en-choice';
+  const m = wordMetrics(attempts);
   const policy = OBJECTIVE_POLICY[config.objective ?? 'balanced'];
-  const ordered = [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  // Sampling across skills avoids multiplying a skill's weight by its renderer count.
-  const skills = [...new Set(ids.map((id) => registry[id].skill))];
-  const weighted = skills.map((skill) => {
+  const ordered = attempts
+    .filter(usefulObservation)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const known = familiarity(w, ordered, m);
+  const weighted = ids.map((id) => {
+    const skill = skillOf(id);
     const sample = ordered.filter((a) => dimension(a) === skill).slice(-20);
     const profile = m.profiles[skill];
-    const self = sample.filter(
-      (a) =>
-        a.assessment &&
-        a.readingAssisted === false &&
-        !a.audioAssisted &&
-        !a.hint &&
-        a.phase !== 'corrective' &&
-        a.phase !== 'followup',
-    );
+    const self = sample.filter((a) => a.assessment && unassistedRating(a));
     const selfRate = self.length
       ? self.filter((a) => a.assessment === 'knew').length / self.length
       : 0;
     const confidence =
       profile.checked >= 2 ? (profile.accuracy ?? 0) : self.length >= 2 ? selfRate * 0.7 : 0;
     const need = m.weakSkills[skill] ? 2 : 1 - confidence * 0.75;
-    return { skill, weight: policy[skill] * need };
+    const ownSample = sample.filter((a) => a.exercise === id).slice(-5);
+    const retryWeight = 1 + ownSample.filter(difficulty).length / Math.max(1, ownSample.length);
+    // Ordinary practice shares objective weight across renderers of the same skill.
+    const objective = config.preparation
+      ? retryWeight
+      : ((config.weakSkill ? 1 : policy[skill]) * need) /
+        ids.filter((candidate) => skillOf(candidate) === skill).length;
+    const repeated = recentExercises.filter((previous) => previous === id).length;
+    // A matching board already gives several recognition opportunities in one round.
+    const variety = (id === 'matching' ? 0.15 : 0.45) ** repeated;
+    return { id, weight: objective * familiarityWeight(id, known) * variety };
   });
   // Stable fallback supports pure deterministic callers; sessions supply their seeded RNG.
   const hash = [...w.id].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 17);
   const rng = random ?? seeded(hash + attempts.length);
   const total = weighted.reduce((n, x) => n + x.weight, 0);
   let draw = rng() * total;
-  const selected = total ? weighted.find((x) => (draw -= x.weight) < 0)?.skill : skills[0];
-  return ids.find((id) => registry[id].skill === (selected ?? skills.at(-1))) ?? ids[0];
+  return weighted.find((item) => (draw -= item.weight) < 0)?.id ?? ids[0];
 }
 export function vocabularyWeight(
   w: Word,

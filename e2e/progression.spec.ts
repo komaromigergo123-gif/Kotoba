@@ -95,6 +95,56 @@ async function rows<T>(page: Page, table: string) {
   );
 }
 
+test('old preferences open with active exercises and Mental recall hides the reading until reveal', async ({
+  page,
+}) => {
+  const fixture = refinementFixture();
+  fixture.settings.config = {
+    ...fixture.settings.config,
+    packIds: ['synthetic-shared'],
+    readingDisplay: 'always',
+    count: 2,
+    exercises: ['context-meaning'],
+  };
+  await seedPack(page, fixture);
+  await page.goto('/practice');
+  await expect(page.locator('.learning-hero')).toContainText('Meaning recall');
+  await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+  const setup = page.getByRole('dialog');
+  await expect(setup.getByLabel('Meaning in context', { exact: true })).toHaveCount(0);
+  await expect(setup.getByLabel('Meaning recall', { exact: true })).toBeChecked();
+  await setup.getByLabel('Mental recall', { exact: true }).check();
+  await setup.getByLabel('Meaning recall', { exact: true }).uncheck();
+  await setup.getByLabel('Choose exercises adaptively').uncheck();
+  await setup.getByRole('button', { name: 'Save preferences' }).click();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  for (const [index, key] of ['Enter', 'Space'].entries()) {
+    const area = page.locator('.question-area');
+    await expect(area.getByText('Recall the meaning and reading.', { exact: true })).toBeVisible();
+    await expect(area.getByText('みず', { exact: true })).toHaveCount(0);
+    await expect(area.getByRole('button', { name: 'Show reading' })).toHaveCount(0);
+    await expect(area.getByRole('button', { name: 'Pronounce word' })).toHaveCount(0);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press(key);
+    if (index === 0) {
+      await expect(area.getByRole('button', { name: 'Partially knew', exact: true })).toBeVisible();
+      await page.reload();
+    }
+    await expect(area.locator('.learning-reading')).toContainText('水 · みず');
+    await expect(area.locator('.learning-meaning')).toHaveText('water');
+    await page.keyboard.press(index === 0 ? '2' : '3');
+    if (index === 0) await expect(area.locator('.learning-meaning')).toHaveCount(0);
+  }
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  const ratings = (await rows<Attempt>(page, 'attempts')).filter(
+    (attempt) => attempt.variant === 'mental-meaning-reading',
+  );
+  expect(ratings.map((attempt) => attempt.assessment).sort()).toEqual(['knew', 'partial']);
+  expect(
+    ratings.every((attempt) => attempt.result === 'self-assessed' && !attempt.automaticResult),
+  ).toBe(true);
+});
+
 test('official exam resumes, scores incomplete work, and preserves pack preparation', async ({
   page,
 }, testInfo) => {
@@ -311,8 +361,7 @@ test('exam results show performance, snapshot answers and targeted practice on d
   };
   const incorrect = new Set([
     questions.find((q) => q.exercise === 'ja-en-type')!.id,
-    questions.find((q) => q.exercise === 'context-meaning' || q.exercise === 'sentence-completion')!
-      .id,
+    questions.find((q) => q.exercise === 'sentence-completion')!.id,
   ]);
   fixture.sessions = [session, ...fixture.sessions];
   fixture.attempts = [
@@ -782,7 +831,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   ).toHaveText('0%');
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
-    '+27%',
+    '+24%',
   );
   const row1 = (await progress.nth(0).boundingBox())!;
   const row2 = (await progress.nth(1).boundingBox())!;
@@ -803,7 +852,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.reload();
   await expect(progress).toHaveCount(12);
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
-    '+27%',
+    '+24%',
   );
 });
 

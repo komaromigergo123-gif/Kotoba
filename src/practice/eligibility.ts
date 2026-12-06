@@ -9,6 +9,7 @@ export function exerciseEligible(
   examples: Example[],
 ) {
   return (
+    id !== 'context-meaning' &&
     !(
       config.mode === 'exam' &&
       config.feedbackMode === 'deferred' &&

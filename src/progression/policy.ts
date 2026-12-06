@@ -199,8 +199,7 @@ export const OFFICIAL_EXAM_MIX = [
   ['ja-en-type', 50],
   ['word-building', 20],
   ['reading', 15],
-  ['context-meaning', 10],
-  ['sentence-completion', 5],
+  ['sentence-completion', 15],
 ] as const;
 
 // The saved, ordered exercise policy identifies this format even when quotas need redistribution.

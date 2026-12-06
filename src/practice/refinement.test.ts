@@ -46,6 +46,16 @@ const manual: Config = {
   count: 1,
 };
 const options = { hint: false, durationMs: 20 };
+async function savedContextPractice(example: Example) {
+  const word = words[0];
+  const session = await startSession({ ...manual, wordIds: [word.id] });
+  const config: Config = { ...session.config, exercises: ['context-meaning'] };
+  const question = registry['context-meaning'].generate(word, words, seeded(1), config, 1, [
+    example,
+  ]);
+  await db.sessions.update(session.id, { config, questions: [{ ...question, phase: 'initial' }] });
+  return session.id;
+}
 const self = (i: number, overrides: Partial<Attempt> = {}) =>
   attempt(i, {
     vocabularyId: words[0].id,
@@ -162,7 +172,7 @@ describe('directional recall and evidence integrity', () => {
       expect(q.prompt).toBe(
         direction === 'production' ? q.targets[0].meanings[0] : q.targets[0].japanese,
       );
-      if (direction !== 'meaning') expect(canShowReading(q, s.config)).toBe(false);
+      expect(canShowReading(q, { ...s.config, readingDisplay: 'always' })).toBe(false);
       await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
       db.close();
       await db.open();
@@ -201,7 +211,8 @@ describe('directional recall and evidence integrity', () => {
   });
   it('preserves successful reading-assisted meaning as assistance, with written-recognition difficulty', async () => {
     const s = await startSession({ ...manual, exercises: ['mental'], wordIds: [words[0].id] });
-    const q = s.questions[0];
+    const q = { ...s.questions[0], recallDirection: 'meaning' as const };
+    await db.sessions.update(s.id, { questions: [q] });
     await revealReading(s.id, q.id, words[0].id);
     await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
     const a = (await submitAnswer(s.id, words[0].id, '', { ...options, assessment: 'knew' }))!;
@@ -352,12 +363,12 @@ describe('familiarity, corrections, alternatives and backups', () => {
       ],
     };
     await db.examples.put(example);
-    const s = await startSession({ ...manual, exercises: ['context-meaning'], wordIds: [w.id] });
-    await submitAnswer(s.id, w.id, 'drinking water', options);
-    await acceptManually(s.id, 'drinking water');
+    const id = await savedContextPractice(example);
+    await submitAnswer(id, w.id, 'drinking water', options);
+    await acceptManually(id, 'drinking water');
     expect((await db.examples.get(example.id))?.contextMeanings).toContain('drinking water');
     expect((await db.words.get(w.id))?.meanings).not.toContain('drinking water');
-    expect((await db.sessions.get(s.id))?.feedback?.expected).toEqual(['water']);
+    expect((await db.sessions.get(id))?.feedback?.expected).toEqual(['water']);
   });
   it('keeps approved blank alternatives out of distractors and rolls back edits to changed examples', async () => {
     const w = words[0];
@@ -387,11 +398,11 @@ describe('familiarity, corrections, alternatives and backups', () => {
     expect(saved.segments[0].acceptedAnswers).toContain('お水');
     expect(saved.distractors).toEqual(['火']);
     await advance(s.id);
-    const next = await startSession({ ...manual, exercises: ['context-meaning'], wordIds: [w.id] });
-    await submitAnswer(next.id, w.id, 'a new sense', options);
+    const next = await savedContextPractice(saved);
+    await submitAnswer(next, w.id, 'a new sense', options);
     await db.examples.update(example.id, { translation: 'Edited after generation.' });
-    await expect(acceptManually(next.id, 'a new sense')).rejects.toThrow(/changed/);
-    expect((await db.sessions.get(next.id))?.feedback?.result).toBe('incorrect');
+    await expect(acceptManually(next, 'a new sense')).rejects.toThrow(/changed/);
+    expect((await db.sessions.get(next))?.feedback?.result).toBe('incorrect');
     expect((await db.examples.get(example.id))?.contextMeanings).not.toContain('a new sense');
   });
   for (const exercise of ['reading', 'en-ja-type'] as const)
@@ -467,12 +478,15 @@ describe('familiarity, corrections, alternatives and backups', () => {
       targetVocabularyId: w.id,
       targetSurface: w.japanese,
       contextMeanings: ['water'],
-      segments: [],
+      segments: [
+        { text: w.japanese, blank: true, acceptedAnswers: [w.japanese] },
+        { text: 'です。', blank: false, acceptedAnswers: [] },
+      ],
     });
     const s = await startSession({
       ...defaultConfig,
       count: 2,
-      weakSkill: 'understanding',
+      weakSkill: 'contextual',
       wordIds: [w.id],
       maxRetries: 0,
     });
@@ -481,7 +495,7 @@ describe('familiarity, corrections, alternatives and backups', () => {
     await advance(s.id);
     const saved = (await db.sessions.get(s.id))!;
     expect(saved.questions[1]).toEqual(s.questions[1]);
-    expect(saved.questions[1].skill).toBe('understanding');
+    expect(saved.questions[1].skill).toBe('contextual');
   });
   it('keeps versions 1/2/3 readable and round trips new metadata with deleted history', async () => {
     await setFamiliarity([words[1].id], 'partial');

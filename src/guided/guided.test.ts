@@ -12,7 +12,13 @@ import {
 } from '../transfer/files';
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema } from './models';
-import { completedIds, learningAction, orderedMembers } from './policy';
+import {
+  completedIds,
+  guidedConfig,
+  learningAction,
+  orderedMembers,
+  planGuidedQuestions,
+} from './policy';
 import {
   finishGroup,
   practiceDifficult,
@@ -43,6 +49,33 @@ async function recordAlreadyUnlockedGroup() {
 }
 const active = async () =>
   (await db.sessions.toArray()).find((s) => s.status === 'active' && s.guided?.packId === packId);
+
+it('gives unfamiliar words recognition practice and familiar words recall in the same introduction', () => {
+  const { words, examples } = guidedFixture(10, false);
+  const current = words.map((word, i) => ({
+    ...word,
+    familiarity: i < 5 ? ('unfamiliar' as const) : ('familiar' as const),
+  }));
+  const preferences = guidedPreferencesSchema.parse({ retrieval: 'typed' });
+  const config = guidedConfig(
+    preferences,
+    packId,
+    words.map(({ id }) => id),
+  );
+  const counts = { unfamiliar: 0, familiar: 0 };
+  for (let seed = 0; seed < 24; seed++) {
+    const first = planGuidedQuestions(current, [], [], examples, preferences, config, seed).slice(
+      0,
+      10,
+    );
+    expect(new Set(first.map((question) => question.targets[0].id)).size).toBe(10);
+    for (const question of first)
+      if (question.choices.length) counts[question.targets[0].familiarity as keyof typeof counts]++;
+  }
+  expect(counts.unfamiliar).toBeGreaterThan(60);
+  expect(counts.familiar).toBeLessThan(35);
+});
+
 async function discover() {
   while ((await state()).groups.at(-1)?.phase === 'discover') {
     const g = (await state()).groups.at(-1)!;
@@ -192,8 +225,6 @@ describe('guided pack acquisition', () => {
       expect(q.exercise).not.toBe('matching');
       expect(q.targets.every((w) => ids.has(w.id))).toBe(true);
       expect(q.choices.every((c) => ids.has(c.id))).toBe(true);
-      if ([f.words[1].id, f.words[2].id].includes(q.targets[0].id))
-        expect(q.choices).toHaveLength(0);
     }
     await answerSession(s);
     await syncLearning(packId);

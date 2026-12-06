@@ -53,7 +53,8 @@ export function examMistakePlan(
     if (attempt.sessionId !== session.id || !examMistake(attempt)) continue;
     const word = byId.get(attempt.vocabularyId);
     if (!word) continue;
-    const id = replacementExercise(attempt.exercise);
+    const id =
+      attempt.exercise === 'context-meaning' ? 'ja-en-type' : replacementExercise(attempt.exercise);
     const context = authored.get(word.id) ?? [];
     if (
       !exerciseEligible(id, word, scope, config, context) ||

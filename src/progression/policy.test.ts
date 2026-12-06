@@ -67,13 +67,40 @@ const success = (exercise: Attempt['exercise'], changes: Partial<Attempt> = {}) 
   });
 
 describe('pack preparation', () => {
+  it('uses nine active weights and keeps retired evidence out of preparation and session gains', () => {
+    expect(preparationWeights).toEqual({
+      matching: 5,
+      'ja-en-choice': 4,
+      'en-ja-choice': 5,
+      'ja-en-type': 14,
+      'word-building': 15,
+      reading: 14,
+      mental: 20,
+      'sentence-completion': 16,
+      'sentence-choice': 7,
+    });
+    expect(Object.values(preparationWeights).reduce((sum, weight) => sum + weight, 0)).toBe(100);
+    expect(packExercises).toHaveLength(9);
+    const retired = success('context-meaning', { sessionId: 'old' });
+    expect(wordMetrics([retired]).profiles.understanding.accuracy).toBe(1);
+    expect(packPreparation(words, [retired], [example], 'old').sessionGain).toBe(0);
+    expect(
+      packPreparation(words, [retired, success('mental')], [example]).entries[0],
+    ).toMatchObject({
+      applicable: 9,
+      percent: 20,
+      remaining: expect.arrayContaining(['ja-en-type', 'reading']),
+    });
+  });
+
   it('renormalizes against only applicable exercises and keeps full precision', () => {
     const noScaffold = { ...example, distractors: undefined };
     const [entry] = packPreparation(words, [success('ja-en-type')], [noScaffold]).entries;
-    expect(entry.applicable).toBe(9);
-    expect(entry.percent).toBe(1600 / 96);
+    expect(entry.applicable).toBe(8);
+    expect(entry.percent).toBe(1400 / 93);
     const all = packExercises.map((id) => success(id));
     expect(packPreparation(words, all, [noScaffold]).entries[0].percent).toBe(100);
+    expect(packPreparation(words, all).entries[0]).toMatchObject({ applicable: 7, percent: 100 });
   });
 
   it.each(packExercises)(
@@ -392,10 +419,10 @@ it('attributes progress only to current session evidence under the same eligibil
     sessionId,
   );
   expect(result.wordProgress.map(({ word, change }) => [word.id, change])).toEqual([
-    [word.id, 16],
+    [word.id, 14],
     [zero.id, 0],
   ]);
-  expect(result.sessionGain).toBeCloseTo(16 / words.length);
+  expect(result.sessionGain).toBeCloseTo(14 / words.length);
   expect(result.wordProgress[0].percent).toBe(result.entries[0].percent);
   expect(
     packPreparation(words, [...base, failure, retry], [example], sessionId).wordProgress.map(

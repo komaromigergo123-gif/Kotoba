@@ -16,7 +16,7 @@ export function RecallCard({
   expected,
   equivalents,
   otherMeanings,
-  direction = 'meaning',
+  direction,
   audio,
 }: {
   word: Word;
@@ -34,6 +34,17 @@ export function RecallCard({
 }) {
   return (
     <div className="recall-answer stack">
+      {!discovery && (
+        <p className="muted">
+          {direction === 'production'
+            ? 'Recall the Japanese word.'
+            : direction === 'reading'
+              ? 'Recall the reading.'
+              : direction === 'meaning'
+                ? 'Recall the meaning.'
+                : 'Recall the meaning and reading.'}
+        </p>
+      )}
       {!revealed ? (
         <Button data-practice-primary disabled={busy} onClick={onReveal}>
           {discovery ? 'Continue' : 'Check answer'} <ShortcutKey action="next" active={!busy} />
@@ -43,7 +54,7 @@ export function RecallCard({
           <VocabularyFeedback
             word={word}
             wordAudio={
-              direction === 'production' || direction === 'reading'
+              !discovery && direction !== 'meaning'
                 ? audio?.(word.reading || word.japanese, 'word')
                 : undefined
             }

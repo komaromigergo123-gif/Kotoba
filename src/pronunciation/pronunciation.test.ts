@@ -193,14 +193,18 @@ describe('central answer protection', () => {
       expect(audioEligibility(s, s.questions[0], words[0].id, 'word')).toBe(true);
     },
   );
-  it('protects mental reading/production until reveal and allows visible meaning/matching prompts', () => {
+  it('protects mental answers until reveal while preserving audio for old meaning-only prompts', () => {
     for (const direction of ['meaning', 'reading', 'production'] as const) {
       const s = session('mental', direction),
         q = s.questions[0];
-      expect(audioEligibility(s, q, q.targets[0].id, 'word')).toBe(direction === 'meaning');
+      expect(audioEligibility(s, q, q.targets[0].id, 'word')).toBe(false);
       s.mentalRevealedIds = [q.id];
       expect(audioEligibility(s, q, q.targets[0].id, 'word')).toBe(true);
     }
+    const legacy = session('mental', 'meaning');
+    const question = legacy.questions[0];
+    question.recallDirection = 'meaning';
+    expect(audioEligibility(legacy, question, question.targets[0].id, 'word')).toBe(true);
     for (const exercise of [
       'matching',
       'ja-en-choice',

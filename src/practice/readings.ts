@@ -9,7 +9,7 @@ export const protectedAnswers = (config: Config) =>
 export function canShowReading(q: Question, config: Config) {
   return (
     !protectedAnswers(config) &&
-    !(q.exercise === 'mental' && q.recallDirection && q.recallDirection !== 'meaning') &&
+    !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
     [
       'introduction',
       'matching',

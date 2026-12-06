@@ -591,7 +591,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                 q.prompt
               )}
               {!productionPrompt &&
-                !(q.exercise === 'mental' && q.recallDirection === 'reading') &&
+                !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
                 !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
                 (q.exercise === 'context-meaning'
                   ? audio.button(q.prompt, target.id, 'sentence')

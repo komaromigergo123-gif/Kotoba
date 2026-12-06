@@ -15,12 +15,21 @@ import {
   examResult,
   finalExamConfig,
   packContents,
+  packExamUnlocked,
+  packPreparation,
   preparationConfig,
 } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
 import { attempt } from '../test-fixtures';
+import { registry, seeded } from './exercises';
+import { quickPractice } from './quickPractice';
+import { checkedSnapshot, content } from '../sync/snapshot';
+import { createBackup, restoreBackup } from '../transfer/files';
+import { packLearningSchema } from '../guided/models';
+import { packProgression } from '../guided/progression';
 import {
   advance,
+  finishSession,
   generateQuestions,
   practiceExamMistakes,
   startSession,
@@ -28,11 +37,11 @@ import {
 } from './engine';
 
 const packId = 'exam-release-pack';
-const words = Array.from({ length: 48 }, (_, index): Word => ({
+const words = Array.from({ length: 76 }, (_, index): Word => ({
   ...starterWords()[0],
   id: `word-${index}`,
   japanese: String.fromCodePoint(0x4e00 + index),
-  reading: 'よみ',
+  reading: `よみ${index}`,
   meanings: [`meaning ${index}`],
   packIds: [packId],
   familiarity: 'familiar',
@@ -75,7 +84,7 @@ describe('preparation makes a second pass only over unfinished requirements', ()
     [20, 10],
     [5, 10],
     [2, 10],
-    [1, 6],
+    [1, 5],
   ])('turns %i unfinished words into %i scored targets', (size, total) => {
     const members = words.slice(0, size);
     const config = preparationConfig(defaultConfig, packId, members, [], examples);
@@ -121,19 +130,77 @@ describe('preparation makes a second pass only over unfinished requirements', ()
     expect(questions[0].targets).toHaveLength(5);
     expect(questions[0].matchingSupportIds).toHaveLength(4);
   });
+
+  it('adapts per word across seeded preparation sessions and eventually offers any unfinished exercise', () => {
+    const members = words.slice(0, 10);
+    const authored = examples.slice(0, 10).map((example) => ({ ...example, distractors: ['犬'] }));
+    const recognition = ['matching', 'ja-en-choice', 'en-ja-choice'] as const;
+    const recall = ['mental', 'ja-en-type', 'reading', 'word-building'] as const;
+    const draw = (
+      familiarity: Word['familiarity'],
+      attempts = [] as ReturnType<typeof attempt>[],
+    ) => {
+      const pool = members.map((word) => ({ ...word, familiarity }));
+      const config = preparationConfig(defaultConfig, packId, pool, attempts, authored);
+      return Array.from({ length: 32 }, (_, seed) =>
+        scored(generateQuestions(pool, config, seed, undefined, { attempts, examples: authored })),
+      );
+    };
+    const count = (targets: ReturnType<typeof scored>, ids: readonly Question['exercise'][]) =>
+      targets.filter(([, id]) => ids.includes(id)).length;
+    const early = draw('unfamiliar');
+    const middle = draw('partial').flat();
+    const late = draw('familiar').flat();
+    expect(count(early.flat(), recognition)).toBeGreaterThan(early.flat().length / 2);
+    expect(count(middle, recall)).toBeGreaterThan(count(early.flat(), recall));
+    expect(count(late, recall)).toBeGreaterThan(count(middle, recall));
+    expect(count(early.flat(), ['sentence-choice'])).toBeGreaterThan(
+      count(early.flat(), ['sentence-completion']),
+    );
+    expect(count(late, ['sentence-completion'])).toBeGreaterThan(count(late, ['sentence-choice']));
+    expect(
+      early.filter((session) => new Set(session.map(([, id]) => id)).size >= 3).length,
+    ).toBeGreaterThan(24);
+
+    const successes = members.flatMap((word, i) =>
+      recognition.map((exercise, j) =>
+        attempt(i * 3 + j, { vocabularyId: word.id, exercise, skill: 'recognition' }),
+      ),
+    );
+    const next = draw('unfamiliar', successes).flat();
+    expect(count(next, recognition)).toBe(0);
+    expect(new Set(next.map(([, id]) => id))).toEqual(
+      new Set([...recall, 'sentence-choice', 'sentence-completion']),
+    );
+    const failures = members.map((word, i) =>
+      attempt(i, {
+        vocabularyId: word.id,
+        exercise: 'ja-en-choice',
+        skill: 'recognition',
+        result: 'incorrect',
+      }),
+    );
+    expect(
+      new Set(
+        draw('unfamiliar', failures)
+          .flat()
+          .map(([, id]) => id),
+      ),
+    ).toEqual(new Set(packExercises));
+  });
 });
 
 describe('official exam planning', () => {
-  it('allocates the 48-word mix and spreads contextual eligibility across the full exam', () => {
-    const a = newExam(words, 5, examples.slice(0, 7));
-    const b = newExam(words, 127, examples.slice(0, 7));
+  it('allocates the 76-word mix and finds valid sentence slots across the full exam', () => {
+    const authored = examples.slice(0, 11);
+    const a = newExam(words, 5, authored);
+    const b = newExam(words, 127, authored);
     for (const questions of [a, b]) {
       expect(mix(questions)).toEqual({
-        'ja-en-type': 24,
-        'word-building': 10,
-        reading: 7,
-        'context-meaning': 5,
-        'sentence-completion': 2,
+        'ja-en-type': 38,
+        'word-building': 15,
+        reading: 12,
+        'sentence-completion': 11,
       });
       expect(
         scored(questions)
@@ -143,15 +210,15 @@ describe('official exam planning', () => {
       expect(questions.every((q, i) => !i || q.exercise !== questions[i - 1].exercise)).toBe(true);
       expect(
         questions
-          .filter((q) => q.contextualVariant || q.exercise === 'context-meaning')
-          .every((q) => examples.slice(0, 7).some((example) => example.id === q.example?.id)),
+          .filter((q) => q.exercise === 'sentence-completion')
+          .every((q) => authored.some((example) => example.id === q.example?.id)),
       ).toBe(true);
     }
     expect(scored(a)).not.toEqual(scored(b));
   });
 
   it('handles integer rounding and redistributes missing contextual, reading and ambiguous construction slots', () => {
-    expect(mix(newExam(words, 9, []))).toEqual({
+    expect(mix(newExam(words.slice(0, 48), 9, []))).toEqual({
       'ja-en-type': 29,
       'word-building': 11,
       reading: 8,
@@ -266,6 +333,171 @@ describe('persisted exam answers and targeted practice', () => {
       questions: session.questions,
     });
     expect((await db.sessions.get(session.id))?.feedback).toBeUndefined();
+  });
+
+  it('round-trips v0.12.4 snapshots and finishes interrupted preparation and protected exams', async () => {
+    await db.packs.put({ id: packId, name: 'Historical pack', description: '', starter: false });
+    const oldConfig = {
+      ...finalExamConfig(defaultConfig, packId, words),
+      exercises: [
+        'ja-en-type',
+        'word-building',
+        'reading',
+        'context-meaning',
+        'sentence-completion',
+      ] as const,
+    };
+    const config = { ...oldConfig, exercises: [...oldConfig.exercises] };
+    const question = (index: number, id: Question['exercise']) => ({
+      ...registry[id].generate(words[index], words, seeded(index), config, 1, [examples[index]]),
+      phase: 'initial' as const,
+    });
+    const oldTypes = [38, 15, 11, 8, 4].flatMap((count, i) =>
+      Array<Question['exercise']>(count).fill(config.exercises[i]),
+    );
+    const questions = oldTypes.map((id, i) => question(i, id));
+    const contextIndex = oldTypes.indexOf('context-meaning');
+    const start: Session = {
+      id: 'previous-official',
+      officialExam: { packId, contents: packContents(words) },
+      config,
+      seed: 1,
+      startedAt: words[0].createdAt,
+      status: 'abandoned',
+      questions,
+      index: contextIndex,
+      resolved: [],
+      hintedQuestionIds: [],
+      planned: questions.length,
+    };
+    const oldAnswer = (session: Session, q: Question, i: number) =>
+      attempt(i, {
+        id: `${session.id}-answer-${i}`,
+        sessionId: session.id,
+        questionId: q.id,
+        vocabularyId: q.targets[0].id,
+        exercise: q.exercise,
+        skill: q.skill,
+        variant: q.exercise,
+        prompt: q.prompt,
+        expected: q.expected,
+        answer: q.expected[0],
+        progressionPolicy: 'skills-v1',
+        phase: 'initial',
+      });
+    const learned: Session = { ...start, id: 'passed-official', status: 'completed', index: 75 };
+    const custom: Session = {
+      ...start,
+      id: 'previous-custom',
+      officialExam: undefined,
+      config: { ...config, packActivity: undefined, count: 1, exercises: ['context-meaning'] },
+      questions: [question(0, 'context-meaning')],
+      index: 0,
+      planned: 1,
+    };
+    const interrupted: Session = {
+      ...custom,
+      id: 'previous-preparation',
+      config: {
+        ...config,
+        mode: 'practice',
+        preparation: true,
+        packActivity: 'preparation',
+        feedbackMode: 'immediate',
+      },
+      status: 'active',
+      questions: [
+        question(0, 'context-meaning'),
+        question(1, 'context-meaning'),
+        question(0, 'word-building'),
+      ],
+      planned: 3,
+    };
+    const contextAnswer = oldAnswer(interrupted, interrupted.questions[0], 0);
+    interrupted.feedback = contextAnswer;
+    interrupted.resolved = [words[0].id];
+    const passed = questions.map((q, i) => oldAnswer(learned, q, i));
+    await db.sessions.bulkAdd([start, learned, custom, interrupted]);
+    await db.attempts.bulkAdd([
+      ...questions.slice(0, contextIndex).map((q, i) => oldAnswer(start, q, i)),
+      ...passed,
+      contextAnswer,
+    ]);
+    await db.settings.update('user', {
+      config: { ...defaultConfig, adaptive: false, exercises: ['context-meaning'] },
+    });
+    const learning = packLearningSchema.parse({
+      version: 1,
+      packId,
+      preferences: {},
+      groups: [
+        {
+          id: 'first-group',
+          wordIds: [words[0].id],
+          introduced: { [words[0].id]: { source: 'discovered' } },
+          phase: 'complete',
+          sessionIds: [],
+          nextGroupUnlocked: true,
+        },
+      ],
+    });
+    await db.packLearning.add(learning);
+    await db.studyTime.add({
+      id: '2a204396-5902-47c6-9add-330a75356c5a',
+      day: '2026-01-01',
+      exercise: 'context-meaning',
+      packId,
+      sessionId: learned.id,
+      durationMs: 180_000,
+    });
+    const backup = await createBackup();
+    expect(backup.version).toBe(12);
+    expect(content(checkedSnapshot(backup))).toBe(content(backup));
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    expect(content(await createBackup())).toBe(content(backup));
+    expect(quickPractice((await db.settings.get('user'))!.config).exercises).toEqual([
+      'ja-en-type',
+    ]);
+    expect(currentOfficialExam((await db.sessions.get(learned.id))!)).toBe(false);
+    expect(packExamHistory(packId, words, [learned], new Map([[learned.id, passed]])).learned).toBe(
+      true,
+    );
+    expect(packExamUnlocked(packId, words, [], [start], true, 0)).toBe(true);
+    expect(packPreparation(words, [contextAnswer], examples).entries[0].percent).toBe(0);
+
+    await advance(interrupted.id);
+    const resumedPreparation = (await db.sessions.get(interrupted.id))!;
+    expect(resumedPreparation.questions).toEqual([
+      interrupted.questions[0],
+      interrupted.questions[2],
+    ]);
+    expect(await db.attempts.get(contextAnswer.id)).toEqual(contextAnswer);
+    await finishSession(interrupted.id);
+    const stage = packProgression(
+      packId,
+      words,
+      await db.packLearning.get(packId),
+      [],
+      [],
+      examples,
+    );
+    expect(stage.groupProgress?.percent).toBe(0);
+    expect(stage.nextGroupUnlock?.percent).toBe(100);
+
+    for (const exam of [start, custom]) {
+      await db.sessions.update(exam.id, { status: 'active' });
+      const current = exam.questions[exam.index];
+      const answer = await submitAnswer(exam.id, current.targets[0].id, current.expected[0], {
+        hint: false,
+        durationMs: 1,
+      });
+      expect(answer).toMatchObject({ exercise: 'context-meaning', result: 'correct' });
+      const resumed = (await db.sessions.get(exam.id))!;
+      expect(resumed.questions).toEqual(exam.questions);
+      expect(resumed.config).toEqual(exam.config);
+      expect(resumed.feedback).toBeUndefined();
+      await finishSession(exam.id);
+    }
   });
 
   it.each(['ja-en-choice', 'matching'] as const)(

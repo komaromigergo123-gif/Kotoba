@@ -246,7 +246,7 @@ it('finishes a 76-word introduction normally and keeps the next group behind the
     );
   await credit('ja-en-type', 0, 5);
   await credit('word-building', 0, 1);
-  expect((await stage()).groupProgress?.percent).toBeCloseTo(17, 0);
+  expect((await stage()).groupProgress?.percent).toBeCloseTo((100 * (5 * 14 + 15)) / (10 * 63), 10);
   expect((await stage()).next).toBe('group-practice');
   await startLearning(packId, true);
   expect((await journey()).groups).toHaveLength(1);
@@ -261,9 +261,9 @@ it('finishes a 76-word introduction normally and keeps the next group behind the
     ),
   ).toBe(true);
   await finishSession(preparation.id);
-  await credit('ja-en-type', 5, 9);
+  await credit('ja-en-type', 5, 8);
   await credit('word-building', 1, 4);
-  await credit('mental', 0, 2);
+  await credit('mental', 0, 4);
   expect((await stage()).groupProgress?.percent).toBeCloseTo(40, 10);
   expect((await stage()).nextGroupUnlock?.percent).toBe(100);
   expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);

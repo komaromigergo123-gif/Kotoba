@@ -5,6 +5,7 @@ import {
   defaultConfig,
   defaultSettings,
   independent,
+  type Attempt,
   type Config,
   type Example,
   exampleSchema,
@@ -165,38 +166,27 @@ describe('adaptive objectives and conservative evidence', () => {
     expect(saved.questions.indexOf(followup)).toBe(4);
   });
   it('uses recognition for unfamiliar words and objective-specific independent retrieval for familiar words', () => {
-    const ids = ['introduction', 'ja-en-choice', 'ja-en-type', 'en-ja-type', 'reading'] as const;
+    const ids = ['introduction', 'ja-en-choice', 'ja-en-type', 'word-building', 'reading'] as const;
     const studied = [attempt(1, { phase: 'introduction', result: 'revealed', reveal: true })];
-    expect(adaptiveExercise(words[0], [...ids], defaultConfig, studied)).toBe('ja-en-choice');
-    const known = [attempt(1, { known: true })];
+    const known = [attempt(1, { phase: 'introduction', result: 'studied', known: true })];
+    const draws = (history: Attempt[], objective: Config['objective']) =>
+      Array.from({ length: 128 }, (_, seed) =>
+        adaptiveExercise(
+          words[0],
+          [...ids],
+          { ...defaultConfig, objective },
+          history,
+          seeded(seed),
+        ),
+      );
+    const unfamiliar = draws(studied, 'balanced');
+    const familiar = draws(known, 'balanced');
+    expect(unfamiliar.filter((id) => id === 'ja-en-choice').length).toBeGreaterThan(64);
+    expect(familiar.filter((id) => id === 'ja-en-choice').length).toBeLessThan(20);
     expect(
-      adaptiveExercise(
-        words[0],
-        [...ids],
-        { ...defaultConfig, objective: 'production' },
-        known,
-        () => 0.2,
-      ),
-    ).toBe('en-ja-type');
-    expect(
-      adaptiveExercise(
-        words[0],
-        [...ids],
-        { ...defaultConfig, objective: 'comprehension' },
-        known,
-        () => 0.2,
-      ),
-    ).toBe('ja-en-type');
-    // A single meaning success does not force an arbitrary reading progression.
-    expect(
-      adaptiveExercise(
-        words[0],
-        [...ids],
-        { ...defaultConfig, objective: 'comprehension' },
-        [attempt(1)],
-        () => 0.2,
-      ),
-    ).toBe('ja-en-type');
+      draws(known, 'production').filter((id) => id === 'word-building').length,
+    ).toBeGreaterThan(64);
+    expect(draws(known, 'comprehension')).not.toContain('word-building');
   });
   it('inserts a bounded delayed corrective retry and prevents duplicate retry submission', async () => {
     const s = await startSession({ ...manual, count: 8, maxRetries: 1, retryGap: 3 });

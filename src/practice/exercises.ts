@@ -23,16 +23,19 @@ export const replacementExercise = (id: ExerciseId): ExerciseId =>
   id === 'en-ja-type' ? 'word-building' : id;
 
 export function currentExercises(config: Config): Config {
+  const exercises = [...new Set(config.exercises.map(replacementExercise))].filter(
+    (id) => id !== 'context-meaning',
+  );
   return {
     ...config,
-    exercises: [...new Set(config.exercises.map(replacementExercise))],
+    exercises: exercises.length || !config.exercises.length ? exercises : ['ja-en-type'],
+    weakSkill: config.weakSkill === 'understanding' ? 'meaning' : config.weakSkill,
     preferredExercises:
       config.preferredExercises &&
       Object.fromEntries(
-        Object.entries(config.preferredExercises).map(([id, exercise]) => [
-          id,
-          replacementExercise(exercise),
-        ]),
+        Object.entries(config.preferredExercises)
+          .filter(([, exercise]) => exercise !== 'context-meaning')
+          .map(([id, exercise]) => [id, replacementExercise(exercise)]),
       ),
   };
 }
@@ -319,7 +322,9 @@ function create(
         id: uid(),
         exercise: id,
         skill: id === 'mental' ? mentalDirection : skill,
-        recallDirection: id === 'mental' ? mentalDirection : undefined,
+        // The default now combines meaning and reading. Keep explicit directions in old snapshots.
+        recallDirection:
+          id === 'mental' && mentalDirection !== 'meaning' ? mentalDirection : undefined,
         targets: structuredClone(targets),
         choices,
         prompt,
@@ -381,7 +386,7 @@ export const exercises: Exercise[] = [
     'word-building',
   ),
   create('reading', 'Kanji reading', 'Type the kana reading.', 'reading', '読', 'typing'),
-  create('mental', 'Mental recall', 'Recall, reveal, then rate.', 'meaning', '想', 'mental'),
+  create('mental', 'Mental recall', 'Recall the meaning and reading.', 'meaning', '想', 'mental'),
   create(
     'introduction',
     'Vocabulary introduction',
@@ -391,11 +396,13 @@ export const exercises: Exercise[] = [
     'introduction',
   ),
 ];
-for (const [id, name, skill] of [
-  ['context-meaning', 'Meaning in context', 'understanding'],
-  ['sentence-completion', 'Sentence completion', 'contextual'],
-  ['sentence-choice', 'Scaffolded completion', 'recognition'],
-] as const) {
+const contextualExercises = (
+  [
+    ['context-meaning', 'Meaning in context', 'understanding'],
+    ['sentence-completion', 'Sentence completion', 'contextual'],
+    ['sentence-choice', 'Scaffolded completion', 'recognition'],
+  ] as const
+).map(([id, name, skill]): Exercise => {
   const eligibleExamples = (w: Word, examples: Example[]) =>
     examples.filter(
       (e) =>
@@ -407,7 +414,7 @@ for (const [id, name, skill] of [
             e.segments.some((s) => s.blank && s.acceptedAnswers.length) &&
             (id !== 'sentence-choice' || !!e.distractors?.length)),
     );
-  exercises.push({
+  return {
     id,
     name,
     skill,
@@ -484,8 +491,10 @@ for (const [id, name, skill] of [
               ? english(e) === english(answer)
               : japanese(e, q.acceptKana) === japanese(answer, q.acceptKana),
           ),
-  });
-}
+  };
+});
+exercises.push(...contextualExercises.filter(({ id }) => id !== 'context-meaning'));
+
 const legacyTyping = create(
   'en-ja-type',
   'Japanese recall (typing)',
@@ -495,5 +504,5 @@ const legacyTyping = create(
   'typing',
 );
 export const registry = Object.fromEntries(
-  [...exercises, legacyTyping].map((e) => [e.id, e]),
+  [...exercises, legacyTyping, contextualExercises[0]].map((e) => [e.id, e]),
 ) as Record<ExerciseId, Exercise>;

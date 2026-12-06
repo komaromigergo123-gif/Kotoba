@@ -83,7 +83,7 @@ export function SentenceForm({
   const target = words.find((w) => w.id === targetId);
   const preview =
     draft && target
-      ? (['context-meaning', 'sentence-completion', 'sentence-choice'] as const)
+      ? (['sentence-completion', 'sentence-choice'] as const)
           .filter((id) => registry[id].eligible(target, words, [draft]))
           .map((id) => registry[id].generate(target, words, seeded(1), defaultConfig, 1, [draft]))
       : [];
@@ -236,12 +236,8 @@ export function SentenceForm({
                 }
               />
             </Field>
-            <Field label="Context meanings · one per line">
-              <textarea
-                name="meanings"
-                required={!meaningId}
-                defaultValue={example?.contextMeanings?.join('\n')}
-              />
+            <Field label="Context meanings (optional) · one per line">
+              <textarea name="meanings" defaultValue={example?.contextMeanings?.join('\n')} />
             </Field>
             <Field label="Accepted blank answers · include contextual kana, one per line">
               <textarea
@@ -305,8 +301,7 @@ export function SentenceForm({
             <div key={q.exercise}>
               <strong>{registry[q.exercise].name}</strong>
               <p lang="ja">{q.prompt}</p>
-              {q.exercise !== 'context-meaning' && <p>{draft?.translation}</p>}
-              {q.exercise === 'context-meaning' && <p>Target expression: {draft?.targetSurface}</p>}
+              <p>{draft?.translation}</p>
               <p>Accepted: {q.expected.join(' / ')}</p>
               {!!q.choices.length && <p>Choices: {q.choices.map((c) => c.label).join(' / ')}</p>}
             </div>

@@ -366,14 +366,7 @@ export function generateQuestions(
       throw new Error(
         'This vocabulary selection needs an even question count or another exercise to avoid a one-pair matching round.',
       );
-    if (
-      config.preparation &&
-      questions.length >= 2 &&
-      questions.at(-1)?.exercise === questions.at(-2)?.exercise
-    ) {
-      const alternatives = ids.filter((id) => id !== questions.at(-1)?.exercise);
-      if (alternatives.length) ids = alternatives;
-    }
+    const recent = questions.slice(-3).map((question) => question.exercise);
     const preferred = config.preferredExercises?.[w.id];
     const fallback = preferred === 'sentence-completion' ? 'word-building' : 'ja-en-type';
     let id = preferred
@@ -383,14 +376,14 @@ export function generateQuestions(
           ? fallback
           : ids[0]
       : adaptive
-        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [], rng)
+        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [], rng, recent)
         : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
       const alternatives = ids.filter(
         (candidate) => candidate !== id && candidate !== 'introduction',
       );
       if (alternatives.length)
-        id = adaptiveExercise(w, alternatives, config, groups.get(w.id) ?? [], rng);
+        id = adaptiveExercise(w, alternatives, config, groups.get(w.id) ?? [], rng, recent);
     }
     let questionConfig =
       id === 'mental' && config.preferredRecallDirections?.[w.id]
@@ -398,6 +391,7 @@ export function generateQuestions(
         : config;
     if (
       adaptive &&
+      !config.preparation &&
       ['ja-en-type', 'word-building', 'reading'].includes(id) &&
       (config.retrieval === 'mental' || (config.retrieval === 'mixed' && rng() < 0.5))
     ) {
@@ -411,12 +405,13 @@ export function generateQuestions(
     const last = questions.at(-1);
     if (
       adaptive &&
+      !config.preparation &&
       id === 'mental' &&
       config.retrieval !== 'mental' &&
       config.weakSkill !== 'production' &&
       last?.exercise === 'mental' &&
       last.targets[0].id === w.id &&
-      last.recallDirection === questionConfig.mentalDirection
+      (last.recallDirection ?? 'meaning') === (questionConfig.mentalDirection ?? 'meaning')
     )
       id =
         questionConfig.mentalDirection === 'production'
@@ -882,8 +877,13 @@ export async function submitAnswer(
       exercise: q.exercise,
       progressionPolicy: 'skills-v1',
       preparationSupport: q.matchingSupportIds?.includes(targetId) || undefined,
-      variant: q.recallDirection ? `mental-${q.recallDirection}` : q.exercise,
-      recallDirection: q.recallDirection,
+      variant:
+        q.exercise === 'mental'
+          ? q.recallDirection
+            ? `mental-${q.recallDirection}`
+            : 'mental-meaning-reading'
+          : q.exercise,
+      recallDirection: q.exercise === 'mental' ? (q.recallDirection ?? 'meaning') : undefined,
       skill: q.skill,
       prompt: q.exercise === 'matching' ? target.japanese : q.prompt,
       expected: q.exercise === 'matching' ? target.meanings : q.expected,
@@ -994,6 +994,7 @@ export async function submitAnswer(
       q.exercise !== 'matching' &&
       q.exercise !== 'introduction' &&
       q.exercise !== 'en-ja-type' &&
+      q.exercise !== 'context-meaning' &&
       difficulty(attempt) &&
       (s.config.maxRetries ?? 0) > 0
     ) {
@@ -1005,7 +1006,7 @@ export async function submitAnswer(
       // Do not pad a short session with fabricated questions or immediate retries.
       if (priorRetries < (s.config.maxRetries ?? 0) && position < questions.length) {
         let retry = structuredClone(q);
-        if (['context-meaning', 'sentence-completion', 'sentence-choice'].includes(q.exercise)) {
+        if (q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') {
           const config = {
             ...s.config,
             contextualVariant: q.contextualVariant ?? s.config.contextualVariant,
@@ -1015,9 +1016,7 @@ export async function submitAnswer(
           ).filter(
             (e) =>
               e.id !== q.example?.id &&
-              (q.exercise === 'context-meaning' ||
-                config.contextualVariant !== 'japanese-only' ||
-                e.japaneseOnly) &&
+              (config.contextualVariant !== 'japanese-only' || e.japaneseOnly) &&
               registry[q.exercise].eligible(target, [target], [e]),
           );
           if (alternatives.length)
@@ -1170,6 +1169,7 @@ async function advanceSaved(s: Session) {
       !s.config.guidedCheck &&
       next.exercise !== 'word-building' &&
       next.exercise !== 'en-ja-type' &&
+      next.exercise !== 'context-meaning' &&
       (!s.config.mode || s.config.mode === 'practice') &&
       (next.phase === 'initial' || next.phase === 'introduction' || next.phase === 'followup') &&
       next.targets.length === 1
@@ -1190,13 +1190,17 @@ async function advanceSaved(s: Session) {
           (id) =>
             id !== 'matching' &&
             id !== 'introduction' &&
-            (!['sentence-completion', 'sentence-choice'].includes(id) ||
-              s.config.contextualVariant !== 'japanese-only' ||
-              examples.some((e) => e.japaneseOnly && registry[id].eligible(target, pool, [e]))) &&
-            registry[id].eligible(target, pool, examples),
+            exerciseEligible(id, target, pool, adaptiveConfig, examples),
         );
         let chosen = ids.length
-          ? adaptiveExercise(target, ids, adaptiveConfig, history, seeded(s.seed + s.index + 1))
+          ? adaptiveExercise(
+              target,
+              ids,
+              adaptiveConfig,
+              history,
+              seeded(s.seed + s.index + 1),
+              questions.slice(Math.max(0, s.index - 2), s.index + 1).map((q) => q.exercise),
+            )
           : undefined;
         let nextConfig = adaptiveConfig;
         if (
@@ -1219,7 +1223,8 @@ async function advanceSaved(s: Session) {
         if (
           chosen &&
           (chosen !== next.exercise ||
-            (chosen === 'mental' && nextConfig.mentalDirection !== next.recallDirection))
+            (chosen === 'mental' &&
+              (nextConfig.mentalDirection ?? 'meaning') !== (next.recallDirection ?? 'meaning')))
         ) {
           const words =
             chosen === 'word-building'
@@ -1353,7 +1358,11 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
   const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
   for (const a of missed) {
     preferredExercises[a.vocabularyId] =
-      a.exercise === 'matching' ? 'ja-en-choice' : replacementExercise(a.exercise);
+      a.exercise === 'matching'
+        ? 'ja-en-choice'
+        : a.exercise === 'context-meaning'
+          ? 'ja-en-type'
+          : replacementExercise(a.exercise);
     if (a.exercise === 'mental')
       preferredRecallDirections[a.vocabularyId] = a.recallDirection ?? 'meaning';
   }
