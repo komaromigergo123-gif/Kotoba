@@ -6,13 +6,14 @@ Use an isolated checkout with Node.js 22.12+ or 24, npm, the lockfile and instal
 
 ```sh
 npm ci
+npm run check   # strict type check of e2e/ and Prettier formatting
 npm test
 npm run build
 npm run test:e2e -- --list
 npm run test:e2e
 ```
 
-On Windows use npm.cmd. The browser suite serves the built dist directory. In a Chromium-only environment set `KOTOBA_TEST_CHROMIUM` to the installed executable (for example `/usr/bin/chromium`). Keep Playwright traces, screenshots, profiles and generated downloads in ignored test output. Record browser version, viewport, touch emulation and build configuration.
+On Windows use npm.cmd. The browser suite serves the built dist directory. In a Chromium-only environment set `KOTOBA_TEST_CHROMIUM` to the installed executable (for example `/usr/bin/chromium`); the Playwright config, `scripts/inspect-browser.mjs` and the PWA upgrade script honor it. Use `--workers=3` to shorten a full local run and rerun any timing failure serially before treating it as a defect. Shared browser helpers (`addStarter`, `customPractice`, `readTable`, `mockAudio`) live in `e2e/fixtures.ts`; reuse them rather than copying setup code into specs. Keep Playwright traces, screenshots, profiles and generated downloads in ignored test output. Record browser version, viewport, touch emulation and build configuration.
 
 For the mocked two-device and account journeys, build and run with these **synthetic public** values, in the same shell. The test contexts intercept the service requests. Run local-only build and offline/recovery checks separately. Automated audio must be muted and mocked, including persistent browser contexts.
 
@@ -40,7 +41,14 @@ For focused work use `npm test -- src/progression/policy.test.ts` or `npm run te
 
 Historical PWA tests use `scripts/prepare-pwa-upgrade.mjs` to build Git revisions in ignored directories and `scripts/test-pwa-upgrade.mjs` to serve an isolated Pages-style origin on port 4174. They need a full Git history, compatible browser and synthetic public configuration. Preserve previous-release fixtures and keep installed profiles separate from normal browser storage. Record the actual source and destination version for a standalone upgrade run.
 
-## Permanent release requirements
+## Permanent regression and release requirements
+
+These apply to every ordinary update, not only stabilization.
+
+- Keep the whole browser suite runnable. When the interface changes, update every affected spec in the same change; a stale spec is a defect. `npm run check` type-checks specs so renamed APIs fail fast.
+- A known, owner-recorded defect may be pinned with `it.fails`/`test.fail` naming its STABILIZATION.md ID. Remove the marker in the change that fixes it. Never use skips or expected failures to hide unexplained failures.
+- Every corrected defect gains a regression test at the level where it occurred (policy unit test, engine/database test or browser journey).
+- UI changes are checked application-wide: run `node scripts/inspect-browser.mjs` against the build and compare the affected screenshots and `inventory.json` metrics (overflow, text under 12px, touch targets under 44px, unnamed buttons) with the previous run.
 
 Start with affected unit and browser tests. Before an ordinary release run the maintained unit suite, production build and applicable integrated journeys. Run the full browser suite for stabilization, cross-application changes or shared behavior whose impact cannot be bounded. Verify affected roles and all usages of shared controls on desktop and phone with both themes. Recheck transfers, old data, interrupted sessions, sync conflicts, writer barriers and PWA upgrades when the underlying contracts change. Do not weaken assertions, hide failures, discard useful historical tests or change application behavior merely to obtain a pass.
 
