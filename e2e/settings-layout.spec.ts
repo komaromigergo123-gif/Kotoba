@@ -1,4 +1,12 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, addStarter, readTable, type Page } from './fixtures';
+
+/** Applies a settings change and waits until it is stored before the caller reloads. */
+async function persist(page: Page, change: () => Promise<unknown>, table = 'settings') {
+  const stored = async () => JSON.stringify(await readTable(page, table));
+  const before = await stored();
+  await change();
+  await expect.poll(stored).not.toBe(before);
+}
 
 const sections = [
   'Appearance',
@@ -22,8 +30,7 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   test.setTimeout(120000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await addStarter(page);
   await page.goto('/settings');
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
   for (const width of [1280, 1920, 2560, 390]) {
@@ -40,10 +47,10 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       await contained(page);
       if (name === 'Appearance') {
         await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
-        await expect(page.getByText('Kotoba v0.9.2')).toHaveCount(0);
+        await expect(page.getByText(/^Kotoba v\d+\.\d+\.\d+$/)).toHaveCount(0);
       }
       if (name === 'Application') {
-        await expect(page.getByText('Kotoba v0.9.2')).toBeVisible();
+        await expect(page.getByText(/^Kotoba v\d+\.\d+\.\d+$/)).toBeVisible();
         await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Apply available update' })).toHaveCount(0);
         await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
@@ -62,21 +69,31 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
     }
   }
   await nav.getByRole('button', { name: 'Appearance', exact: true }).click();
-  await page.getByLabel('Theme', { exact: true }).selectOption('light');
+  await persist(page, () => page.getByLabel('Theme', { exact: true }).selectOption('light'));
   await page.reload();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light');
   await nav.getByRole('button', { name: 'Learning', exact: true }).click();
-  await page.getByLabel('Session length', { exact: true }).fill('13');
-  await page.getByLabel('Practice objective', { exact: true }).selectOption('production');
-  await page.getByLabel('Words per group', { exact: true }).selectOption('15');
-  await page.getByLabel('Reading display', { exact: true }).selectOption('hidden');
+  await persist(page, () => page.getByLabel('Session length', { exact: true }).fill('13'));
+  await persist(page, () =>
+    page.getByLabel('Practice objective', { exact: true }).selectOption('production'),
+  );
+  await persist(
+    page,
+    () => page.getByLabel('Words per group', { exact: true }).selectOption('15'),
+    'packLearning',
+  );
+  await persist(page, () =>
+    page.getByLabel('Reading display', { exact: true }).selectOption('hidden'),
+  );
   await page.reload();
   await expect(page.getByLabel('Session length', { exact: true })).toHaveValue('13');
   await expect(page.getByLabel('Words per group', { exact: true })).toHaveValue('15');
   await expect(page.getByLabel('Practice objective', { exact: true })).toHaveValue('production');
   await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
   await nav.getByRole('button', { name: 'Audio', exact: true }).click();
-  await page.getByLabel('Neural Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural');
+  await persist(page, () =>
+    page.getByLabel('Neural Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
+  );
   await page.reload();
   await expect(page.getByLabel('Neural Japanese voice', { exact: true })).toHaveValue(
     'ja-JP-KeitaNeural',
@@ -98,25 +115,28 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
 test('pack preparation and evidence dialogs replace disclosures without changing learning', async ({
   page,
 }, info) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  await addStarter(page);
   await page.goto('/packs/folders');
-  await page.locator('.pack-card').first().getByRole('button', { name: /More actions for/ }).click();
+  await page
+    .locator('.pack-card')
+    .first()
+    .getByRole('button', { name: /More actions for/ })
+    .click();
   await page.getByRole('button', { name: 'Word preparation', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText('水 · 0%');
+  await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText(
+    /水\s*water\s*0%/,
+  );
   await contained(page);
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
-  await expect(page.locator('.group-overview')).toBeVisible();
-  await expect(page.locator('.group-overview li')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
+  // Group vocabulary renders only inside its dialog.
+  await expect(page.locator('main li')).toHaveCount(0);
   await page.getByRole('button', { name: 'View words', exact: true }).click();
   await expect(page.getByRole('dialog').locator('li')).toHaveCount(10);
   await page.screenshot({ path: info.outputPath('group-words-dialog.png') });
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-  await page.goto('/statistics');
-  await page.getByRole('button', { name: 'Other evidence', exact: true }).first().click();
-  await expect(page.getByRole('dialog')).toContainText('Assisted checked');
-  await contained(page);
+  // The Statistics "Other evidence" dialog was removed in v0.12.0; see A22 in STABILIZATION.md.
 });

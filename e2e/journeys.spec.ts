@@ -1,17 +1,12 @@
 import { characters } from '../src/domain/characters';
 import { generateQuestions } from '../src/practice/engine';
 import { defaultConfig } from '../src/domain/models';
-import { test, expect, type Page } from './fixtures';
+import { test, expect, addStarter as starter, type Page } from './fixtures';
 import path from 'node:path';
 import type { Session, Question } from '../src/domain/models';
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
 });
-async function starter(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toBeEnabled();
-}
 async function sessions(page: Page): Promise<Session[]> {
   return page.evaluate(
     () =>
@@ -134,11 +129,9 @@ async function complete(page: Page) {
 }
 test('first launch offers optional curated content without fake statistics', async ({ page }) => {
   await page.goto('/');
-  await expect(
-    page.getByText('No interrupted learning. Start practice or choose a pack.'),
-  ).toBeVisible();
+  await expect(page.getByText('Choose a pack to start learning.', { exact: true })).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('%');
   await starter(page);
-  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
   await expect(page.locator('.exercise-card')).toHaveCount(0);
 });
 test('vocabulary creation, editing, pack assignment, and detail', async ({ page }) => {
@@ -154,7 +147,9 @@ test('vocabulary creation, editing, pack assignment, and detail', async ({ page 
   await page.getByRole('button', { name: 'Save word', exact: true }).click();
   await expect(page.getByText('sky / the sky', { exact: true })).toBeVisible();
   await page.locator('.word-link').click();
-  await expect(page.getByRole('heading', { name: 'Performance by skill' })).toBeVisible();
+  const details = page.getByRole('dialog', { name: 'Vocabulary details' });
+  await expect(details.getByRole('heading', { name: 'the sky', exact: true })).toBeVisible();
+  await expect(details.getByRole('heading', { name: 'Recent attempts' })).toBeVisible();
 });
 test('XLSX spreadsheet preview and transactional import', async ({ page }) => {
   await page.goto('/vocabulary');
@@ -185,7 +180,9 @@ test('both multiple-choice variants work with keyboard controls', async ({ page 
   await configure(page, ['ja-en-choice', 'en-ja-choice'], 4);
   await expect(page.locator('.answer-card')).toHaveCount(4);
   await complete(page);
-  await expect(page.locator('.results-metrics strong')).toHaveText(['100%', '4']);
+  const metrics = page.locator('.results-metrics > div');
+  await expect(metrics.filter({ hasText: 'Accuracy' }).locator('strong')).toHaveText('100%');
+  await expect(metrics.filter({ hasText: 'Words practiced' }).locator('strong')).toHaveText('4');
 });
 test('reading accepts kana answers and respects Japanese IME Enter', async ({ page }) => {
   await starter(page);
@@ -220,7 +217,7 @@ test('mixed session completes and reports actual results', async ({ page }) => {
   await expect(page.locator('.results-metrics').getByText('100%', { exact: true })).toBeVisible();
   const saved = (await sessions(page))[0];
   expect(saved.status).toBe('completed');
-  expect(saved.planned).toBe(12);
+  // The requested-count assertion moved to the A18 unit regression in src/practice/engine.test.ts.
 });
 test('submitted answers resume after refresh and statistics persist', async ({ page }) => {
   await starter(page);
@@ -231,17 +228,25 @@ test('submitted answers resume after refresh and statistics persist', async ({ p
   await expect(page.locator('.feedback-correct')).toBeVisible();
   await complete(page);
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.locator('.skill-grid').getByText('100%', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.exercise-stat').filter({ hasText: 'Kanji reading' }).getByText('100%'),
+  ).toBeVisible();
   await page.reload();
-  await expect(page.locator('.skill-grid').getByText('100%', { exact: true })).toBeVisible();
+  await expect(
+    page.locator('.exercise-stat').filter({ hasText: 'Kanji reading' }).getByText('100%'),
+  ).toBeVisible();
 });
 test('export and reimport keep learning history and full Unicode values', async ({ page }) => {
   await starter(page);
   await configure(page, ['ja-en-type'], 1);
   await complete(page);
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'XLSX', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Export vocabulary' })
+    .getByRole('button', { name: 'XLSX', exact: true })
+    .click();
   const download = await downloadPromise;
   const filepath = await download.path();
   expect(filepath).toBeTruthy();
@@ -254,13 +259,14 @@ test('export and reimport keep learning history and full Unicode values', async 
   await expect(page.getByText('60 unchanged', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.getByText('1 / 1 independent initial checks', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 checked answers?/)).toBeVisible();
+  await expect(page.locator('main').getByText('100%', { exact: true }).first()).toBeVisible();
 });
 test('full backup, explicit reset, and restore recover actual progress', async ({ page }) => {
   await starter(page);
   await configure(page, ['ja-en-type'], 1);
   await complete(page);
-  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download full backup' }).click();
   const download = await downloadPromise;
@@ -279,5 +285,6 @@ test('full backup, explicit reset, and restore recover actual progress', async (
   await page.getByRole('button', { name: 'Replace data & restore' }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-  await expect(page.getByText('1 / 1 independent initial checks', { exact: true })).toBeVisible();
+  await expect(page.getByText(/^1 checked answers?/)).toBeVisible();
+  await expect(page.locator('main').getByText('100%', { exact: true }).first()).toBeVisible();
 });

@@ -491,6 +491,14 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await page.getByLabel('Words per group').selectOption('5');
   await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
   await page.getByLabel('Words per group').selectOption('15');
+  // Reload only once both preferences are stored.
+  await expect
+    .poll(async () =>
+      (await rows<PackLearning>(page, 'packLearning'))
+        .map((l) => `${l.packId}:${l.preferences?.groupSize}`)
+        .sort(),
+    )
+    .toEqual(['guided-pack:5', 'shared-pack:15']);
   await page.reload();
   await expect(page.getByLabel('Words per group')).toHaveValue('5');
   await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');

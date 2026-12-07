@@ -7,8 +7,14 @@ export default defineConfig({
   expect: { timeout: 10000 },
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    channel: 'chrome',
-    launchOptions: { args: ['--mute-audio'] },
+    ...(process.env.KOTOBA_TEST_CHROMIUM
+      ? {
+          launchOptions: {
+            args: ['--mute-audio'],
+            executablePath: process.env.KOTOBA_TEST_CHROMIUM,
+          },
+        }
+      : { channel: 'chrome', launchOptions: { args: ['--mute-audio'] } }),
     headless: true,
     viewport: { width: 1440, height: 1000 },
     trace: 'retain-on-failure',

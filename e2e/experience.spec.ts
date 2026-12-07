@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, customPractice, examSetup, type Page } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
 async function rows<T>(page: Page, table: string): Promise<T[]> {
@@ -22,17 +22,7 @@ async function rows<T>(page: Page, table: string): Promise<T[]> {
 const current = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
 async function setup(page: Page, exercise: string, count = 1) {
-  await page.goto('/practice');
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  await page.locator('.config-exercise').first().waitFor();
-  for (const label of await page.locator('.config-exercise').all())
-    await label
-      .getByRole('checkbox')
-      .setChecked((await label.locator('h3').textContent()) === exercise);
-  await page.getByLabel('Choose exercises adaptively').uncheck();
-  await page.getByLabel('Question count', { exact: true }).fill(String(count));
-  await page.getByLabel('Maximum corrective retries per word').fill('0');
+  await customPractice(page, [exercise], { count });
 }
 async function start(page: Page) {
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
@@ -43,7 +33,7 @@ async function bodyFocus(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
-  await page.goto('/settings');
+  await page.goto('/settings?section=data');
   await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
@@ -52,13 +42,18 @@ test('readings default to introductions only, reveal per question and save readi
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
+  await page
+    .locator('.activity-card')
+    .filter({ hasText: 'Quick practice' })
+    .getByRole('button', { name: 'Start practice', exact: true })
+    .click();
   let s = await current(page);
   await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await setup(page, 'Meaning recall', 2);
+  await page.goto('/settings?section=learning');
   await expect(page.getByLabel('Reading display', { exact: true })).toHaveValue('introductions');
+  await setup(page, 'Meaning recall', 2);
   await start(page);
   s = await current(page);
   await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveCount(0);
@@ -157,9 +152,9 @@ test('Japanese input handles live typing, pending n, cursor edits, selection, pa
   await bodyFocus(page);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
-  await setup(page, 'Japanese recall');
+  await setup(page, 'Sentence completion');
   await start(page);
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // separate production preference
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // separate completion preference
 });
 
 test('matching evaluates immediately, survives reload and finishes solely by selecting cards', async ({
@@ -201,9 +196,9 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
 test('immediate matching exams mark wrong pairs honestly and continue without confirmations', async ({
   page,
 }) => {
-  await setup(page, 'Matching pairs', 3);
-  await page.getByLabel('Session type', { exact: true }).selectOption('exam');
-  await start(page);
+  await examSetup(page, ['Matching pairs'], { count: 3, feedback: 'immediate' });
+  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
   const q = (await current(page)).questions[0];
   await page.locator('.japanese-card').nth(0).click();
   await page
@@ -254,11 +249,9 @@ test('deferred matching and reading assessment protect answers and do not alter 
   page,
 }) => {
   const before = (await rows<Settings>(page, 'settings'))[0].config;
-  await setup(page, 'Matching pairs', 3);
-  await page.getByLabel('Session type', { exact: true }).selectOption('exam');
-  await page.getByLabel('Feedback timing').selectOption('deferred');
-  await page.getByLabel('Automatic advance after correct answers').selectOption('1000');
-  await start(page);
+  await examSetup(page, ['Matching pairs'], { count: 3, feedback: 'deferred' });
+  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
   const s = await current(page);
   const q = s.questions[0];
   // Deliberately swap two choices. Saving/disabled styles must not disclose correctness.
@@ -279,14 +272,10 @@ test('deferred matching and reading assessment protect answers and do not alter 
   }
   await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
-  await setup(page, 'Kanji reading', 2);
-  await page.getByRole('button', { name: 'Recall assessment preset' }).click();
-  // Explicit reading-only assessment.
-  for (const label of await page.locator('.config-exercise').all())
-    await label
-      .getByRole('checkbox')
-      .setChecked((await label.locator('h3').textContent()) === 'Kanji reading');
-  await start(page);
+  // Explicit reading-only deferred exam.
+  await examSetup(page, ['Kanji reading'], { count: 2, feedback: 'deferred' });
+  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await expect(page.locator('.question-area')).toBeVisible();
   await page.keyboard.press('Alt+Shift+f');
   await expect(page.locator('rt')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
@@ -302,51 +291,49 @@ test('deferred matching and reading assessment protect answers and do not alter 
 test('Japanese-only context needs author approval and explicit Quick Practice saves survive temporary launches', async ({
   page,
 }) => {
-  await setup(page, 'Sentence completion');
-  await page.getByLabel('Sentence completion context').selectOption('japanese-only');
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('author-approved');
-  expect(await current(page)).toBeUndefined();
+  // Japanese-only practice selection is currently unreachable (A19); authoring approval is still checked.
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByText('Advanced contextual exercises', { exact: true }).click();
   await page.getByLabel('Configure authored exercise answers').check();
   await page.getByLabel('Text before target').fill('氷が溶けると');
   await page.getByLabel('Target surface / blank text').fill('水');
   await page.getByLabel('Text after target').fill('になります。');
   await page.getByLabel('English translation').fill('When ice melts, it becomes water.');
-  await page.getByLabel('Context meanings · one per line').fill('water');
-  await page.getByLabel('Accepted blank answers · one per line').fill('水\nみず');
+  await page.getByLabel('Context meanings (optional) · one per line').fill('water');
+  await page
+    .getByLabel('Accepted blank answers · include contextual kana, one per line')
+    .fill('水\nみず');
   await page.getByLabel('Sufficiently disambiguated for Japanese-only completion').check();
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
-  await setup(page, 'Sentence completion');
-  await page.getByLabel('Sentence completion context').selectOption('japanese-only');
-  await start(page);
-  await expect(page.locator('.question-prompt')).toHaveText('氷が溶けると＿＿＿になります。');
-  await expect(page.locator('.context-translation')).toHaveCount(0);
-  await page.getByLabel('Your answer').pressSequentially('mizu');
-  await page.getByLabel('Your answer').press('Enter');
-  await expect(page.locator('.feedback-correct')).toBeVisible();
-  await bodyFocus(page);
-  await page.keyboard.press('Space');
-  expect((await rows<Attempt>(page, 'attempts'))[0]).toMatchObject({
-    contextualVariant: 'japanese-only',
-    hint: false,
-  });
-  await setup(page, 'Meaning recall', 7);
-  await page.getByRole('button', { name: 'Save as Quick Practice preferences' }).click();
-  await expect(page.getByText('Quick Practice preferences saved.', { exact: true })).toBeVisible();
-  await page.goto('/');
+  expect(
+    (await rows<{ japaneseOnly?: boolean; japanese: string }>(page, 'examples')).some(
+      (example) => example.japaneseOnly && example.japanese === '氷が溶けると水になります。',
+    ),
+  ).toBe(true);
+  await page.goto('/practice?activity=preferences');
+  const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  await preferences.getByLabel('Choose exercises adaptively').uncheck();
+  await preferences.locator('.setup-exercises input').first().waitFor();
+  const checked = preferences.locator('.setup-exercises input:checked');
+  while (await checked.count()) await checked.first().uncheck();
+  await preferences.getByLabel('Meaning recall', { exact: true }).check();
+  await preferences.getByLabel('Question count').fill('7');
+  await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await expect(preferences).toHaveCount(0);
   await setup(page, 'Matching pairs', 6);
   await start(page);
   await expect(page.locator('.matching-board')).toBeVisible();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
+  await page
+    .locator('.activity-card')
+    .filter({ hasText: 'Quick practice' })
+    .getByRole('button', { name: 'Start practice', exact: true })
+    .click();
+  await expect(page.locator('.question-area')).toBeVisible();
   const saved = await current(page);
   expect(saved.config.exercises).toEqual(['ja-en-type']);
   expect(saved.config.count).toBe(7);
@@ -370,8 +357,6 @@ test('learner audit covers remaining exercise renderers, normal translations, En
     'Japanese → English',
     'English → Japanese',
     'Meaning recall',
-    'Japanese recall',
-    'Meaning in context',
     'Sentence completion',
     'Scaffolded completion',
   ]) {

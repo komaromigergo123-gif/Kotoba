@@ -392,3 +392,28 @@ describe('session engine', () => {
     expect(await db.attempts.count()).toBe(s.questions.length);
   });
 });
+
+// A18 (STABILIZATION.md): ordinary practice counts five-pair matching filler in the planned total,
+// so "Question count 12" can plan up to 16 targets. Expected to fail until Phase 2 corrects it.
+it.fails('A18: ordinary practice plans exactly the requested scored question count', async () => {
+  const config: Config = {
+    ...defaultConfig,
+    adaptive: false,
+    exercises: [
+      'matching',
+      'ja-en-choice',
+      'en-ja-choice',
+      'ja-en-type',
+      'word-building',
+      'reading',
+    ],
+    count: 12,
+    maxRetries: 0,
+  };
+  for (let i = 0; i < 4; i++) {
+    const session = await startSession(config);
+    expect(scoredCount(session.questions)).toBe(12);
+    expect(session.planned).toBe(12);
+    await db.sessions.clear();
+  }
+});

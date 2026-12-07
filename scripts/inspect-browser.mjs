@@ -23,6 +23,9 @@ const sections = ['appearance', 'learning', 'audio', 'keyboard', 'data', 'accoun
 const report = [];
 
 async function audit(page, device, theme, name) {
+  // Lazy routes render a Suspense placeholder before their heading.
+  await page.getByText('Opening page…').waitFor({ state: 'detached' });
+  await page.locator('main h1, main h2').first().waitFor();
   await page.waitForTimeout(250);
   const file = `${out}/${device}-${theme}-${name}.png`;
   await page.screenshot({ path: file, fullPage: true });
@@ -90,6 +93,20 @@ for (const [device, options] of Object.entries(devices)) {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('dialog', (dialog) => dialog.dismiss());
+  try {
+    await inventory(page, device);
+  } catch (error) {
+    await page.screenshot({ path: `${out}/${device}-failure.png`, fullPage: true });
+    throw error;
+  }
+  report.push({ device, consoleErrors: errors });
+  await context.close();
+}
+await browser.close();
+await writeFile(`${out}/inventory.json`, JSON.stringify(report, null, 2));
+console.log(`Wrote ${report.length} entries to ${out}/inventory.json`);
+
+async function inventory(page, device) {
   await page.goto(origin);
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await audit(page, device, 'dark', 'home-empty');
@@ -99,38 +116,27 @@ for (const [device, options] of Object.entries(devices)) {
     await page.goto(`${origin}/settings`);
     await page.getByLabel('Theme', { exact: true }).selectOption(theme);
     await page.locator(`html[data-theme=${theme}]`).waitFor({ state: 'attached' });
-    for (const route of ['', 'practice', 'vocabulary', 'packs', 'statistics']) {
+    for (const route of ['', 'practice', 'vocabulary', 'packs', 'packs/folders', 'statistics']) {
       await page.goto(`${origin}/${route}`);
-      await page.locator('h1').first().waitFor();
-      await audit(page, device, theme, route || 'home');
+      await audit(page, device, theme, route.replace('/', '-') || 'home');
     }
     for (const section of sections) {
       await page.goto(`${origin}/settings?section=${section}`);
-      await page.locator('h1').first().waitFor();
       await audit(page, device, theme, `settings-${section}`);
     }
-    await page.goto(`${origin}/packs`);
-    const overview = page.getByRole('link', { name: /Overview/ }).first();
-    if (await overview.count()) {
-      await overview.click();
-      await page.locator('h1').first().waitFor();
-      await audit(page, device, theme, 'pack-overview');
-    }
-    await page.goto(origin);
-    await page.locator('.continue-card .btn-primary, main .btn-primary').first().click();
-    await page.locator('main').waitFor();
+    await page.goto(`${origin}/packs/folders`);
+    await page.locator('.pack-card').first().waitFor();
+    await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
+    await audit(page, device, theme, 'pack-overview');
+    await page.goto(`${origin}/packs/folders`);
+    // The primary pack action is labelled by learning stage (start, continue, resume…).
+    await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+    await page.locator('.practice-active, .question-area').first().waitFor();
     await audit(page, device, theme, 'guided-activity');
-    const reveal = page.getByRole('button', { name: /Reveal|Show/ }).first();
-    if (await reveal.count()) {
-      await reveal.click();
-      await audit(page, device, theme, 'guided-revealed');
+    const advance = page.getByRole('button', { name: /^Continue|Start practice/ }).first();
+    if (await advance.count()) {
+      await advance.click();
+      await audit(page, device, theme, 'guided-next');
     }
-    const exit = page.getByRole('button', { name: /Save & exit/ }).first();
-    if (await exit.count()) await exit.click();
   }
-  report.push({ device, consoleErrors: errors });
-  await context.close();
 }
-await browser.close();
-await writeFile(`${out}/inventory.json`, JSON.stringify(report, null, 2));
-console.log(`Wrote ${report.length} entries to ${out}/inventory.json`);

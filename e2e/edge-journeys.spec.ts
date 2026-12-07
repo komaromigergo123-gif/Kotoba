@@ -1,18 +1,6 @@
-import { test, expect, type Page } from './fixtures';
-async function starter(page: Page) {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
-}
+import { test, expect, addStarter as starter, customPractice, type Page } from './fixtures';
 async function typing(page: Page, count = 1) {
-  await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  for (const label of await page.locator('.config-exercise').all()) {
-    const name = await label.locator('h3').textContent();
-    await label.getByRole('checkbox').setChecked(name === 'Meaning recall');
-  }
-  await page.getByLabel('Question count').fill(String(count));
+  await customPractice(page, ['Meaning recall'], { count });
 }
 test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
 test('legacy hint usage survives upgrade without hint UI and manual acceptance remains assisted', async ({
@@ -69,21 +57,22 @@ test('legacy hint usage survives upgrade without hint UI and manual acceptance r
   await page.getByRole('button', { name: 'Accept manually', exact: true }).click();
   await expect(page.getByText('Accepted manually with assistance', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
-  await expect(page.getByText('Accepted manually', { exact: true })).toBeVisible();
+  const accuracy = page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' });
+  await expect(accuracy.locator('strong')).toHaveText('Not assessed');
 });
 test('unlimited practice can be finished voluntarily and navigation preserves interrupted progress', async ({
   page,
 }) => {
   await starter(page);
-  await typing(page);
-  await page.getByLabel('Unlimited · finish whenever you like').check();
+  await customPractice(page, ['Meaning recall'], { unlimited: true });
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
-  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
+  await expect(
+    page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' }).locator('strong'),
+  ).toHaveText('Not assessed');
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();

@@ -21,7 +21,7 @@ async function deterministicTime(context: BrowserContext) {
       get: () => (visible ? 'visible' : 'hidden'),
     });
     document.hasFocus = () => focused;
-    (window as ClockWindow).studyClock = {
+    (window as unknown as ClockWindow).studyClock = {
       advance(ms, event) {
         elapsed += ms;
         if (event === 'hidden' || event === 'visible') {
@@ -39,10 +39,13 @@ async function deterministicTime(context: BrowserContext) {
 }
 
 async function tick(page: Page, ms: number, event?: string) {
-  await page.evaluate(({ ms, event }) => (window as ClockWindow).studyClock.advance(ms, event), {
-    ms,
-    event,
-  });
+  await page.evaluate(
+    ({ ms, event }) => (window as unknown as ClockWindow).studyClock.advance(ms, event),
+    {
+      ms,
+      event,
+    },
+  );
 }
 
 async function clockHeld(page: Page) {
@@ -189,7 +192,7 @@ function finishedExam(id: string, packId: string, words: Word[], complete: boole
   const startedAt = '2026-01-03T12:00:00.000Z';
   const config = { ...defaultConfig, mode: 'exam' as const, count: words.length };
   const questions = words.map((word, i) =>
-    registry['ja-en-type'].generate(word, words, seeded(i), config),
+    registry['ja-en-type'].generate(word, words, seeded(i), config, words.length),
   );
   const session: Session = {
     id,

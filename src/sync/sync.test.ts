@@ -178,57 +178,60 @@ it('syncs deletions, keeps binding through backup restore, and excludes device p
   expect(snapshotDelta(remote.snapshot!, portable(local)).tables).toEqual({});
   expect(content(local)).toBe(content(remote.snapshot!));
 });
-it.skipIf(!process.env.KOTOBA_BENCHMARK)('measures a labeled synthetic 5,000-word / 50,000-attempt payload and delta size', async () => {
-  const base = await createBackup(),
-    word = starterWords()[0];
-  base.words = Array.from({ length: 5000 }, (_, i) => ({ ...word, id: `synthetic-${i}` }));
-  await db.words.put(word);
-  const template = await startSession({ ...defaultConfig, exercises: ['ja-en-type'], count: 1 });
-  base.sessions = Array.from({ length: 500 }, (_, i) => ({
-    ...template,
-    id: `synthetic-session-${i}`,
-    status: 'completed' as const,
-    index: 99,
-    planned: 100,
-    questions: Array.from({ length: 100 }, (_, j) => {
-      const word = base.words[(i * 100 + j) % 5000];
-      return {
-        ...template.questions[0],
-        id: `synthetic-question-${i * 100 + j}`,
-        targets: [structuredClone(word)],
-        prompt: word.japanese,
-        expected: [...word.meanings],
-      };
-    }),
-  }));
-  base.attempts = base.sessions.flatMap((s) =>
-    s.questions.map((q, i) =>
-      attempt(Number(s.id.split('-').at(-1)) * 100 + i, {
-        sessionId: s.id,
-        questionId: q.id,
-        vocabularyId: q.targets[0].id,
-        prompt: q.prompt,
-        expected: q.expected,
-        answer: q.expected[0],
+it.skipIf(!process.env.KOTOBA_BENCHMARK)(
+  'measures a labeled synthetic 5,000-word / 50,000-attempt payload and delta size',
+  async () => {
+    const base = await createBackup(),
+      word = starterWords()[0];
+    base.words = Array.from({ length: 5000 }, (_, i) => ({ ...word, id: `synthetic-${i}` }));
+    await db.words.put(word);
+    const template = await startSession({ ...defaultConfig, exercises: ['ja-en-type'], count: 1 });
+    base.sessions = Array.from({ length: 500 }, (_, i) => ({
+      ...template,
+      id: `synthetic-session-${i}`,
+      status: 'completed' as const,
+      index: 99,
+      planned: 100,
+      questions: Array.from({ length: 100 }, (_, j) => {
+        const word = base.words[(i * 100 + j) % 5000];
+        return {
+          ...template.questions[0],
+          id: `synthetic-question-${i * 100 + j}`,
+          targets: [structuredClone(word)],
+          prompt: word.japanese,
+          expected: [...word.meanings],
+        };
       }),
-    ),
-  );
-  const bytes = new TextEncoder().encode(JSON.stringify(base)).length;
-  mkdirSync('artifacts', { recursive: true });
-  writeFileSync(
-    'artifacts/sync-payload-size.json',
-    JSON.stringify({
-      fixture:
-        'Synthetic, memory only; 5,000 words / 50,000 attempts / 500 completed 100-question sessions',
-      bytes,
-      cap: MAX_SYNC_BYTES,
-    }),
-  );
-  expect(bytes).toBeLessThan(MAX_SYNC_BYTES);
-  const after = structuredClone(base);
-  after.words[0].notes = 'changed';
-  expect(JSON.stringify(snapshotDelta(base, after)).length).toBeLessThan(5000);
-});
+    }));
+    base.attempts = base.sessions.flatMap((s) =>
+      s.questions.map((q, i) =>
+        attempt(Number(s.id.split('-').at(-1)) * 100 + i, {
+          sessionId: s.id,
+          questionId: q.id,
+          vocabularyId: q.targets[0].id,
+          prompt: q.prompt,
+          expected: q.expected,
+          answer: q.expected[0],
+        }),
+      ),
+    );
+    const bytes = new TextEncoder().encode(JSON.stringify(base)).length;
+    mkdirSync('artifacts', { recursive: true });
+    writeFileSync(
+      'artifacts/sync-payload-size.json',
+      JSON.stringify({
+        fixture:
+          'Synthetic, memory only; 5,000 words / 50,000 attempts / 500 completed 100-question sessions',
+        bytes,
+        cap: MAX_SYNC_BYTES,
+      }),
+    );
+    expect(bytes).toBeLessThan(MAX_SYNC_BYTES);
+    const after = structuredClone(base);
+    after.words[0].notes = 'changed';
+    expect(JSON.stringify(snapshotDelta(base, after)).length).toBeLessThan(5000);
+  },
+);
 it('synchronizes undo as removed active evidence plus a retained correction audit', async () => {
   await db.words.put(starterWords()[0]);
   const session = await startSession({ ...defaultConfig, exercises: ['ja-en-type'], count: 1 });

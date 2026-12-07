@@ -498,7 +498,7 @@ test('Latin composition displays live kana and commits without replaying charact
   await expect(input).toHaveAttribute('spellcheck', 'false');
   await input.evaluate((element) => {
     element.addEventListener('beforeinput', (event) => {
-      if (event.inputType === 'insertCompositionText')
+      if ((event as InputEvent).inputType === 'insertCompositionText')
         element.setAttribute(
           'data-test-composition-edit',
           event.cancelable ? 'cancelable' : 'native',
@@ -514,7 +514,7 @@ test('Latin composition displays live kana and commits without replaying charact
     });
 
   const preview = page.locator('.kana-composition-preview');
-  for (const [romaji, kana] of [
+  for (const [romaji, kana] of <[string, string[]][]>[
     ['ka', ['k', 'か']],
     ['shi', ['s', 'sh', 'し']],
     ['chizu', ['c', 'ch', 'ち', 'ちz', 'ちず']],

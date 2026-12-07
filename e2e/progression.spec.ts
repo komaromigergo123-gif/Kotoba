@@ -163,7 +163,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const config = { ...defaultConfig, adaptive: false, count, maxRetries: 0 };
   for (const [i, exercise] of (['ja-en-type', 'en-ja-type'] as const).entries()) {
     const questions = fixture.words.map((w) =>
-      registry[exercise].generate(w, fixture.words, seeded(i + 1), config),
+      registry[exercise].generate(w, fixture.words, seeded(i + 1), config, count),
     );
     fixture.sessions.push({
       id: `evidence-${i}`,

@@ -6,6 +6,7 @@ import {
   type Example,
   type Session,
   type Config,
+  type Pack,
 } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
 
@@ -118,7 +119,7 @@ export function refinementFixture() {
   ];
   return {
     words: allWords.filter((w) => w.id !== 'synthetic-deleted'),
-    packs: [
+    packs: <Pack[]>[
       {
         id: 'synthetic-pack',
         name: 'Synthetic refinement collection',

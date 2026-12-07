@@ -16,10 +16,10 @@ test('empty create-account action does not request anonymous authentication', as
     if (route.request().url().includes('/auth/v1/signup')) signups++;
     await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
   });
-  await page.goto('/settings');
+  await page.goto('/settings?section=account');
+  await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
   test.skip(
-    (await page.getByText('Cloud synchronization is not configured.', { exact: false }).count()) >
-      0,
+    (await page.getByText('Cloud sync is not configured.', { exact: false }).count()) > 0,
     'Requires configured Supabase public build variables.',
   );
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -114,7 +114,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       hasTouch: true,
     }),
   ];
-  let remote: { revision: number; snapshot: Backup } | null = null;
+  let remote = null as { revision: number; snapshot: Backup } | null;
   for (const context of contexts) {
     await authenticate(context);
     await context.route(`${cloudUrl}/**`, async (route) => {
@@ -177,17 +177,17 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.goto('/');
     await expect(pc.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     await mutate(pc, 'desktop', true);
-    await pc.goto('/settings');
+    await pc.goto('/settings?section=account');
+    await pc.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
     test.skip(
-      (await pc.getByText('Cloud synchronization is not configured.', { exact: false }).count()) >
-        0,
+      (await pc.getByText('Cloud sync is not configured.', { exact: false }).count()) > 0,
       'Requires the documented synthetic Supabase build configuration.',
     );
     await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
     await expect.poll(() => remote?.revision).toBe(1);
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
     await expect(pc.getByText('Sync: synced').first()).toBeVisible();
-    await phone.goto('/settings');
+    await phone.goto('/settings?section=account');
     await phone
       .getByRole('button', { name: 'Connect device / download existing library', exact: true })
       .click();
@@ -198,7 +198,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await contexts[1].setOffline(true);
     await manual.click();
     await expect(manual).toHaveAttribute('aria-pressed', 'false');
-    await phone.goto('/settings');
+    await phone.goto('/settings?section=account');
     await pc.getByLabel('Theme', { exact: true }).selectOption('light');
     await expect.poll(() => remote?.snapshot.settings[0].theme).toBe('light');
     await contexts[1].setOffline(true);
@@ -359,7 +359,11 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
-    await pc.getByRole('button', { name: 'Quick practice', exact: true }).click();
+    await pc
+      .locator('.activity-card')
+      .filter({ hasText: 'Quick practice' })
+      .getByRole('button', { name: 'Start practice', exact: true })
+      .click();
     await pc.getByLabel('Your answer', { exact: true }).fill('synthetic wrong');
     await pc.getByRole('button', { name: /Check answer/ }).click();
     await expect

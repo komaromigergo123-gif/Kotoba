@@ -40,7 +40,10 @@ const words = [
   },
 ];
 await mkdir('examples', { recursive: true });
-await writeFile('examples/vocabulary.csv', '\uFEFF' + Papa.unparse(words, { columns, newline: '\n' }));
+await writeFile(
+  'examples/vocabulary.csv',
+  '\uFEFF' + Papa.unparse(words, { columns, newline: '\n' }),
+);
 const book = new ExcelJS.Workbook();
 const ws = book.addWorksheet('Vocabulary');
 ws.columns = columns.map((key) => ({ header: key, key, width: 24 }));

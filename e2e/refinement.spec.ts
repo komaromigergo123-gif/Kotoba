@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { customPractice, expect, test, type Page } from './fixtures';
 import type { Attempt, Session, Settings, Word } from '../src/domain/models';
 import { refinementFixture } from './refinement-fixture';
 
@@ -25,16 +25,33 @@ const active = async (page: Page) =>
 async function bodyFocus(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 }
-async function setup(page: Page) {
-  await page.goto('/practice');
-  await page.locator('details.advanced-options > summary').click();
-}
-async function manual(page: Page, exercise: string) {
-  await page.locator('details.exercise-options > summary').click();
-  for (const label of await page.locator('.config-exercise').all())
-    await label
-      .getByRole('checkbox')
-      .setChecked((await label.locator('h3').textContent()) === exercise);
+/**
+ * Retrieval interaction and mental recall direction are no longer custom-practice controls;
+ * custom practice inherits them from the saved practice configuration, set here directly.
+ */
+async function saveConfig(page: Page, patch: Partial<Settings['config']>) {
+  await page.evaluate(
+    (patch) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('settings', 'readwrite');
+          const store = tx.objectStore('settings');
+          store.get('user').onsuccess = (e) => {
+            const settings = (e.target as IDBRequest<Settings>).result;
+            store.put({ ...settings, config: { ...settings.config, ...patch } });
+          };
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    patch,
+  );
 }
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (d) => d.accept());
@@ -71,10 +88,16 @@ for (const objective of ['comprehension', 'production', 'balanced'])
   }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await setup(page);
-    await page.getByLabel('Learning objective', { exact: true }).selectOption(objective);
-    await page.getByLabel('Retrieval interaction', { exact: true }).selectOption('mental');
-    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+    await saveConfig(page, { retrieval: 'mental' });
+    await page.goto('/settings?section=learning');
+    await page.getByLabel('Practice objective', { exact: true }).selectOption(objective);
+    await expect
+      .poll(async () => (await rows<Settings>(page, 'settings'))[0].config.objective)
+      .toBe(objective);
+    await page.goto('/practice?activity=custom');
+    const setup = page.getByRole('dialog', { name: 'Custom practice' });
+    await expect(setup.getByLabel('Choose exercises adaptively')).toBeChecked();
+    await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     let checked = 0;
     while (true) {
       const s = await active(page);
@@ -83,10 +106,21 @@ for (const objective of ['comprehension', 'production', 'balanced'])
       const q = s.questions[s.index];
       if (objective === 'comprehension') expect(q.skill).not.toBe('production');
       if (q.exercise === 'mental') {
+        await page.getByRole('button', { name: 'Check answer', exact: true }).waitFor();
         await bodyFocus(page);
         await page.keyboard.press('Enter');
         await page.getByRole('button', { name: /Knew it/ }).waitFor();
         await page.keyboard.press('3');
+      } else if (q.exercise === 'matching') {
+        const meanings = page.locator('.matching-board > div').nth(1);
+        for (const target of q.targets) {
+          const label = q.choices.find((c) => c.id === target.id)!.label;
+          await page.locator('.japanese-card').filter({ hasText: target.japanese }).click();
+          // Selecting a card adds letter shortcut badges to the meaning buttons.
+          await meanings.getByText(label, { exact: true }).click();
+        }
+        const next = page.getByRole('button', { name: 'Continue', exact: true });
+        if (await next.isVisible()) await next.click();
       } else if (q.exercise === 'introduction')
         await page.getByRole('button', { name: 'Study this word', exact: true }).click();
       else if (q.choices.length) {
@@ -107,9 +141,10 @@ for (const objective of ['comprehension', 'production', 'balanced'])
         )
         .not.toBe(q.id);
     }
-    await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
     expect(errors).toEqual([]);
-    expect((await rows<Settings>(page, 'settings'))[0].config.objective).toBe('balanced');
+    // The objective is now a saved Settings preference rather than a per-session choice.
+    expect((await rows<Settings>(page, 'settings'))[0].config.objective).toBe(objective);
   });
 
 for (const direction of ['meaning', 'production', 'reading'])
@@ -117,18 +152,14 @@ for (const direction of ['meaning', 'production', 'reading'])
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await setup(page);
-    await manual(page, 'Mental recall');
-    await page
-      .getByLabel('Mental recall direction (manual sessions)', { exact: true })
-      .selectOption(direction);
-    await page.getByLabel('Question count').fill('2');
-    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+    await saveConfig(page, { mentalDirection: direction as Settings['config']['mentalDirection'] });
+    const setup = await customPractice(page, ['Mental recall'], { count: 2 });
+    await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     const s = (await active(page))!,
       q = s.questions[0];
     await expect(page.locator('.question-area rt')).toHaveCount(0);
-    if (direction === 'meaning') await page.getByRole('button', { name: /Show reading/ }).click();
-    else await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
+    // Meaning recall now asks for the meaning and the reading, so no reading assist is offered.
+    await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
     await bodyFocus(page);
     await page.keyboard.press('Space');
     await page.getByRole('button', { name: /Knew it/ }).waitFor();
@@ -147,13 +178,11 @@ for (const direction of ['meaning', 'production', 'reading'])
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: /Partially knew/ }).waitFor();
     await page.keyboard.press('2');
-    await expect(page.getByRole('heading', { name: 'Your answers', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
     const attempts = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id);
     expect(attempts).toHaveLength(2);
     expect(attempts.every((a) => a.recallDirection === direction && !a.automaticResult)).toBe(true);
-    expect(attempts.find((a) => a.questionId === q.id)?.readingAssisted).toBe(
-      direction === 'meaning',
-    );
+    expect(attempts.find((a) => a.questionId === q.id)?.readingAssisted).toBeFalsy();
   });
 
 test('library filters, full-filter selection and familiarization keep objective history intact', async ({
@@ -199,12 +228,8 @@ test('library filters, full-filter selection and familiarization keep objective 
 test('distinct deferred assessments resume, retake and retain both results', async ({ page }) => {
   await page.goto('/practice?activity=exam');
   const dialog = page.getByRole('dialog');
-  for (const name of [
-    'Word building',
-    'Kanji reading',
-    'Meaning in context',
-    'Sentence completion',
-  ])
+  // "Meaning in context" is no longer offered for exams.
+  for (const name of ['Word building', 'Kanji reading', 'Sentence completion'])
     await dialog.getByLabel(name, { exact: true }).uncheck();
   await dialog.getByLabel('Question count').fill('50');
   await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();

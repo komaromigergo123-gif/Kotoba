@@ -351,8 +351,9 @@ test('quick capture repeats, handles duplicate restoration and defaults to the l
   await seed(page, 'ja-en-type');
   await page.goto('/packs/folders');
   await page
-    .getByRole('button', { name: 'Quick add to Synthetic refinement collection', exact: true })
+    .getByRole('button', { name: 'More actions for Synthetic refinement collection', exact: true })
     .click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Add word', exact: true }).click();
   await expect(page.getByLabel('Destination pack')).toHaveValue('synthetic-pack');
   await page.getByLabel('Japanese written form *').fill('景色');
   await page.getByLabel('Kana reading', { exact: true }).fill('けしき');
@@ -418,11 +419,14 @@ test('guided final discovery undo returns to the same group without familiarity 
     page.getByRole('button', { name: 'Continue', exact: true }).locator('kbd'),
   ).toHaveText('Enter / Space');
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /New to me/ })).toBeEnabled();
+  // The final introduction's "New to me" rating is presented as "Start practice".
+  const start = page.getByRole('button', { name: 'Start practice', exact: true });
+  await expect(start).toHaveAccessibleDescription('New to me');
+  await expect(start).toBeEnabled();
   await page.keyboard.press('1');
   await expect(page.locator('.practice-active')).toBeVisible();
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(page.getByRole('button', { name: /New to me/ })).toBeVisible();
+  await expect(start).toBeVisible();
   expect(await rows(page, 'attempts')).toHaveLength(0);
 });
 test('protected deferred assessments expose no editor, undo, quick capture or answer content', async ({
@@ -532,7 +536,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
     return { entries, backup: JSON.parse(await (await file.getFile()).text()) };
   });
   expect(files.entries).toHaveLength(1);
-  expect(files.backup.version).toBe(8);
+  expect(files.backup.version).toBe(12); // current backup format
   expect(files.backup).not.toHaveProperty('deviceState');
 });
 test('unsupported folder backups retain manual downloads', async ({ page }) => {
@@ -598,7 +602,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
   await seed(
     page,
     'ja-en-type',

@@ -109,7 +109,8 @@ async function rows<T>(page: Page, table: string): Promise<T[]> {
     table,
   );
 }
-async function noOverflow(page: Page) {
+async function noOverflow(page: Page, except?: string) {
+  if (except) await page.addStyleTag({ content: `${except} { display: none !important; }` });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
@@ -213,12 +214,44 @@ for (const width of [360, 390, 412, 430])
     await page.setViewportSize({ width, height: 844 });
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await page.getByRole('link', { name: 'Statistics', exact: true }).click();
-    await expect(page.getByText('1 manually marked · counted once')).toBeVisible();
-    await noOverflow(page);
+    // The v0.12.0 statistics redesign replaced the "manually marked · counted once" summary
+    // with per-word labels; the manually marked word must still appear exactly once.
+    await expect(
+      page.locator('.difficult-statistics .review-row').filter({ hasText: 'Marked difficult' }),
+    ).toHaveCount(1);
     if (width === 390)
       await page.screenshot({ path: 'artifacts/v060-statistics-390.png', fullPage: true });
+    // A23 (long unbroken meanings in difficult-word rows) is pinned separately below.
+    await noOverflow(page, '.difficult-statistics .review-row');
     expect(errors).toEqual([]);
   });
+test.fail(
+  'A23: Statistics difficult-word rows wrap long unbroken meanings at 360px',
+  async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await seed(page, undefined, true);
+    await page.evaluate(
+      (id) =>
+        new Promise<void>((resolve) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const tx = open.result.transaction('words', 'readwrite');
+            const store = tx.objectStore('words');
+            store.get(id).onsuccess = (e) =>
+              store.put({ ...(e.target as IDBRequest).result, manuallyDifficult: true });
+            tx.oncomplete = () => {
+              open.result.close();
+              resolve();
+            };
+          };
+        }),
+      refinementFixture().words[0].id,
+    );
+    await page.goto('/statistics');
+    await expect(page.locator('.difficult-statistics .review-row').first()).toBeVisible();
+    await noOverflow(page);
+  },
+);
 test('typed, choice and matching exercises remain usable at Android width', async ({ browser }) => {
   for (const exercise of ['ja-en-type', 'ja-en-choice', 'matching'] as const) {
     const context = await browser.newContext({
@@ -420,13 +453,16 @@ for (const exercise of exerciseIds)
       await expect(
         page.locator('kbd:visible, .key-hint:visible, .keyboard-note:visible'),
       ).toHaveCount(0);
+      // Ordinary sessions replace retired Japanese-typing (en-ja-type) questions on resume.
+      const current = async () =>
+        (await rows<Session>(page, 'sessions')).find((s) => s.id === 'synthetic-release')!
+          .questions[0];
+      await expect.poll(async () => (await current()).exercise).not.toBe('en-ja-type');
+      const question = await current();
       if (exercise === 'mental')
         await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-      else if (registry[exercise].render === 'typing') {
-        const session = (await rows<Session>(page, 'sessions')).find(
-          (s) => s.id === 'synthetic-release',
-        )!;
-        await page.getByLabel('Your answer').fill(session.questions[0].expected[0]);
+      else if (registry[question.exercise].render === 'typing') {
+        await page.getByLabel('Your answer').fill(question.expected[0]);
         await page.getByRole('button', { name: 'Check answer', exact: true }).click();
       }
       await expect(

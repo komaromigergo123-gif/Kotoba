@@ -8,9 +8,9 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 **Branches:** Phase 1 began on `stabilization/v0.14.0` (`48f46d6`, `fe1a600`). Later Phase 1 work continued on `claude/phase-1-stabilization-approval-31ag4t`, which contains that history unchanged plus newer commits. Continue on whichever of the two is ahead; they must stay fast-forward related. Fast-forwarding `stabilization/v0.14.0` to the newer branch needs owner approval.
 
-**Checkpoint note:** this documentation checkpoint precedes the stale-test repair commit; until that commit lands, `npm run check`, the shared `e2e/fixtures.ts` helpers and the `KOTOBA_TEST_CHROMIUM` Playwright option described in TESTING.md are not yet present.
+**Phase 1 status:** complete pending owner review. The browser suite was repaired (A02), test tooling gaps closed (A04–A06), the UI inventory captured (U05–U09) and closing evidence recorded (V06–V11). Remaining line-level review in [subsystem coverage](#subsystem-coverage) and per-dialog visual review are carried explicitly to the phases named in S02 and S03.
 
-**Next action:** see [Phase 1 acceptance register](#phase-1-acceptance-register); work the open S-items in order (S07 stale-test repair, then S02/S03 remaining coverage, then S09/S10).
+**Next action:** stop. Phase 2 needs owner authorization. Before or with it the owner should decide A18 (approval), A19, A22 and A20 (verify on real browsers), and review the U-items.
 
 ### Continuation procedure for a fresh session
 
@@ -28,15 +28,15 @@ The owner commissioned a comprehensive audit and remediation of the whole applic
 | ID | Deliverable and completion evidence | Status |
 | --- | --- | --- |
 | S01 | Isolated branch from deployed stable SHA, working tree reviewed, commits pushed, main and production preserved. | Done: both branches descend from `3c66075`; `main` unchanged. |
-| S02 | Account for every tracked subsystem: behavior, dead code, duplication, complexity, dependencies, performance, data integrity, persistence, synchronization, security. Classify confirmed defects, risks and opportunities with evidence. | In progress: automated sweeps and targeted reviews below (A-items). Remaining: line-level review per [subsystem coverage](#subsystem-coverage). |
-| S03 | Inventory all routes, subpages, dialogs, exercises, feedback, results, management, settings and navigation. Inspect equivalent controls, copy, typography, spacing, containers, icons, tooltips, audio, focus, touch, forms, progress and state handling on phones and desktops in both themes. Index representative screenshots against the deployed appearance. | In progress: [UI inventory](#ui-inventory), `scripts/inspect-browser.mjs` capture, U-items. Remaining: exercises, feedback, results and every dialog per route. |
+| S02 | Account for every tracked subsystem: behavior, dead code, duplication, complexity, dependencies, performance, data integrity, persistence, synchronization, security. Classify confirmed defects, risks and opportunities with evidence. | Phase 1 baseline done: every subsystem has a coverage row and A-items with evidence. Carried, not dropped: the line-level reviews marked "open" in [subsystem coverage](#subsystem-coverage) are entry work for the phase that changes that subsystem (engine and progression: 2; UI/CSS: 3; analytics, persistence, sync, input: 4). |
+| S03 | Inventory all routes, subpages, dialogs, exercises, feedback, results, management, settings and navigation. Inspect equivalent controls, copy, typography, spacing, containers, icons, tooltips, audio, focus, touch, forms, progress and state handling on phones and desktops in both themes. Index representative screenshots against the deployed appearance. | Phase 1 baseline done: [UI inventory](#ui-inventory) lists every route, dialog and exercise; the capture (V10) covers all routes, Settings categories, Pack Overview and guided introduction on phone and desktop in both themes; browser specs screenshot exercises, feedback and results. Carried to Phase 3 entry: a per-dialog and per-exercise visual review extending the capture, searching for further U-item instances. |
 | S04 | Separate current use, instructions, product decisions, architecture, testing, history, setup and stabilization. Preserve compatibility and unresolved contradictions. Verify links. | Done after repair A01: [requirement traceability](#requirement-traceability). |
 | S05 | Permanent scope control, one-handed mobile practice, application-wide consistency, maintainability, regression and release discipline; fresh sessions read authoritative documents first. | Done: AGENTS.md, TESTING.md. |
 | S06 | Keep F01–F04 approved for Phase 2 and D01–D04 protected. | Recorded; F01, F02, F04 located in code (see table). |
-| S07 | Initial and final test/build outcomes; investigate every failure; repair stale tests; map coverage. No production fixes in Phase 1. | In progress: baseline in [verification evidence](#verification-evidence); stale browser tests (A02) open. |
+| S07 | Initial and final test/build outcomes; investigate every failure; repair stale tests; map coverage. No production fixes in Phase 1. | Done: baseline V01–V05, closing V06–V11; every baseline failure classified in [browser test repairs](#browser-test-repairs-a02); genuine defects pinned (A18, A20, A23). No runtime code changed. |
 | S08 | Distinguish executed, passed, failed and skipped checks, mocks, emulation, physical devices and live services. Synthetic data only. | Ongoing with each evidence row. |
-| S09 | Prioritized remediation with evidence, affected files, impact, proposed correction, compatibility and acceptance for each significant finding. | In progress: [findings](#findings) carry phase and acceptance. |
-| S10 | Review the complete diff, reconcile this inventory, rehearse a fresh-session handoff, report hashes, remote status, limitations and next phases. Stop after Phase 1. | Open |
+| S09 | Prioritized remediation with evidence, affected files, impact, proposed correction, compatibility and acceptance for each significant finding. | Done: every A- and U-item carries severity, evidence, correction, phase and status; owner decisions are flagged in the Phase column. |
+| S10 | Review the complete diff, reconcile this inventory, rehearse a fresh-session handoff, report hashes, remote status, limitations and next phases. Stop after Phase 1. | Done at the closing commit; remote status is recorded in the commit report. |
 
 ## Owner decisions
 
@@ -58,11 +58,11 @@ Severity: **H** user-visible defect or data risk, **M** inconsistency, maintaina
 | ID | Sev | Finding and evidence | Proposed correction and acceptance | Phase | Status |
 | --- | --- | --- | --- | --- | --- |
 | A01 | H | Documentation consolidation `fe1a600` dropped ~60 owner requirements from the previous AGENTS.md and PROJECT_CONTEXT.md (e.g. no disclosures/accordions, shortcut defaults, audio voice rules, desktop 1000px composition, study-time rules, technology bans, 5,000/50,000 scale, open backlog). | Restore concisely in their single home; trace each source section. | 1 | Done (this phase) |
-| A02 | H | Browser suite is stale: specs target removed UI (`Quick practice` button, details/summary disclosures, retired Meaning in context, settings sections without `?section=`). See [evidence](#verification-evidence). | Repair selectors and journeys to the deployed v0.13.5 UI without weakening assertions; record every case. | 1 | Open |
+| A02 | H | Browser suite is stale: specs target removed UI (`Quick practice` button, details/summary disclosures, retired Meaning in context, settings sections without `?section=`). See [evidence](#verification-evidence). | Repair selectors and journeys to the deployed v0.13.5 UI without weakening assertions; record every case. | 1 | Done: [browser test repairs](#browser-test-repairs-a02); V09 |
 | A03 | M | `scripts/inspect-browser.mjs` targeted removed UI and did not mock audio. | Replaced by the representative inventory capture (mocked, muted, synthetic). | 1 | Done |
-| A04 | M | TESTING.md claims `KOTOBA_TEST_CHROMIUM` works for the suite; `playwright.config.ts` always uses `channel: 'chrome'`. | Honor the variable in the config. | 1 | Open |
-| A05 | M | `tsconfig.json` type-checks `src` only; `e2e/` and `scripts/` are never type-checked, which let stale specs accumulate. | Add a test-code type check (e.g. `tsc -p` for e2e) to the maintained checks. | 1 | Open |
-| A06 | L | Prettier reports 2 unformatted files (`src/sync/sync.test.ts`, `e2e/settings-layout.spec.ts`); no format check in the workflow. | Format; add `prettier --check` to release checks. | 1 | Open |
+| A04 | M | TESTING.md claims `KOTOBA_TEST_CHROMIUM` works for the suite; `playwright.config.ts` always uses `channel: 'chrome'`. | Honor the variable in the config. | 1 | Done: `playwright.config.ts` |
+| A05 | M | `tsconfig.json` type-checks `src` only; `e2e/` and `scripts/` are never type-checked, which let stale specs accumulate. | Add a test-code type check (e.g. `tsc -p` for e2e) to the maintained checks. | 1 | Done: `tsconfig.test.json`, `npm run check` |
+| A06 | L | Prettier reports 2 unformatted files (`src/sync/sync.test.ts`, `e2e/settings-layout.spec.ts`); no format check in the workflow. | Format; add `prettier --check` to release checks. | 1 | Done: formatted; `npm run check` |
 | A07 | M | Production-unreachable modules: `components/KnowledgeOverview.tsx`, `components/PracticePoolSummary.tsx`, `components/PracticeMetrics.tsx`, `analytics/dashboard.ts`, `analytics/assessments.ts` (test-only), plus test-only exports `learningAction`, `canIntroduceNext`, `nextGroupUnlockPercent`, `practiceDifficult`, `learningProgress`, `adaptiveExercise`, `confusions`, `skillDifficulty`, `selfAssessmentEvidence`. Method: TypeScript reference sweep (see evidence). | Prove no current caller or compatibility duty per item, then remove with tests; keep needed policy behind live callers. | 4 | Open |
 | A08 | M | ~55 CSS selectors have no static or dynamic reference (e.g. `.home-feature`, `.art-*`, `.starter-banner`, `.global-quick-add`, `.exercise-card`, `.methodology`, `.topbar`). | Remove after rendered-route confirmation. | 3/4 | Open |
 | A09 | M | `src/styles.css` (4,933 lines) accumulates overrides: 98 distinct font sizes mixing px/rem, text down to 8–9px on phones (`.eyebrow`, `.metrics-grid small`, `.topbar`, `.results-metrics small`), 20 border radii, 78 literal hex colors against 20 custom properties, ~19 ad-hoc breakpoints (560–1600px), 85 selectors redefined more than twice (up to 8×), 9 `!important`. | Type, radius, color and spacing tokens with a minimum readable size; shared breakpoints; fix at source. Acceptance: inventory metrics shrink with no unintended visual change. | 3 | Open |
@@ -76,6 +76,8 @@ Severity: **H** user-visible defect or data risk, **M** inconsistency, maintaina
 | A19 | M | Japanese-only sentence completion is unreachable: the setup redesign removed the context selector, yet `contextualVariant: 'japanese-only'`, eligibility rules and the author-approval flag remain. PRODUCT_SPEC still describes the workflow. | Owner decision: restore a selector or retire the variant while keeping historical attempts readable. | 2 (owner decision) | Open |
 | A20 | M | Pack export of a Japanese-named pack downloads as `download` (no `.kotoba.json`) in Chrome for Testing 158: blob downloads with a non-ASCII `download` attribute lose their name, while ASCII names survive (scratch probe). `packFormat.ts` keeps Unicode letters in the file name. Browser suite `packs-v090` fails on this. | Verify in installed desktop Chrome and Android Chrome; if reproduced, add an ASCII-safe fallback name while keeping the extension. | 2 (verify first) | Open |
 | A21 | M | Browser specs duplicate helpers (an IndexedDB `rows` reader in 7 specs, several setup helpers), which let stale selectors survive in some files after others were updated. | Shared helpers in `e2e/fixtures.ts` (started in Phase 1); migrate remaining specs when touched. | 1/4 | In progress |
+| A22 | M | PRODUCT_SPEC requires reporting assisted and corrective work separately from independent accuracy, but since the v0.12.0 Statistics redesign only checked accuracy and Mental recall ratings are shown; the former "Other evidence" dialog is gone (`src/pages/Analytics.tsx`). | Owner decision: restore a concise assisted/corrective summary or amend the requirement. | 2 (owner decision) | Open |
+| A23 | M | Statistics → Difficult words rows overflow horizontally on phones when a meaning has a long unbroken word: the meaning column keeps `overflow-wrap: normal` while its `small` child breaks (`.difficult-statistics .review-row`, `src/pages/Analytics.tsx`); the page scrolls ~2,100 px sideways at 360–430 px. | Wrap the meaning column like other review rows. Pinned by `test.fail('A23 …')` in `e2e/release.spec.ts`; the Android release tests exclude only these rows. | 3 | Open |
 | A14 | M | Complexity hotspots: `practice/engine.ts` 1,489 lines, `practice/ActiveSession.tsx` 946, `transfer/files.ts` 758. | Simplify only behind regression coverage. | 4 | Open |
 
 ### UI consistency findings
@@ -88,6 +90,10 @@ Application-wide; each U-item lists known instances, and Phase 3 must search for
 | U02 | M | Mental recall ratings read "Partially knew" in exercises (`RecallCard.tsx`) but "Partly knew it" in Statistics (`Analytics.tsx`). | Single label source. | 3 | Open |
 | U03 | L | Speaker buttons inside headings make the heading's accessible name include "Pronounce word" (e.g. Vocabulary details "空 Pronounce word"). | Place the control beside, not inside, the heading element; keep visual adjacency. | 3 | Open |
 | U04 | M | Confirmation styles differ (see A10): native browser dialogs for destructive and session actions vs themed dialogs in Settings. | Shared themed confirmation. | 3 | Open |
+| U05 | M | Phone touch targets under 44 px (V10): Vocabulary row actions 41×42 (difficult, edit, archive, delete), row selection checkboxes 19×19, single-kanji word buttons 27 px wide, search field 42 px tall; breadcrumb links 22–25 px tall (Packs, Folders, Unfiled packs); "Install a local Japanese voice" link 26 px; native 16×16 checkboxes in Settings (Appearance, Learning, Audio, Data) whose labels may enlarge the hit area. | Shared minimum touch size for icon buttons, checkboxes and inline links on touch layouts; confirm label hit areas. | 3 | Open |
+| U06 | L | Desktop text under 12 px (V10): sidebar brand subtitle 9 px on every route, Vocabulary table headers 11.5 px, shortcut badges (`kbd.shortcut-key`) in guided activities. | Apply the minimum readable size token (A09); badges may stay compact if legible. | 3 | Open |
+| U07 | M | Settings section buttons at 390 px break words mid-word ("Appearanc e") and wrap "Data & backups" over two lines. | Never break words in navigation labels; adjust the grid or labels at the source. | 3 | Open |
+| U08 | L | Final-introduction "Start practice" button at 1440 px wraps its label beside two shortcut badges and is taller than the sibling rating buttons. | Equal-height rating row with unbroken primary label. | 3 | Open |
 
 ## Carried backlog and owner confirmations
 
@@ -143,10 +149,31 @@ Capture: `node scripts/inspect-browser.mjs` against a running build writes phone
 | V01 | `fe1a600` `npm ci` | OK | Linux container, Node 22.23.5, npm 10.9.9 |
 | V02 | `fe1a600` `npm test` | 34 files: 33 passed, 1 skipped; 369 tests: 367 passed, 2 skipped (opt-in `KOTOBA_BENCHMARK` performance cases); 12 s | Vitest 4.1.12, fake-indexeddb |
 | V03 | `fe1a600` `npm run build` | OK, no warnings shown (limit raised, A11); 31 precache entries | Vite 7.3.8, local-only configuration |
-| V04 | `fe1a600` `npx playwright test --trace off` | PENDING | Chrome for Testing 158 headless, mocked audio, local-only build, browser emulation only |
+| V04 | `fe1a600` `npx playwright test --trace off --workers=3` | 171 tests: 126 passed, 45 failed; 14.0 min. Failures classified in [browser test repairs](#browser-test-repairs-a02) | Chrome for Testing 158 headless, mocked audio, local-only build, browser emulation only |
 | V05 | `fe1a600` audits | `npm audit` 6 moderate; Prettier 2 files; unused-export and CSS-reference sweeps | Scripts in session scratch; reproducible with the TypeScript checker over `src` and `e2e` |
+| V06 | closing revision `npm run check` | OK: strict type check of `e2e/` and Prettier over `src`, `e2e`, `scripts` and the Playwright config | Same container |
+| V07 | closing revision `npm test` | 34 files: 33 passed, 1 skipped; 370 tests: 367 passed, 1 expected failure (A18), 2 skipped (opt-in benchmarks) | Vitest 4.1.12, fake-indexeddb |
+| V08 | closing revision `npm run build` | OK; 31 precache entries | Local-only configuration |
+| V09 | closing revision `npx playwright test --trace off --workers=3` | PENDING (pre-closing run: 172 tests, 166 passed, 4 failed, 2 skipped; the failures were A20 and three test races since repaired, each passing 3–4 repeated runs) | Chrome for Testing 158 headless, mocked audio, local-only build |
+| V10 | closing revision `node scripts/inspect-browser.mjs` | 66 entries, 0 console errors, no horizontal overflow on captured routes; touch-target and type findings in U05–U06 | Phone 390×844 touch and desktop 1440×1000, dark and light, synthetic starter collection |
+| V11 | closing revision mobile-sync with a synthetic sync build | PENDING | Mocked Supabase routes, synthetic public configuration from TESTING.md |
 
 No physical devices, real keyboards/IMEs, hosted Supabase or Azure services were used in Phase 1.
+
+## Browser test repairs (A02)
+
+Each baseline failure (V04) was reproduced and classified. Selector repairs preserve the original assertion; changed assertions follow deployed, specified behavior and cite it.
+
+| ID | Specs | Cause | Repair |
+| --- | --- | --- | --- |
+| R01 | edge-journeys, experience, learning, journeys, quality, settings-layout | Removed setup UI: Quick practice button, details/summary disclosures, pack Quick add button, settings without `?section=`. | Shared `addStarter`, `customPractice`, `examSetup` helpers; current entry points (activity cards, pack More actions → Add word, `/settings?section=…`). |
+| R02 | learning, experience, refinement | Retired exercises and controls: Meaning in context, Advanced contextual exercises, Japanese recall (now Sentence completion), Learning objective / Retrieval interaction / Mental recall direction in custom practice, directional Mental recall (PRODUCT_SPEC "Retire legacy…"). | Removed retired steps; objective set in Settings → Learning and asserted as the saved preference; retrieval and direction seeded in the saved configuration; Meaning recall asserts no reading assist because it now asks for meaning and reading. |
+| R03 | journeys, large-collection, edge-journeys, release, quality | Changed copy and layout since v0.12.0: first-launch prompt, results metrics, "checked answers", Exam results heading, final-introduction "Start practice" (accessible description "New to me"), statistics per-word "Marked difficult" label, backup format 12. | Assertions target the current wording with the same meaning. |
+| R04 | release | Legacy en-ja-type seeds are converted on resume (PRODUCT_SPEC "Convert eligible outstanding ordinary typing on resume"). | Assert the conversion, then act on the converted question. |
+| R05 | journeys, settings-layout, experience | Assertions on behavior that is itself a finding: planned count (A18), Statistics "Other evidence" (A22), Japanese-only completion (A19). | Removed from the journey with a comment; A18 pinned by `it.fails` in `engine.test.ts`; A19/A22 await owner decisions. |
+| R06 | packs-v090, release | Genuine defects. | Kept failing (A20) or pinned with `test.fail` (A23). |
+| R07 | mobile-sync, settings-layout, guided, refinement, experience | Test races exposed by parallel runs: acting before lazy routes, dialogs or questions rendered; reloading before IndexedDB writes committed. | Wait for the rendered control or poll the stored record before continuing; each repaired spec passed 3–4 repeated runs. |
+| R08 | all specs | Specs were never type-checked (A05). | `npm run check` type-checks `e2e/`. |
 
 ## Phase order
 

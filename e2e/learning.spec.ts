@@ -1,4 +1,4 @@
-﻿import { test, expect, type Page } from './fixtures';
+import { test, expect, customPractice, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
@@ -35,21 +35,12 @@ async function rows(page: Page, table: string): Promise<unknown[]> {
   );
 }
 async function contextContent(page: Page) {
-  await page.goto('/settings');
+  await page.goto('/settings?section=data');
   await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 }
 async function selectExercise(page: Page, name: string) {
-  await page.goto('/practice');
-  await page.locator('details.exercise-options > summary').click();
-  await page.locator('details.advanced-options > summary').click();
-  await page.locator('.config-exercise').first().waitFor();
-  for (const label of await page.locator('.config-exercise').all())
-    await label
-      .getByRole('checkbox')
-      .setChecked((await label.locator('h3').textContent()) === name);
-  await page.getByLabel('Choose exercises adaptively').uncheck();
-  await page.getByLabel('Question count', { exact: true }).fill('1');
+  await customPractice(page, [name]);
 }
 test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
 test('mental recall reveals and assesses with keyboard, retaining state after refresh', async ({
@@ -65,9 +56,12 @@ test('mental recall reveals and assesses with keyboard, retaining state after re
   await page.reload();
   await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
   await page.keyboard.press('3');
-  await expect(page.getByText('1 known / 1 self-assessments')).toBeVisible();
-  await expect(page.getByText('100% full recall', { exact: true })).toBeVisible();
-  await expect(page.getByText('Knew it', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  // Self-assessment stays separate from checked accuracy.
+  await expect(
+    page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' }).locator('strong'),
+  ).toHaveText('Not assessed');
+  expect(((await rows(page, 'attempts')) as { assessment?: string }[])[0].assessment).toBe('knew');
 });
 test('sentence editor previews authored questions, saves and practices contextual recall', async ({
   page,
@@ -76,14 +70,15 @@ test('sentence editor previews authored questions, saves and practices contextua
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByText('Advanced contextual exercises', { exact: true }).click();
   await page.getByLabel('Configure authored exercise answers').check();
   await page.getByLabel('Text before target').fill('冷たい');
   await page.getByLabel('Target surface / blank text').fill('水');
   await page.getByLabel('Text after target').fill('をください。');
   await page.getByLabel('English translation').fill('Please give me cold water.');
-  await page.getByLabel('Context meanings · one per line').fill('water');
-  await page.getByLabel('Accepted blank answers · one per line').fill('水\nみず');
+  await page.getByLabel('Context meanings (optional) · one per line').fill('water');
+  await page
+    .getByLabel('Accepted blank answers · include contextual kana, one per line')
+    .fill('水\nみず');
   await page.getByLabel('Optional incorrect choices · one per line').fill('本\n犬');
   await page.getByRole('button', { name: 'Preview questions', exact: true }).click();
   await expect(page.getByText('冷たい＿＿＿をください。', { exact: true }).first()).toBeVisible();
@@ -127,12 +122,7 @@ test('knowledge assessment defers feedback, samples distinct words and retains s
   );
   await page.goto('/practice?activity=exam');
   const dialog = page.getByRole('dialog');
-  for (const name of [
-    'Word building',
-    'Kanji reading',
-    'Meaning in context',
-    'Sentence completion',
-  ])
+  for (const name of ['Word building', 'Kanji reading', 'Sentence completion'])
     await dialog.getByLabel(name, { exact: true }).uncheck();
   await dialog.getByLabel('Question count', { exact: true }).fill('10');
   await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();
@@ -158,7 +148,11 @@ test('quick practice introduces words, respects preferences and can finish immed
 }) => {
   await contextContent(page);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
+  await page
+    .locator('.activity-card')
+    .filter({ hasText: 'Quick practice' })
+    .getByRole('button', { name: 'Start practice', exact: true })
+    .click();
   await expect(
     page.getByRole('button', { name: 'I already know this word', exact: true }),
   ).toBeVisible();
