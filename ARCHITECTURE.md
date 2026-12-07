@@ -6,6 +6,14 @@ React, strict TypeScript, React Router and Vite serve a local-first PWA. Tailwin
 
 `src/main.tsx` initializes Dexie before mounting the router and account boundary. Localhost uses browser routes and Pages uses hash routes under its repository base. The shell owns navigation, update signals, optional background sync and backups. Vocabulary, Statistics and Settings load lazily. `src/app/context.tsx` subscribes to IndexedDB tables and derives indexed attempt groups and metrics. The session, library and current view have separate owners. Shared controls and theme tokens live in `src/components` and `src/styles.css`.
 
+### Interface system
+
+- **Styles.** `src/styles.css` is the only global stylesheet; correct a shared rule at its source rather than adding a later override. Colors, state tints, overlay, dialog border, brand and shadows are tokens with dark values on `:root` and light values on `:root[data-theme='light']`; type uses `--text-xs` to `--text-lg` (12–16 px, 12 px minimum), radii `--radius-sm` to `--radius-pill`, and touch size `--touch-min` (44 px). Display and prompt sizes stay purpose-specific `clamp()` values.
+- **Breakpoints.** Each width has a documented purpose: 560 px small-phone type, 600 px mobile navigation, 640 px compact content and phone active learning, 820/840/850 px tablet content and compact sidebar, 1000 px desktop composition, 1120/1150 px narrow sidebar and group grid, 1200/1600 px wide content, plus pointer, hover and reduced-motion queries. Merge widths only when behavior is equivalent and intermediate widths are verified.
+- **Controls.** `Button` variants and `IconButton` (which applies `.icon-button`) from `src/components/ui.tsx`. One touch block (`(max-width: 600px), (pointer: coarse)`) gives buttons, icon buttons, speakers, row actions, checkbox labels and inline links a 44 px usable area without enlarging icons; enlarged areas must not overlap neighbors. Navigation, audio playback and familiarity selection keep distinct pressed styles.
+- **Dialogs.** `Dialog` (Radix) owns title, Close, focus return, `busy`, `initialFocus` and touch-opened focus. `ConfirmDialog` and `useConfirm()` (`src/components/ConfirmDialog.tsx`) are the only confirmation mechanism; never call `window.confirm`. A request settles exactly once (true after its action finishes; false on cancel, a newer request or unmount); the busy state blocks repeat activation and closing until the action settles; actions re-validate state they depend on inside their transaction and never hold a lock while waiting for a decision. Confirmations keep `role="dialog"` so practice shortcuts stay blocked behind them.
+- **Labels and audio.** Familiarity and Mental recall rating labels come only from `src/domain/labels.ts`. A speaker is a sibling beside the Japanese element it pronounces (`.ja-with-audio`), never inside a heading.
+
 ## Local model and portable boundaries
 
 | Area | Ownership and persistence |
