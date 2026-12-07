@@ -24,6 +24,7 @@ import {
   uid,
   japanese,
   manuallyAccepted,
+  plannedCount,
   configSchema,
   defaultConfig,
   exampleSchema,
@@ -703,7 +704,7 @@ async function createSession(
     index: 0,
     resolved: [],
     hintedQuestionIds: [],
-    planned: questions.reduce((n, q) => n + q.targets.length, 0),
+    planned: plannedCount(questions),
   };
   await db.transaction('rw', [db.sessions, db.settings, db.undoCheckpoints, db.packs], async () => {
     if (
@@ -940,9 +941,11 @@ export async function submitAnswer(
         ? [...s.resolved, targetId]
         : s.resolved;
     let questions = s.questions;
-    const initialTargets = questions
-      .filter((question) => question.phase !== 'corrective' && question.phase !== 'followup')
-      .reduce((n, question) => n + question.targets.length, 0);
+    const initialTargets = plannedCount(
+      questions.filter(
+        (question) => question.phase !== 'corrective' && question.phase !== 'followup',
+      ),
+    );
     const addedTargets = questions
       .filter((question) => question.phase === 'corrective' || question.phase === 'followup')
       .reduce((n, question) => n + question.targets.length, 0);
@@ -1061,7 +1064,7 @@ export async function submitAnswer(
               },
             }
           : s.matchingResults,
-      planned: questions.reduce((n, x) => n + x.targets.length, 0),
+      planned: plannedCount(questions),
     };
     await db.sessions.put(nextSession);
     const packId = packSessionId(s);
@@ -1158,7 +1161,7 @@ async function advanceSaved(s: Session) {
       if (!pending.length) {
         await db.sessions.update(s.id, {
           questions,
-          planned: questions.reduce((n, item) => n + item.targets.length, 0),
+          planned: plannedCount(questions),
         });
         await finishSession(s.id);
         return;
@@ -1259,7 +1262,7 @@ async function advanceSaved(s: Session) {
     }
     await db.sessions.update(s.id, {
       questions,
-      planned: questions.reduce((n, item) => n + item.targets.length, 0),
+      planned: plannedCount(questions),
       index: s.index + 1,
       resolved: [],
       matchingChosenIds: [],
@@ -1317,7 +1320,7 @@ async function advanceSaved(s: Session) {
       );
       await db.sessions.update(s.id, {
         questions: [...s.questions, ...next],
-        planned: s.planned + next.reduce((n, x) => n + x.targets.length, 0),
+        planned: plannedCount([...s.questions, ...next]),
         index: s.index + 1,
         resolved: [],
         matchingChosenIds: [],
@@ -1480,7 +1483,7 @@ export async function acceptManually(sessionId: string, alternative?: string, fe
     await db.sessions.update(s.id, {
       feedback: updated,
       questions,
-      planned: questions.reduce((n, question) => n + question.targets.length, 0),
+      planned: plannedCount(questions),
     });
     // The explicit vocabulary edit remains saved when the answer itself is undone.
     if (refreshGuard)

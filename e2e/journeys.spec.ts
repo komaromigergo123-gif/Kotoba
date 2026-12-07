@@ -1,9 +1,9 @@
 import { characters } from '../src/domain/characters';
 import { generateQuestions } from '../src/practice/engine';
 import { defaultConfig } from '../src/domain/models';
-import { test, expect, addStarter as starter, type Page } from './fixtures';
+import { test, expect, addStarter as starter, readTable, type Page } from './fixtures';
 import path from 'node:path';
-import type { Session, Question } from '../src/domain/models';
+import type { Attempt, Session, Question } from '../src/domain/models';
 test.beforeEach(async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
 });
@@ -213,11 +213,22 @@ test('mixed session completes and reports actual results', async ({ page }) => {
     ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'word-building', 'reading'],
     12,
   );
+  // A18: the progress total is the requested count; matching support is not a question.
+  await expect(page.getByText(/^1 \/ 12$/)).toBeVisible();
   await complete(page);
   await expect(page.locator('.results-metrics').getByText('100%', { exact: true })).toBeVisible();
   const saved = (await sessions(page))[0];
   expect(saved.status).toBe('completed');
-  // The requested-count assertion moved to the A18 unit regression in src/practice/engine.test.ts.
+  expect(saved.planned).toBe(12);
+  const scored = saved.questions.flatMap((q) =>
+    q.targets.filter((t) => !q.matchingSupportIds?.includes(t.id)),
+  );
+  expect(scored).toHaveLength(12);
+  const attempts = await readTable<Attempt>(page, 'attempts');
+  expect(
+    new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.questionId + a.vocabularyId))
+      .size,
+  ).toBe(12);
 });
 test('submitted answers resume after refresh and statistics persist', async ({ page }) => {
   await starter(page);

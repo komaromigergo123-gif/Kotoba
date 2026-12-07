@@ -10,7 +10,15 @@ import { packSessionId, touchPackActivity } from './activity';
 import { isActiveRecallCheck, reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
 import { readUndoGuard, sealLearning } from '../practice/undo';
-import { now, uid, type Attempt, type Example, type Session, type Word } from '../domain/models';
+import {
+  now,
+  plannedCount,
+  uid,
+  type Attempt,
+  type Example,
+  type Session,
+  type Word,
+} from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
 import { missedPractice, generateQuestions } from '../practice/engine';
 import {
@@ -252,7 +260,7 @@ function makeSession(
     index: 0,
     resolved: [],
     hintedQuestionIds: [],
-    planned: questions.reduce((n, q) => n + q.targets.length, 0),
+    planned: plannedCount(questions),
     guided: { packId: learning.packId, groupId: group.id, phase },
   };
 }

@@ -8,6 +8,7 @@ import {
   type Config,
   type Session,
   type Question,
+  plannedCount,
 } from '../domain/models';
 import { undoAnswer } from './undo';
 import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
@@ -265,8 +266,10 @@ describe('session engine', () => {
     await submitAnswer(s.id, a.id, a.id, { hint: false, durationMs: 10 });
     expect((await db.sessions.get(s.id))?.resolved).toEqual([a.id]);
     expect(await db.attempts.count()).toBe(2);
-    expect(s.planned).toBe(10);
+    // A18: the two five-pair boards carry four support pairs that are not planned questions.
+    expect(s.questions.reduce((n, question) => n + question.targets.length, 0)).toBe(10);
     expect(scoredCount(s.questions)).toBe(6);
+    expect(s.planned).toBe(6);
     expect((await db.sessions.get(s.id))?.planned).toBe(s.planned);
     await advance(s.id);
     await submitAnswer(s.id, a.id, a.id, { hint: false, durationMs: 10 });
@@ -393,9 +396,8 @@ describe('session engine', () => {
   });
 });
 
-// A18 (STABILIZATION.md): ordinary practice counts five-pair matching filler in the planned total,
-// so "Question count 12" can plan up to 16 targets. Expected to fail until Phase 2 corrects it.
-it.fails('A18: ordinary practice plans exactly the requested scored question count', async () => {
+// A18: matching support pairs never count toward the requested scored question count.
+it('A18: ordinary practice plans exactly the requested scored question count', async () => {
   const config: Config = {
     ...defaultConfig,
     adaptive: false,
@@ -416,4 +418,47 @@ it.fails('A18: ordinary practice plans exactly the requested scored question cou
     expect(session.planned).toBe(12);
     await db.sessions.clear();
   }
+});
+
+it('A18: scored count, planned total and five-pair boards agree across practice modes', () => {
+  const pack = words.map((w) => ({ ...w, packIds: ['p'] }));
+  const history = words
+    .slice(0, 30)
+    .map((w, i) => attempt(i, { id: 'h' + i, vocabularyId: w.id, sessionId: 'old' }));
+  const exercises: Config['exercises'] = [
+    'matching',
+    'ja-en-choice',
+    'en-ja-choice',
+    'ja-en-type',
+    'word-building',
+    'reading',
+  ];
+  let fivePairBoards = 0;
+  for (const [pool, packIds, evidence] of [
+    [words, [], {}],
+    [words, [], { attempts: history }],
+    [pack, ['p'], { attempts: history, packWords: pack }],
+  ] as const)
+    for (const count of [5, 7, 12, 13])
+      for (let seed = 1; seed < 60; seed++) {
+        const config: Config = {
+          ...defaultConfig,
+          count,
+          exercises,
+          packIds: [...packIds],
+          packActivity: packIds.length ? 'practice' : undefined,
+        };
+        const questions = generateQuestions([...pool], config, seed, undefined, {
+          ...evidence,
+          attempts: evidence.attempts ? [...evidence.attempts] : [],
+        });
+        expect(scoredCount(questions)).toBe(count);
+        expect(plannedCount(questions)).toBe(count);
+        for (const question of questions.filter((q) => q.exercise === 'matching')) {
+          expect(question.targets.length).toBeGreaterThanOrEqual(2);
+          if (question.targets.length === 5) fivePairBoards++;
+        }
+      }
+  // Boards keep five pairs with eligible support instead of shrinking to the remaining count.
+  expect(fivePairBoards).toBeGreaterThan(100);
 });

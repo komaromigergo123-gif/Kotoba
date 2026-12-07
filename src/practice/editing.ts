@@ -1,7 +1,7 @@
 import { availablePackExamples, recordPackUnlocks } from '../guided/progression';
 import { introducedIds } from '../guided/policy';
 import { db } from '../db/database';
-import { japanese, now, type Question, type Word } from '../domain/models';
+import { japanese, now, plannedCount, type Question, type Word } from '../domain/models';
 import { registry, replacementExercise, seeded } from './exercises';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
@@ -121,7 +121,7 @@ export async function refreshFutureQuestions() {
         questions.length > s.index
           ? {
               questions,
-              planned: questions.reduce((n, q) => n + q.targets.length, 0),
+              planned: plannedCount(questions),
               revision: (s.revision ?? 0) + 1,
             }
           : { status: 'abandoned', endedAt: now(), revision: (s.revision ?? 0) + 1 },

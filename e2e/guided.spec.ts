@@ -422,6 +422,12 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   expect((await active(page))!.id).toBe(original.id);
   await page.getByLabel('Search vocabulary').fill('water');
   await page.getByRole('button', { name: 'Archive 水', exact: true }).click();
+  // Wait for the archive transaction before navigating (R07).
+  await expect
+    .poll(
+      async () => (await rows<Word>(page, 'words')).find((w) => w.id === f.words[0].id)?.archived,
+    )
+    .toBe(true);
   await page.goto('/packs/guided-pack/learn');
   await expect
     .poll(

@@ -241,6 +241,12 @@ export const questionSchema = z
     'Word building needs a buildable answer and a valid tile arrangement.',
   );
 export type Question = z.infer<typeof questionSchema>;
+/** Scored targets of a question: matching support pairs are practice, not planned questions. */
+export const scoredTargets = (question: Question) =>
+  question.targets.filter((target) => !question.matchingSupportIds?.includes(target.id));
+/** The planned question count: every scored target counts once, support never does. */
+export const plannedCount = (questions: Question[]) =>
+  questions.reduce((n, question) => n + scoredTargets(question).length, 0);
 export const attemptSchema = z.object({
   id: z.string(),
   sessionId: z.string(),

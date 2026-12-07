@@ -22,7 +22,13 @@ import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import { manuallyAccepted, type Session, type Attempt, type InputCategory } from '../domain/models';
+import {
+  manuallyAccepted,
+  plannedCount,
+  type Session,
+  type Attempt,
+  type InputCategory,
+} from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
@@ -182,15 +188,12 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       ? Object.values(s.matchingResults ?? {}).find((a) => a.choiceId === id)?.result
       : s.matchingResults?.[id]?.result;
   const mentalRevealed = !!s.mentalRevealedIds?.includes(q.id);
-  const scoredCount = (question: typeof q) =>
-    question.targets.length -
-    (s.config.preparation ? (question.matchingSupportIds?.length ?? 0) : 0);
-  const planned = s.config.preparation
-    ? s.questions.reduce((n, q) => n + scoredCount(q), 0)
-    : s.planned;
+  // Matching support never counts as a planned question (A18); derive it from the saved
+  // questions so sessions saved with an older planned total display consistently.
+  const planned = plannedCount(s.questions);
   const completed =
-    s.questions.slice(0, s.index).reduce((n, q) => n + scoredCount(q), 0) +
-    s.resolved.filter((id) => !s.config.preparation || !q.matchingSupportIds?.includes(id)).length;
+    plannedCount(s.questions.slice(0, s.index)) +
+    s.resolved.filter((id) => !q.matchingSupportIds?.includes(id)).length;
   const target = q.targets[0];
   const productionPrompt =
     q.exercise === 'word-building' ||

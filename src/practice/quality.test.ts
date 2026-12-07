@@ -5,6 +5,7 @@ import {
   defaultSettings,
   eligibleIndependent,
   type Session,
+  plannedCount,
 } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { startSession, submitAnswer, advance, revealReading } from './engine';
@@ -271,9 +272,8 @@ describe('content and preferences', () => {
     const saved = await current(s);
     expect(saved.questions[0]).toEqual(first);
     expect(saved.questions.some((question) => question.id === future.id)).toBe(false);
-    expect(saved.planned).toBe(
-      saved.questions.reduce((n, question) => n + question.targets.length, 0),
-    );
+    // A18: matching support pairs are not planned questions.
+    expect(saved.planned).toBe(plannedCount(saved.questions));
     expect(saved.resolved).toEqual([first.targets[0].id]);
     expect(await db.attempts.count()).toBe(1);
   });
