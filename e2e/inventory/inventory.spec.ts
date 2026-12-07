@@ -13,6 +13,13 @@ const sections = ['appearance', 'learning', 'audio', 'keyboard', 'data', 'accoun
 const long = 'A long authored meaning ' + 'vocabulary'.repeat(35);
 
 test.describe.configure({ mode: 'parallel' });
+// Deterministic word selection, so repeated captures of the same build compare pixel for pixel.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    let seed = 1;
+    Math.random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  });
+});
 
 /** Waits briefly for an optional element; false when it does not appear. */
 const shown = (locator: Locator, timeout = 3000) =>
@@ -166,6 +173,7 @@ for (const device of Object.keys(devices) as Device[])
         for (const section of sections) {
           await page.goto(`/settings?section=${section}`);
           await settled(page);
+          await page.getByText('Checking for updates…').waitFor({ state: 'detached' });
           await rec.audit(page, `settings-${section}`);
         }
         await page.goto('/packs/folders');

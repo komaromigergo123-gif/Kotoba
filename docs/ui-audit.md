@@ -29,6 +29,14 @@ Measured per screen: horizontal overflow, font sizes in use, text under 12 px, t
 - **Overlaps:** the kana toggle sits inside the answer field and the matching speaker sits inside its card corner; both are approved compositions with separate hit areas stacked above the field/card, kept (no mis-activation path: the stacked control receives the tap).
 - **Native confirmations** cannot be captured (A10).
 
+## Stage 1: CSS foundations
+
+- **Unused CSS (A08):** removed by a PostCSS pass over the 63 verified classes; result pixel-identical on all 445 screens.
+- **Tokens (A09, U14):** `:root` holds `--text-xs/sm/md/base/lg` (12/13/14/15/16 px), `--radius-sm/md/lg/xl/2xl/pill` (6/8/10/12/16/999 px), `--touch-min` and named colors and shadows; light values inherit unless overridden. Font sizes equal to a token use it; sizes within 0.6 px snap to the nearest token; sizes under 12 px became `--text-xs` (U06). Radii snap 4–6→6, 7–9→8, 10–11→10, 12–14→12, 15–20→16. Display and heading sizes (`clamp()` and sizes above 16 px) stay purpose-specific.
+- **Duplicates:** a top-level selector redefined later is folded into its first rule only when no rule in between can affect the same property on the same element; 19 folded, 19 left because a later rule depends on their order. One fold that passed the static check changed the results grid (the element carries two classes) and was reverted. Merging repeated same-condition `@media` blocks was tried and reverted: it changed a guided screen while moving only a minority of rules.
+- **Breakpoints (safeguard 1):** none merged. The set is documented by purpose: 560 px small-phone type, 600 px mobile navigation, 640 px compact content and phone active learning, 820/840/850 px tablet content and compact sidebar, 1000 px desktop composition, 1120/1150 px narrow sidebar and group grid, 1200/1600 px wide content; `width > 640px` was rewritten as `min-width: 641px`.
+- **Verification:** 445-screen inventory before/after with pixel diffs; intermediate widths 480, 560, 600, 620, 700, 845, 900, 1000, 1100, 1180 and 1300 px compared between the original build, a tokens-only build and the folded build (fold: 0 changed screens). Intended differences: 12 px minimum text (brand subtitle wraps at 1000–1440 px), unified tints and radii. Found U16 at 700 px.
+
 ## L04 — CSS and shared components (source review)
 
 `src/styles.css` at the start of Phase 3: 4,933 lines, 1,031 rules, a chronological stack of patches (base, then era blocks "comfortable at browser zoom", "v0.6.0", "v0.7.2 desktop", settings, "application surfaces", exam results, shared active-learning layout) in which later blocks override earlier ones. Tailwind v4 is imported but no component uses a utility class; all styling is global classes. Theme: dark tokens on `:root`, light on `:root[data-theme='light']` (14 color tokens and a shadow); no type, radius, spacing or z-index tokens.
