@@ -6,6 +6,8 @@ const browserEnv = {
 } as Record<string, string>;
 export default defineConfig({
   testDir: './e2e',
+  // The UI inventory is a capture tool, run by scripts/inspect-browser.mjs.
+  testIgnore: ['inventory/**'],
   fullyParallel: false,
   workers: 1,
   timeout: 60000,

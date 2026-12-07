@@ -4,7 +4,7 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 ## Resume here
 
-**Current state:** Phase 2 (functional corrections) is complete and awaits owner review. Phases 3–5 are not authorized. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Nothing from this project is deployed or merged to `main`; the application version is still 0.13.5.
+**Current state:** Phase 3 (application-wide UI consistency) is authorized (owner, 2026-12-07) and in progress on `stabilization/v0.14.0`. Phases 1–2 including A28/A29 are approved. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Nothing from this project is deployed or merged to `main`; the application version is still 0.13.5.
 
 **Canonical branch:** `stabilization/v0.14.0`. With owner authorization (2026-12-07) it was fast-forwarded to include the Phase 1 work done on `claude/phase-1-stabilization-approval-31ag4t`, which is now historical. Start all further stabilization work from the remote head of `stabilization/v0.14.0`. If an agent must work on a separate branch, create it from that head and return its commits by fast-forward only, with owner approval. Never force-push, never merge to `main`.
 
@@ -12,7 +12,9 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 **Phase 2 results:** F01–F04 implemented (exam skips, content validity with sentences, audio classification by tested skill, exact thresholds and round-down display); A18 (planned count), A24 (Undo root cause), A20 (Unicode export names; environment origin) fixed; A19 retired and A22 amended by owner decision; L01–L03 done, raising A25–A27; test races R09–R11 fixed; closing evidence V15–V19. An independent review found A28 (A19 retry clone) and A29 (F03 revoked earned access), both corrected with regressions (V20–V22). D01–D04 unchanged. Device confirmation of A20 export names stays with L12.
 
-**Next action:** stop. Phase 3 needs owner authorization. Owner decisions open: A25 (revealed exam answers, no current user path), A26 (reading reveal on meaning-only exercises), A16; A27 needs a supported-browser floor (Phase 4).
+**Phase 3 progress:** see [Phase 3 checkpoints](#phase-3-checkpoints). The audit, capture inventory and shared rules are in [docs/ui-audit.md](docs/ui-audit.md).
+
+**Next action:** continue with the first unfinished Phase 3 checkpoint. Do not start Phase 4, merge, deploy or release. Owner decisions still open and not to be implemented: A16, A25, A26, A27.
 
 ### Continuation procedure for a fresh session
 
@@ -52,6 +54,9 @@ The owner commissioned a comprehensive audit and remediation of the whole applic
 | D02 | Retain | First initial observation eligibility per word, exercise and session. |
 | D03 | Rejected | Reducing Mental recall from 20 because it is self-assessed. |
 | D04 | Retain | All other current preparation weights and their applicability. |
+| D05 | Phase 3 decision (2026-12-07) | Familiarity uses one label set everywhere: **Unfamiliar / Partially familiar / Already familiar** (Vocabulary details, Quick familiarization and introduction ratings). Stored values (`unfamiliar`, `partial`, `familiar`) are unchanged. Mental recall ratings remain a separate concept. |
+| D06 | Phase 3 decision (2026-12-07) | Shared confirmation dialogs stack full-width buttons on phones (≤640 px) with the confirming action nearest the bottom; desktop keeps right-aligned Cancel then action. |
+| D07 | Phase 3 safeguards (2026-12-07) | (1) Merge breakpoints only where behavior is equivalent; verify intermediate widths and keep justified exceptions. (2) Exercise usability outranks visual uniformity; moving Skip into the bottom controls is only a candidate. (3) Enlarged touch areas must not overlap neighbors or cause unintended activation; verify actual hit areas. (4) Native-to-themed confirmation is a behavioral risk: verify transaction ordering, stale state, cancellation, duplicate activation, navigation, sync locks, unmounting and pending-operation recovery; busy state must work; no unresolved promises or indefinitely held locks. (5) Recapture affected screens during work; full inventory at phase boundaries. (6) Bottom-control tests reflect genuine one-handed reach, not a fixed pixel band. (7) Shared tokens do not require identical pressed states for navigation, audio and familiarity. (8) Persist the audit, findings, rules and checkpoints in the repository. |
 
 ## Findings
 
@@ -102,6 +107,13 @@ Application-wide; each U-item lists known instances, and Phase 3 must search for
 | U06 | L | Desktop text under 12 px (V10): sidebar brand subtitle 9 px on every route, Vocabulary table headers 11.5 px, shortcut badges (`kbd.shortcut-key`) in guided activities. | Apply the minimum readable size token (A09); badges may stay compact if legible. | 3 | Open |
 | U07 | M | Settings section buttons at 390 px break words mid-word ("Appearanc e") and wrap "Data & backups" over two lines. | Never break words in navigation labels; adjust the grid or labels at the source. | 3 | Open |
 | U08 | L | Final-introduction "Start practice" button at 1440 px wraps its label beside two shortcut badges and is taller than the sibling rating buttons. | Equal-height rating row with unbroken primary label. | 3 | Open |
+| U09 | M | L05: every dialog's buttons are 42 px tall on phones (`.dialog-content .btn` override) and Close is 40×40 (inventory: 27 dialogs). | Shared dialog action row at the 44 px touch minimum (D06 layout). | 3 | Open |
+| U10 | M | L07: further phone targets under 44 px: Manage tags row actions 30×30, kana toggle 50×40, single-kanji word links 27 px wide, checkboxes without an associated label (16×16 in dialogs). | Same shared touch rule as U05; associate labels. | 3 | Open |
+| U11 | L | L06: feedback status labels mix wording and punctuation: "Answer revealed." and "Accepted by you." beside "Incorrect", "Correct", "Accepted manually" (`ActiveSession.tsx`). | One label style without trailing periods; same wording for the same outcome. | 3 | Open |
+| U12 | M | L06: feedback secondary actions (Accept manually, Accept & save alternative) render at 11 px (`.feedback .btn-ghost`), below the readable minimum, unlike other ghost actions such as Edit word. | Shared compact ghost button at the minimum readable size. | 3 | Open |
+| U13 | L | L05: opening a dialog by touch moves focus to Close, which shows its focus ring and tooltip on phones (inventory screens of every dialog). | Keep keyboard focus order; do not show the Close tooltip and ring for a touch-opened dialog. | 3 | Open |
+| U14 | M | L04/L07: 55 literal dark-tuned colors outside the theme tokens (primary and danger buttons, dialog border and overlay, toast, state tints), so light-theme variants depend on scattered overrides. | Theme tokens with light values; no visual change intended in dark. | 3 | Open |
+| U15 | L | L05/L07: titles and labels disagree for the same action or object: dialog "Create a pack" from "New pack", "Add a word" from "Add word", "Edit example" for sentences; "Return to Packs" vs "Return to packs"; confirmation choices Cancel / Keep paused / Yes / No. | Titles match their triggers; one wording per concept. | 3 | Open |
 
 ## Carried backlog and owner confirmations
 
@@ -134,7 +146,7 @@ Dialogs (Radix `Dialog`/`ActionDialog`): difficulty marking, tag management and 
 
 Exercises: Vocabulary introduction, Matching pairs, Japanese → English, English → Japanese, Meaning recall, Word building, Kanji reading, Mental recall, Sentence completion, Scaffolded completion; historical renderers for Meaning in context and written typing.
 
-Capture: `node scripts/inspect-browser.mjs` against a running build writes phone (390×844 touch) and desktop (1440×1000) screenshots in both themes for every main route, each Settings category, Pack Overview and the guided activity, plus `inventory.json` and a compact `summary.json` with horizontal overflow, font sizes in use, text under 12px, touch targets under 44px and unnamed buttons. Full output stays in ignored `artifacts/`; a curated subset and the complete summary form the committed [visual baseline](docs/visual-baseline/README.md). Results are summarized under U-items.
+Capture: `node scripts/inspect-browser.mjs` against a running build runs the Playwright inventory in `e2e/inventory/` (Phase 3): every route, dialog, exercise state and result screen on phones and desktop in both themes, with layout metrics; see [docs/ui-audit.md](docs/ui-audit.md#capture-inventory). Full output stays in ignored `artifacts/`; a curated subset and the complete summary form the committed [visual baseline](docs/visual-baseline/README.md). Results are summarized under U-items.
 
 ## Subsystem coverage
 
@@ -159,10 +171,10 @@ Reviews required by S02, S03 and S08 that Phase 1 did not finish. Each is mandat
 | L01 | Practice engine, exercises, word building | Line review of question planning and generation, adaptive selection and retries (`src/practice/engine.ts`, `exercises.ts`, word building), including the A18 planning path. | 2 | Done (Phase 2): question planning and generation with the A18 counts (`plannedCount` sweep over modes and counts 5–13), adaptive selection, corrective retries and context rotation (A19 paths), Word building tiles and shortcuts, undo checkpoints and revisions (A24 root cause), submit/advance/finish transactions. Findings: A18, A19 and A24 fixed; A26 raised. No other defect found; complexity remains A14 |
 | L02 | Guided learning, progression, exams | Line review of exam validity, scoring, thresholds, history and access (`src/progression/`, `src/guided/`), covering the F01, F03 and F04 paths. | 2 | Done (Phase 2): exam start, unlock, content validity and history (`packExamUnlocked`, `currentExamContents`, `packExamHistory`, `officialExamStatus`), scoring, grades and every score surface; guided progression display. Findings: F01, F03, F04 fixed; A25 raised; the reveal path is unreachable in exams. Per-word preparation in `WordProgress.tsx` still uses `Math.round` but is not compared with any threshold, so it was left unchanged |
 | L03 | Pronunciation client | Review playback assistance classification for every exercise and the cache and fallback paths (`src/pronunciation/`) for F02. | 2 | Done (Phase 2): `audioIsAssistance` for every exercise and state (F02 table test), `speech.ts` voice selection and fallback, `neural.ts` cache limits, eviction, timeout and fallback to the local voice. No defect in cache or fallback; A26 and A27 raised |
-| L04 | UI, CSS, components | Source review of `src/styles.css` and shared components behind A08–A10: tokens, breakpoints, overrides, unused selectors. | 3 | Open |
-| L05 | Dialogs | Visual and behavioral review of every dialog listed in the [UI inventory](#ui-inventory) on phone and desktop in both themes: layout, focus, touch size, copy, confirmation style. Extend the capture script to reach them. | 3 | Open |
-| L06 | Exercises, feedback, results | Visual review of every exercise renderer, feedback state, session results and exam results on phone and desktop in both themes, including one-handed control placement. | 3 | Open |
-| L07 | Application-wide consistency search | Search every route, dialog and exercise for further instances of U01–U08 and new inconsistencies; reported examples are not exhaustive. | 3 | Open |
+| L04 | UI, CSS, components | Source review of `src/styles.css` and shared components behind A08–A10: tokens, breakpoints, overrides, unused selectors. | 3 | In progress: audit recorded in [docs/ui-audit.md](docs/ui-audit.md) |
+| L05 | Dialogs | Visual and behavioral review of every dialog listed in the [UI inventory](#ui-inventory) on phone and desktop in both themes: layout, focus, touch size, copy, confirmation style. Extend the capture script to reach them. | 3 | In progress: audit recorded in [docs/ui-audit.md](docs/ui-audit.md) |
+| L06 | Exercises, feedback, results | Visual review of every exercise renderer, feedback state, session results and exam results on phone and desktop in both themes, including one-handed control placement. | 3 | In progress: audit recorded in [docs/ui-audit.md](docs/ui-audit.md) |
+| L07 | Application-wide consistency search | Search every route, dialog and exercise for further instances of U01–U08 and new inconsistencies; reported examples are not exhaustive. | 3 | In progress: audit recorded in [docs/ui-audit.md](docs/ui-audit.md) |
 | L08 | Analytics and difficulty | Rule review of metrics, difficulty, accuracy and study-time aggregation (`src/analytics/`, `src/study/`), including the A12 live path. | 4 | Open |
 | L09 | Persistence, backups, transfer, security of untrusted input | Line review of import resolution and validation for CSV, XLSX, pack and backup files (`src/transfer/`, `src/backup/`, `src/vocabulary/`), including A20 and rendering of imported text. | 4 | Open |
 | L10 | Synchronization | Transport and service review (`src/sync/transport.ts`, `service.ts`, `client.ts`): retries, authentication expiry, payload validation; with A15 and A16. | 4 | Open |
@@ -196,8 +208,10 @@ Reviews required by S02, S03 and S08 that Phase 1 did not finish. Each is mandat
 | V20 | Review-correction revision `npm run check`, `npx tsc -b` | OK | Linux container, Node 22 |
 | V21 | Review-correction revision `npm test` | 34 files: 33 passed, 1 skipped; 391 tests: 389 passed, 2 skipped (opt-in benchmarks). New A28 and A29 regressions fail without their fixes | Vitest 4.1.12, fake-indexeddb |
 | V22 | Review-correction revision `npm run build`; affected browser journeys (progression, guided, study-time, experience, journeys, learning, refinement), local-only build, `--workers=3` | Build OK (31 precache entries); 55 passed. Full suites not rerun: the changes are confined to exam access and corrective-retry generation, which these specs cover | Chrome 158, synthetic data |
+| V23 | Phase 3 start `4d04c9a` `npm run check`, `npm test`, `npm run build` | OK; 34 files (33 passed, 1 skipped), 391 tests (389 passed, 2 opt-in benchmarks skipped); build OK | Linux container, Node 22.23.5, Chrome for Testing 158.0.8127.88 |
+| V24 | Phase 3 start, unchanged application code, `node scripts/inspect-browser.mjs` (new Playwright inventory) | 445 screens, 0 console errors, no horizontal overflow; findings in [docs/ui-audit.md](docs/ui-audit.md); stored as the comparison set `artifacts/ui-inventory-before/` (ignored) | Phone 390×844 and 360×640 touch, desktop 1440×1000, dark and light, synthetic data, mocked audio |
 
-No physical devices, real keyboards/IMEs, hosted Supabase or Azure services were used in Phase 1 or Phase 2.
+No physical devices, real keyboards/IMEs, hosted Supabase or Azure services were used in Phases 1–3.
 
 ## Browser test repairs (A02)
 
@@ -216,6 +230,20 @@ Each baseline failure (V04) was reproduced and classified. Selector repairs pres
 | R10 | packs-v090 | Phase 2: “folder navigation …” typed into folder search while the asynchronous Rename folder dialog still held focus; it failed at that step 3 of 12 times on the unchanged Phase 1 build, previously hidden because the A20 download assertion always failed later. | Wait for the dialog to close and the renamed folder to appear; 16/16 repeats passed. |
 | R09 | guided | Phase 2: “guided backup restore … preserve actual history” navigated right after clicking Archive, before the archive transaction committed; it failed 4 of 6 parallel repeats on the unchanged Phase 1 build and 2 of 4 with Phase 2 changes. | Poll the stored word until archived before navigating; 6/6 parallel repeats passed. |
 | R11 | experience, refinement, keyboard | Phase 2 closing runs: “readings default to introductions only…” navigated right after Finish session, before the finish committed, so Practice still held the active session; “mental …: keyboard reveal/rating…” pressed Space before the Mental recall card rendered; “reveal, undo, reading and Enter…” focused Continue before the closing dialog returned focus to its opener (deferred by the shared dialog, intended behavior). Each failed once in a full parallel run, one while the unit suite ran concurrently. | Poll until no active session; wait for the enabled Check answer button; wait for focus to return to Edit vocabulary. 8–32 repeated runs of each passed with 6 workers. |
+
+## Phase 3 checkpoints
+
+Stages of the authorized Phase 3 plan. Update the status after each stage commit.
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 0 | Fast-forward to `4d04c9a`; Playwright capture inventory (`e2e/inventory/`, `scripts/inspect-browser.mjs`); before capture V24; audit L04–L07 and rules in [docs/ui-audit.md](docs/ui-audit.md); decisions D05–D07; findings U09–U15 | Done |
+| 1 | CSS foundations: theme, type, radius and shadow tokens, breakpoint consolidation, unused selectors (A08, A09, U06, U14) | Open |
+| 2 | Shared controls: `IconButton`, touch rule, Settings categories, final-introduction row, speakers beside headings (U03, U05, U07–U10, U13) | Open |
+| 3 | Themed confirmations and dialog actions (A10, U04, U09, U15) | Open |
+| 4 | Exercises, feedback and results (L06, U11, U12) | Open |
+| 5 | Terminology, Statistics and management (A23, U01, U02, U15, L07) | Open |
+| 6 | Full verification, baseline refresh (L13), documentation and handoff | Open |
 
 ## Phase order
 

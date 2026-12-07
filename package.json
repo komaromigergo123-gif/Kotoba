@@ -9,7 +9,7 @@
     "start": "node scripts/serve.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "check": "tsc -p tsconfig.test.json && prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"scripts/**/*.mjs\" playwright.config.ts",
+    "check": "tsc -p tsconfig.test.json && prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"scripts/**/*.mjs\" playwright.config.ts playwright.inventory.config.ts",
     "examples": "node scripts/generate-examples.mjs"
   },
   "dependencies": {

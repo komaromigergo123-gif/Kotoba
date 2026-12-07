@@ -1,0 +1,455 @@
+// Application-wide UI inventory: screenshots and layout metrics of every route, dialog,
+// exercise state and result screen, on phones and desktop in both themes.
+// Run through `node scripts/inspect-browser.mjs` (see docs/visual-baseline/README.md).
+// Synthetic, isolated profiles only; audio is mocked by the shared fixtures.
+import { test, expect, addStarter, examSetup, type Page, type Locator } from '../fixtures';
+import { refinementFixture } from '../refinement-fixture';
+import { registry, exercises, seeded } from '../../src/practice/exercises';
+import type { ExerciseId, Session } from '../../src/domain/models';
+import { Recorder, devices, type Device } from './audit';
+
+const themes = ['dark', 'light'] as const;
+const sections = ['appearance', 'learning', 'audio', 'keyboard', 'data', 'account', 'app'];
+const long = 'A long authored meaning ' + 'vocabulary'.repeat(35);
+
+test.describe.configure({ mode: 'parallel' });
+
+/** Waits briefly for an optional element; false when it does not appear. */
+const shown = (locator: Locator, timeout = 3000) =>
+  locator
+    .first()
+    .waitFor({ timeout })
+    .then(
+      () => true,
+      () => false,
+    );
+async function settled(page: Page) {
+  await page.getByText('Opening page…').waitFor({ state: 'detached' });
+  await page.locator('main h1, main h2, .question-area, .practice-active').first().waitFor();
+}
+async function setTheme(page: Page, theme: 'dark' | 'light') {
+  await page.goto('/settings?section=appearance');
+  await page.getByLabel('Theme', { exact: true }).selectOption(theme);
+  await page.locator(`html[data-theme=${theme}]`).waitFor({ state: 'attached' });
+}
+/** Accepts the confirmation of an action, native or themed. */
+async function confirmAction(page: Page, action: () => Promise<void>, name?: RegExp) {
+  const native = (dialog: { accept: () => Promise<void> }) => dialog.accept();
+  page.once('dialog', native);
+  await action();
+  const themed = page.getByRole('alertdialog');
+  if (await shown(themed, 1000))
+    await themed
+      .getByRole('button', { name: name ?? /^(?!Cancel)/ })
+      .last()
+      .click();
+  page.off('dialog', native);
+}
+/** Opens a dialog from its trigger, audits it and closes it with Escape. */
+async function dialog(page: Page, rec: Recorder, name: string, trigger: Locator) {
+  if (!rec.wants(`dialog-${name}`)) return;
+  if (!(await shown(trigger))) {
+    rec.missing.push(`dialog-${name}`);
+    return;
+  }
+  await trigger.first().click();
+  const open = page.getByRole('dialog').or(page.getByRole('alertdialog')).last();
+  if (!(await shown(open, 5000))) {
+    rec.missing.push(`dialog-${name} (no themed dialog)`);
+    return;
+  }
+  await rec.audit(page, `dialog-${name}`, { fullPage: false });
+  await page.keyboard.press('Escape');
+  await open.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+}
+
+async function install(page: Page, fixture: ReturnType<typeof refinementFixture>) {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await page.evaluate(
+    (f) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const database = request.result;
+          const names = ['words', 'packs', 'sessions', 'attempts', 'examples', 'settings'] as const;
+          const tx = database.transaction([...names], 'readwrite');
+          for (const name of names) {
+            tx.objectStore(name).clear();
+            const rows = name === 'settings' ? [f.settings] : f[name];
+            for (const row of rows) tx.objectStore(name).put(row);
+          }
+          tx.oncomplete = () => {
+            database.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    fixture,
+  );
+}
+
+/** Seeds one active single-question session of an exercise and opens it. */
+async function seedExercise(
+  page: Page,
+  id: ExerciseId,
+  theme: 'dark' | 'light',
+  variant: 'ordinary' | 'long' = 'ordinary',
+) {
+  const f = refinementFixture();
+  f.settings.theme = theme;
+  if (variant === 'long') {
+    f.words[0].meanings = [long];
+    f.words[2].meanings = [long];
+    f.examples[0].translation = 'I eat a very long loaf of freshly baked bread every morning.';
+  }
+  const exercise = registry[id];
+  const target = id.startsWith('sentence') || id === 'context-meaning' ? f.words[2] : f.words[0];
+  const q = exercise.generate(target, f.words, seeded(42), f.settings.config, 6, f.examples);
+  const session: Session = {
+    id: 'inventory',
+    config: { ...f.settings.config, exercises: [id], adaptive: false, maxRetries: 0 },
+    questions: [q],
+    seed: 42,
+    startedAt: target.createdAt,
+    status: 'active',
+    index: 0,
+    resolved: [],
+    hintedQuestionIds: [],
+    planned: q.targets.length,
+  };
+  f.sessions = [...f.sessions, session];
+  await install(page, f);
+  await page.goto('/practice?session=inventory');
+  await page.locator('.question-area').waitFor();
+  return q;
+}
+
+for (const device of Object.keys(devices) as Device[])
+  for (const theme of themes) {
+    // The short phone repeats the screens where vertical space matters, in the dark theme.
+    if (device === 'short' && theme === 'light') continue;
+    test.describe(`${device} ${theme}`, () => {
+      test.use(devices[device]);
+      let rec: Recorder;
+      test.afterEach(() => rec?.save());
+
+      test('routes', async ({ page }, info) => {
+        test.skip(device === 'short');
+        rec = new Recorder(`${device}-${theme}-routes`, device, theme);
+        rec.watch(page);
+        await page.goto('/');
+        if (theme === 'light') await setTheme(page, theme);
+        await page.goto('/');
+        await settled(page);
+        await rec.audit(page, 'home-empty');
+        await page.goto('/statistics');
+        await settled(page);
+        await rec.audit(page, 'statistics-empty');
+        await addStarter(page);
+        for (const route of [
+          '',
+          'practice',
+          'vocabulary',
+          'packs',
+          'packs/folders',
+          'statistics',
+        ]) {
+          await page.goto(`/${route}`);
+          await settled(page);
+          await rec.audit(page, route.replace('/', '-') || 'home');
+        }
+        await page.goto('/vocabulary');
+        await page.getByLabel('Search vocabulary').fill('zzzz-no-match');
+        await rec.audit(page, 'vocabulary-no-match');
+        for (const section of sections) {
+          await page.goto(`/settings?section=${section}`);
+          await settled(page);
+          await rec.audit(page, `settings-${section}`);
+        }
+        await page.goto('/packs/folders');
+        await page.locator('.pack-card').first().waitFor();
+        await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
+        await settled(page);
+        await rec.audit(page, 'pack-overview');
+        info.annotations.push({ type: 'screens', description: String(rec.entries.length) });
+      });
+
+      test('dialogs', async ({ page }) => {
+        rec = new Recorder(`${device}-${theme}-dialogs`, device, theme);
+        rec.watch(page);
+        await addStarter(page);
+        await setTheme(page, theme);
+        const button = (name: string | RegExp) =>
+          page.getByRole('button', { name, exact: typeof name === 'string' });
+        await page.goto('/vocabulary');
+        await settled(page);
+        await dialog(page, rec, 'add-word', button('Add word'));
+        await dialog(page, rec, 'vocabulary-details', page.locator('.word-link'));
+        await dialog(page, rec, 'export-vocabulary', button('Export'));
+        if (device !== 'desktop') await dialog(page, rec, 'vocabulary-filters', button('Filters'));
+        await dialog(page, rec, 'manage-tags', button('Manage tags'));
+        await page.locator('.vocab-select input').first().check();
+        await dialog(page, rec, 'bulk-tags', button('Edit tags'));
+        await dialog(
+          page,
+          rec,
+          'confirm-archive-selected',
+          button(/^Archive \d+ selected|^Archive selected/),
+        );
+        await dialog(page, rec, 'confirm-delete-selected', button(/^Permanently delete selected/));
+        await page.goto('/packs/folders');
+        await page.locator('.pack-card').first().waitFor();
+        await dialog(page, rec, 'create-pack', button('New pack'));
+        await dialog(page, rec, 'import-pack', button('Import pack'));
+        await dialog(
+          page,
+          rec,
+          'pack-actions',
+          page.getByRole('button', { name: /^More actions for / }),
+        );
+        await page.goto('/packs');
+        await settled(page);
+        await dialog(page, rec, 'create-folder', button('New folder'));
+        for (const activity of ['custom', 'exam', 'difficult', 'review', 'preferences']) {
+          await page.goto(`/practice?activity=${activity}`);
+          const open = page.getByRole('dialog');
+          if (!(await shown(open, 5000))) {
+            rec.missing.push(`dialog-setup-${activity}`);
+            continue;
+          }
+          await rec.audit(page, `dialog-setup-${activity}`, { fullPage: false });
+          if (activity === 'review') {
+            const choose = open.getByRole('button', { name: 'Choose words' });
+            if (await shown(choose, 1000)) {
+              await choose.click();
+              await page.getByRole('dialog', { name: 'Quick familiarization' }).waitFor();
+              await rec.audit(page, 'dialog-familiarization', { fullPage: false });
+            }
+          }
+        }
+        await page.goto('/packs/folders');
+        await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
+        await settled(page);
+        await dialog(page, rec, 'word-preparation', button('Word preparation'));
+        await dialog(page, rec, 'group-vocabulary', button('View words'));
+        await page.goto('/settings?section=data');
+        await settled(page);
+        await dialog(page, rec, 'import-format', button('Import format'));
+        await dialog(page, rec, 'delete-all', button('Reset all application data'));
+        await page.goto('/vocabulary');
+        await settled(page);
+        await dialog(page, rec, 'import-vocabulary', button('Import'));
+      });
+
+      test('exercises', async ({ page }) => {
+        rec = new Recorder(`${device}-${theme}-exercises`, device, theme);
+        rec.watch(page);
+        const ids = [
+          ...exercises.map((e) => e.id),
+          'en-ja-type',
+          'context-meaning',
+        ] as ExerciseId[];
+        const legacy = (id: string) =>
+          ['en-ja-type', 'context-meaning'].includes(id) ? '-legacy' : '';
+        for (const id of ids) {
+          const name = `exercise-${id}${legacy(id)}`;
+          if (!rec.wants(name)) continue;
+          const q = await seedExercise(page, id, theme);
+          await rec.audit(page, `${name}-question`);
+          const input = page.getByLabel('Your answer');
+          const typed = await shown(input, 1000);
+          if (typed && device !== 'desktop') {
+            // Simulated on-screen keyboard: the visual viewport shrinks while the field has focus.
+            await input.focus();
+            const { width, height } = devices[device].viewport;
+            await page.setViewportSize({ width, height: Math.round(height * 0.55) });
+            await rec.audit(page, `${name}-keyboard`, { fullPage: false });
+            await page.setViewportSize({ width, height });
+          }
+          if (id === 'matching') {
+            await page.locator('.japanese-card').first().click();
+            await rec.audit(page, `${name}-selected`);
+          } else if (id === 'mental') {
+            await page
+              .getByRole('button', { name: /^(Check answer|Reveal|Show answer)/ })
+              .first()
+              .click();
+            await page.locator('.recall-ratings').waitFor();
+            await rec.audit(page, `${name}-ratings`);
+          } else if (id === 'word-building') {
+            await page.locator('.word-building-tiles button, .word-building-tile').first().click();
+            await rec.audit(page, `${name}-selected`);
+          } else if (typed) {
+            await input.fill('zzz');
+            await input.press('Enter');
+            await page.locator('.feedback').waitFor();
+            await rec.audit(page, `${name}-incorrect`);
+            await seedExercise(page, id, theme);
+            await page.getByLabel('Your answer').fill(q.expected[0]);
+            await page.getByLabel('Your answer').press('Enter');
+            await page.locator('.feedback').waitFor();
+            await rec.audit(page, `${name}-correct`);
+          } else if (q.choices.length) {
+            const wrong = q.choices.find(
+              (c) => !q.expected.includes(c.label) && !q.targets.some((t) => t.id === c.id),
+            );
+            const cards = page.locator('.answer-card');
+            if (wrong) {
+              await cards.filter({ hasText: wrong.label }).first().click();
+              await page.locator('.feedback').waitFor();
+              await rec.audit(page, `${name}-incorrect`);
+              await seedExercise(page, id, theme);
+            }
+          }
+          if (!['mental', 'introduction'].includes(registry[id].render)) {
+            await seedExercise(page, id, theme);
+            const reveal = page.getByRole('button', { name: /^Reveal answer/ });
+            if (await shown(reveal, 1000)) {
+              await reveal.click();
+              await page.locator('.feedback').waitFor();
+              await rec.audit(page, `${name}-revealed`);
+            }
+          }
+        }
+        // Long vocabulary, sentences and translations.
+        for (const id of [
+          'ja-en-choice',
+          'ja-en-type',
+          'sentence-completion',
+          'matching',
+        ] as ExerciseId[]) {
+          if (!rec.wants(`exercise-${id}-long`)) continue;
+          await seedExercise(page, id, theme, 'long');
+          await rec.audit(page, `exercise-${id}-long-question`);
+          const reveal = page.getByRole('button', { name: /^Reveal answer/ });
+          if (await shown(reveal, 1000)) {
+            await reveal.click();
+            await page.locator('.feedback').waitFor();
+            await rec.audit(page, `exercise-${id}-long-revealed`);
+          }
+        }
+        // Feedback dialogs, session options and session results.
+        if (rec.wants('results') || rec.wants('dialog-')) {
+          await seedExercise(page, 'ja-en-type', theme);
+          await page.getByLabel('Your answer').fill('zzz');
+          await page.getByLabel('Your answer').press('Enter');
+          await page.locator('.feedback').waitFor();
+          await dialog(
+            page,
+            rec,
+            'edit-vocabulary',
+            page.getByRole('button', { name: 'Edit vocabulary' }),
+          );
+          if (device === 'desktop' && rec.wants('session-options')) {
+            await page.getByRole('button', { name: 'Session options' }).click();
+            await rec.audit(page, 'session-options', { fullPage: false });
+            await page.keyboard.press('Escape');
+          }
+          await seedExercise(page, 'ja-en-type', theme);
+          if (device !== 'desktop')
+            await dialog(
+              page,
+              rec,
+              'confirm-finish-session',
+              page.locator('button.mobile-finish-session'),
+            );
+          await page.getByLabel('Your answer').fill('zzz');
+          await page.getByLabel('Your answer').press('Enter');
+          await page.getByRole('button', { name: /^Continue/ }).click();
+          await page
+            .getByRole('heading', { name: /results/i })
+            .first()
+            .waitFor();
+          await rec.audit(page, 'results');
+        }
+      });
+
+      test('exam and guided', async ({ page }) => {
+        rec = new Recorder(`${device}-${theme}-exam`, device, theme);
+        rec.watch(page);
+        await addStarter(page);
+        await setTheme(page, theme);
+        await examSetup(page, ['Meaning recall'], { count: 2, feedback: 'deferred' });
+        await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+        await page.locator('.question-area').waitFor();
+        await rec.audit(page, 'exam-question');
+        for (let i = 0; i < 2; i++) {
+          await page.getByRole('button', { name: /^Skip/ }).click();
+          await page.waitForTimeout(300);
+        }
+        await page.getByRole('heading', { name: /Exam/ }).first().waitFor();
+        await settled(page);
+        await rec.audit(page, 'exam-results');
+        await dialog(
+          page,
+          rec,
+          'exam-all-answers',
+          page.getByRole('button', { name: 'View all answers' }),
+        );
+        await dialog(
+          page,
+          rec,
+          'exam-previous',
+          page.getByRole('button', { name: 'Previous exam results' }),
+        );
+        // Guided introduction of the first starter pack.
+        await page.goto('/packs/folders');
+        await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+        await page.locator('.practice-active, .question-area').first().waitFor();
+        await rec.audit(page, 'guided-activity');
+        const advance = page.getByRole('button', { name: /^Continue|Start practice/ }).first();
+        if (await advance.count()) {
+          await advance.click();
+          await rec.audit(page, 'guided-next');
+        }
+        // Answer the remaining introductions to reach the final rating row.
+        for (let i = 0; i < 20; i++) {
+          const start = page.getByRole('button', { name: 'Start practice' });
+          if (await shown(start, 1000)) break;
+          const next = page.getByRole('button', { name: /^Continue/ }).first();
+          const rating = page.locator('.recall-ratings .btn').first();
+          if (await shown(next, 1000)) await next.click();
+          else if (await shown(rating, 1000)) await rating.click();
+          await page.waitForTimeout(150);
+        }
+        if (
+          await page
+            .getByRole('button', { name: 'Start practice' })
+            .isVisible()
+            .catch(() => false)
+        )
+          await rec.audit(page, 'guided-final-introduction');
+        else rec.missing.push('guided-final-introduction');
+        await confirmAction(page, async () => {
+          if (device === 'desktop') {
+            await page.getByRole('button', { name: 'Session options' }).click();
+            await page
+              .getByRole('menuitem', { name: 'Finish session' })
+              .or(page.getByRole('button', { name: 'Finish session' }))
+              .first()
+              .click();
+          } else await page.locator('button.mobile-finish-session').click();
+        });
+        await page.waitForURL(/packs\//);
+        await settled(page);
+        await rec.audit(page, 'guided-after-finish');
+        await page.goto('/packs/folders');
+        await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
+        await settled(page);
+        await dialog(
+          page,
+          rec,
+          'group-vocabulary',
+          page.getByRole('button', { name: 'View words' }),
+        );
+        await dialog(
+          page,
+          rec,
+          'final-exam-history',
+          page.getByRole('button', { name: 'Final exam history' }),
+        );
+      });
+    });
+  }

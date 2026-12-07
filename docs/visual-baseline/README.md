@@ -9,6 +9,8 @@ Contents:
 
 ## Capture
 
+Phase 3 replaced the capture script with the Playwright inventory described in [docs/ui-audit.md](../ui-audit.md#capture-inventory); its `summary.json` has a wider format and more screens. This baseline keeps the earlier format until the Phase 3 refresh (L13); compare its screens by name.
+
 ```sh
 npm ci
 npm run build    # local-only configuration: no VITE_SUPABASE_* variables
