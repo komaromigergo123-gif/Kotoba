@@ -2,6 +2,8 @@
 // Isolated synthetic profiles only; external requests are blocked and audio is mocked.
 // Usage: npm run build && npm start (another shell), then `node scripts/inspect-browser.mjs`.
 // Set KOTOBA_TEST_CHROMIUM to use a Chromium executable instead of installed Chrome.
+// Writes screenshots, the full inventory.json and a compact summary.json to compare with the
+// committed baseline in docs/visual-baseline/.
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
@@ -104,7 +106,24 @@ for (const [device, options] of Object.entries(devices)) {
 }
 await browser.close();
 await writeFile(`${out}/inventory.json`, JSON.stringify(report, null, 2));
-console.log(`Wrote ${report.length} entries to ${out}/inventory.json`);
+// Repeated per-row findings (e.g. one per vocabulary entry) collapse to a count and examples.
+const summary = report.map((entry) =>
+  entry.consoleErrors
+    ? { device: entry.device, consoleErrors: entry.consoleErrors.length }
+    : {
+        screen: `${entry.device}/${entry.theme}/${entry.name}`,
+        overflowX: entry.overflowX,
+        fontSizes: entry.fontSizes,
+        textBelow12px: entry.textBelow12px,
+        touchTargetsBelow44px: {
+          count: entry.touchTargetsBelow44px.length,
+          examples: entry.touchTargetsBelow44px.slice(0, 6),
+        },
+        unnamedButtons: entry.unnamedButtons,
+      },
+);
+await writeFile(`${out}/summary.json`, JSON.stringify(summary, null, 2) + '\n');
+console.log(`Wrote ${report.length} entries to ${out}/inventory.json and summary.json`);
 
 async function inventory(page, device) {
   await page.goto(origin);

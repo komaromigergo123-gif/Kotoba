@@ -4,19 +4,19 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 ## Resume here
 
-**Current state:** Phase 1 (baseline, audit, documentation, regression repairs and handoff) is in progress. Phases 2–5 are not authorized. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Nothing from this project is deployed or merged to `main`.
+**Current state:** Phase 1 (baseline, audit, documentation, regression repairs and handoff) is complete and awaits owner review. Phases 2–5 are not authorized. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Application code on the stabilization branch is identical to production; only tests, tooling and documentation changed. Nothing from this project is deployed or merged to `main`.
 
-**Branches:** Phase 1 began on `stabilization/v0.14.0` (`48f46d6`, `fe1a600`). Later Phase 1 work continued on `claude/phase-1-stabilization-approval-31ag4t`, which contains that history unchanged plus newer commits. Continue on whichever of the two is ahead; they must stay fast-forward related. Fast-forwarding `stabilization/v0.14.0` to the newer branch needs owner approval.
+**Canonical branch:** `stabilization/v0.14.0`. With owner authorization (2026-12-07) it was fast-forwarded to include the Phase 1 work done on `claude/phase-1-stabilization-approval-31ag4t`, which is now historical. Start all further stabilization work from the remote head of `stabilization/v0.14.0`. If an agent must work on a separate branch, create it from that head and return its commits by fast-forward only, with owner approval. Never force-push, never merge to `main`.
 
-**Phase 1 status:** complete pending owner review. The browser suite was repaired (A02), test tooling gaps closed (A04–A06), the UI inventory captured (U05–U09) and closing evidence recorded (V06–V11). Remaining line-level review in [subsystem coverage](#subsystem-coverage) and per-dialog visual review are carried explicitly to the phases named in S02 and S03.
+**Phase 1 results:** browser suite repaired (A02) and rerun (V12–V13), test tooling gaps closed (A04–A06), UI inventory captured with a committed [visual baseline](docs/visual-baseline/README.md) (U05–U08), closing evidence recorded (V06–V13). Every review not finished in Phase 1 is an individually tracked, mandatory item in [deferred reviews](#deferred-reviews) (L01–L13) assigned to a phase.
 
 **Next action:** stop. Phase 2 needs owner authorization. Before or with it the owner should decide A18 (approval), A19, A22 and A20 (verify on real browsers), and review the U-items.
 
 ### Continuation procedure for a fresh session
 
-1. `git status --short --branch`; never overwrite local work. `git fetch origin` and compare `git ls-remote origin refs/heads/stabilization/v0.14.0 refs/heads/claude/phase-1-stabilization-approval-31ag4t` with `HEAD`. Check out the newest branch (use a separate worktree if local changes exist) and read `git log --oneline 3c66075..HEAD`.
+1. `git status --short --branch`; never overwrite local work. `git fetch origin`, then check out `stabilization/v0.14.0` at `origin/stabilization/v0.14.0` (use a separate worktree if local changes exist) and confirm `HEAD` equals `git ls-remote origin refs/heads/stabilization/v0.14.0`. Read `git log --oneline 3c66075..HEAD`. A remote branch that is ahead of it is unreviewed work: inspect it and ask the owner before fast-forwarding.
 2. Read [AGENTS.md](AGENTS.md), this file, [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md) and [TESTING.md](TESTING.md); [SETUP.md](SETUP.md) for deployment or migrations. Do not rely on conversation history.
-3. Confirm the owner's current authorization (phase and items). Work only on open items of the authorized phase. Run `npm ci`, then the checks named in the item.
+3. Confirm the owner's current authorization (phase and items). Work only on open items of the authorized phase, starting with that phase's [deferred reviews](#deferred-reviews). Run `npm ci`, then the checks named in the item.
 4. After each completed stage update the item status and evidence here, update **Resume here**, commit (`v0.13.5 — …` until a release bumps the version) and push. At a phase boundary complete the [phase closure checklist](#phase-closure-checklist).
 
 ## Original scope (preserved for all phases)
@@ -27,25 +27,25 @@ The owner commissioned a comprehensive audit and remediation of the whole applic
 
 | ID | Deliverable and completion evidence | Status |
 | --- | --- | --- |
-| S01 | Isolated branch from deployed stable SHA, working tree reviewed, commits pushed, main and production preserved. | Done: both branches descend from `3c66075`; `main` unchanged. |
-| S02 | Account for every tracked subsystem: behavior, dead code, duplication, complexity, dependencies, performance, data integrity, persistence, synchronization, security. Classify confirmed defects, risks and opportunities with evidence. | Phase 1 baseline done: every subsystem has a coverage row and A-items with evidence. Carried, not dropped: the line-level reviews marked "open" in [subsystem coverage](#subsystem-coverage) are entry work for the phase that changes that subsystem (engine and progression: 2; UI/CSS: 3; analytics, persistence, sync, input: 4). |
-| S03 | Inventory all routes, subpages, dialogs, exercises, feedback, results, management, settings and navigation. Inspect equivalent controls, copy, typography, spacing, containers, icons, tooltips, audio, focus, touch, forms, progress and state handling on phones and desktops in both themes. Index representative screenshots against the deployed appearance. | Phase 1 baseline done: [UI inventory](#ui-inventory) lists every route, dialog and exercise; the capture (V10) covers all routes, Settings categories, Pack Overview and guided introduction on phone and desktop in both themes; browser specs screenshot exercises, feedback and results. Carried to Phase 3 entry: a per-dialog and per-exercise visual review extending the capture, searching for further U-item instances. |
-| S04 | Separate current use, instructions, product decisions, architecture, testing, history, setup and stabilization. Preserve compatibility and unresolved contradictions. Verify links. | Done after repair A01: [requirement traceability](#requirement-traceability). |
-| S05 | Permanent scope control, one-handed mobile practice, application-wide consistency, maintainability, regression and release discipline; fresh sessions read authoritative documents first. | Done: AGENTS.md, TESTING.md. |
-| S06 | Keep F01–F04 approved for Phase 2 and D01–D04 protected. | Recorded; F01, F02, F04 located in code (see table). |
-| S07 | Initial and final test/build outcomes; investigate every failure; repair stale tests; map coverage. No production fixes in Phase 1. | Done: baseline V01–V05, closing V06–V11; every baseline failure classified in [browser test repairs](#browser-test-repairs-a02); genuine defects pinned (A18, A20, A23). No runtime code changed. |
-| S08 | Distinguish executed, passed, failed and skipped checks, mocks, emulation, physical devices and live services. Synthetic data only. | Ongoing with each evidence row. |
+| S01 | Isolated branch from deployed stable SHA, working tree reviewed, staged commits pushed, main and production preserved. | Done: both branches descend from `3c66075`; `main` unchanged. |
+| S02 | Account for every tracked subsystem. Review behavior, dead code, duplication, complexity, dependencies, performance, data integrity, persistence, synchronization and security. Classify confirmed defects, risks and opportunities with evidence. | Phase 1 baseline done: every subsystem has a [coverage](#subsystem-coverage) row and evidence-backed A-items. Unfinished line-level reviews are mandatory deferred items L01–L03 (Phase 2), L04 (Phase 3) and L08–L11 (Phase 4). |
+| S03 | Inventory all routes, subpages, dialogs, exercises, feedback, results, management, settings and navigation flows. Inspect equivalent controls, copy, typography, spacing, containers, icons, tooltips, audio, focus, touch, forms, progress and state handling across phones, desktops and both themes. Index representative screenshots against the deployed appearance. | Phase 1 baseline done: the [UI inventory](#ui-inventory) lists every route, dialog and exercise; the capture covers all routes, Settings categories, Pack Overview and guided introduction (V10) with a committed [visual baseline](docs/visual-baseline/README.md). Per-dialog, per-exercise and consistency-search reviews are mandatory deferred items L05–L07 (Phase 3); baseline refreshes are L13. |
+| S04 | Separate current use, mandatory instructions, product decisions, architecture, testing, history, setup and stabilization. Preserve compatibility and unresolved contradictions. Verify links. | Done after repair A01: [requirement traceability](#requirement-traceability). |
+| S05 | Permanent scope control, one-handed mobile practice, application-wide consistency, maintainability, regression and release discipline. Fresh sessions read authoritative instructions first. | Done: AGENTS.md, TESTING.md. |
+| S06 | Keep F01–F04 approved for subsequent implementation, and decisions D01–D04 protected. | Recorded; F01, F02, F04 located in code (see table). |
+| S07 | Establish initial and final test/build outcomes, investigate every failure and repair stale tests. Map exercise, guided, preparation, difficulty, matching, assessment, editing, controls, IME, transfer, PWA, sync and layout coverage. No production fixes in Phase 1. | Done: baseline V01–V05, closing V06–V13; every baseline failure classified in [browser test repairs](#browser-test-repairs-a02); genuine defects pinned (A18, A20, A23). No runtime code changed. |
+| S08 | Distinguish executed, passed, failed and skipped checks, mocks, browser emulation, physical devices and live services. Use isolated synthetic data. Owner acceptance focuses on experience and physical devices. | Done for Phase 1: every V-item states what ran, mocks and environment; no physical devices or live services were used. Device acceptance is mandatory deferred item L12 (Phase 5). |
 | S09 | Prioritized remediation with evidence, affected files, impact, proposed correction, compatibility and acceptance for each significant finding. | Done: every A- and U-item carries severity, evidence, correction, phase and status; owner decisions are flagged in the Phase column. |
-| S10 | Review the complete diff, reconcile this inventory, rehearse a fresh-session handoff, report hashes, remote status, limitations and next phases. Stop after Phase 1. | Done at the closing commit; remote status is recorded in the commit report. |
+| S10 | Review the complete diff, reconcile this inventory, rehearse a fresh-session handoff and report hashes, remote status, limitations and next phases. Stop after Phase 1. | Done at the closing commit; remote status is recorded in the commit report. |
 
 ## Owner decisions
 
 | ID | Status | Acceptance or constraint |
 | --- | --- | --- |
-| F01 | Approved, Phase 2 | An official exam with all targets explicitly answered or skipped can pass at exact 90%. Score skips as incorrect, distinguish them from wrong answers and missing responses. Early finish remains ineligible. Preserve historical records. Code: `src/progression/policy.ts` `examResult` counts skips as unanswered and blocks `complete`. |
+| F01 | Approved, Phase 2 | Official exam with all targets explicitly answered or skipped can pass at exact 90%. Score skips as incorrect, distinguish them from wrong answers and missing responses. Early finish remains ineligible. Preserve historical records. Code: `src/progression/policy.ts` `examResult` counts skips as unanswered and blocks `complete`. |
 | F02 | Approved, Phase 2 | Classify playback by tested skill for every exercise. Hearing visible Japanese during Meaning recall can retain independent credit. Protect readings, production answers and deferred exam content. Code: `src/pronunciation/policy.ts` `audioIsAssistance` ignores the tested skill. |
 | F03 | Approved, Phase 2 | Relevant authored sentence-completion content participates in official exam current-content validity. Preserve history, earned access and unrelated progress through any transition. Code: `packContents` in `src/progression/policy.ts` fingerprints word fields only (no authored examples); used by `examHistory.ts` and exam access in `policy.ts`. The fingerprint is the full JSON string stored per exam session. |
-| F04 | Approved, Phase 2 | Every score surface respects exact grade thresholds; 188/209 (89.95%) must never display a passing percentage. Code: `score.toFixed(1)` shows 90.0 at `src/practice/ExamResults.tsx`, `src/progression/PackProgress.tsx`, `src/guided/LearningOverview.tsx`; thresholds are duplicated in `progression/policy.ts`, `progression/examHistory.ts` and `ExamResults.tsx`. |
+| F04 | Approved, Phase 2 | Every score surface respects exact grade thresholds. A below-threshold result such as 188/209 must never display a passing percentage. Code (188/209 = 89.95%): `score.toFixed(1)` shows 90.0 at `src/practice/ExamResults.tsx`, `src/progression/PackProgress.tsx`, `src/guided/LearningOverview.tsx`; thresholds are duplicated in `progression/policy.ts`, `progression/examHistory.ts` and `ExamResults.tsx`. |
 | D01 | Rejected | Corrective retries must never award preparation progress. |
 | D02 | Retain | First initial observation eligibility per word, exercise and session. |
 | D03 | Rejected | Reducing Mental recall from 20 because it is self-assessed. |
@@ -126,21 +126,41 @@ Dialogs (Radix `Dialog`/`ActionDialog`): difficulty marking, tag management and 
 
 Exercises: Vocabulary introduction, Matching pairs, Japanese → English, English → Japanese, Meaning recall, Word building, Kanji reading, Mental recall, Sentence completion, Scaffolded completion; historical renderers for Meaning in context and written typing.
 
-Capture: `node scripts/inspect-browser.mjs` against a running build writes phone (390×844 touch) and desktop (1440×1000) screenshots in both themes for every main route, each Settings category, Pack Overview and the guided activity, plus `inventory.json` with horizontal overflow, font sizes in use, text under 12px, touch targets under 44px and unnamed buttons. Screenshots stay in ignored `artifacts/`. Results are summarized under U-items.
+Capture: `node scripts/inspect-browser.mjs` against a running build writes phone (390×844 touch) and desktop (1440×1000) screenshots in both themes for every main route, each Settings category, Pack Overview and the guided activity, plus `inventory.json` and a compact `summary.json` with horizontal overflow, font sizes in use, text under 12px, touch targets under 44px and unnamed buttons. Full output stays in ignored `artifacts/`; a curated subset and the complete summary form the committed [visual baseline](docs/visual-baseline/README.md). Results are summarized under U-items.
 
 ## Subsystem coverage
 
-| Subsystem | Phase 1 review so far |
+| Subsystem | Phase 1 review so far (remaining work: [deferred reviews](#deferred-reviews)) |
 | --- | --- |
-| Practice engine, exercises, word building | Transaction/revision structure of submit, advance, finish, undo checked; F02 located. Line review of planning and generation open. |
-| Guided learning, progression, exams | F01, F04 located; F03 open; test-only exports in A07. |
-| Analytics and difficulty | Live caller map (A07, A12). Rule review open. |
-| Persistence, backups, transfer | Restore validates then replaces all portable tables in one transaction, keeping sync binding; CSV protection reversible; import size caps 10 MB (files) and 50 MB (backup). Line review of import resolution open. |
-| Synchronization and Supabase | Migration grants/RLS shape, owner check on state, local-change recheck inside the apply transaction, conflict preservation and format-5 acknowledgement equality checked; A15, A16. Transport and service review open. |
-| Pronunciation and Edge Function | Edge handler: origin allowlist, bearer check, body cap 8 KiB, quota before synthesis, 1 MiB response cap; OK. Client cache limits confirmed. |
-| Input, shortcuts | Defaults recorded in PRODUCT_SPEC; review open. |
-| UI, CSS, components | A08–A10; inventory capture. |
+| Practice engine, exercises, word building | Transaction/revision structure of submit, advance, finish, undo checked; F02 located. Remaining: L01. |
+| Guided learning, progression, exams | F01, F03, F04 located; test-only exports in A07. Remaining: L02. |
+| Analytics and difficulty | Live caller map (A07, A12). Remaining: L08. |
+| Persistence, backups, transfer | Restore validates then replaces all portable tables in one transaction, keeping sync binding; CSV protection reversible; import size caps 10 MB (files) and 50 MB (backup). Remaining: L09. |
+| Synchronization and Supabase | Migration grants/RLS shape, owner check on state, local-change recheck inside the apply transaction, conflict preservation and format-5 acknowledgement equality checked; A15, A16. Remaining: L10. |
+| Pronunciation and Edge Function | Edge handler: origin allowlist, bearer check, body cap 8 KiB, quota before synthesis, 1 MiB response cap; OK. Client cache limits confirmed. Remaining: L03. |
+| Input, shortcuts | Defaults recorded in PRODUCT_SPEC. Remaining: L11. |
+| UI, CSS, components | A08–A10; inventory capture and visual baseline. Remaining: L04–L07. |
 | Build, dependencies, tooling | A04–A06, A11, A13. |
+
+## Deferred reviews
+
+Reviews required by S02, S03 and S08 that Phase 1 did not finish. Each is mandatory in its assigned phase: that phase cannot close until the item is Done, or the owner approves a recorded supersession. A review records its evidence here and raises A-, U- or B-items for what it finds; it does not authorize fixes beyond its phase.
+
+| ID | Area | Required review | Phase | Status |
+| --- | --- | --- | --- | --- |
+| L01 | Practice engine, exercises, word building | Line review of question planning and generation, adaptive selection and retries (`src/practice/engine.ts`, `exercises.ts`, word building), including the A18 planning path. | 2 | Open |
+| L02 | Guided learning, progression, exams | Line review of exam validity, scoring, thresholds, history and access (`src/progression/`, `src/guided/`), covering the F01, F03 and F04 paths. | 2 | Open |
+| L03 | Pronunciation client | Review playback assistance classification for every exercise and the cache and fallback paths (`src/pronunciation/`) for F02. | 2 | Open |
+| L04 | UI, CSS, components | Source review of `src/styles.css` and shared components behind A08–A10: tokens, breakpoints, overrides, unused selectors. | 3 | Open |
+| L05 | Dialogs | Visual and behavioral review of every dialog listed in the [UI inventory](#ui-inventory) on phone and desktop in both themes: layout, focus, touch size, copy, confirmation style. Extend the capture script to reach them. | 3 | Open |
+| L06 | Exercises, feedback, results | Visual review of every exercise renderer, feedback state, session results and exam results on phone and desktop in both themes, including one-handed control placement. | 3 | Open |
+| L07 | Application-wide consistency search | Search every route, dialog and exercise for further instances of U01–U08 and new inconsistencies; reported examples are not exhaustive. | 3 | Open |
+| L08 | Analytics and difficulty | Rule review of metrics, difficulty, accuracy and study-time aggregation (`src/analytics/`, `src/study/`), including the A12 live path. | 4 | Open |
+| L09 | Persistence, backups, transfer, security of untrusted input | Line review of import resolution and validation for CSV, XLSX, pack and backup files (`src/transfer/`, `src/backup/`, `src/vocabulary/`), including A20 and rendering of imported text. | 4 | Open |
+| L10 | Synchronization | Transport and service review (`src/sync/transport.ts`, `service.ts`, `client.ts`): retries, authentication expiry, payload validation; with A15 and A16. | 4 | Open |
+| L11 | Input and shortcuts | Review shortcut capture, conflicts and dispatch and kana input against PRODUCT_SPEC defaults, including native IME composition paths. | 4 | Open |
+| L12 | Device acceptance | Owner-performed checks on physical phones and desktops with real keyboards and IMEs, including B02; record each as a V-item. | 5 | Open |
+| L13 | Visual baseline refresh | After each phase that changes UI, recapture the [visual baseline](docs/visual-baseline/README.md), compare `summary.json` and screenshots, and record intended differences. | 3, 4, 5 | Open |
 
 ## Verification evidence
 
@@ -178,16 +198,16 @@ Each baseline failure (V04) was reproduced and classified. Selector repairs pres
 ## Phase order
 
 1. Baseline, audit, documentation, test repairs, reproducible evidence and branch handoff. Runtime code, visuals, schemas and deployment are outside this phase.
-2. Approved functional corrections (F01–F04) with compatibility fixtures and exact-boundary regressions.
-3. Application-wide UI consistency: shared controls, tokens and CSS consolidation (A08–A10, U-items), preserving intentional differences.
-4. Proven dead-code removal, architectural simplification and measured performance work with regression coverage (A07, A11–A14).
-5. Full verification, device acceptance and release readiness. v0.14.0 may be released only after the project is complete and the owner authorizes it.
+2. Approved functional corrections (F01–F04) with compatibility fixtures and exact-boundary regressions; mandatory reviews L01–L03.
+3. Application-wide UI consistency: shared controls, tokens and CSS consolidation (A08–A10, U-items), preserving intentional differences; mandatory reviews L04–L07 and L13.
+4. Proven dead-code removal, architectural simplification and measured performance work with regression coverage (A07, A11–A14); mandatory reviews L08–L11 and L13.
+5. Full verification, device acceptance (L12) and release readiness, with a final L13 baseline. v0.14.0 may be released only after the project is complete and the owner authorizes it.
 
 Each phase requires separate owner authorization. Use synthetic fixtures exclusively. Never deploy from a stabilization branch or merge intermediate work to `main`.
 
 ## Phase closure checklist
 
-1. Every S-, F-, D-, A-, U- and B-item has a current status, evidence or reason; nothing was removed.
+1. Every S-, F-, D-, A-, U-, B- and L-item has a current status, evidence or reason; nothing was removed. Every L-item assigned to the closing phase is Done or superseded with owner approval.
 2. Full unit suite, production build and the applicable browser suite were run at the closing revision and recorded as V-items with skipped cases explained.
 3. Complete diff reviewed; documentation matches behavior; `git diff --check` passes.
 4. **Resume here** names the branch, closing commit, next authorized action and any owner decisions required.
