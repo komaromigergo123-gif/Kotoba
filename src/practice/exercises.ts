@@ -28,6 +28,8 @@ export function currentExercises(config: Config): Config {
   );
   return {
     ...config,
+    // A19: Japanese-only completion is retired; saved questions keep their recorded variant.
+    contextualVariant: 'translation',
     exercises: exercises.length || !config.exercises.length ? exercises : ['ja-en-type'],
     weakSkill: config.weakSkill === 'understanding' ? 'meaning' : config.weakSkill,
     preferredExercises:
@@ -426,12 +428,7 @@ const contextualExercises = (
     render: id === 'sentence-choice' ? 'choice' : 'typing',
     eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,
     generate: (w, _pool, rng, config, _limit, examples = []) => {
-      const candidates = eligibleExamples(w, examples).filter(
-        (e) =>
-          id === 'context-meaning' ||
-          config.contextualVariant !== 'japanese-only' ||
-          e.japaneseOnly,
-      );
+      const candidates = eligibleExamples(w, examples);
       const e = candidates[Math.floor(rng() * candidates.length)];
       if (!e) throw new Error('No authored contextual sentence available.');
       const blank = e.segments.find((segment) => segment.blank);
@@ -479,8 +476,7 @@ const contextualExercises = (
         choices,
         acceptKana: id === 'sentence-completion' || config.acceptKana,
         example: structuredClone(e),
-        contextualVariant:
-          id === 'context-meaning' ? undefined : (config.contextualVariant ?? 'translation'),
+        contextualVariant: id === 'context-meaning' ? undefined : 'translation',
       };
     },
     evaluate: (q, answer) =>

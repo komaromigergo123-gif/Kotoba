@@ -24,9 +24,6 @@ export function exerciseEligible(
       (config.preferredRecallDirections?.[w.id] ?? config.mentalDirection) === 'reading' &&
       !registry.reading.eligible(w, pool)
     ) &&
-    (!['sentence-completion', 'sentence-choice'].includes(id) ||
-      config.contextualVariant !== 'japanese-only' ||
-      examples.some((e) => e.japaneseOnly && registry[id].eligible(w, pool, [e]))) &&
     registry[id].eligible(w, pool, examples)
   );
 }

@@ -242,7 +242,6 @@ export function generateQuestions(
         wordExamples,
         groups.get(word.id) ?? [],
         plannedContexts,
-        false,
       );
       const question = registry[exercise].generate(
         word,
@@ -268,7 +267,7 @@ export function generateQuestions(
   );
   if (!usable.length)
     throw new Error(
-      'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences. Japanese-only completion needs author-approved disambiguated sentences.',
+      'This selection needs more eligible words. Matching and choice need two distinct, unambiguous entries; reading needs kanji; context needs authored sentences.',
     );
   let count = assessment
     ? Math.min(config.count, usable.length)
@@ -469,14 +468,7 @@ export function generateQuestions(
     };
     const wordExamples = examplesByWord.get(w.id) ?? [];
     const rotated = (exercise: ExerciseId) =>
-      nextContextExamples(
-        exercise,
-        w,
-        wordExamples,
-        groups.get(w.id) ?? [],
-        plannedContexts,
-        questionConfig.contextualVariant === 'japanese-only',
-      );
+      nextContextExamples(exercise, w, wordExamples, groups.get(w.id) ?? [], plannedContexts);
     let q =
       id === 'matching'
         ? makeMatching()
@@ -1014,17 +1006,12 @@ export async function submitAnswer(
       if (priorRetries < (s.config.maxRetries ?? 0) && position < questions.length) {
         let retry = structuredClone(q);
         if (q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') {
-          const config = {
-            ...s.config,
-            contextualVariant: q.contextualVariant ?? s.config.contextualVariant,
-          };
+          // A retry is a new question, so it uses the current translation variant (A19).
+          const config = { ...s.config, contextualVariant: 'translation' as const };
           const alternatives = (
             await db.examples.where('vocabularyIds').equals(targetId).toArray()
           ).filter(
-            (e) =>
-              e.id !== q.example?.id &&
-              (config.contextualVariant !== 'japanese-only' || e.japaneseOnly) &&
-              registry[q.exercise].eligible(target, [target], [e]),
+            (e) => e.id !== q.example?.id && registry[q.exercise].eligible(target, [target], [e]),
           );
           if (alternatives.length)
             retry = registry[q.exercise].generate(
@@ -1246,14 +1233,7 @@ async function advanceSaved(s: Session) {
             seeded(s.seed + s.index + 1),
             nextConfig,
             1,
-            nextContextExamples(
-              chosen,
-              target,
-              examples,
-              history,
-              new Map(),
-              nextConfig.contextualVariant === 'japanese-only',
-            ),
+            nextContextExamples(chosen, target, examples, history, new Map()),
             (await db.words.toArray()).filter((word) => !word.archived),
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';

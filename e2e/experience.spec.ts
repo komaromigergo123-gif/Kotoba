@@ -288,10 +288,10 @@ test('deferred matching and reading assessment protect answers and do not alter 
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
 });
 
-test('Japanese-only context needs author approval and explicit Quick Practice saves survive temporary launches', async ({
+test('retired Japanese-only approval is preserved and explicit Quick Practice saves survive temporary launches', async ({
   page,
 }) => {
-  // Japanese-only practice selection is currently unreachable (A19); authoring approval is still checked.
+  // A19: Japanese-only completion is retired; authoring no longer offers approval.
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
@@ -304,14 +304,46 @@ test('Japanese-only context needs author approval and explicit Quick Practice sa
   await page
     .getByLabel('Accepted blank answers · include contextual kana, one per line')
     .fill('水\nみず');
-  await page.getByLabel('Sufficiently disambiguated for Japanese-only completion').check();
+  await expect(page.getByText(/Japanese-only/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
-  expect(
-    (await rows<{ japaneseOnly?: boolean; japanese: string }>(page, 'examples')).some(
-      (example) => example.japaneseOnly && example.japanese === '氷が溶けると水になります。',
-    ),
-  ).toBe(true);
+  type Stored = { id: string; japaneseOnly?: boolean; japanese: string; translation: string };
+  const authored = async () =>
+    (await rows<Stored>(page, 'examples')).find(
+      (example) => example.japanese === '氷が溶けると水になります。',
+    )!;
+  expect((await authored()).japaneseOnly).toBeFalsy();
+  // An approval saved before the retirement survives an ordinary edit.
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const tx = request.result.transaction('examples', 'readwrite');
+          const store = tx.objectStore('examples');
+          const get = store.get(id);
+          get.onsuccess = () => store.put({ ...get.result, japaneseOnly: true });
+          tx.oncomplete = () => {
+            request.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+        request.onerror = () => reject(request.error);
+      }),
+    (await authored()).id,
+  );
+  await page.reload();
+  await page.locator('.word-link').filter({ hasText: '水' }).click();
+  await page
+    .locator('.word-examples blockquote')
+    .filter({ hasText: '氷が溶けると水になります。' })
+    .getByRole('button', { name: 'Edit sentence', exact: true })
+    .click();
+  await page.getByLabel('English translation').fill('Melting ice becomes water.');
+  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  await expect.poll(async () => (await authored()).translation).toBe('Melting ice becomes water.');
+  expect((await authored()).japaneseOnly).toBe(true);
   await page.goto('/practice?activity=preferences');
   const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
   await preferences.getByLabel('Choose exercises adaptively').uncheck();

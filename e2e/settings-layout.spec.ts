@@ -138,5 +138,5 @@ test('pack preparation and evidence dialogs replace disclosures without changing
   await expect(page.getByRole('dialog').locator('li')).toHaveCount(10);
   await page.screenshot({ path: info.outputPath('group-words-dialog.png') });
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
-  // The Statistics "Other evidence" dialog was removed in v0.12.0; see A22 in STABILIZATION.md.
+  // The Statistics "Other evidence" dialog was retired by owner decision (A22 in STABILIZATION.md).
 });

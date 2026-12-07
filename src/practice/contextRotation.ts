@@ -19,7 +19,6 @@ export function nextContextExamples(
   examples: Example[],
   history: Attempt[],
   planned: ReadonlyMap<string, number>,
-  japaneseOnly = false,
 ) {
   if (!contextualExercise(id)) return examples;
   const counts = new Map<string, number>();
@@ -36,8 +35,7 @@ export function nextContextExamples(
       (id === 'context-meaning'
         ? contextualAnswers(word, example).length > 0 &&
           !!(example.targetSurface || example.meaningId)
-        : (!japaneseOnly || example.japaneseOnly) &&
-          example.segments.some((part) => part.blank) &&
+        : example.segments.some((part) => part.blank) &&
           (id !== 'sentence-choice' || !!example.distractors?.length)),
   );
   const weight = (example: Example) => {

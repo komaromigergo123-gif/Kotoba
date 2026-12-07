@@ -47,7 +47,7 @@ export function PracticePoolSummary({ config }: { config: Config }) {
         : ` · ${config.adaptive ? 'adaptive' : 'manual'} practice`}
       .{' '}
       {available < pool.length &&
-        'Choice/matching need distinct unambiguous entries; reading needs kanji; contextual exercises need authored examples and Japanese-only completion needs author approval.'}
+        'Choice/matching need distinct unambiguous entries; reading needs kanji; contextual exercises need authored examples.'}
     </p>
   );
 }

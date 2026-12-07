@@ -15,6 +15,7 @@ import {
   selectPool,
   missedPractice,
   adaptiveExercise,
+  finishSession,
 } from './engine';
 import { registry, seeded } from './exercises';
 import { installContextExamples } from '../domain/contextExamples';
@@ -255,16 +256,8 @@ describe('readings, conversion, preferences and context', () => {
     const a = await submitAnswer(s.id, q.targets[0].id, q.expected[0], options);
     expect(a?.contextualVariant).toBe('translation');
     expect(independent(a!)).toBe(true);
-    expect(() =>
-      registry['sentence-completion'].generate(
-        q.targets[0],
-        words,
-        seeded(1),
-        { ...manual, contextualVariant: 'japanese-only' },
-        1,
-        [q.example!],
-      ),
-    ).toThrow();
+    // A19: Japanese-only completion is retired. Approved sentences and a saved
+    // japanese-only preference still produce the translation variant.
     expect(
       registry['sentence-completion'].generate(
         q.targets[0],
@@ -274,7 +267,17 @@ describe('readings, conversion, preferences and context', () => {
         1,
         [{ ...q.example!, japaneseOnly: true }],
       ).contextualVariant,
-    ).toBe('japanese-only');
+    ).toBe('translation');
+    await finishSession(s.id);
+    const legacy = await startSession({
+      ...manual,
+      count: 1,
+      contextualVariant: 'japanese-only',
+      exercises: ['sentence-completion'],
+      wordIds: ['context-eat'],
+    });
+    expect(legacy.config.contextualVariant).toBe('translation');
+    expect(legacy.questions[0].contextualVariant).toBe('translation');
   });
 });
 
