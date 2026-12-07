@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { defaultConfig, defaultSettings, type Word } from '../domain/models';
@@ -8,7 +8,7 @@ import { canUndo } from '../practice/undo';
 import { folderSummaries } from '../pages/packFolders';
 import { content, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from './files';
-import { makeNativePack } from './packFormat';
+import { makeNativePack, packFileName } from './packFormat';
 import {
   combineNewRows,
   importPack,
@@ -229,4 +229,21 @@ it('combines same-form rows explicitly while keeping different readings separate
   const result = await makeNativePack(id);
   expect(result.vocabulary).toHaveLength(2);
   expect(result.vocabulary[0].meanings.map((meaning) => meaning.meaning)).toContain('to multiply');
+});
+
+describe('pack export file names (A20)', () => {
+  it('keeps meaningful Unicode names and always the .kotoba.json extension', () => {
+    expect(packFileName('Uses of 掛ける')).toBe('Uses-of-掛ける.kotoba.json');
+    expect(packFileName('日本語・基本')).toBe('日本語-基本.kotoba.json');
+    expect(packFileName('Café déjà vu')).toBe('Café-déjà-vu.kotoba.json');
+    expect(packFileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a-b-c-d-e-f-g-h-i-j.kotoba.json');
+    expect(packFileName('  ---  ')).toBe('pack.kotoba.json');
+    expect(packFileName('')).toBe('pack.kotoba.json');
+    // Combining marks stay attached; decomposed input is composed.
+    expect(packFileName('が')).toBe('が.kotoba.json');
+    const long = packFileName('語'.repeat(300));
+    expect(long.endsWith('.kotoba.json')).toBe(true);
+    expect([...long.replace('.kotoba.json', '')]).toHaveLength(80);
+    expect(packFileName(`${'a'.repeat(79)} b`)).toBe(`${'a'.repeat(79)}.kotoba.json`);
+  });
 });

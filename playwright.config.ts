@@ -1,4 +1,9 @@
 import { defineConfig } from '@playwright/test';
+// Chrome on Linux discards non-ASCII download names unless its locale is UTF-8 (A20).
+const browserEnv = {
+  ...process.env,
+  ...(/utf-?8/i.test(process.env.LC_ALL || process.env.LANG || '') ? {} : { LANG: 'C.UTF-8' }),
+} as Record<string, string>;
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -11,10 +16,11 @@ export default defineConfig({
       ? {
           launchOptions: {
             args: ['--mute-audio'],
+            env: browserEnv,
             executablePath: process.env.KOTOBA_TEST_CHROMIUM,
           },
         }
-      : { channel: 'chrome', launchOptions: { args: ['--mute-audio'] } }),
+      : { channel: 'chrome', launchOptions: { args: ['--mute-audio'], env: browserEnv } }),
     headless: true,
     viewport: { width: 1440, height: 1000 },
     trace: 'retain-on-failure',

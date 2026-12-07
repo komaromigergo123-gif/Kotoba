@@ -229,13 +229,23 @@ export async function makeNativePack(id: string): Promise<NativePack> {
   });
 }
 
+const PACK_FILE_STEM_LIMIT = 80;
+/**
+ * A portable export name: Unicode letters and digits are kept, so Japanese names stay
+ * meaningful; separators and characters reserved by file systems become hyphens; the stem is
+ * capped (in code points) so the `.kotoba.json` extension always survives the platform limit.
+ */
+export function packFileName(name: string) {
+  const stem = [...name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')]
+    .slice(0, PACK_FILE_STEM_LIMIT)
+    .join('')
+    .replace(/^-+|-+$/g, '');
+  return `${stem || 'pack'}.kotoba.json`;
+}
+
 export async function exportPack(pack: Pack) {
   const file = await makeNativePack(pack.id);
-  download(
-    JSON.stringify(file, null, 2),
-    `${file.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'pack'}.kotoba.json`,
-    'application/json',
-  );
+  download(JSON.stringify(file, null, 2), packFileName(file.name), 'application/json');
 }
 
 export async function exportExclusionList() {

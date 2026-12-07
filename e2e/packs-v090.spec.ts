@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { readPackJSON } from '../src/transfer/packFormat';
 import { expect, test } from './fixtures';
 
 const text = readFileSync('examples/multiple-meanings.kotoba.json', 'utf8');
@@ -91,6 +93,9 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await page.getByLabel('Folder name').fill('Study library');
   await page.getByRole('button', { name: 'Save folder' }).click();
   const studyLink = page.getByRole('link', { name: 'Study library', exact: true });
+  // The modal keeps focus until the asynchronous save closes it (R10).
+  await expect(page.getByRole('dialog', { name: 'Rename folder' })).toHaveCount(0);
+  await expect(studyLink).toBeVisible();
   await page.getByLabel('Search folders').fill('掛ける');
   await expect(page.getByText('No matching folders')).toBeVisible();
   await page.getByLabel('Search folders').fill('');
@@ -157,7 +162,11 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   const download = page.waitForEvent('download');
   await pack.getByRole('button', { name: 'More actions for Uses of 掛ける' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Export pack', exact: true }).click();
-  expect((await download).suggestedFilename()).toMatch(/\.kotoba\.json$/);
+  // A20: the Japanese name and the extension survive, and the file imports again.
+  const exported = await download;
+  expect(exported.suggestedFilename()).toBe('Uses-of-掛ける.kotoba.json');
+  const reimported = readPackJSON(await readFile((await exported.path())!, 'utf8'));
+  expect(reimported.name).toBe('Uses of 掛ける');
   await page.screenshot({ path: info.outputPath('folder-contents-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
