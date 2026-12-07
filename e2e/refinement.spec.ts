@@ -54,7 +54,6 @@ async function saveConfig(page: Page, patch: Partial<Settings['config']>) {
   );
 }
 test.beforeEach(async ({ page }) => {
-  page.on('dialog', (d) => d.accept());
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).waitFor();
   await page.evaluate(

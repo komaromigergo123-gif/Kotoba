@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, confirmDialog, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -119,7 +119,6 @@ test.beforeEach(async ({ page }) => {
   const list: string[] = [];
   errors.set(page, list);
   page.on('pageerror', (error) => list.push(error.message));
-  page.on('dialog', (dialog) => dialog.accept());
 });
 test.afterEach(async ({ page }) => {
   expect(errors.get(page)).toEqual([]);
@@ -342,7 +341,7 @@ test('edit during practice preserves feedback and updates future snapshots', asy
   await page.getByRole('button', { name: 'Save word', exact: true }).click();
   await expect(page.locator('.feedback .learning-meaning')).toHaveText('eat / to eat');
   expect((await rows<Session>(page, 'sessions'))[0].questions[0]).toEqual(s.questions[0]);
-  await page.getByRole('button', { name: 'Edit example', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
   await page.getByLabel('English translation').fill('I consume bread.');
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect(page.locator('.feedback')).toContainText('I eat bread.');
@@ -596,6 +595,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
     .toBe(1);
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await seed(page, 'ja-en-type', { mode: 'assessment', feedbackMode: 'deferred' });
   await page.locator('h2').first().click();
@@ -604,6 +604,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
   await seed(
     page,
@@ -884,6 +885,7 @@ test.describe('mobile exercise polish', () => {
   test('results center labels and icons, including wrapped labels', async ({ page }, info) => {
     await seed(page, 'ja-en-type');
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
+    await confirmDialog(page);
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
     await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);
     for (const name of ['New session', 'Practice difficult words']) {

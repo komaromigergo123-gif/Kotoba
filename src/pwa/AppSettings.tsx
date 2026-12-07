@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { version } from '../../package.json';
 import { Button } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useAppUpdateStatus } from './updates';
 
 type InstallEvent = Event & { prompt(): Promise<void> };
@@ -26,6 +27,7 @@ export function AppSettings() {
   const [prompt, setPrompt] = useState(pendingInstall);
   const [installError, setInstallError] = useState('');
   const update = useAppUpdateStatus();
+  const [confirm, confirmation] = useConfirm();
   useEffect(() => {
     const install = (event: Event) => setPrompt(event as InstallEvent);
     window.addEventListener('beforeinstallprompt', install);
@@ -33,6 +35,7 @@ export function AppSettings() {
   }, []);
   return (
     <>
+      {confirmation}
       <section className="panel stack">
         <h2>Application updates</h2>
         <p>Kotoba v{version}</p>
@@ -48,14 +51,14 @@ export function AppSettings() {
           </Button>
           {(update === 'available' || update === 'reload') && (
             <Button
-              onClick={() => {
-                if (
-                  confirm(
-                    'Reload Kotoba to update? Submitted progress and pending synchronization are retained.',
-                  )
-                )
-                  window.kotobaUpdates?.apply();
-              }}
+              onClick={() =>
+                void confirm({
+                  title: 'Reload Kotoba to update?',
+                  message: 'Submitted progress and pending synchronization are retained.',
+                  confirmLabel: 'Reload Kotoba',
+                  action: () => window.kotobaUpdates?.apply(),
+                })
+              }
             >
               {update === 'available' ? 'Apply available update' : 'Reload Kotoba'}
             </Button>

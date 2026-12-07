@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { IconButton, Button, Dialog, Empty } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { meaningsOf } from '../domain/meanings';
 import { now, type Word } from '../domain/models';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
@@ -33,11 +34,11 @@ import { startSession } from '../practice/engine';
 import { setFamiliarity } from '../db/database';
 import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
-const deletionConfirmation = (label: string) =>
-  `Permanently delete ${label}? This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
+const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
   const { words, packs, attemptsByWord, metrics: savedMetrics, settings, run, notify } = useApp();
   const navigate = useNavigate();
+  const [confirm, confirmation] = useConfirm();
   const [importing, setImporting] = useState(false);
   const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
   const [managingTags, setManagingTags] = useState(false);
@@ -54,6 +55,7 @@ export function VocabularyPage() {
   const [form, setForm] = useState<Word | 'new' | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  const selectedLabel = `${selected.length} selected ${selected.length === 1 ? 'word' : 'words'}`;
   const [bulkPack, setBulkPack] = useState('');
   const tags = useMemo(
     () => listTags(words, settings.vocabularyTags),
@@ -289,13 +291,17 @@ export function VocabularyPage() {
           </Button>
           <Button
             variant="secondary"
-            onClick={() => {
-              if (confirm(`Archive ${selected.length} selected words?`))
-                void run(async () => {
-                  await archiveWords(selected);
-                  setSelected([]);
-                });
-            }}
+            onClick={() =>
+              void confirm({
+                title: `Archive ${selectedLabel}?`,
+                confirmLabel: 'Archive',
+                action: () =>
+                  run(async () => {
+                    await archiveWords(selected);
+                    setSelected([]);
+                  }),
+              })
+            }
           >
             Archive selected
           </Button>
@@ -313,14 +319,20 @@ export function VocabularyPage() {
           </Button>
           <Button
             variant="destructive"
-            onClick={() => {
-              if (confirm(deletionConfirmation(`${selected.length} selected words`)))
-                void run(async () => {
-                  await deleteWords(selected);
-                  setSelected([]);
-                  notify('Selected vocabulary permanently deleted. Historical results retained.');
-                });
-            }}
+            onClick={() =>
+              void confirm({
+                title: `Permanently delete ${selectedLabel}?`,
+                message: deletionConsequences,
+                confirmLabel: 'Permanently delete',
+                destructive: true,
+                action: () =>
+                  run(async () => {
+                    await deleteWords(selected);
+                    setSelected([]);
+                    notify('Selected vocabulary permanently deleted. Historical results retained.');
+                  }),
+              })
+            }
           >
             Permanently delete selected
           </Button>
@@ -433,26 +445,35 @@ export function VocabularyPage() {
                           <IconButton
                             tooltip={w.archived ? 'Restore word' : 'Archive word'}
                             aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
-                            onClick={() => {
-                              if (confirm(`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`))
-                                void run(() => archiveWords([w.id], !w.archived));
-                            }}
+                            onClick={() =>
+                              void confirm({
+                                title: `${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`,
+                                confirmLabel: w.archived ? 'Restore' : 'Archive',
+                                action: () => run(() => archiveWords([w.id], !w.archived)),
+                              })
+                            }
                           >
                             <Archive size={16} />
                           </IconButton>
                           <IconButton
                             tooltip="Permanently delete word"
                             aria-label={`Permanently delete ${w.japanese}`}
-                            onClick={() => {
-                              if (confirm(deletionConfirmation(w.japanese)))
-                                void run(async () => {
-                                  await deleteWord(w.id);
-                                  setSelected((ids) => ids.filter((id) => id !== w.id));
-                                  notify(
-                                    'Vocabulary permanently deleted. Historical results retained.',
-                                  );
-                                });
-                            }}
+                            onClick={() =>
+                              void confirm({
+                                title: `Permanently delete ${w.japanese}?`,
+                                message: deletionConsequences,
+                                confirmLabel: 'Permanently delete',
+                                destructive: true,
+                                action: () =>
+                                  run(async () => {
+                                    await deleteWord(w.id);
+                                    setSelected((ids) => ids.filter((id) => id !== w.id));
+                                    notify(
+                                      'Vocabulary permanently deleted. Historical results retained.',
+                                    );
+                                  }),
+                              })
+                            }
                           >
                             <Trash2 size={16} />
                           </IconButton>
@@ -494,7 +515,7 @@ export function VocabularyPage() {
       <Dialog
         open={!!form}
         onOpenChange={() => setForm(null)}
-        title={form === 'new' ? 'Add a word' : 'Edit word'}
+        title={form === 'new' ? 'Add word' : 'Edit word'}
       >
         {form && (
           <WordForm word={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
@@ -620,6 +641,7 @@ export function VocabularyPage() {
       {familiarizing && (
         <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}
+      {confirmation}
     </>
   );
 }

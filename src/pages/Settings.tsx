@@ -10,7 +10,8 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field, Dialog, ActionDialog } from '../components/ui';
+import { Button, Field, ActionDialog } from '../components/ui';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
 import {
   createBackup,
@@ -352,71 +353,59 @@ export function SettingsPage() {
           {section === 'account' && <SyncSettings />}
         </div>
       </div>
-      <Dialog open={!!backup} onOpenChange={() => setBackup(null)} title="Restore this backup?">
-        {backup && (
-          <>
-            <p>
-              This backup contains {backup.words.length} words, {backup.sessions.length} sessions,
-              and {backup.attempts.length} attempts.
-            </p>
-            <p className="error">
-              Restoring replaces all current application data. The complete backup has been
-              validated before this step. If synchronization is connected, this replacement also
-              synchronizes.
-            </p>
-            <div className="dialog-actions">
-              <Button variant="secondary" onClick={() => setBackup(null)}>
-                Cancel
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() =>
-                  run(async () => {
-                    await restoreBackup(backup);
-                    setBackup(null);
-                    notify('Backup restored.');
-                  })
-                }
-              >
-                Replace data & restore
-              </Button>
-            </div>
-          </>
-        )}
-      </Dialog>
-      <Dialog open={reset} onOpenChange={setReset} title="Delete all local data?">
-        <p>This cannot be undone without a backup. Type RESET to confirm.</p>
+      <ConfirmDialog
+        open={!!backup}
+        title="Restore this backup?"
+        message={
+          backup &&
+          `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.`
+        }
+        confirmLabel="Replace data & restore"
+        destructive
+        onCancel={() => setBackup(null)}
+        onConfirm={() =>
+          backup &&
+          run(async () => {
+            await restoreBackup(backup);
+            setBackup(null);
+            notify('Backup restored.');
+          })
+        }
+      >
+        <p className="error">
+          Restoring replaces all current application data. The complete backup has been validated
+          before this step. If synchronization is connected, this replacement also synchronizes.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={reset}
+        title="Delete all local data?"
+        message="This cannot be undone without a backup. Type RESET to confirm."
+        confirmLabel="Delete everything"
+        destructive
+        confirmDisabled={confirmation !== 'RESET'}
+        onCancel={() => setReset(false)}
+        onConfirm={() =>
+          run(async () => {
+            await withBackupLock(() =>
+              db.transaction('rw', db.tables, async () => {
+                for (const table of db.tables)
+                  if (table.name !== 'deviceState') await table.clear();
+                await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
+              }),
+            );
+            await initialize();
+            setReset(false);
+            notify('Application data reset.');
+          })
+        }
+      >
         <input
           aria-label="Reset confirmation"
           value={confirmation}
           onChange={(e) => setConfirmation(e.target.value)}
         />
-        <div className="dialog-actions">
-          <Button variant="secondary" onClick={() => setReset(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="destructive"
-            disabled={confirmation !== 'RESET'}
-            onClick={() =>
-              run(async () => {
-                await withBackupLock(() =>
-                  db.transaction('rw', db.tables, async () => {
-                    for (const table of db.tables)
-                      if (table.name !== 'deviceState') await table.clear();
-                    await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
-                  }),
-                );
-                await initialize();
-                setReset(false);
-                notify('Application data reset.');
-              })
-            }
-          >
-            Delete everything
-          </Button>
-        </div>
-      </Dialog>
+      </ConfirmDialog>
     </>
   );
 }

@@ -53,7 +53,6 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
   ];
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept());
   await install(page, fixture);
   const viewports = [
     { width: 1280, height: 720 },

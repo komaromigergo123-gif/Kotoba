@@ -20,6 +20,7 @@ import { UndoButton } from './UndoButton';
 import { undoAllowed, undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
 import {
@@ -143,6 +144,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const setLeft = (id: string) => setPair({ questionId: q.id, id });
   const audio = useSessionAudio(s, left);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmation] = useConfirm();
   const [lastPair, setMatchFlash] = useState<Attempt>();
   const matchFlash = lastPair?.questionId === q.id ? lastPair : undefined;
   const started = useRef(performance.now());
@@ -463,14 +465,28 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       });
       return;
     }
-    if (
-      confirm(
-        exam
-          ? 'Submit this exam? Unanswered questions receive no credit. An incomplete final exam cannot complete the pack or improve its official best score.'
-          : 'Finish this session and see your results? Unanswered practice questions do not count as incorrect.',
-      )
-    )
-      void run(() => finishSession(s.id));
+    void confirm({
+      ...(exam
+        ? {
+            title: 'Submit this exam?',
+            message:
+              'Unanswered questions receive no credit. An incomplete final exam cannot complete the pack or improve its official best score.',
+            confirmLabel: 'Submit exam',
+          }
+        : {
+            title: 'Finish this session?',
+            message:
+              'You will see your results. Unanswered practice questions do not count as incorrect.',
+            confirmLabel: 'Finish session',
+          }),
+      // A session finished elsewhere while the dialog was open is left as it is.
+      action: () =>
+        run(() =>
+          db.transaction('rw', db.tables, async () => {
+            if ((await db.sessions.get(s.id))?.status === 'active') await finishSession(s.id);
+          }),
+        ),
+    });
   }
   const contextTarget = q.exercise === 'context-meaning' ? q.example?.targetSurface : undefined;
   const contextParts = contextTarget ? q.prompt.split(contextTarget) : [];
@@ -883,14 +899,14 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                   <Button
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Add “${feedback.answer}” as an explicitly accepted answer for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}? Check the spelling and intended sense.`,
-                        )
-                      )
-                        void accept(feedback.answer);
-                    }}
+                    onClick={() =>
+                      void confirm({
+                        title: `Add “${feedback.answer}” as an accepted answer?`,
+                        message: `It is saved for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}. Check the spelling and intended sense.`,
+                        confirmLabel: 'Accept & save',
+                        action: () => accept(feedback.answer),
+                      })
+                    }
                   >
                     {['ja-en-type', 'context-meaning'].includes(q.exercise)
                       ? 'Accept & save alternative meaning'
@@ -944,6 +960,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           </Button>
         )}
       </ExerciseActions>
+      {confirmation}
     </div>
   );
 }

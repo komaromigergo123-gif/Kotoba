@@ -30,7 +30,7 @@ export function LearningOverviewPage() {
   if (!pack)
     return (
       <Empty title="Pack unavailable">
-        <Link to="/packs">Return to packs</Link>
+        <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
   const members = orderedMembers(words, packId, pack.wordOrder);

@@ -13,6 +13,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { Button, Empty } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { db } from '../db/database';
 import { summarize, percent } from '../analytics/metrics';
 
@@ -79,6 +80,7 @@ export function GuidedLearningPage() {
       window.scrollTo({ top: 0, behavior: 'instant' });
   }, [introducing, discovery?.id]);
   const [busy, setBusy] = useState(false);
+  const [confirm, confirmation] = useConfirm();
   const lock = useRef(false);
   const [editing, setEditing] = useState(false);
   useStudyTime(
@@ -175,7 +177,7 @@ export function GuidedLearningPage() {
   if (!pack)
     return (
       <Empty title="Pack unavailable">
-        <Link to="/packs">Return to packs</Link>
+        <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
   const coverage = stage?.allowed.length ?? 0;
@@ -260,15 +262,16 @@ export function GuidedLearningPage() {
     );
   }
   const finishEarly = () => {
-    if (
-      group &&
-      confirm(
-        'Finish this group early? Unfinished words remain available; submitted answers are kept.',
-      )
-    )
-      void work(async () => {
-        await finishGroup(packId, group.id, group.phase);
-        navigate(`/packs/${packId}`);
+    if (group)
+      void confirm({
+        title: 'Finish this group early?',
+        message: 'Unfinished words remain available; submitted answers are kept.',
+        confirmLabel: 'Finish group',
+        action: () =>
+          work(async () => {
+            await finishGroup(packId, group.id, group.phase);
+            navigate(`/packs/${packId}`);
+          }),
       });
   };
   if (group && stage) {
@@ -279,15 +282,18 @@ export function GuidedLearningPage() {
     };
     if (active)
       return (
-        <ActiveSession
-          key={active.id}
-          session={active}
-          groupActivity={
-            active.guided?.phase === 'practice'
-              ? { details, onExit: leave, onFinish: finishEarly }
-              : undefined
-          }
-        />
+        <>
+          <ActiveSession
+            key={active.id}
+            session={active}
+            groupActivity={
+              active.guided?.phase === 'practice'
+                ? { details, onExit: leave, onFinish: finishEarly }
+                : undefined
+            }
+          />
+          {confirmation}
+        </>
       );
     if (introducing)
       return (
@@ -341,6 +347,7 @@ export function GuidedLearningPage() {
           <ExerciseActions busy={busy || editing} onFinish={finishEarly}>
             {discovery && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
           </ExerciseActions>
+          {confirmation}
         </div>
       );
   }

@@ -2,7 +2,7 @@ import { starterWords } from '../src/domain/starter';
 import { characters } from '../src/domain/characters';
 import { currentOfficialExam, finalExamConfig, packContents } from '../src/progression/policy';
 import { packExercises } from '../src/progression/skills';
-import { test, expect, type Page } from './fixtures';
+import { test, confirmDialog, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { generateQuestions } from '../src/practice/engine';
 import { registry, seeded } from '../src/practice/exercises';
@@ -230,9 +230,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Resume exam' }).click();
-  page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam unfinished', exact: true })).toBeVisible();
   await expect(
     page.locator('.exam-metrics').getByText('Unanswered', { exact: true }),
@@ -803,9 +803,9 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.keyboard.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
 
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
   await expect(metrics).toHaveText([

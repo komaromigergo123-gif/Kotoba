@@ -14,6 +14,7 @@ import {
   type ComponentPropsWithRef,
   type ReactElement,
   type ReactNode,
+  type RefObject,
 } from 'react';
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -62,6 +63,9 @@ export function Dialog({
   children,
   className,
   trigger,
+  busy = false,
+  initialFocus,
+  describedBy,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -69,22 +73,32 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   trigger?: ReactElement;
+  /** While an action runs the dialog cannot be closed (Escape, outside, Close). */
+  busy?: boolean;
+  initialFocus?: RefObject<HTMLElement | null>;
+  describedBy?: string;
 }) {
   const opener = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
   return (
-    <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(next) => (next || !busy) && onOpenChange(next)}
+    >
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content
           ref={content}
           className={cn('dialog-content', className)}
-          aria-describedby={undefined}
+          aria-describedby={describedBy}
           onOpenAutoFocus={(event) => {
             opener.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            if (!keyboardModality && window.matchMedia('(pointer: coarse)').matches) {
+            if (initialFocus?.current) {
+              event.preventDefault();
+              initialFocus.current.focus({ preventScroll: true });
+            } else if (!keyboardModality && window.matchMedia('(pointer: coarse)').matches) {
               event.preventDefault();
               content.current?.focus({ preventScroll: true });
             }
@@ -99,7 +113,7 @@ export function Dialog({
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
             <Tooltip label="Close">
-              <DialogPrimitive.Close className="icon-button" aria-label="Close">
+              <DialogPrimitive.Close className="icon-button" aria-label="Close" disabled={busy}>
                 <X size={20} />
               </DialogPrimitive.Close>
             </Tooltip>

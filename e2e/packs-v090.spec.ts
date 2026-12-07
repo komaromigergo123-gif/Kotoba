@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { readPackJSON } from '../src/transfer/packFormat';
-import { expect, test } from './fixtures';
+import { expect, confirmDialog, test } from './fixtures';
 
 const text = readFileSync('examples/multiple-meanings.kotoba.json', 'utf8');
 
@@ -56,7 +56,6 @@ test.describe('Phone import', () => {
 test('folder navigation, default and explicit destinations, and transfers', async ({
   page,
 }, info) => {
-  page.on('dialog', (dialog) => dialog.accept());
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/packs');
 
@@ -207,6 +206,7 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await folders.click();
   await expect(studyCard).toContainText('3 packs · 1 word');
   await page.getByRole('button', { name: 'Delete folder Study library' }).click();
+  await confirmDialog(page);
   await expect(studyLink).toBeHidden();
   const exclusion = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export vocabulary exclusion list' }).click();

@@ -1,5 +1,5 @@
 import { characters } from '../src/domain/characters';
-import { chromium, expect, mockAudio, test, type Page } from './fixtures';
+import { chromium, confirmDialog, expect, mockAudio, test, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import type { Attempt, Session, Settings, Word } from '../src/domain/models';
 import type { PackLearning } from '../src/guided/models';
@@ -299,8 +299,8 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Learn new words', exact: true }).click();
       expect((await journey(page)).groups[1].wordIds).toHaveLength(Math.min(10, size - 10));
       if (size === 220) {
-        page.once('dialog', (d) => d.accept());
         await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+        await confirmDialog(page);
         await card.getByRole('button', { name: 'Resume introduction', exact: true }).click();
         expect((await journey(page)).groups).toHaveLength(2);
         expect((await journey(page)).groups[1].wordIds).toEqual(
@@ -407,7 +407,6 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   page,
 }) => {
   test.setTimeout(120000);
-  page.on('dialog', (d) => d.accept());
   const f = await seed(page, 13, false);
   await page
     .locator('.pack-card')
@@ -422,6 +421,7 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   expect((await active(page))!.id).toBe(original.id);
   await page.getByLabel('Search vocabulary').fill('water');
   await page.getByRole('button', { name: 'Archive 水', exact: true }).click();
+  await confirmDialog(page);
   // Wait for the archive transaction before navigating (R07).
   await expect
     .poll(
@@ -441,6 +441,7 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   await page.getByRole('button', { name: 'Archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('water');
   await page.getByRole('button', { name: 'Restore 水', exact: true }).click();
+  await confirmDialog(page);
   // A membership edit uses the same stable ID; underlying attempts are not copied.
   await put(page, 'words', { ...f.words[1], packIds: [] });
   await page.goto('/packs/guided-pack/learn');
@@ -450,6 +451,7 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('dog');
   await page.getByRole('button', { name: 'Permanently delete 犬', exact: true }).click();
+  await confirmDialog(page);
   expect(await rows<Attempt>(page, 'attempts')).toEqual(history);
   await page.goto('/settings?section=data');
   const downloading = page.waitForEvent('download');
@@ -545,8 +547,8 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .filter({ hasText: 'Shared synthetic vocabulary' })
     .getByRole('button', { name: 'Resume practice', exact: true })
     .click();
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page).toHaveURL(/\/packs\/shared-pack$/);
   await page
     .getByRole('navigation', { name: 'Breadcrumb' })
@@ -585,10 +587,10 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await expect(
     page.getByRole('button', { name: 'Resume interrupted practice', exact: true }),
   ).toBeVisible();
-  page.once('dialog', (d) => d.accept());
   await page
     .getByRole('button', { name: 'Finish interrupted practice & start pack', exact: true })
     .click();
+  await confirmDialog(page, 'Finish & start pack');
   await expect(page.locator('.practice-active')).toBeVisible();
   expect((await rows<Session>(page, 'sessions')).find((s) => s.id === ordinary.id)?.status).toBe(
     'completed',
@@ -608,16 +610,16 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
   const original = (await journey(page)).groups[0];
   // Zero introductions still resumes the same stable group.
-  page.once('dialog', (d) => d.accept());
   await expect(page.getByRole('button', { name: 'Session options', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await card.getByRole('button', { name: 'Resume introduction', exact: true }).click();
   for (let i = 0; i < 3; i++) {
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.getByRole('button', { name: /New to me/ }).click();
   }
-  page.once('dialog', (d) => d.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   const learning = await journey(page);
   expect(learning.groups[0].id).toBe(original.id);
   expect(Object.keys(learning.groups[0].introduced)).toHaveLength(3);
@@ -697,8 +699,8 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await phase(page, 'practice', false, 1);
   const saved = (await active(page))!;
   const attempts = await rows(page, 'attempts');
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await card.getByRole('button', { name: 'Resume practice', exact: true }).click();
   const resumed = (await active(page))!;
   expect(resumed.id).toBe(saved.id);

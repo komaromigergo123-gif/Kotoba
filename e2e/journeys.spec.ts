@@ -4,9 +4,6 @@ import { defaultConfig } from '../src/domain/models';
 import { test, expect, addStarter as starter, readTable, type Page } from './fixtures';
 import path from 'node:path';
 import type { Attempt, Session, Question } from '../src/domain/models';
-test.beforeEach(async ({ page }) => {
-  page.on('dialog', (dialog) => dialog.accept());
-});
 async function sessions(page: Page): Promise<Session[]> {
   return page.evaluate(
     () =>

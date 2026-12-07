@@ -7,14 +7,17 @@ import { SentenceForm } from './SentenceForm';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { refreshFutureQuestions } from '../practice/editing';
 import { Button } from './ui';
+import { useConfirm } from './ConfirmDialog';
 
 export function WordExamples({ wordId }: { wordId: string }) {
   const { examples, words, run } = useApp();
   const word = words.find((item) => item.id === wordId);
   const meanings = word ? meaningsOf(word) : [];
   const [editing, setEditing] = useState<Example | 'new'>();
+  const [confirm, confirmation] = useConfirm();
   return (
     <section className="stack word-examples">
+      {confirmation}
       <h3>Example sentences</h3>
       {examples
         .filter((e) => e.vocabularyIds.includes(wordId))
@@ -37,40 +40,48 @@ export function WordExamples({ wordId }: { wordId: string }) {
               </Button>
               <Button
                 variant="ghost"
-                onClick={() => {
-                  if (
-                    confirm(
-                      e.vocabularyIds.length > 1
-                        ? 'Remove this sentence from this word? Other associations and historical snapshots are preserved.'
-                        : 'Delete this sentence? Historical snapshots are preserved.',
-                    )
-                  )
-                    void run(() =>
-                      db.transaction('rw', db.tables, async () => {
-                        const live = await db.examples.get(e.id);
-                        if (JSON.stringify(live) !== JSON.stringify(e))
-                          throw new Error('Sentence changed. Review it again.');
-                        const ids = e.vocabularyIds.filter((id) => id !== wordId);
-                        if (!ids.length) await db.examples.delete(e.id);
-                        else {
-                          const {
-                            targetVocabularyId,
-                            targetSurface,
-                            contextMeanings,
-                            meaningId,
-                            japaneseOnly,
-                            ...rest
-                          } = e;
-                          await db.examples.put(
-                            targetVocabularyId === wordId
-                              ? { ...rest, vocabularyIds: ids, segments: [] }
-                              : { ...e, vocabularyIds: ids },
-                          );
+                onClick={() =>
+                  void confirm({
+                    ...(e.vocabularyIds.length > 1
+                      ? {
+                          title: 'Remove this sentence from this word?',
+                          message: 'Other associations and historical snapshots are preserved.',
+                          confirmLabel: 'Remove association',
                         }
-                        await refreshFutureQuestions();
-                      }),
-                    );
-                }}
+                      : {
+                          title: 'Delete this sentence?',
+                          message: 'Historical snapshots are preserved.',
+                          confirmLabel: 'Delete sentence',
+                        }),
+                    destructive: true,
+                    action: () =>
+                      run(() =>
+                        db.transaction('rw', db.tables, async () => {
+                          const live = await db.examples.get(e.id);
+                          if (JSON.stringify(live) !== JSON.stringify(e))
+                            throw new Error('Sentence changed. Review it again.');
+                          const ids = e.vocabularyIds.filter((id) => id !== wordId);
+                          if (!ids.length) await db.examples.delete(e.id);
+                          else {
+                            const {
+                              targetVocabularyId,
+                              targetSurface,
+                              contextMeanings,
+                              meaningId,
+                              japaneseOnly,
+                              ...rest
+                            } = e;
+                            await db.examples.put(
+                              targetVocabularyId === wordId
+                                ? { ...rest, vocabularyIds: ids, segments: [] }
+                                : { ...e, vocabularyIds: ids },
+                            );
+                          }
+                          await refreshFutureQuestions();
+                        }),
+                      ),
+                  })
+                }
               >
                 {e.vocabularyIds.length > 1 ? 'Remove association' : 'Delete sentence'}
               </Button>

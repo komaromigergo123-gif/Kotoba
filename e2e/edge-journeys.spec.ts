@@ -1,8 +1,14 @@
-import { test, expect, addStarter as starter, customPractice, type Page } from './fixtures';
+import {
+  test,
+  confirmDialog,
+  expect,
+  addStarter as starter,
+  customPractice,
+  type Page,
+} from './fixtures';
 async function typing(page: Page, count = 1) {
   await customPractice(page, ['Meaning recall'], { count });
 }
-test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
 test('legacy hint usage survives upgrade without hint UI and manual acceptance remains assisted', async ({
   page,
 }) => {
@@ -70,6 +76,7 @@ test('unlimited practice can be finished voluntarily and navigation preserves in
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(
     page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' }).locator('strong'),
   ).toHaveText('Not assessed');
@@ -110,6 +117,7 @@ test('packs can be created, edited, assigned, and deleted without deleting words
     .getByRole('button', { name: 'More actions for Renamed collection', exact: true })
     .click();
   await page.getByRole('button', { name: 'Delete pack', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Renamed collection', exact: true })).toHaveCount(
     0,
   );

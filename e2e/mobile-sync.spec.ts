@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { test, confirmDialog, expect, type BrowserContext, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/transfer/files';
@@ -173,7 +173,6 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
   }
   try {
     const [pc, phone] = await Promise.all(contexts.map((c) => c.newPage()));
-    for (const page of [pc, phone]) page.on('dialog', (dialog) => void dialog.accept());
     await pc.goto('/');
     await expect(pc.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     await mutate(pc, 'desktop', true);
@@ -184,6 +183,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       'Requires the documented synthetic Supabase build configuration.',
     );
     await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
+    await confirmDialog(pc);
     await expect.poll(() => remote?.revision).toBe(1);
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
     await expect(pc.getByText('Sync: synced').first()).toBeVisible();
@@ -219,6 +219,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(phone.getByText(/^Sync:/)).toHaveCount(0);
     await phone.getByRole('link', { name: 'Open Account & synchronization', exact: true }).click();
     await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
+    await confirmDialog(phone);
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
@@ -366,6 +367,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await start.click();
     await pc.getByRole('button', { name: 'Session options', exact: true }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
+    await confirmDialog(pc);
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
     await pc
@@ -416,6 +418,28 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
+    // Sign-out confirmation (A10): the sync lock is free while the owner decides, Cancel keeps
+    // the library, and confirming clears this device under the lock.
+    await pc.goto('/settings?section=account');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    const signOut = pc.getByRole('button', { name: 'Sign out & clear this device', exact: true });
+    await signOut.click();
+    const confirmation = pc.locator('.confirm-dialog');
+    await expect(confirmation).toContainText('Remote data is retained.');
+    await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    const heldLocks = () =>
+      pc.evaluate(async () => (await navigator.locks.query()).held?.map((lock) => lock.name));
+    expect(await heldLocks()).not.toContain('kotoba-sync');
+    await pc.keyboard.press('Escape');
+    await expect(confirmation).toHaveCount(0);
+    expect(await notes(pc)).toBe('offline phone');
+    expect(await heldLocks()).not.toContain('kotoba-sync');
+    await signOut.click();
+    await confirmDialog(pc);
+    await expect.poll(() => notes(pc)).toBeUndefined();
+    // The reloaded page may synchronize briefly; the lock is released, never held on.
+    await expect.poll(heldLocks).not.toContain('kotoba-sync');
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
   }

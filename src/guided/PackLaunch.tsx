@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../app/context';
 import { Button, Dialog } from '../components/ui';
@@ -11,6 +11,15 @@ export function usePackLaunch() {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<{ sessionId: string; start: () => Promise<string> }>();
+  // Confirmation step shown inside the conflict dialog rather than a second, stacked dialog.
+  const [finishing, setFinishing] = useState(false);
+  const finishButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (finishing) finishButton.current?.focus();
+  }, [finishing]);
+  useEffect(() => {
+    if (!conflict) setFinishing(false);
+  }, [conflict]);
   const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
   const paused = sessions.find(
     (session) => session.id === conflict?.sessionId && session.status === 'active',
@@ -45,8 +54,38 @@ export function usePackLaunch() {
       open={!!conflict && !!paused}
       onOpenChange={() => setConflict(undefined)}
       title={`Interrupted ${activity}`}
+      className={finishing ? 'confirm-dialog confirm-step' : undefined}
     >
-      {paused && conflict && (
+      {paused && conflict && finishing && (
+        <>
+          <p>
+            Finish the interrupted {activity} and start this pack? Submitted answers remain in
+            history.
+          </p>
+          <div className="dialog-actions">
+            <Button variant="secondary" onClick={() => setFinishing(false)}>
+              Cancel
+            </Button>
+            <Button
+              ref={finishButton}
+              disabled={busy}
+              onClick={() => {
+                setConflict(undefined);
+                void launch(() =>
+                  db.transaction('rw', db.tables, async () => {
+                    if ((await db.sessions.get(paused.id))?.status === 'active')
+                      await finishSession(paused.id);
+                    return conflict.start();
+                  }),
+                );
+              }}
+            >
+              Finish &amp; start pack
+            </Button>
+          </div>
+        </>
+      )}
+      {paused && conflict && !finishing && (
         <>
           <p>
             {paused.config.packIds
@@ -61,26 +100,7 @@ export function usePackLaunch() {
                 ? 'Resume interrupted practice'
                 : sessionResumeAction(paused)}
             </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => {
-                if (
-                  !confirm(
-                    `Finish the interrupted ${activity} and start this pack? Submitted answers remain in history.`,
-                  )
-                )
-                  return;
-                setConflict(undefined);
-                void launch(() =>
-                  db.transaction('rw', db.tables, async () => {
-                    if ((await db.sessions.get(paused.id))?.status === 'active')
-                      await finishSession(paused.id);
-                    return conflict.start();
-                  }),
-                );
-              }}
-            >
+            <Button variant="secondary" disabled={busy} onClick={() => setFinishing(true)}>
               Finish interrupted {activity} &amp; start pack
             </Button>
             <Button variant="ghost" onClick={() => setConflict(undefined)}>

@@ -4,6 +4,7 @@ import { cloud } from './client';
 import { readSyncState } from './engine';
 import { subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { createBackup, download } from '../transfer/files';
 import { content, portableTables } from './snapshot';
@@ -24,6 +25,7 @@ export function SyncAttention() {
 export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
   const { run } = useApp();
+  const [confirm, confirmation] = useConfirm();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -56,18 +58,23 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
     if (!cloud || !navigator.locks) return;
     const client = cloud;
     await syncNow();
-    await navigator.locks.request('kotoba-sync', async () => {
-      await db.transaction('rw', db.tables, async () => {
+    await navigator.locks.request('kotoba-sync', () =>
+      db.transaction('rw', db.tables, async () => {
         const state = await readSyncState();
         if (state && (state.conflict || content(await createBackup()) !== state.base))
           throw new Error('Resolve conflicts and synchronize pending changes before signing out.');
-      });
-      if (
-        !confirm(
-          'Sign out and remove this account’s learning data and recovery copies from this device? Remote data is retained. Download a backup first.',
-        )
-      )
-        return;
+      }),
+    );
+    // The sync lock is not held while the owner decides; clearing re-validates under the lock.
+    await confirm({
+      title: 'Sign out and clear this device?',
+      message:
+        'This removes this account’s learning data and recovery copies from this device. Remote data is retained. Download a backup first.',
+      confirmLabel: 'Sign out & clear this device',
+      destructive: true,
+      action: () => navigator.locks.request('kotoba-sync', clearDevice),
+    });
+    async function clearDevice() {
       // Clear while authenticated. A failed logout leaves an empty device, never another account’s cache.
       await db.transaction('rw', db.tables, async () => {
         const state = await readSyncState();
@@ -82,10 +89,11 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       await audioCache.recordings.clear();
       await initialize();
       location.reload();
-    });
+    }
   }
   return (
     <section className="panel stack">
+      {confirmation}
       <h2>Account & synchronization</h2>
       {!cloud ? (
         <p>
@@ -112,11 +120,14 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() => {
+                    onClick={async () => {
                       if (
-                        confirm(
-                          'Upload this local library to the account if no remote library exists? A recoverable local copy will be saved first.',
-                        )
+                        await confirm({
+                          title: 'Upload this local library?',
+                          message:
+                            'It is uploaded to the account only if no remote library exists. A recoverable local copy will be saved first.',
+                          confirmLabel: 'Upload library',
+                        })
                       )
                         void syncNow('upload');
                     }}
@@ -135,11 +146,13 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                     <Button
                       key={choice}
                       variant="secondary"
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          confirm(
-                            `Use the complete ${choice} library? Both recovery copies remain on this device.`,
-                          )
+                          await confirm({
+                            title: `Use the complete ${choice} library?`,
+                            message: 'Both recovery copies remain on this device.',
+                            confirmLabel: `Use ${choice} version`,
+                          })
                         )
                           void syncNow(choice);
                       }}

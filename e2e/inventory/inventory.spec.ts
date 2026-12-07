@@ -40,17 +40,12 @@ async function setTheme(page: Page, theme: 'dark' | 'light') {
   await page.locator(`html[data-theme=${theme}]`).waitFor({ state: 'attached' });
 }
 /** Accepts the confirmation of an action, native or themed. */
-async function confirmAction(page: Page, action: () => Promise<void>, name?: RegExp) {
-  const native = (dialog: { accept: () => Promise<void> }) => dialog.accept();
-  page.once('dialog', native);
+/** Runs an action that asks for confirmation and accepts the themed confirmation. */
+async function confirmAction(page: Page, action: () => Promise<void>) {
   await action();
-  const themed = page.getByRole('alertdialog');
-  if (await shown(themed, 1000))
-    await themed
-      .getByRole('button', { name: name ?? /^(?!Cancel)/ })
-      .last()
-      .click();
-  page.off('dialog', native);
+  const confirmation = page.locator('.confirm-dialog');
+  if (await shown(confirmation, 5000))
+    await confirmation.locator('.dialog-actions > .btn').last().click();
 }
 /** Opens a dialog from its trigger, audits it and closes it with Escape. */
 async function dialog(page: Page, rec: Recorder, name: string, trigger: Locator) {
@@ -60,9 +55,9 @@ async function dialog(page: Page, rec: Recorder, name: string, trigger: Locator)
     return;
   }
   await trigger.first().click();
-  const open = page.getByRole('dialog').or(page.getByRole('alertdialog')).last();
+  const open = page.getByRole('dialog').last();
   if (!(await shown(open, 5000))) {
-    rec.missing.push(`dialog-${name} (no themed dialog)`);
+    rec.missing.push(`dialog-${name}`);
     return;
   }
   await rec.audit(page, `dialog-${name}`, { fullPage: false });

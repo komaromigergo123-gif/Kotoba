@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { z } from 'zod';
 import { audioCache } from './neural';
 import { Button, Field } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { cloud } from '../sync/client';
 
@@ -14,6 +15,7 @@ const usageSchema = z.object({
 });
 export function AudioStorage() {
   const { run } = useApp();
+  const [confirm, confirmation] = useConfirm();
   const stats = useLiveQuery(() => audioCache.stats().catch(() => null), []);
   const [usage, setUsage] = useState<z.infer<typeof usageSchema>>();
   const [error, setError] = useState('');
@@ -26,6 +28,7 @@ export function AudioStorage() {
   }, []);
   return (
     <section className="panel stack">
+      {confirmation}
       <h2>Audio storage</h2>
       {stats ? (
         <>
@@ -48,14 +51,15 @@ export function AudioStorage() {
           <Button
             variant="secondary"
             disabled={!stats.count}
-            onClick={() => {
-              if (
-                confirm(
-                  'Clear all cached audio on this device? Vocabulary, history and server usage are preserved.',
-                )
-              )
-                void run(() => audioCache.clearAudio());
-            }}
+            onClick={() =>
+              void confirm({
+                title: 'Clear all cached audio on this device?',
+                message: 'Vocabulary, history and server usage are preserved.',
+                confirmLabel: 'Clear audio cache',
+                destructive: true,
+                action: () => run(() => audioCache.clearAudio()),
+              })
+            }
           >
             Clear audio cache
           </Button>

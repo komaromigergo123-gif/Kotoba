@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, confirmDialog, expect, type Page } from './fixtures';
 import { characters } from '../src/domain/characters';
 import { refinementFixture } from './refinement-fixture';
 import {
@@ -185,7 +185,6 @@ async function attempts(page: Page) {
 test('speaker, replay, Alt+P and IME safety keep meaning recall independent (F02)', async ({
   page,
 }) => {
-  page.on('dialog', (dialog) => dialog.accept());
   await mockSpeech(page);
   const s = await seed(page, 'ja-en-type');
   await page.keyboard.press('Alt+p');
@@ -348,6 +347,7 @@ test('reading, writing and completion protect hidden answers; post-answer autopl
     // A fresh document resets the speech mock; finish before replacing the fixture's active session.
     await page.getByRole('button', { name: 'Session options', exact: true }).click();
     await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+    await confirmDialog(page);
     await page.reload();
   }
 });
@@ -379,7 +379,6 @@ test('missing and failing speech never prevent practice; settings persist across
   await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
   await page.getByRole('button', { name: 'Check answer' }).click();
   expect((await attempts(page))[0].audioAssisted).toBe(false);
-  page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Japanese voice', exact: true })).toBeDisabled();

@@ -12,6 +12,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Pencil, Trash2, Download, FolderPlus, Folder, ChevronRight } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { db, deletePack } from '../db/database';
 import { packSchema, uid, type Pack, type PackFolder } from '../domain/models';
 import { usePackLaunch } from '../guided/PackLaunch';
@@ -20,6 +21,7 @@ import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packF
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, attempts, sessions, run } = useApp();
+  const [confirm, confirmation] = useConfirm();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const { busy, launchPack, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
@@ -155,14 +157,15 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
                           <IconButton
                             tooltip="Delete folder"
                             aria-label={`Delete folder ${item.name}`}
-                            onClick={() => {
-                              if (
-                                confirm(
-                                  `Delete folder “${item.name}”? Its packs will move to Unfiled packs.`,
-                                )
-                              )
-                                void run(() => deleteFolder(item.id));
-                            }}
+                            onClick={() =>
+                              void confirm({
+                                title: `Delete folder “${item.name}”?`,
+                                message: 'Its packs will move to Unfiled packs.',
+                                confirmLabel: 'Delete folder',
+                                destructive: true,
+                                action: () => run(() => deleteFolder(item.id)),
+                              })
+                            }
                           >
                             <Trash2 size={16} />
                           </IconButton>
@@ -216,16 +219,15 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               move={() => setMoving(pack.id)}
               edit={() => setEdit(pack)}
               download={() => void run(() => exportPack(pack))}
-              remove={() => {
-                if (
-                  confirm(
-                    'Delete pack “' +
-                      pack.name +
-                      '”? Its vocabulary and practice history will be kept.',
-                  )
-                )
-                  void run(() => deletePack(pack.id));
-              }}
+              remove={() =>
+                void confirm({
+                  title: `Delete pack “${pack.name}”?`,
+                  message: 'Its vocabulary and practice history will be kept.',
+                  confirmLabel: 'Delete pack',
+                  destructive: true,
+                  action: () => run(() => deletePack(pack.id)),
+                })
+              }
             />
           ))}
         </div>
@@ -263,7 +265,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
       <Dialog
         open={!!edit}
         onOpenChange={() => setEdit(null)}
-        title={edit === 'new' ? 'Create a pack' : 'Edit pack'}
+        title={edit === 'new' ? 'New pack' : 'Edit pack'}
       >
         {edit && (
           <form
@@ -311,7 +313,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
       <Dialog
         open={!!folderEditor}
         onOpenChange={() => setFolderEditor(undefined)}
-        title={folderEditor === 'new' ? 'Create folder' : 'Rename folder'}
+        title={folderEditor === 'new' ? 'New folder' : 'Rename folder'}
       >
         {folderEditor && (
           <form
@@ -342,6 +344,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
           onClose={() => setParams({}, { replace: true })}
         />
       )}
+      {confirmation}
     </>
   );
 }

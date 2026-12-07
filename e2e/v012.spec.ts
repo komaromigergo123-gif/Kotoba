@@ -1,4 +1,4 @@
-import { test, expect, type Page, type TestInfo } from './fixtures';
+import { test, confirmDialog, expect, type Page, type TestInfo } from './fixtures';
 import { guidedFixture } from '../src/guided/fixture';
 import { guidedPreferencesSchema, type PackLearning } from '../src/guided/models';
 import { localDay } from '../src/study/ledger';
@@ -178,9 +178,9 @@ for (const mobile of [false, true]) {
       await page.getByRole('button', { name: 'Practice', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
       await shot(page, info, 'active-exercise');
-      page.once('dialog', (confirmation) => confirmation.accept());
       if (!mobile) await page.getByRole('button', { name: 'Session options', exact: true }).click();
       await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+      await confirmDialog(page);
       await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
       await page.getByRole('link', { name: 'Return to pack' }).click();
       await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();

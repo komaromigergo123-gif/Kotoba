@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './fixtures';
+import { expect, confirmDialog, test, type Page } from './fixtures';
 import Papa from 'papaparse';
 import { readFile } from 'node:fs/promises';
 import type { Word, Session, Attempt, Example } from '../src/domain/models';
@@ -45,10 +45,6 @@ async function importCsv(page: Page, rows: ReturnType<typeof seedRow>[]) {
   await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
-test.beforeEach(async ({ page }) => {
-  page.on('dialog', (dialog) => dialog.accept());
-});
-
 test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous resolution, individual override and history preservation', async ({
   page,
 }, testInfo) => {
@@ -78,11 +74,13 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   const history = await readTable<Attempt>(page, 'attempts');
   expect(history).toHaveLength(1);
   const session = (await readTable<Session>(page, 'sessions'))[0];
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByRole('button', { name: 'Archive 試験語0', exact: true }).click();
+  await confirmDialog(page);
   const more = Array.from({ length: 9 }, (_, i) => seedRow(i + 1));
   more.push({ ...seedRow(1, 'existing-alternative'), meanings: '["separate sense"]' });
   await importCsv(page, more);
@@ -143,13 +141,13 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('synthetic meaning 0');
   await page.getByRole('button', { name: 'Archive 試験語0', exact: true }).click();
+  await confirmDialog(page);
   await page.getByRole('button', { name: 'Archived', exact: true }).click();
-  page.once('dialog', (dialog) =>
-    expect(dialog.message()).toContain(
-      'All recorded attempts and historical session/question snapshots',
-    ),
-  );
   await page.getByRole('button', { name: 'Permanently delete 試験語0', exact: true }).click();
+  await expect(page.locator('.confirm-dialog')).toContainText(
+    'All recorded attempts and historical session/question snapshots',
+  );
+  await confirmDialog(page);
   await expect(page.locator('.word-link')).toHaveCount(0);
   expect(await readTable<Attempt>(page, 'attempts')).toEqual(history);
   expect((await readTable<Session>(page, 'sessions'))[0].deletedVocabularyIds).toContain(
@@ -180,6 +178,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   await importCsv(page, [seedRow(0), seedRow(1)]);
   await page.getByLabel('Select all visible').check();
   await page.getByRole('button', { name: 'Archive selected', exact: true }).click();
+  await confirmDialog(page);
   const before = await readTable<Word>(page, 'words');
   await openImport(
     page,
@@ -201,6 +200,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   await expect(page.locator('.word-link')).toHaveCount(2);
   await page.getByLabel('Select all visible').check();
   await page.getByRole('button', { name: 'Permanently delete selected', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.locator('.word-link')).toHaveCount(0);
   expect(await readTable<Word>(page, 'words')).toHaveLength(218);
   expect(await readTable<Example>(page, 'examples')).toHaveLength(218);

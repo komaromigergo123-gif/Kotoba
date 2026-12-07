@@ -1,4 +1,4 @@
-import { test, expect, type BrowserContext, type Page } from './fixtures';
+import { test, confirmDialog, expect, type BrowserContext, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
@@ -166,9 +166,9 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
   await second.getByRole('button', { name: 'Reveal answer', exact: true }).click();
   await expect(second.locator('.feedback-revealed')).toBeVisible();
   await tick(second, 4000);
-  second.on('dialog', (dialog) => dialog.accept());
   await second.getByRole('button', { name: 'Session options', exact: true }).click();
   await second.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(second);
   await expect(second.locator('.results-metrics')).toContainText('24s');
   await expect(second.locator('.results-metrics')).toContainText('Not assessed');
   await second.screenshot({
@@ -468,8 +468,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(page.getByRole('button', { name: 'Difficult words', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`session=${review.id}$`));
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session' }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect
     .poll(async () => (await ledger(page)).find((row) => row.sessionId === review.id)?.packId)
@@ -490,8 +490,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await page.getByRole('button', { name: 'Resume exam' }).click();
   await clockHeld(page);
   await tick(page, 5000);
-  page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Finish session' }).click();
+  await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();
   await page.screenshot({

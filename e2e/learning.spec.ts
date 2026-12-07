@@ -1,4 +1,4 @@
-import { test, expect, customPractice, type Page } from './fixtures';
+import { test, confirmDialog, expect, customPractice, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
@@ -42,7 +42,6 @@ async function contextContent(page: Page) {
 async function selectExercise(page: Page, name: string) {
   await customPractice(page, [name]);
 }
-test.beforeEach(async ({ page }) => page.on('dialog', (d) => d.accept()));
 test('mental recall reveals and assesses with keyboard, retaining state after refresh', async ({
   page,
 }) => {
@@ -164,5 +163,6 @@ test('quick practice introduces words, respects preferences and can finish immed
   await expect(page.locator('.feedback')).toHaveCount(0);
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await expect(page.getByText('Not assessed')).toBeVisible();
 });

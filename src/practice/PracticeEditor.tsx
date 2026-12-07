@@ -50,7 +50,7 @@ export function PracticeEditor({
       )}
       {example && (
         <Button variant="ghost" onClick={() => open('sentence')}>
-          Edit example
+          Edit sentence
         </Button>
       )}
       <Dialog
@@ -58,7 +58,7 @@ export function PracticeEditor({
         onOpenChange={(value) => {
           if (!value) open();
         }}
-        title={mode === 'sentence' ? 'Edit example' : 'Edit word'}
+        title={mode === 'sentence' ? 'Edit sentence' : 'Edit word'}
       >
         <p className="muted">
           Submitted and revealed questions keep their saved content. Future questions use your

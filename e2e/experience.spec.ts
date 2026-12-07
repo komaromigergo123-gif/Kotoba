@@ -1,4 +1,4 @@
-import { test, expect, customPractice, examSetup, type Page } from './fixtures';
+import { test, confirmDialog, expect, customPractice, examSetup, type Page } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
 async function rows<T>(page: Page, table: string): Promise<T[]> {
@@ -32,7 +32,6 @@ async function bodyFocus(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 }
 test.beforeEach(async ({ page }) => {
-  page.on('dialog', (d) => d.accept());
   await page.goto('/settings?section=data');
   await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
@@ -51,6 +50,7 @@ test('readings default to introductions only, reveal per question and save readi
   await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   // Navigate only after the finish committed, or Practice still offers the active session.
   await expect.poll(async () => !!(await current(page))).toBe(false);
   await page.goto('/settings?section=learning');
@@ -361,6 +361,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await expect(page.locator('.matching-board')).toBeVisible();
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
   await page.goto('/');
   await page
     .locator('.activity-card')

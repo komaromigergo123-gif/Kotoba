@@ -624,6 +624,18 @@ tbody tr:hover {
   margin-top: 20px;
   flex-wrap: wrap;
 }
+/* A confirmation is a short question: narrower than content dialogs. A confirmation step inside
+   another dialog keeps that dialog's width. */
+.dialog-content.confirm-dialog:not(.confirm-step) {
+  max-width: 560px;
+}
+/* Confirmations on phones (D06): full-width stacked buttons, the action nearest the thumb. */
+@media (max-width: 640px) {
+  .confirm-dialog .dialog-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
 .form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

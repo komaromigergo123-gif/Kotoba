@@ -64,6 +64,15 @@ export async function customPractice(
   return setup;
 }
 
+/** Accepts the themed confirmation (A10) with its action button and waits until it closes. */
+export async function confirmDialog(page: Page, action?: string | RegExp) {
+  const dialog = page.locator('.confirm-dialog');
+  await baseExpect(dialog).toBeVisible();
+  const buttons = dialog.locator('.dialog-actions > .btn');
+  await (action ? buttons.filter({ hasText: action }) : buttons.last()).click();
+  await baseExpect(dialog).toHaveCount(0);
+}
+
 /** Reads a whole IndexedDB table from the synthetic profile. */
 export async function readTable<T>(page: Page, table: string): Promise<T[]> {
   return page.evaluate(

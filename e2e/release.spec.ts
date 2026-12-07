@@ -1,4 +1,4 @@
-import { test, expect, chromium, mockAudio, type Page } from './fixtures';
+import { test, confirmDialog, expect, chromium, mockAudio, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
@@ -116,7 +116,6 @@ async function noOverflow(page: Page, except?: string) {
   ).toBeLessThanOrEqual(1);
 }
 test.beforeEach(async ({ page }) => {
-  page.on('dialog', (d) => d.accept());
   await page.route('https://*.supabase.co/**', (r) => r.abort());
 });
 test('examples belong to vocabulary and old routes redirect without losing history', async ({
@@ -170,6 +169,7 @@ test('shared example removal preserves other associations and historical evidenc
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: fixture.words[0].japanese }).click();
   await page.getByRole('button', { name: 'Remove association', exact: true }).click();
+  await confirmDialog(page);
   await expect
     .poll(
       async () =>
