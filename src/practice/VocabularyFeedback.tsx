@@ -33,6 +33,7 @@ export function VocabularyFeedback({
   expected,
   notes = true,
   showReading = true,
+  showWritten = true,
 }: {
   word: Word;
   example?: Example;
@@ -44,6 +45,7 @@ export function VocabularyFeedback({
   expected?: string[];
   notes?: boolean;
   showReading?: boolean;
+  showWritten?: boolean;
 }) {
   const context = contextual && example ? contextualAnswers(word, example) : [];
   const meanings = context.length ? context : [...word.meanings, ...(otherMeanings ?? [])];
@@ -59,8 +61,8 @@ export function VocabularyFeedback({
     <div className="vocabulary-feedback">
       <p className="learning-meaning">{meanings.join(' / ')}</p>
       <p className="learning-reading" lang="ja">
-        {word.japanese}
-        {readings.length ? ` · ${readings.join(' / ')}` : ''}
+        {showWritten && word.japanese}
+        {readings.length > 0 && `${showWritten ? ' · ' : ''}${readings.join(' / ')}`}
         <span className="learning-reading-actions">
           {wordAudio}
           <DifficultyButton wordId={word.id} />

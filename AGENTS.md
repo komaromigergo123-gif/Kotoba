@@ -99,7 +99,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 ## v0.6.1 interface and interruption invariants
 
-- Guided Save & finish for now and confirmed Finish group early remain visible in discovery and applicable later phases. Ordinary session actions remain visible buttons. Do not reintroduce action dropdowns, all-group answer-review disclosures or redundant guided navigation. Current optional difficult-word reviews retain pause and finish.
+- Discovery, practice and difficult-word review use the shared Save & exit and confirmed Finish session controls described under v0.13.4. Keep all-group answer review out of the active exercise.
 - Per-pack group size, learning objective, guided practice interaction and earlier-vocabulary preference belong only in Settings > Learning > Pack settings with a pack selector. Preserve saved questions and stable active group boundaries.
 - Pack launches resume matching ordinary sessions; genuine ordinary conflicts identify the exact activity and offer direct resume or confirmed finish-and-start. Early group completion never closes an unrelated ordinary activity. Repair only explicitly contradictory completed-group sessions; preserve valid interrupted activities and all evidence.
 - No global routine synchronization status. Keep status, diagnostics and manual controls in Account & synchronization, with concise actionable failure/conflict notifications elsewhere.
@@ -149,7 +149,7 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 ## v0.8.0 learning and verification
 
 - Derive bounded preparation from independent exercise evidence and a separate unassisted mental recall requirement. Use authored eligibility and the same requirements for generation, pending questions and exam gating. Preserve earned legacy unlocks, official exam protections and interrupted state. Completed-pack practice uses equal initial vocabulary weights and covers the pack before cycling. Difficulty stays independent of preparation.
-- Use explicit activity purpose for pack sessions and preserve origin through navigation, backups and synchronization. Home provides one recent-pack action using meaningful learning history. Keep compact mobile session actions below the exercise and preserve native scrolling, safe areas and IME behavior.
+- Use explicit activity purpose for pack sessions and preserve origin through navigation, backups and synchronization. Home provides one recent-pack action using meaningful learning history. Use compact session controls and preserve native scrolling, safe areas and IME behavior.
 - Centralize recent difficulty and recovery. Manual Yes uses a later eligible recovery streak and No stays marked. A legacy manual mark stays persistent. Persist the per-word choice and timestamp in portable data. Dexie v9 is a no-rewrite barrier. Backups read 1–8 and write 8. Deploy `202612020001_skills_v080.sql` before using the v8 synchronization RPC.
 - Inspect relevant files once and reuse findings, code and fixtures. Use parameterized rule tests and a few representative integrated journeys. Remove obsolete assertions and consolidate duplicate behavior without dropping meaningful scoring, learning, audio, compatibility or recovery coverage. Keep benchmarks, exhaustive browser matrices and live-service tests opt-in. Mock outbound synthesis and mute all automated audio.
 - During development run only focused affected checks. At the end run the full maintained unit suite and production build once. Rerun affected checks after failures. For database, synchronization, service worker or startup changes, run the relevant historical upgrade fixture. State which checks used local browser emulation or mocked services and which used actual hardware or live services.
@@ -171,9 +171,9 @@ See `ARCHITECTURE.md` for schema, exercise extension, import formats, and learni
 
 ## Mobile exercise layout and learner feedback
 
-- Use the shared responsive exercise stage with bounded space before the prompt and between the prompt, answers and actions. Anchor the prompt through reveal and feedback. Keep primary controls within thumb reach, including all three Mental recall ratings without scrolling for ordinary content. Let long content scroll naturally and preserve readable Japanese, touch targets, safe areas and native keyboard behavior. Keep matching and character tile geometry stable through interaction.
+- Use the shared responsive exercise stage with bounded space before the prompt and between the prompt, answers and actions. Keep the prompt anchored through in-place reveals and retain the same header when feedback replaces a question. Keep primary controls within thumb reach, including all three Mental recall ratings without scrolling for ordinary content. Let long content scroll naturally and preserve readable Japanese, touch targets, safe areas and native keyboard behavior. Keep matching and character tile geometry stable through interaction.
 - Center button labels and group icons with their labels. Use consistent mobile text sizing and line heights, allow wrapping and preserve focus, disabled states, desktop shortcuts and icon-only tooltips.
-- Show completed and planned questions with the percentage and bar. Show the follow-up count only when follow-ups exist, and keep the unlimited-session indicator. Use one clear target cue for Meaning in context, with a named expression when the sentence cannot highlight it. Place the speaker beside the text it pronounces.
+- Show the current position and total with a thin bar for bounded sessions. Show the actual completed count for unlimited sessions. Use one clear target cue for Meaning in context, with a named expression when the sentence cannot highlight it. Place the speaker beside the text it pronounces.
 - Write concise feedback that tells learners what happened. Check the saved tile multiset and accepted answer forms before showing a Word building ambiguity notice. Keep every authored target spelling buildable, prefer distractors that avoid other equivalent words, and tell learners when a valid equivalent earns no progress for the intended word. Keep protected assessment safeguards and independent evidence rules.
 
 ## v0.11.0 Study time and Packs
@@ -228,3 +228,10 @@ Before planning or implementing changes, read [PROJECT_CONTEXT.md](PROJECT_CONTE
 - End initial guided practice at Session results. Continue only on learner action using the existing weighted preparation gate. Preserve initial question counts, adaptive exercise selection, earlier-group eligibility and the official exam.
 - Project legacy Recall check groups as finished with initial practice. On learning continuation, retire active check sessions while preserving session snapshots, earned preparation, attempts and study time. Retain the old fields for backups and synchronization. Preserve genuine guided practice interruptions.
 - Show actual preparation on every introduced group card and the normalized Next group unlock above the cards. Label only the immediate next group Next group, including an existing saved assignment.
+
+
+## v0.13.4 active learning and kana input
+
+- Name the initial group steps Introduction and Practice. Use the two-step indicator during those activities. Preserve the existing adaptive initial practice planner, familiarity choices, earlier review, preparation gate and Session results.
+- Active exercises share a compact header with Save & exit, activity context and Session options. Save & exit preserves unfinished work. Finish session retains its confirmation and existing semantics. Keep pack details in overview pages or Session options and assistance beside the relevant prompt.
+- Display completed kana during Latin predictive composition in automatic romaji mode. Preserve the browser's composition range and native Japanese candidates, direct Latin mode, editor selections, answer autofocus and shortcuts. Chromium composition events and resized viewports are separate checks from physical Android verification.

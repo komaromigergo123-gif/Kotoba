@@ -3,24 +3,21 @@ import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Eye, SkipForward, LogOut } from 'lucide-react';
+import { Eye, SkipForward } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { introducedIds } from '../guided/policy';
+import { ExerciseHeader, ExerciseProgress, type ExerciseDetails } from './ExerciseHeader';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts } from './shortcuts';
 import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
-import { undoScope } from './undo';
+import { undoAllowed, undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import {
-  manuallyAccepted,
-  skillLabels,
-  type Session,
-  type Attempt,
-  type InputCategory,
-} from '../domain/models';
+import { manuallyAccepted, type Session, type Attempt, type InputCategory } from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
@@ -42,7 +39,15 @@ import { RecallCard } from './RecallCard';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
-export function ActiveSession(props: { session: Session; onPause?: () => void }) {
+type SessionProps = {
+  session: Session;
+  groupActivity?: {
+    details: ExerciseDetails;
+    onExit: () => void;
+    onFinish: () => void;
+  };
+};
+export function ActiveSession(props: SessionProps) {
   const { run } = useApp();
   const { session } = props;
   const needsRepair = hasLegacyPracticeQuestions(session);
@@ -66,11 +71,41 @@ export function ActiveSession(props: { session: Session; onPause?: () => void })
   return <SessionQuestion {...props} />;
 }
 
-function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: () => void }) {
+function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   useImmersiveLearning();
   const navigate = useNavigate();
-  const { run, settings } = useApp();
+  const { run, settings, packs, words } = useApp();
   const packId = packSessionId(s);
+  const pack = packs.find(({ id }) => id === packId);
+  const learning = useLiveQuery(
+    () => (packId && !groupActivity ? db.packLearning.get(packId) : undefined),
+    [packId, !!groupActivity],
+  );
+  const members =
+    pack && !groupActivity
+      ? words.filter((word) => !word.archived && word.packIds.includes(pack.id))
+      : [];
+  const introduced = introducedIds(learning);
+  const groupIndex =
+    learning?.groups.findIndex(({ id }) => id === s.config.preparationGroupId) ?? -1;
+  const preparationGroup = learning?.groups[groupIndex];
+  const groupMembers = preparationGroup
+    ? members.filter(({ id }) => preparationGroup.wordIds.includes(id))
+    : [];
+  const details =
+    groupActivity?.details ??
+    (pack && {
+      packName: pack.name,
+      coverage: learning && {
+        introduced: members.filter(({ id }) => introduced.has(id)).length,
+        total: members.length,
+      },
+      group: preparationGroup && {
+        number: groupIndex + 1,
+        introduced: groupMembers.filter(({ id }) => preparationGroup.introduced[id]).length,
+        total: groupMembers.length,
+      },
+    });
   useEffect(() => {
     if (packId) void run(() => touchPackActivity([packId]));
   }, [s.id]);
@@ -408,11 +443,15 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     { composing: () => composing.current },
   );
   function leave(completed = false) {
+    if (groupActivity) {
+      if (completed) groupActivity.onFinish();
+      else groupActivity.onExit();
+      return;
+    }
     if (!completed) {
       void run(async () => {
         if (packId) await touchPackActivity([packId]);
-        if (onPause) onPause();
-        else navigate(packId ? `/packs/${packId}` : '/practice?paused=1');
+        navigate(packId ? `/packs/${packId}` : '/practice?paused=1');
       });
       return;
     }
@@ -425,11 +464,6 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     )
       void run(() => finishSession(s.id));
   }
-  const followUps = s.config.unlimited
-    ? 0
-    : s.questions.filter(
-        (question) => question.phase === 'corrective' || question.phase === 'followup',
-      ).length;
   const contextTarget = q.exercise === 'context-meaning' ? q.example?.targetSurface : undefined;
   const contextParts = contextTarget ? q.prompt.split(contextTarget) : [];
   const highlighted = contextParts.length > 1;
@@ -441,44 +475,44 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
     (building
       ? constructibleEquivalents(q).length > 0
       : q.exercise === 'en-ja-type' && !!q.equivalents?.length);
-  return (
-    <div className="practice-active">
-      <div className="practice-top">
-        <div>
-          {exercise.render !== 'word-building' && (
-            <span className="eyebrow">
-              {skillLabels[q.skill].toUpperCase()}{' '}
-              {s.config.mode === 'assessment' ? 'ASSESSMENT' : 'PRACTICE'}
-            </span>
-          )}
-          <h2>{exercise.name}</h2>
-        </div>
-      </div>
-      <div className="progress-caption">
-        <span>
-          {s.config.unlimited
-            ? `${completed} questions completed`
-            : `${completed} of ${planned} questions — ${Math.round((completed / planned) * 100)}%`}
-        </span>
-        {s.config.unlimited && <span>Unlimited</span>}
-        {followUps > 0 && (
-          <span>
-            {followUps} {followUps === 1 ? 'follow-up' : 'follow-ups'}
+  const readingControl = !feedback &&
+    !mentalRevealed &&
+    canShowReading(q, s.config) &&
+    readingTarget && (
+      <div className="reading-control">
+        {readingVisible && exercise.render === 'matching' && (
+          <span lang="ja">
+            {readingTarget.japanese} · {readingTarget.reading}
           </span>
         )}
+        {!readingVisible && (
+          <Button variant="ghost" disabled={busy} onClick={() => showReading()}>
+            Show reading {shortcut('reading')}
+          </Button>
+        )}
       </div>
-      <div className="progress-track">
-        <div style={{ width: `${(completed / planned) * 100}%` }} />
-      </div>
+    );
+  const canRevealOrSkip = !feedback && !['introduction', 'mental'].includes(exercise.render);
+  const initialGroup = s.guided?.phase === 'practice' ? groupActivity?.details.group : undefined;
+  const showPrompt = !feedback || exercise.render === 'choice';
+  return (
+    <div className="practice-active">
+      <ExerciseHeader
+        activity={initialGroup ? `Group ${initialGroup.number}` : exam ? 'Exam' : 'Practice'}
+        details={details}
+        step={initialGroup ? 'practice' : undefined}
+        busy={busy || editing}
+        onExit={() => leave()}
+        onFinish={() => leave(true)}
+      />
+      <ExerciseProgress
+        label={exercise.name}
+        position={completed + (feedback ? 0 : 1)}
+        completed={completed}
+        total={s.config.unlimited ? undefined : planned}
+        retry={q.phase === 'corrective'}
+      />
       <section className="question-area" data-renderer={exercise.render} key={q.id}>
-        <div className="eyebrow">
-          {q.exercise === 'reading'
-            ? 'TYPE THE KANA READING'
-            : exercise.render === 'choice'
-              ? 'CHOOSE THE CORRECT ANSWER'
-              : ''}
-        </div>
-        {q.phase === 'corrective' && <p className="muted">Retry</p>}
         {exercise.render === 'introduction' ? (
           !feedback && (
             <div className="word-detail">
@@ -560,6 +594,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                 ))}
               </div>
             </div>
+            {readingControl}
             <p role="status" className="muted">
               {!deferred && matchFlash?.result === 'incorrect'
                 ? exam
@@ -570,79 +605,86 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
           </>
         ) : (
           <>
-            <div
-              className={`question-prompt ${productionPrompt ? 'english-prompt' : ''} ${['context-meaning', 'sentence-completion', 'sentence-choice'].includes(q.exercise) ? 'contextual-prompt' : ''}`}
-              lang={productionPrompt ? 'en' : 'ja'}
-            >
-              {readingVisible &&
-              !q.example?.targetVocabularyId &&
-              q.exercise !== 'reading' &&
-              !q.exercise.startsWith('en-') ? (
-                <ruby>
-                  {q.prompt}
-                  <rt>{target.reading}</rt>
-                </ruby>
-              ) : highlighted ? (
-                contextParts.map((part, i) => (
-                  <Fragment key={i}>
-                    {i > 0 && <mark>{contextTarget}</mark>}
-                    {part}
-                  </Fragment>
-                ))
-              ) : (
-                q.prompt
-              )}
-              {!feedback &&
-                !mentalRevealed &&
-                !productionPrompt &&
-                !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
-                !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
-                (q.exercise === 'context-meaning'
-                  ? audio.button(q.prompt, target.id, 'sentence')
-                  : audio.button(vocabularySpeech(target)))}
-            </div>
-            {readingVisible && q.example?.targetVocabularyId && (
-              <p className="muted revealed-reading" lang="ja">
-                {target.reading}
-              </p>
-            )}
-            {(q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') &&
-              q.contextualVariant !== 'japanese-only' &&
-              q.example?.translation && (
-                <p className="context-translation" lang="en">
-                  {q.example.translation}
-                </p>
-              )}
-            {contextInstructionId && (!feedback || !highlighted) && (
-              <p className="muted" id={contextInstructionId}>
-                {highlighted ? (
-                  <>
-                    Type the highlighted expression’s meaning.{' '}
-                    <span className="sr-only">
-                      Answer for <span lang="ja">{contextTarget}</span>.
-                    </span>
-                  </>
-                ) : feedback ? (
-                  <>
-                    Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
-                  </>
-                ) : (
-                  <>
-                    Type the meaning of{' '}
-                    <strong lang="ja">{contextTarget || target.japanese}</strong> in this sentence.
-                  </>
+            {showPrompt && (
+              <>
+                <div
+                  className={`question-prompt ${productionPrompt ? 'english-prompt' : ''} ${['context-meaning', 'sentence-completion', 'sentence-choice'].includes(q.exercise) ? 'contextual-prompt' : ''}`}
+                  lang={productionPrompt ? 'en' : 'ja'}
+                >
+                  {readingVisible &&
+                  !q.example?.targetVocabularyId &&
+                  q.exercise !== 'reading' &&
+                  !q.exercise.startsWith('en-') ? (
+                    <ruby>
+                      {q.prompt}
+                      <rt>{target.reading}</rt>
+                    </ruby>
+                  ) : highlighted ? (
+                    contextParts.map((part, i) => (
+                      <Fragment key={i}>
+                        {i > 0 && <mark>{contextTarget}</mark>}
+                        {part}
+                      </Fragment>
+                    ))
+                  ) : (
+                    q.prompt
+                  )}
+                  {!feedback &&
+                    !mentalRevealed &&
+                    !productionPrompt &&
+                    !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
+                    !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
+                    (q.exercise === 'context-meaning'
+                      ? audio.button(q.prompt, target.id, 'sentence')
+                      : audio.button(vocabularySpeech(target)))}
+                </div>
+                {readingControl}
+                {readingVisible && q.example?.targetVocabularyId && (
+                  <p className="muted revealed-reading" lang="ja">
+                    {target.reading}
+                  </p>
                 )}
-              </p>
-            )}
-            {q.exercise === 'en-ja-type' && (
-              <p className="muted">
-                {s.config.acceptKana
-                  ? 'Type the Japanese word (kana accepted).'
-                  : 'Type the written form.'}
-              </p>
-            )}
-            {q.exercise === 'sentence-completion' && (
-              <p className="muted">Type the missing expression.</p>
+                {(q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') &&
+                  q.contextualVariant !== 'japanese-only' &&
+                  q.example?.translation && (
+                    <p className="context-translation" lang="en">
+                      {q.example.translation}
+                    </p>
+                  )}
+                {contextInstructionId && (!feedback || !highlighted) && (
+                  <p className="muted" id={contextInstructionId}>
+                    {highlighted ? (
+                      <>
+                        Type the highlighted expression’s meaning.{' '}
+                        <span className="sr-only">
+                          Answer for <span lang="ja">{contextTarget}</span>.
+                        </span>
+                      </>
+                    ) : feedback ? (
+                      <>
+                        Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
+                      </>
+                    ) : (
+                      <>
+                        Type the meaning of{' '}
+                        <strong lang="ja">{contextTarget || target.japanese}</strong> in this
+                        sentence.
+                      </>
+                    )}
+                  </p>
+                )}
+                {q.exercise === 'en-ja-type' && (
+                  <p className="muted">
+                    {s.config.acceptKana
+                      ? 'Type the Japanese word (kana accepted).'
+                      : 'Type the written form.'}
+                  </p>
+                )}
+                {q.exercise === 'sentence-completion' && (
+                  <p className="muted">Type the missing expression.</p>
+                )}
+                {q.exercise === 'reading' && <p className="muted">Type the kana reading.</p>}
+              </>
             )}
             {exercise.render === 'mental' ? (
               !feedback && (
@@ -698,7 +740,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   </div>
                 ))}
               </div>
-            ) : (
+            ) : !feedback ? (
               <form
                 className="answer-form"
                 onSubmit={(e) => {
@@ -740,6 +782,9 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   onCompositionEnd={() => {
                     composing.current = false;
                   }}
+                  onBlur={() => {
+                    composing.current = false;
+                  }}
                 />
                 <Button
                   type="submit"
@@ -749,7 +794,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   {submitLabel} {shortcut('submit')}
                 </Button>
               </form>
-            )}
+            ) : null}
           </>
         )}
         {mentalRevealed && !assessment && !deferred && (
@@ -759,20 +804,6 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
             exampleId={q.example?.id}
             onOpenChange={setEditing}
           />
-        )}
-        {!feedback && !mentalRevealed && canShowReading(q, s.config) && readingTarget && (
-          <div className="reading-control">
-            {readingVisible && exercise.render === 'matching' && (
-              <span lang="ja">
-                {readingTarget.japanese} · {readingTarget.reading}
-              </span>
-            )}
-            {!readingVisible && (
-              <Button variant="ghost" disabled={busy} onClick={() => showReading()}>
-                Show reading {shortcut('reading')}
-              </Button>
-            )}
-          </div>
         )}
         {showAmbiguity && (
           <p className="muted">
@@ -872,50 +903,35 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               Continue {shortcut('next', !busy && !editing)}
             </Button>
           </div>
-        ) : exercise.render === 'introduction' || exercise.render === 'mental' ? null : (
-          <div className="question-actions">
-            <Button
-              variant="ghost"
-              disabled={busy || !nextTarget}
-              onClick={() => submit('', nextTarget?.id, 'skipped')}
-              hidden={!assessment && !deferred}
-            >
-              <SkipForward size={16} />
-              Skip {shortcut('skip', available && !!nextTarget)}
-            </Button>
-            <Button
-              variant="ghost"
-              disabled={busy || !nextTarget}
-              onClick={() => submit('', nextTarget?.id, 'revealed')}
-              hidden={assessment || deferred}
-            >
-              <Eye size={16} />
-              Reveal answer {shortcut('reveal', available && !!nextTarget)}
-            </Button>
-          </div>
-        )}
+        ) : null}
       </section>
-      <div className="inline session-controls">
-        {exercise.render === 'matching' ? (
-          <span className="matching-undo">
-            <UndoButton scope={undoScope(s)} disabled={busy || editing} />
-          </span>
-        ) : (
+      <div className="question-actions">
+        {undoAllowed(s) && (
           <UndoButton
             scope={undoScope(s)}
             disabled={busy || editing}
             answerInput={typing && !feedback}
           />
         )}
-        {!s.guided && (
-          <Button variant="ghost" disabled={busy} onClick={() => leave(false)}>
-            <LogOut size={17} />
-            Save & exit
-          </Button>
-        )}
-        {(!s.guided || s.guided.phase === 'difficult') && (
-          <Button variant="secondary" disabled={busy} onClick={() => leave(true)}>
-            Finish session
+        {canRevealOrSkip && (
+          <Button
+            variant="ghost"
+            disabled={busy || !nextTarget}
+            onClick={() =>
+              submit('', nextTarget?.id, assessment || deferred ? 'skipped' : 'revealed')
+            }
+          >
+            {assessment || deferred ? (
+              <>
+                <SkipForward size={16} />
+                Skip {shortcut('skip', available && !!nextTarget)}
+              </>
+            ) : (
+              <>
+                <Eye size={16} />
+                Reveal answer {shortcut('reveal', available && !!nextTarget)}
+              </>
+            )}
           </Button>
         )}
       </div>

@@ -428,3 +428,10 @@ The normal controller completes initial guided practice and leaves the learner a
 - Speaker styling derives from the shared service's active clip key. Pointer hover uses a border, and keyboard focus uses an outline. Neural media and local speech events clear or resume their own active state. A canceled or superseded clip cannot affect its replacement.
 - Session feedback uses the existing audio policy and cache for the authored reading and full example. The assistance recorder runs only when eligible pre-answer audio starts.
 - Introduction results reuse Word progress. They compare preparation with and without the selected group's saved initial-practice attempts through the activity's completion. The current total uses all available evidence. Earlier-group targets appear once, matching support is excluded, and introduced-only words show zero gain. Dexie 13 and backup/sync format 12 carry forward.
+
+
+## v0.13.4 exercise shell and Android input
+
+ExerciseHeader and ExerciseProgress are shared between the group introduction and session engine renderers. The header shows Introduction and Practice only for the initial group activity, based on the saved discovery or practice phase. Pack coverage and relevant group information live in Session options. Exiting touches recent pack activity and leaves the current session active. The overflow Finish session dispatches the existing group early-finish or ordinary session handler.
+
+Predictive Android keyboards can send Latin candidates through the native IME pipeline. Blink sends noncancelable insertCompositionText updates and may restart or replay a candidate if the app mutates the field mid-composition. JapaneseInput keeps the native text and selection through that transaction and renders the WanaKana conversion with a projected caret while a Latin candidate is active. Native Japanese candidates use the browser's own presentation. A committed Latin edit updates the field and value with the mapped selection. English answers and direct Latin mode use the ordinary input presentation. No persisted model or synchronization protocol changes.

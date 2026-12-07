@@ -81,6 +81,7 @@ test('unlimited practice can be finished voluntarily and navigation preserves in
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByText('No eligible initial checked answers')).toBeVisible();
   await page.getByRole('link', { name: 'Practice', exact: true }).click();

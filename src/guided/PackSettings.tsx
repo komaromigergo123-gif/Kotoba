@@ -70,7 +70,7 @@ export function LearningPreferences({
             <option value="production">Production</option>
           </select>
         </Field>
-        <Field label="Guided practice interaction">
+        <Field label="Practice interaction">
           <select
             value={value.retrieval}
             onChange={(e) => save({ retrieval: e.target.value as GuidedPreferences['retrieval'] })}

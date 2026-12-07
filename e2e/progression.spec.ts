@@ -213,6 +213,10 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
+  await expect(
+    page.locator('.exercise-header').getByRole('heading', { name: 'Exam' }),
+  ).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Group learning steps' })).toHaveCount(0);
   const exam = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
@@ -227,6 +231,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Resume exam' }).click();
   page.on('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Exam unfinished', exact: true })).toBeVisible();
   await expect(
@@ -630,14 +635,15 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await expect(page.getByRole('heading', { name: 'Kanji reading', exact: true })).toBeVisible();
   const original = page.url();
   const question = page.locator('.question-area');
-  const actions = page.locator('.session-controls');
+  const header = page.locator('.exercise-header');
   const input = page.getByLabel('Your answer');
   await expect(input).toBeVisible();
   await page.screenshot({ path: info.outputPath('mobile-pack-preparation.png') });
   const box = (await question.boundingBox())!;
-  expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
+  expect((await header.boundingBox())!.y).toBeLessThan(box.y);
+  await expect(page.getByRole('list', { name: 'Group learning steps' })).toHaveCount(0);
   expect(
-    (await actions.getByRole('button', { name: 'Save & exit', exact: true }).boundingBox())!.height,
+    (await header.getByRole('button', { name: 'Save & exit', exact: true }).boundingBox())!.height,
   ).toBeGreaterThanOrEqual(44);
   await input.focus();
   await page.setViewportSize({ width: 412, height: 430 });
@@ -794,6 +800,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await expect(page.locator('.feedback-correct')).toBeVisible();
 
   page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');

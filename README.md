@@ -1,4 +1,11 @@
-# Kotoba v0.13.3
+# Kotoba v0.13.4
+
+- Active learning uses a compact header and question count. Close with Save & exit to resume later. Open Session options for pack details and the confirmed Finish session action.
+- Group learning shows Introduction and Practice from the first word. Start practice on the final revealed word records New to me and opens practice immediately. The other familiarity choices also advance. Initial practice ends at Session results.
+- Automatic Japanese input displays completed kana during Latin keyboard composition, including while the Android keyboard stays open. Native Japanese candidates and the direct Latin toggle remain available.
+- Update in place. No database or synchronization migration is required.
+
+## v0.13.3 — Mobile input, audio and results
 
 - Japanese answer fields convert completed romaji as you type and when the keyboard commits composed text. Native Japanese IME input remains available.
 - Speaker buttons highlight during playback. Answer feedback offers separate pronunciation controls beside the Japanese vocabulary and example sentence.
@@ -194,7 +201,7 @@ Keep the server terminal open. Kotoba runs offline after installation at **http:
 
 ## Guided pack learning
 
-Open **Packs → Start learning** to learn a collection in small, stable groups. The default group contains 10 words; **Learning settings** offers 5/10/15, Comprehension/Production/Balanced, mental/typed/mixed guided practice and optional earlier vocabulary. These settings are separate from Quick Practice. Group size changes affect future groups.
+Open **Packs → Start learning** to learn a collection in small, stable groups. The default group contains 10 words; **Learning settings** offers 5/10/15, Comprehension/Production/Balanced, mental/typed/mixed practice and optional earlier vocabulary. These settings are separate from Quick Practice. Group size changes affect future groups.
 
 First, see a Japanese word with its meaning and reading hidden. Recall if possible, then **Enter / Space** reveals readings, meanings and an authored example when available. **1 New to me / 2 Partially knew / 3 Already knew** saves familiarity and advances immediately. This is post-answer self-report, not a checked retrieval attempt. Useful existing familiarity, previous introductions or recall evidence can skip redundant discovery.
 
@@ -352,4 +359,4 @@ The flag icon marks a word difficult in Vocabulary, discovery, feedback and revi
 
 Statistics shows active/introduced vocabulary, strong measured recall, effective/manual difficulty, mutually exclusive current evidence categories and six skill panels with independent denominators and separate other evidence. Performance/date charts can filter by pack and period. All-pack performance retains archived/deleted history; pack views use current memberships including archived entries. The timeline is actual distinct vocabulary encountered through recorded attempts in the period, not reconstructed historical mastery. Current classifications use all available evidence. Weak-skill and difficult-word buttons use the existing practice engine and respect interrupted sessions.
 
-On phones, active sessions and guided discovery hide global navigation, retain a compact exit/progress header and allow natural scrolling. Reveal/rating/answer controls remain accessible with resized viewports. **Exit** saves the current phase; **Finish session** ends it intentionally. Home shows both ordinary and guided resumable activity. No separate mobile mode is required.
+On phones, active sessions and guided discovery hide global navigation, retain a compact exit/progress header and allow natural scrolling. Reveal/rating/answer controls remain accessible with resized viewports. **Save & exit** preserves the current phase. **Finish session** is available under **Session options** and asks for confirmation. Home shows both ordinary and guided resumable activity. No separate mobile mode is required.

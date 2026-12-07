@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-07 for Kotoba v0.13.3. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-07 for Kotoba v0.13.4. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -134,3 +134,11 @@ If revisited: one plain-language request field and one generation action, no dif
 - Reserve the speaker's violet highlight for playback. Place vocabulary and sentence speakers beside the Japanese they pronounce after feedback becomes available. Preserve protected prompts and deferred assessment feedback.
 - Show Word progress inline after initial guided practice. Include earlier vocabulary practiced during the activity and label words that were only introduced. Exclude matching support and historical credit from activity gains.
 - Distinguish enabled secondary actions from disabled controls in both themes. Dexie 13, backup and sync format 12, and the hosted RPC carry forward.
+
+
+## v0.13.4 — Exercise layout and Android kana input
+
+- Introduction and Practice are the learner-facing steps of initial group learning. Show both steps from the start of introduction and mark Introduction complete during the group's initial practice. The last revealed word offers Start practice alongside the existing familiarity options. The initial practice planner and Session results remain intact, including unfamiliar-word follow-ups and earlier-group review.
+- Active exercises share the compact header, question progress and action layout. Pack-level details belong in overviews or Session options. Save & exit preserves unfinished sessions. Finish session retains the existing confirmed behavior. Later preparation, ordinary practice and exams omit the initial step indicator.
+- Automatic romaji input should display completed kana before Android Latin composition commits. Preserve the keyboard's editing buffer during composition and convert the committed value with WanaKana. Native Japanese candidate selection and direct Latin mode retain their normal input.
+- Dexie 13, backup/sync format 12 and the hosted RPC carry forward. Physical Samsung Keyboard verification is pending.

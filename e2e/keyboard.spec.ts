@@ -27,11 +27,11 @@ async function expectAction(control: Locator) {
 }
 
 async function expectAnchoredPrompt(page: Page) {
-  const bar = (await page.locator('.practice-active > .progress-track').boundingBox())!;
+  const bar = (await page.getByRole('progressbar').boundingBox())!;
   const prompt = (await page.locator('.question-prompt').boundingBox())!;
   expect(bar.y).toBeLessThan(115);
   const center = prompt.y + prompt.height / 2;
-  expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 16);
+  expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 8);
   expect(center).toBeLessThan(phoneHeight * 0.49);
   return prompt.y;
 }
@@ -111,7 +111,7 @@ test.describe('desktop answer shortcuts', () => {
       undo: ['Ctrl+KeyZ', 'Alt+KeyU', 'KeyU'],
     });
     const input = page.getByLabel('Your answer');
-    const progress = page.locator('.progress-caption');
+    const progress = page.getByRole('progressbar');
     const undo = page.getByRole('button', { name: 'Undo', exact: true });
     async function answerAndContinue() {
       await input.fill(q.expected[0]);
@@ -119,7 +119,7 @@ test.describe('desktop answer shortcuts', () => {
       await expect(page.locator('.feedback-correct')).toBeVisible();
       await page.keyboard.press('Enter');
       await expect(input).toBeFocused();
-      await expect(progress).toContainText('1 of 2');
+      await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
       await expect(undo).toBeEnabled();
       await expect(undo.locator('kbd')).toHaveText('Ctrl+Z / Alt+U / U');
     }
@@ -129,12 +129,12 @@ test.describe('desktop answer shortcuts', () => {
     await page.keyboard.press('Control+z');
     await expect(input).toHaveValue('');
     await page.keyboard.press('Control+z');
-    await expect(progress).toContainText('1 of 2');
+    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
     await page.keyboard.press('Alt+u');
-    await expect(progress).toContainText('0 of 2');
+    await expect(progress).toHaveAttribute('aria-valuetext', '0 of 2 completed');
     await answerAndContinue();
     await input.dispatchEvent('keydown', { key: 'z', code: 'KeyY', ctrlKey: true });
-    await expect(progress).toContainText('0 of 2');
+    await expect(progress).toHaveAttribute('aria-valuetext', '0 of 2 completed');
   });
 
   test('reveal, undo, reading and Enter work from the autofocus field', async ({ page }) => {
@@ -167,7 +167,10 @@ test.describe('desktop answer shortcuts', () => {
     await page.keyboard.up('Enter');
     await expect(input).toHaveValue('r');
     await expect(page.locator('.feedback')).toHaveCount(0);
-    await expect(page.locator('.progress-caption')).toContainText('1 of 2');
+    await expect(page.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuetext',
+      '1 of 2 completed',
+    );
 
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
     await input.dispatchEvent('compositionstart');
@@ -175,11 +178,17 @@ test.describe('desktop answer shortcuts', () => {
     await page.keyboard.press('Alt+z');
     await page.keyboard.press('Alt+r');
     await expect(input).toHaveValue('composing');
-    await expect(page.locator('.progress-caption')).toContainText('1 of 2');
+    await expect(page.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuetext',
+      '1 of 2 completed',
+    );
     await expect(page.locator('.feedback')).toHaveCount(0);
     await input.dispatchEvent('compositionend');
     await page.keyboard.press('Alt+z');
-    await expect(page.locator('.progress-caption')).toContainText('0 of 2');
+    await expect(page.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuetext',
+      '0 of 2 completed',
+    );
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');
 
@@ -251,7 +260,9 @@ for (const width of [360, 412])
       const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
       await expect(input).toBeVisible();
       await expect(input).not.toBeFocused();
-      const promptY = await expectAnchoredPrompt(page);
+      await expectAnchoredPrompt(page);
+      const header = page.locator('.exercise-header');
+      const headerY = (await header.boundingBox())!.y;
       if (width === 412) await page.screenshot({ path: info.outputPath('question.png') });
       await expectAction(check);
       await expectAction(reveal);
@@ -263,6 +274,10 @@ for (const width of [360, 412])
         keyboardHeight - navigationInset,
       );
       await expect(input).toBeFocused();
+      await expect(
+        header.getByRole('button', { name: 'Save & exit', exact: true }),
+      ).toBeInViewport();
+      await expect(header.getByRole('button', { name: 'Session options' })).toBeInViewport();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
       await input.fill(
         exercise === 'sentence-completion' && width === 412 ? 'たべます' : q.expected[0],
@@ -272,11 +287,12 @@ for (const width of [360, 412])
       if (exercise === 'ja-en-type') await check.tap();
       else await input.press('Enter');
       await expect(page.locator('.feedback')).toBeVisible();
-      await expect(input).not.toBeFocused();
+      await expect(input).toHaveCount(0);
       await page.setViewportSize({ width, height: phoneHeight });
       const next = page.getByRole('button', { name: 'Continue', exact: true });
       await expectAction(next);
-      expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
+      await expect(page.locator('.question-prompt')).toHaveCount(0);
+      expect((await header.boundingBox())!.y).toBeCloseTo(headerY, 0);
       if (width === 412)
         await page.screenshot({ path: info.outputPath('feedback.png'), fullPage: true });
       await next.tap();
@@ -287,7 +303,7 @@ for (const width of [360, 412])
       await page.setViewportSize({ width, height: keyboardHeight });
       await reveal.tap();
       await expect(page.locator('.feedback')).toContainText(q.expected[0]);
-      await expect(input).not.toBeFocused();
+      await expect(input).toHaveCount(0);
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
       ).toBeLessThanOrEqual(1);
@@ -386,7 +402,7 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   const question = page.locator('.discovery-question .question-prompt');
   await expect(question).toBeVisible();
-  const progress = (await page.locator('.discovery-question > .eyebrow').boundingBox())!;
+  const progress = (await page.locator('.exercise-progress').boundingBox())!;
   expect(progress.y).toBeLessThan(150);
   const before = (await question.boundingBox())!;
   expect(before.y).toBeGreaterThan(progress.y + progress.height);
@@ -458,13 +474,24 @@ test('kana aliases convert while typing and when inserting pasted romaji at the 
   await expect(page.locator('.feedback-correct')).toBeVisible();
 });
 
-test('mobile-style input and composition commit kana without Space or Enter', async ({ page }) => {
+test('Latin composition displays live kana and commits without replaying characters', async ({
+  page,
+}, info) => {
   await setPhone(page);
   await seed(page, 'reading', true);
   const input = page.getByLabel('Your answer');
   await input.tap();
   await expect(input).toHaveAttribute('autocorrect', 'off');
   await expect(input).toHaveAttribute('spellcheck', 'false');
+  await input.evaluate((element) => {
+    element.addEventListener('beforeinput', (event) => {
+      if (event.inputType === 'insertCompositionText')
+        element.setAttribute(
+          'data-test-composition-edit',
+          event.cancelable ? 'cancelable' : 'native',
+        );
+    });
+  });
   const cdp = await page.context().newCDPSession(page);
   const compose = (text: string) =>
     cdp.send('Input.imeSetComposition', {
@@ -473,20 +500,37 @@ test('mobile-style input and composition commit kana without Space or Enter', as
       selectionEnd: text.length,
     });
 
+  const preview = page.locator('.kana-composition-preview');
   for (const [romaji, kana] of [
-    ['ka', 'か'],
-    ['shi', 'し'],
-    ['kyou', 'きょう'],
-    ['shouhi', 'しょうひ'],
-    ['dzu', 'づ'],
-    ['se-bu', 'せーぶ'],
-    ['SE-BU', 'セーブ'],
+    ['ka', ['k', 'か']],
+    ['shi', ['s', 'sh', 'し']],
+    ['chizu', ['c', 'ch', 'ち', 'ちz', 'ちず']],
+    ['kyou', ['k', 'ky', 'きょ', 'きょう']],
+    ['shouhi', ['s', 'sh', 'しょ', 'しょう', 'しょうh', 'しょうひ']],
+    ['dzu', ['d', 'dz', 'づ']],
+    ['dzi', ['d', 'dz', 'ぢ']],
+    ['kitte', ['k', 'き', 'きt', 'きtt', 'きって']],
+    ['se-bu', ['s', 'せ', 'せー', 'せーb', 'せーぶ']],
+    ['SE-BU', ['S', 'セ', 'セー', 'セーB', 'セーブ']],
   ]) {
     await input.fill('');
-    await compose(romaji.slice(0, -1));
+    for (const [index, expected] of kana.entries()) {
+      const composing = romaji.slice(0, index + 1);
+      await compose(composing);
+      if (expected !== composing) {
+        await expect(preview).toBeVisible();
+        await expect(preview).toHaveText(expected);
+        await expect(input).toHaveCSS('color', 'rgba(0, 0, 0, 0)');
+      } else {
+        await expect(preview).toHaveCount(0);
+      }
+      await expect(input).toBeFocused();
+    }
     await cdp.send('Input.insertText', { text: romaji });
-    await expect(input).toHaveValue(kana);
+    await expect(input).toHaveValue(kana.at(-1)!);
+    await expect(preview).toHaveCount(0);
   }
+  await expect(input).toHaveAttribute('data-test-composition-edit', 'native');
   await input.fill('');
   await cdp.send('Input.insertText', { text: 'n' });
   await expect(input).toHaveValue('n');
@@ -498,6 +542,7 @@ test('mobile-style input and composition commit kana without Space or Enter', as
   await input.fill('かきく');
   await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(1, 2));
   await compose('shi');
+  await expect(preview).toHaveText('かしく');
   await cdp.send('Input.insertText', { text: 'shi' });
   await expect(input).toHaveValue('かしく');
   expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
@@ -506,11 +551,52 @@ test('mobile-style input and composition commit kana without Space or Enter', as
   await expect(input).toHaveValue('しく');
 
   await input.fill('');
+  await compose('chizu');
+  await compose('chiz');
+  await expect(preview).toHaveText('ちz');
+  await compose('chizu');
+  await expect(preview).toHaveText('ちず');
+  await page.screenshot({ path: info.outputPath('kana-during-composition.png') });
+  await cdp.send('Input.insertText', { text: 'chizu' });
+  await expect(input).toHaveValue('ちず');
+});
+
+test('Japanese candidate changes and direct Latin composition keep the native text', async ({
+  page,
+}) => {
+  await setPhone(page);
+  await seed(page, 'reading', true);
+  const input = page.getByLabel('Your answer');
+  const preview = page.locator('.kana-composition-preview');
+  const cdp = await page.context().newCDPSession(page);
+  const compose = (text: string) =>
+    cdp.send('Input.imeSetComposition', {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+
+  await input.tap();
+  await input.fill('');
   await compose('にほ');
   await expect(input).toHaveValue('にほ');
+  await expect(preview).toHaveCount(0);
   await compose('日本');
   await expect(input).toHaveValue('日本');
+  await expect(preview).toHaveCount(0);
   await cdp.send('Input.insertText', { text: '日本' });
   await expect(input).toHaveValue('日本');
+
+  const toggle = page.getByRole('button', { name: 'Convert romaji to kana' });
+  await toggle.tap();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(input).toBeFocused();
+  await input.fill('');
+  await compose('chi');
+  await expect(input).toHaveValue('chi');
+  await expect(preview).toHaveCount(0);
+  await compose('chizu');
+  await cdp.send('Input.insertText', { text: 'chizu' });
+  await expect(input).toHaveValue('chizu');
   await expect(page.locator('.feedback')).toHaveCount(0);
 });

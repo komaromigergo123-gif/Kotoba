@@ -17,6 +17,7 @@ import { db } from '../db/database';
 import { summarize, percent } from '../analytics/metrics';
 
 import { ActiveSession } from '../practice/ActiveSession';
+import { ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
 import { RecallCard } from '../practice/RecallCard';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
@@ -65,10 +66,18 @@ export function GuidedLearningPage() {
     ? packProgression(packId, members, data.saved, data.sessions, attempts, examples)
     : undefined;
   const group = stage?.group;
-  useImmersiveLearning(group?.phase === 'discover' && !group.finishedEarly);
   const current = group?.wordIds.flatMap((id) => members.find((w) => w.id === id) ?? []) ?? [];
-  const discovery = current.find((w) => !group?.introduced[w.id]);
+  const pending = current.filter((word) => !group?.introduced[word.id]);
+  const discovery = pending[0];
+  const finalIntroduction = pending.length === 1;
+  const introduced = current.length - pending.length;
   const active = stage?.active?.guided ? stage.active : undefined;
+  const introducing = group?.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId;
+  useImmersiveLearning(!!introducing && !active);
+  useEffect(() => {
+    if (introducing && discovery && matchMedia('(max-width: 640px)').matches)
+      window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [introducing, discovery?.id]);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [editing, setEditing] = useState(false);
@@ -151,11 +160,13 @@ export function GuidedLearningPage() {
     next:
       discovering && !revealed
         ? reveal
-        : canResume
-          ? resumeGroup
-          : canContinue
-            ? continueGroup
-            : undefined,
+        : discovering && finalIntroduction
+          ? () => rate(0)
+          : canResume
+            ? resumeGroup
+            : canContinue
+              ? continueGroup
+              : undefined,
     unknown: discovering && revealed ? () => rate(0) : undefined,
     partial: discovering && revealed ? () => rate(1) : undefined,
     known: discovering && revealed ? () => rate(2) : undefined,
@@ -248,6 +259,91 @@ export function GuidedLearningPage() {
       </div>
     );
   }
+  const finishEarly = () => {
+    if (
+      group &&
+      confirm(
+        'Finish this group early? Unfinished words remain available; submitted answers are kept.',
+      )
+    )
+      void work(async () => {
+        await finishGroup(packId, group.id, group.phase);
+        navigate(`/packs/${packId}`);
+      });
+  };
+  if (group && stage) {
+    const details = {
+      packName: pack.name,
+      coverage: { introduced: coverage, total: members.length },
+      group: { number: stage.groupNumber, introduced, total: current.length },
+    };
+    if (active)
+      return (
+        <ActiveSession
+          key={active.id}
+          session={active}
+          groupActivity={
+            active.guided?.phase === 'practice'
+              ? { details, onExit: leave, onFinish: finishEarly }
+              : undefined
+          }
+        />
+      );
+    if (introducing)
+      return (
+        <div className="practice-active">
+          <ExerciseHeader
+            activity={`Group ${stage.groupNumber}`}
+            details={details}
+            step="introduction"
+            busy={busy || editing}
+            onExit={leave}
+            onFinish={finishEarly}
+          />
+          {discovery ? (
+            <>
+              <ExerciseProgress
+                label="Vocabulary introduction"
+                position={introduced + 1}
+                completed={introduced}
+                total={current.length}
+              />
+              <section className="question-area discovery-question" key={discovery.id}>
+                <h2 className="question-prompt" lang="ja">
+                  {discovery.japanese}
+                  {discoveryAudio(vocabularySpeech(discovery), 'word')}
+                </h2>
+                <RecallCard
+                  discovery
+                  finalIntroduction={finalIntroduction}
+                  word={discovery}
+                  example={discoveryExample}
+                  audio={discoveryAudio}
+                  revealed={revealed}
+                  busy={busy || editing}
+                  onReveal={reveal}
+                  onRate={rate}
+                />
+                {revealed && (
+                  <PracticeEditor
+                    wordId={discovery.id}
+                    exampleId={discoveryExample?.id}
+                    onOpenChange={setEditing}
+                  />
+                )}
+              </section>
+              <div className="question-actions">
+                <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />
+              </div>
+            </>
+          ) : (
+            <p className="question-area" role="status">
+              Preparing your next questions…
+            </p>
+          )}
+        </div>
+      );
+  }
   return (
     <div className="guided-learning stack">
       <div className="page-heading heading-actions">
@@ -257,140 +353,30 @@ export function GuidedLearningPage() {
             {coverage} / {members.length} introduced
           </p>
         </div>
-        {!group && (
-          <Button
-            variant="ghost"
-            onClick={() => {
-              void work(async () => {
-                await touchPackActivity([packId]);
-                navigate(`/packs/${packId}`);
-              });
-            }}
-          >
-            Return to pack
-          </Button>
-        )}
-      </div>
-      <div
-        className="progress-track"
-        role="progressbar"
-        aria-label="Pack introduction coverage"
-        aria-valuenow={coverage}
-        aria-valuemin={0}
-        aria-valuemax={Math.max(1, members.length)}
-      >
-        <div style={{ width: `${members.length ? (coverage / members.length) * 100 : 0}%` }} />
+        <Button variant="ghost" onClick={leave}>
+          Return to pack
+        </Button>
       </div>
       {!group ? (
         <section className="panel stack">
           <h2>Start learning</h2>
           <p>Discover a small group and practice its words.</p>
-          <Button
-            disabled={busy || !members.length}
-            onClick={() => work(async () => navigate(await continuePack(packId)))}
-          >
+          <Button disabled={busy || !members.length} onClick={continueGroup}>
             Start learning
           </Button>
         </section>
+      ) : group.finishedEarly || group.resumeSessionId ? (
+        <section className="panel stack">
+          <h2>
+            Group {stage?.groupNumber} ·{' '}
+            {group.phase === 'practice' ? 'Practice paused' : 'Introduction paused'}
+          </h2>
+          <Button data-practice-primary disabled={busy} onClick={resumeGroup}>
+            {stage?.action} <ShortcutKey action="next" active={canResume} />
+          </Button>
+        </section>
       ) : (
-        <>
-          {group.phase !== 'discover' && (
-            <div className="inline">
-              <h2>Group {stage?.groupNumber} · Guided practice</h2>
-              <span>
-                {current.length} active words ·{' '}
-                {current.filter((word) => group.introduced[word.id]).length} introduced
-              </span>
-            </div>
-          )}
-          {(group.finishedEarly || group.resumeSessionId) && !active ? (
-            <section className="panel stack">
-              <h2>
-                Group {stage?.groupNumber} ·{' '}
-                {group.phase === 'practice' ? 'Guided practice paused' : 'Introduction paused'}
-              </h2>
-              <Button data-practice-primary disabled={busy} onClick={resumeGroup}>
-                {stage?.action} <ShortcutKey action="next" active={canResume} />
-              </Button>
-            </section>
-          ) : active ? (
-            <ActiveSession
-              key={active.id}
-              session={active}
-              onPause={() => navigate(`/packs/${packId}`)}
-            />
-          ) : group.phase === 'discover' && discovery ? (
-            <section className="question-area discovery-question">
-              <p className="eyebrow">
-                Group {stage?.groupNumber} · Discover · {Object.keys(group.introduced).length + 1} /{' '}
-                {current.length}
-              </p>
-              <h2 className="question-prompt" lang="ja">
-                {discovery.japanese}
-                {discoveryAudio(vocabularySpeech(discovery), 'word')}
-              </h2>
-              {revealed && (
-                <PracticeEditor
-                  wordId={discovery.id}
-                  exampleId={discoveryExample?.id}
-                  onOpenChange={setEditing}
-                />
-              )}
-              <RecallCard
-                discovery
-                word={discovery}
-                example={discoveryExample}
-                audio={discoveryAudio}
-                revealed={revealed}
-                busy={busy || editing}
-                onReveal={reveal}
-                onRate={rate}
-              />
-            </section>
-          ) : (
-            <div className="panel" role="status">
-              Preparing your next questions…
-            </div>
-          )}
-          {(!group.finishedEarly || active) && (
-            <div className="group-options session-controls">
-              <div className="inline">
-                {!active && <UndoButton scope={`guided:${packId}`} disabled={busy} />}
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    void work(async () => {
-                      await touchPackActivity([packId]);
-                      navigate(`/packs/${packId}`);
-                    });
-                  }}
-                >
-                  Save & exit
-                </Button>
-                {group.phase !== 'complete' && (
-                  <Button
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          'Finish this group early? Unfinished words remain available; submitted answers are kept.',
-                        )
-                      )
-                        void work(async () => {
-                          await finishGroup(packId, group.id, group.phase);
-                          navigate(`/packs/${packId}`);
-                        });
-                    }}
-                  >
-                    Finish session
-                  </Button>
-                )}
-              </div>
-            </div>
-          )}
-        </>
+        <p role="status">Preparing your next questions…</p>
       )}
     </div>
   );

@@ -355,6 +355,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       )
       .toBe(2);
     await pc.getByRole('button', { name: /New to me/ }).click();
+    await pc.getByRole('button', { name: 'Session options', exact: true }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);

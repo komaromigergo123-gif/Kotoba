@@ -55,6 +55,7 @@ test('readings default to introductions only, reveal per question and save readi
   await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
   let s = await current(page);
   await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await setup(page, 'Meaning recall', 2);
   await expect(page.getByLabel('Reading display', { exact: true })).toHaveValue('introductions');
@@ -342,6 +343,7 @@ test('Japanese-only context needs author approval and explicit Quick Practice sa
   await setup(page, 'Matching pairs', 6);
   await start(page);
   await expect(page.locator('.matching-board')).toBeVisible();
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await page.goto('/');
   await page.getByRole('button', { name: 'Quick practice', exact: true }).click();

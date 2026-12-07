@@ -76,6 +76,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('original meaning 0');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   const history = await readTable<Attempt>(page, 'attempts');
   expect(history).toHaveLength(1);

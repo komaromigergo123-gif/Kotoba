@@ -588,6 +588,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
         (await rows<Session>(page, 'sessions')).filter((s) => s.status === 'active').length,
     )
     .toBe(1);
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await seed(page, 'ja-en-type', { mode: 'assessment', feedbackMode: 'deferred' });
@@ -595,6 +596,7 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await page.keyboard.press('r');
   await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await seed(
@@ -632,10 +634,10 @@ test.describe('mobile exercise polish', () => {
     });
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.boundingBox())!.y;
-    const track = (await page.locator('.progress-track').boundingBox())!;
+    const track = (await page.getByRole('progressbar').boundingBox())!;
     expect(before - track.y - track.height).toBeLessThan(80);
-    expect(before).toBeGreaterThan(track.y + track.height + 16);
-    await expect(page.locator('.progress-caption')).toHaveText('0 of 1 questions — 0%');
+    expect(before).toBeGreaterThan(track.y + track.height + 8);
+    await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
     await page.screenshot({ path: info.outputPath('mental-unanswered-412.png') });
     await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
     const ratings = page.locator('.recall-ratings').getByRole('button');
@@ -698,7 +700,7 @@ test.describe('mobile exercise polish', () => {
     });
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.boundingBox())!.y;
-    const track = (await page.locator('.progress-track').boundingBox())!;
+    const track = (await page.getByRole('progressbar').boundingBox())!;
     expect(before - track.y - track.height).toBeLessThan(80);
     const target = prompt.locator('mark');
     await expect(target).toHaveText('保存');
@@ -725,22 +727,66 @@ test.describe('mobile exercise polish', () => {
     await page.screenshot({ path: info.outputPath('context-keyboard-resized.png') });
     await check.tap();
     await expect(page.locator('.feedback-correct')).toBeVisible();
-    await expect(page.locator('.progress-caption')).toHaveText('1 of 1 questions — 100%');
+    await expect(page.getByRole('progressbar')).toHaveAttribute(
+      'aria-valuetext',
+      '1 of 1 completed',
+    );
     await page.setViewportSize({ width: 412, height: 892 });
-    expect((await prompt.boundingBox())!.y).toBe(before);
+    await expect(prompt).toHaveCount(0);
+    await expect(page.locator('.feedback .learning-sentence')).toHaveText(
+      '変更した設定を保存する。',
+    );
     await page.screenshot({ path: info.outputPath('context-feedback.png') });
   });
 
-  test('shows meaningful follow-ups and names a context target when highlighting is unavailable', async ({
+  test('counts follow-ups and names a context target when highlighting is unavailable', async ({
     page,
   }) => {
     await seed(page, 'context-meaning', {}, {}, false, (q) => {
       q.phase = 'followup';
       q.example!.targetSurface = undefined;
     });
-    await expect(page.locator('.progress-caption')).toContainText('1 follow-up');
+    await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
     await expect(page.locator('.question-prompt mark')).toHaveCount(0);
     await expect(page.getByText('Type the meaning of 食べる in this sentence.')).toBeVisible();
+  });
+
+  test('long sentence completion scrolls to the answer and keeps session options reachable', async ({
+    page,
+  }) => {
+    const session = await seed(page, 'sentence-completion', {}, {}, false, (q) => {
+      q.prompt =
+        '駅の近くに住んでいる友だちと一緒に、新しくできたパン屋へ行きました。'.repeat(5) +
+        'パンを＿＿。';
+    });
+    const input = page.getByRole('textbox', { name: 'Your answer' });
+    const check = page.getByRole('button', { name: 'Check answer', exact: true });
+    const options = page.getByRole('button', { name: 'Session options' });
+    await expect(check).toBeDisabled();
+    const disabledOpacity = await check.evaluate((button) =>
+      Number(getComputedStyle(button).opacity),
+    );
+    await input.tap();
+    await page.setViewportSize({ width: 412, height: 430 });
+    await input.fill(session.questions[0].expected[0]);
+    await check.scrollIntoViewIfNeeded();
+    await expect(input).toBeFocused();
+    await expect(check).toBeEnabled();
+    await expect
+      .poll(() => check.evaluate((button) => Number(getComputedStyle(button).opacity)))
+      .toBeGreaterThan(disabledOpacity);
+    await expect(check).toBeInViewport({ ratio: 1 });
+    await expect(options).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await options.tap();
+    await expect(
+      page.getByRole('button', { name: 'Finish session', exact: true }),
+    ).toBeInViewport();
+    await page.keyboard.press('Escape');
+    await expect(options).toHaveAttribute('aria-expanded', 'false');
+    await check.tap();
+    await expect(page.locator('.feedback-correct')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
   });
 
   for (const ambiguous of [false, true]) {
@@ -765,18 +811,26 @@ test.describe('mobile exercise polish', () => {
       const tiles = page.locator('.word-building-tiles button');
       const first = (await tiles.first().boundingBox())!;
       const prompt = page.locator('.question-prompt');
-      const promptY = (await prompt.boundingBox())!.y;
+      const clear = page.getByRole('button', { name: 'Clear answer', exact: true });
+      await expect(clear).toBeDisabled();
+      const disabledOpacity = await clear.evaluate((button) =>
+        Number(getComputedStyle(button).opacity),
+      );
       await page.screenshot({ path: info.outputPath('word-building.png') });
       for (const part of characters(ambiguous ? equivalent : '選択'))
         await tiles.nth(session.questions[0].tiles!.indexOf(part)).tap();
-      expect(await tiles.first().boundingBox()).toEqual(first);
+      await expect.poll(() => tiles.first().boundingBox()).toEqual(first);
+      await expect(clear).toBeEnabled();
+      await expect
+        .poll(() => clear.evaluate((button) => Number(getComputedStyle(button).opacity)))
+        .toBeGreaterThan(disabledOpacity);
       await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
       await expect(page.locator('.feedback-correct > div > strong')).toHaveText(
         ambiguous
           ? 'Valid answer, but this question was testing 選択. No progress added.'
           : 'Correct',
       );
-      expect((await prompt.boundingBox())!.y).toBe(promptY);
+      await expect(prompt).toHaveCount(0);
       if (ambiguous) await page.screenshot({ path: info.outputPath('word-building-feedback.png') });
     });
   }
@@ -827,6 +881,7 @@ test.describe('mobile exercise polish', () => {
 
   test('results center labels and icons, including wrapped labels', async ({ page }, info) => {
     await seed(page, 'ja-en-type');
+    await page.getByRole('button', { name: 'Session options', exact: true }).click();
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
     await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);

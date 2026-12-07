@@ -14,6 +14,7 @@ export function RecallCard({
   onRate,
   busy = false,
   discovery = false,
+  finalIntroduction = false,
   expected,
   equivalents,
   otherMeanings,
@@ -27,6 +28,7 @@ export function RecallCard({
   onRate: (rating: 0 | 1 | 2) => void;
   busy?: boolean;
   discovery?: boolean;
+  finalIntroduction?: boolean;
   expected?: string[];
   equivalents?: string[];
   otherMeanings?: string[];
@@ -54,6 +56,7 @@ export function RecallCard({
         <>
           <VocabularyFeedback
             word={word}
+            showWritten={!discovery}
             wordAudio={!discovery && audio?.(vocabularySpeech(word), 'word')}
             example={example}
             otherMeanings={otherMeanings}
@@ -69,16 +72,30 @@ export function RecallCard({
             {(discovery
               ? ['New to me', 'Partially knew', 'Already knew']
               : ['Did not know', 'Partially knew', 'Knew it']
-            ).map((label, i) => (
-              <Button
-                key={label}
-                variant="secondary"
-                disabled={busy}
-                onClick={() => onRate(i as 0 | 1 | 2)}
-              >
-                {label} <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
-              </Button>
-            ))}
+            ).map((label, i) => {
+              const startsPractice = finalIntroduction && i === 0;
+              return (
+                <Button
+                  key={label}
+                  variant={startsPractice ? 'default' : 'secondary'}
+                  data-practice-primary={startsPractice || undefined}
+                  aria-label={startsPractice ? 'Start practice' : undefined}
+                  aria-description={startsPractice ? label : undefined}
+                  disabled={busy}
+                  onClick={() => onRate(i as 0 | 1 | 2)}
+                >
+                  {startsPractice ? (
+                    <span className="start-practice-label">
+                      Start practice <small>{label}</small>
+                    </span>
+                  ) : (
+                    label
+                  )}
+                  <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
+                  {startsPractice && <ShortcutKey action="next" active={!busy} />}
+                </Button>
+              );
+            })}
           </div>
         </>
       )}

@@ -42,7 +42,7 @@ async function centered(page: Page) {
 
 // A focused visual sample, plus geometry checks at all requested desktop sizes.
 // Every fixture lives only in Playwright's isolated profile; audio is mocked by fixtures.ts.
-test('desktop pages and every exercise retain centered, readable layouts', async ({
+test('desktop pages and every exercise retain readable desktop and mobile layouts', async ({
   page,
 }, info) => {
   test.setTimeout(120000);
@@ -113,8 +113,15 @@ test('desktop pages and every exercise retain centered, readable layouts', async
     await page.setViewportSize(viewports[i % 3]);
     await page.goto('/practice?session=desktop-review');
     await expect(page.locator('.question-area')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Group learning steps' })).toHaveCount(0);
     await centered(page);
     await contained(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator('.exercise-header')).toBeInViewport();
+    await expect(page.getByRole('heading', { name: exercise.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeHidden();
+    await contained(page);
+    await page.setViewportSize(viewports[i % 3]);
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.count()) ? await prompt.boundingBox() : null;
     if (exercise.render === 'matching') {
@@ -136,7 +143,11 @@ test('desktop pages and every exercise retain centered, readable layouts', async
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();
       await expect(page.locator('.learning-meaning')).toBeVisible();
     }
-    if (before) expect((await prompt.boundingBox())!.y).toBe(before.y);
+    if (exercise.render === 'typing') {
+      await expect(prompt).toHaveCount(0);
+    } else if (before) {
+      expect((await prompt.boundingBox())!.y).toBe(before.y);
+    }
     await page.screenshot({
       path: info.outputPath(`${exercise.id}-${viewports[i % 3].width}.png`),
       fullPage: true,
@@ -154,6 +165,7 @@ test('desktop pages and every exercise retain centered, readable layouts', async
   await page.setViewportSize(viewports[0]);
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
+  await expect(page.getByRole('list', { name: 'Group learning steps' })).toBeVisible();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.learning-meaning')).toBeVisible();
   await centered(page);

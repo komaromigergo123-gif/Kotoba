@@ -344,6 +344,7 @@ test('reading, writing and completion protect hidden answers; post-answer autopl
     ]);
     expect((await attempts(page)).at(-1)?.audioAssisted).toBe(false);
     // A fresh document resets the speech mock; finish before replacing the fixture's active session.
+    await page.getByRole('button', { name: 'Session options', exact: true }).click();
     await page.getByRole('button', { name: 'Finish session', exact: true }).click();
     await page.reload();
   }
