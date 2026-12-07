@@ -12,6 +12,7 @@ import { assessmentPreset } from '../practice/assessmentPolicy';
 
 import { weightedPreparation } from './weights';
 import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
+import { registry } from '../practice/exercises';
 
 export function packPreparation(
   words: Word[],
@@ -95,14 +96,15 @@ export function packExamUnlocked(
   sessions: Session[],
   introduced: boolean,
   ready: number,
+  examples: Example[],
 ) {
   if (!introduced || !words.length) return false;
   if (ready === words.length) return true;
-  const contents = packContents(words);
   if (
     sessions.some(
       (session) =>
-        session.officialExam?.packId === packId && session.officialExam.contents === contents,
+        session.officialExam?.packId === packId &&
+        currentExamContents(session.officialExam.contents, words, examples),
     )
   )
     return true;
@@ -187,26 +189,68 @@ export function packPracticeConfig(base: Config, packId: string, difficult: bool
     maxRetries: 0,
   };
 }
-/** Fingerprint the complete authored word content, independent of membership order. */
-export function packContents(words: Word[]) {
-  return JSON.stringify(
-    [...words]
-      .sort((a, b) => a.id.localeCompare(b.id))
-      .map((word) => [
-        word.id,
-        word.japanese,
-        word.reading,
-        word.readings,
-        word.meanings,
-        word.acceptedJapanese,
-        ...(word.meaningDetails?.some((sense) => sense.acceptedAnswers.length)
-          ? [
-              word.meaningDetails
-                .filter((sense) => sense.acceptedAnswers.length)
-                .map((sense) => [sense.meaning, sense.acceptedAnswers]),
-            ]
-          : []),
-      ]),
+const wordContents = (words: Word[]) =>
+  [...words]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((word) => [
+      word.id,
+      word.japanese,
+      word.reading,
+      word.readings,
+      word.meanings,
+      word.acceptedJapanese,
+      ...(word.meaningDetails?.some((sense) => sense.acceptedAnswers.length)
+        ? [
+            word.meaningDetails
+              .filter((sense) => sense.acceptedAnswers.length)
+              .map((sense) => [sense.meaning, sense.acceptedAnswers]),
+          ]
+        : []),
+    ]);
+
+/** Marks fingerprints that include tested sentence content (F03). */
+const SENTENCE_CONTENTS = 'sentence-completion-v1';
+
+/** Authored sentences an official exam can test: Sentence completion targets of pack words. */
+function sentenceContents(words: Word[], examples: Example[]) {
+  const members = new Map(words.map((word) => [word.id, word]));
+  return examples
+    .filter((example) => {
+      const word = members.get(example.targetVocabularyId ?? '');
+      return !!word && registry['sentence-completion'].eligible(word, words, [example]);
+    })
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((example) => [
+      example.id,
+      example.targetVocabularyId,
+      example.japanese,
+      example.translation,
+      example.targetSurface,
+      example.segments.map((segment) => [segment.text, segment.blank, segment.acceptedAnswers]),
+    ]);
+}
+
+/**
+ * Fingerprint the authored content an official exam tests, independent of membership order:
+ * word fields and the pack's Sentence completion sentences. Unrelated example fields (tiles,
+ * distractors, explanations) and examples that cannot be tested do not participate.
+ */
+export function packContents(words: Word[], examples: Example[]) {
+  return JSON.stringify([
+    ...wordContents(words),
+    [SENTENCE_CONTENTS, sentenceContents(words, examples)],
+  ]);
+}
+
+/**
+ * Whether a saved exam fingerprint matches the current content. Exams saved before F03
+ * fingerprinted word fields only (a JSON array without the sentence entry); they stay current
+ * while their words are unchanged, because their sentence content was never recorded.
+ */
+export function currentExamContents(saved: string | undefined, words: Word[], examples: Example[]) {
+  return (
+    !!saved &&
+    (saved === packContents(words, examples) || saved === JSON.stringify(wordContents(words)))
   );
 }
 export const OFFICIAL_EXAM_MIX = [

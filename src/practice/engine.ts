@@ -655,8 +655,9 @@ async function createSession(
         await db.sessions.toArray(),
         members.every((w) => introduced.has(w.id)),
         packPreparation(members, attempts, examples).ready,
+        examples,
       ) ||
-      packContents(members) !== officialExam.contents
+      packContents(members, examples) !== officialExam.contents
     )
       throw new Error(
         'Introduce and fully prepare every current word before taking the final exam.',

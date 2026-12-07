@@ -19,6 +19,7 @@ import { startOfficialExam } from '../guided/continuePack';
 import { officialExamStatus, packExamHistory } from '../progression/examHistory';
 import { ExamHistory } from '../progression/PackProgress';
 import {
+  currentExamContents,
   currentOfficialExam,
   examPassed,
   examResult,
@@ -58,8 +59,9 @@ export function ExamResults({
   );
   const learning = useLiveQuery(() => pack && db.packLearning.get(pack.id), [pack?.id]);
   const history =
-    official && packExamHistory(official.packId, members, sessions, attemptsBySession);
-  const currentContents = !!history && !!pack && history.contents === official?.contents;
+    official && packExamHistory(official.packId, members, examples, sessions, attemptsBySession);
+  const currentContents =
+    !!pack && !!official && currentExamContents(official.contents, members, examples);
   const previous = history
     ? history.history.filter((entry) => entry.session.id !== session.id)
     : [];

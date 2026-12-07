@@ -59,6 +59,9 @@ const examples = words.map((word): Example => ({
     { text: 'です。', blank: false, acceptedAnswers: [] },
   ],
 }));
+// Official exams saved before F03 fingerprinted word fields only.
+const legacyContents = (members: typeof words) =>
+  JSON.stringify(JSON.parse(packContents(members, [])).slice(0, -1));
 const scored = (questions: Question[]) =>
   questions.flatMap((question) =>
     question.targets
@@ -361,7 +364,7 @@ describe('persisted exam answers and targeted practice', () => {
     const contextIndex = oldTypes.indexOf('context-meaning');
     const start: Session = {
       id: 'previous-official',
-      officialExam: { packId, contents: packContents(words) },
+      officialExam: { packId, contents: legacyContents(words) },
       config,
       seed: 1,
       startedAt: words[0].createdAt,
@@ -461,10 +464,10 @@ describe('persisted exam answers and targeted practice', () => {
       'ja-en-type',
     ]);
     expect(currentOfficialExam((await db.sessions.get(learned.id))!)).toBe(false);
-    expect(packExamHistory(packId, words, [learned], new Map([[learned.id, passed]])).learned).toBe(
-      true,
-    );
-    expect(packExamUnlocked(packId, words, [], [start], true, 0)).toBe(true);
+    expect(
+      packExamHistory(packId, words, examples, [learned], new Map([[learned.id, passed]])).learned,
+    ).toBe(true);
+    expect(packExamUnlocked(packId, words, [], [start], true, 0, examples)).toBe(true);
     expect(packPreparation(words, [contextAnswer], examples).entries[0].percent).toBe(0);
 
     await advance(interrupted.id);
@@ -560,7 +563,11 @@ describe('persisted exam answers and targeted practice', () => {
         ...finalExamConfig(defaultConfig, packId, words),
         exercises: ['ja-en-type', 'word-building'],
       },
-      officialExam: { packId, contents: packContents(words), configuration: 'word-building-v1' },
+      officialExam: {
+        packId,
+        contents: packContents(words, examples),
+        configuration: 'word-building-v1',
+      },
       startedAt: words[0].createdAt,
       endedAt: words[0].createdAt,
       hintedQuestionIds: [],
@@ -571,7 +578,7 @@ describe('persisted exam answers and targeted practice', () => {
       ...legacy,
       id: 'new-pack-exam',
       config: finalExamConfig(defaultConfig, packId, words),
-      officialExam: { packId, contents: packContents(words) },
+      officialExam: { packId, contents: packContents(words, examples) },
     };
     const [wrong, skipped] = [
       questions.find((q) => q.exercise === 'ja-en-type')!,
@@ -593,6 +600,7 @@ describe('persisted exam answers and targeted practice', () => {
     const history = packExamHistory(
       packId,
       words,
+      examples,
       [legacy, recent],
       new Map([[recent.id, recorded]]),
     );

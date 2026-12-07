@@ -206,7 +206,12 @@ function finishedExam(id: string, packId: string, words: Word[], complete: boole
     hintedQuestionIds: [],
     planned: words.length,
     status: complete ? 'completed' : 'abandoned',
-    officialExam: { packId, contents: packContents(words), configuration: 'word-building-v1' },
+    officialExam: {
+      packId,
+      // An earlier-format exam saved before F03 fingerprinted word fields only.
+      contents: JSON.stringify(JSON.parse(packContents(words, [])).slice(0, -1)),
+      configuration: 'word-building-v1',
+    },
   };
   const attempts = complete
     ? questions.map((question): Attempt => ({

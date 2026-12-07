@@ -11,6 +11,7 @@ import {
   examGrade,
   examPassed,
   formatScore,
+  currentExamContents,
   packContents,
 } from './policy';
 import { packExamHistory, officialExamStatus } from './examHistory';
@@ -249,9 +250,9 @@ describe('pack preparation', () => {
       attempt({ vocabularyId: w.id }),
       success('en-ja-type', { vocabularyId: w.id, sessionId: 'second' }),
     ]);
-    const hasExam = [{ officialExam: { packId, contents: packContents(words) } }] as Session[];
-    expect(packExamUnlocked(packId, words, legacy, [], true, 0)).toBe(true);
-    expect(packExamUnlocked(packId, words, legacy, [], false, 0)).toBe(false);
+    const hasExam = [{ officialExam: { packId, contents: packContents(words, []) } }] as Session[];
+    expect(packExamUnlocked(packId, words, legacy, [], true, 0, [])).toBe(true);
+    expect(packExamUnlocked(packId, words, legacy, [], false, 0, [])).toBe(false);
     expect(
       packExamUnlocked(
         packId,
@@ -260,10 +261,11 @@ describe('pack preparation', () => {
         [],
         true,
         0,
+        [],
       ),
     ).toBe(false);
-    expect(packExamUnlocked(packId, words, [], hasExam, true, 0)).toBe(true);
-    expect(packExamUnlocked(packId, words, [], [], true, words.length)).toBe(true);
+    expect(packExamUnlocked(packId, words, [], hasExam, true, 0, [])).toBe(true);
+    expect(packExamUnlocked(packId, words, [], [], true, words.length, [])).toBe(true);
   });
 });
 
@@ -365,7 +367,7 @@ describe('official exam scoring (F01, F04)', () => {
       id: 'exam',
       config: defaultConfig,
       status,
-      officialExam: { packId, contents: packContents(words) },
+      officialExam: { packId, contents: packContents(words, []) },
       startedAt: timestamp(0),
       questions: results.map((_, i) => ({ id: 'q' + i, targets: [word] })),
     } as Session;
@@ -402,11 +404,12 @@ describe('official exam scoring (F01, F04)', () => {
 
   it('marks the pack learned from a submitted exam with skips at the threshold', () => {
     const { session, answers } = exam([...repeat(9, 'correct' as const), 'skipped']);
-    const history = packExamHistory(packId, words, [session], new Map([['exam', answers]]));
+    const history = packExamHistory(packId, words, [], [session], new Map([['exam', answers]]));
     expect(history.learned).toBe(true);
     const failed = exam([...repeat(8, 'correct' as const), 'skipped', 'skipped']);
     expect(
-      packExamHistory(packId, words, [failed.session], new Map([['exam', failed.answers]])).learned,
+      packExamHistory(packId, words, [], [failed.session], new Map([['exam', failed.answers]]))
+        .learned,
     ).toBe(false);
   });
 
@@ -466,10 +469,100 @@ describe('official exam scoring (F01, F04)', () => {
 });
 
 it('distinguishes edited contents while ignoring pack word order', () => {
-  expect(packContents(words)).toBe(packContents([...words].reverse()));
-  expect(packContents(words)).not.toBe(
-    packContents([{ ...word, meanings: ['Changed'] }, ...words.slice(1)]),
+  expect(packContents(words, [])).toBe(packContents([...words].reverse(), []));
+  expect(packContents(words, [])).not.toBe(
+    packContents([{ ...word, meanings: ['Changed'] }, ...words.slice(1)], []),
   );
+});
+
+describe('official exam content validity (F03)', () => {
+  const sentence = (id: string, changes: Partial<Example> = {}): Example => ({
+    id,
+    japanese: `${word.japanese}がある。`,
+    translation: 'There is one.',
+    vocabularyIds: [word.id],
+    targetVocabularyId: word.id,
+    targetSurface: word.japanese,
+    segments: [
+      { text: word.japanese, blank: true, acceptedAnswers: [word.japanese] },
+      { text: 'がある。', blank: false, acceptedAnswers: [] },
+    ],
+    ...changes,
+  });
+  const authored = [sentence('s1')];
+  const saved = packContents(words, authored);
+  const legacy = JSON.stringify(JSON.parse(packContents(words, [])).slice(0, -1));
+
+  it('invalidates the exam when tested sentence content changes', () => {
+    expect(currentExamContents(saved, words, authored)).toBe(true);
+    expect(currentExamContents(saved, [...words].reverse(), [...authored].reverse())).toBe(true);
+    for (const changed of [
+      { translation: 'Something else exists.' },
+      {
+        japanese: `${word.japanese}がいる。`,
+        segments: [
+          { text: word.japanese, blank: true, acceptedAnswers: [word.japanese] },
+          { text: 'がいる。', blank: false, acceptedAnswers: [] },
+        ],
+      },
+      {
+        segments: [
+          { text: word.japanese, blank: true, acceptedAnswers: [word.japanese, 'かわ'] },
+          { text: 'がある。', blank: false, acceptedAnswers: [] },
+        ],
+      },
+    ])
+      expect(currentExamContents(saved, words, [sentence('s1', changed)])).toBe(false);
+    expect(currentExamContents(saved, words, [...authored, sentence('s2')])).toBe(false);
+    expect(currentExamContents(saved, words, [])).toBe(false);
+  });
+
+  it('ignores content the exam cannot test', () => {
+    const untested = [
+      sentence('s1', { explanation: 'Note', distractors: ['x'], tiles: ['a'] }),
+      // Basic examples without a blank and sentences for other words are not tested.
+      sentence('basic', { segments: [], targetSurface: undefined, targetVocabularyId: undefined }),
+      sentence('other', {
+        targetVocabularyId: 'not-in-pack',
+        vocabularyIds: ['not-in-pack', word.id],
+      }),
+    ];
+    expect(currentExamContents(saved, words, untested)).toBe(true);
+  });
+
+  it('keeps word-only fingerprints saved before F03 current until their words change', () => {
+    expect(legacy.startsWith('[[')).toBe(true);
+    expect(currentExamContents(legacy, words, authored)).toBe(true);
+    expect(currentExamContents(legacy, words, [])).toBe(true);
+    expect(
+      currentExamContents(legacy, [{ ...word, reading: 'changed' }, ...words.slice(1)], authored),
+    ).toBe(false);
+    expect(currentExamContents(undefined, words, authored)).toBe(false);
+  });
+
+  it('keeps earned exam access and the learned result for current legacy and new records', () => {
+    for (const contents of [legacy, saved]) {
+      const session = {
+        id: 'exam',
+        status: 'completed',
+        config: defaultConfig,
+        startedAt: timestamp(0),
+        officialExam: { packId, contents },
+        questions: [{ id: 'q', targets: [word] }],
+      } as Session;
+      const answers = [attempt({ sessionId: 'exam' })];
+      expect(packExamUnlocked(packId, words, [], [session], true, 0, authored)).toBe(true);
+      expect(
+        packExamHistory(packId, words, authored, [session], new Map([['exam', answers]])).learned,
+      ).toBe(true);
+    }
+    const changed = [sentence('s1', { translation: 'Changed.' })];
+    const session = {
+      id: 'exam',
+      officialExam: { packId, contents: saved },
+    } as Session;
+    expect(packExamUnlocked(packId, words, [], [session], true, 0, changed)).toBe(false);
+  });
 });
 
 it('credits earlier typing toward the replacement without merging the performance evidence', () => {

@@ -199,7 +199,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   }
   fixture.sessions[0].officialExam = {
     packId: fixture.packs[0].id,
-    contents: packContents(fixture.words),
+    contents: packContents(fixture.words, fixture.examples),
   };
   await seedPack(page, fixture);
   await page.goto('/packs/folders');
@@ -347,7 +347,7 @@ test('exam results show performance, snapshot answers and targeted practice on d
     questions,
     index: questions.length - 1,
     status: 'completed',
-    officialExam: { packId: pack.id, contents: packContents(members) },
+    officialExam: { packId: pack.id, contents: packContents(members, fixture.examples) },
     startedAt: members[0].createdAt,
     endedAt: members[0].createdAt,
     hintedQuestionIds: [],

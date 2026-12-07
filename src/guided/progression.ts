@@ -184,6 +184,7 @@ export function packProgression(
   const exams = packExamHistory(
     packId,
     members,
+    examples,
     sessions,
     attemptsBySession ?? groupAttempts(attempts, 'sessionId'),
   );
@@ -194,6 +195,7 @@ export function packProgression(
     sessions,
     allIntroduced,
     preparation.ready,
+    examples,
   );
   const activeScope = new Set(frontier?.allowed.map((word) => word.id));
   const active = sessions.find(

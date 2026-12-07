@@ -1,20 +1,27 @@
-import { examPassed, examResult, packContents, currentOfficialExam } from './policy';
-import type { Attempt, Session, Word } from '../domain/models';
+import {
+  currentExamContents,
+  currentOfficialExam,
+  examPassed,
+  examResult,
+  packContents,
+} from './policy';
+import type { Attempt, Example, Session, Word } from '../domain/models';
 
 export function packExamHistory(
   packId: string,
   words: Word[],
+  examples: Example[],
   sessions: Session[],
   attemptsBySession: Map<string, Attempt[]>,
 ) {
-  const contents = packContents(words);
+  const contents = packContents(words, examples);
   const history = sessions
     .filter((session) => session.officialExam?.packId === packId && session.status !== 'active')
     .sort((a, b) => (b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt))
     .map((session) => ({
       session,
       result: examResult(session, attemptsBySession.get(session.id) ?? []),
-      currentContents: session.officialExam?.contents === contents,
+      currentContents: currentExamContents(session.officialExam?.contents, words, examples),
       currentFormat: currentOfficialExam(session),
     }));
   const completed = history.filter((entry) => entry.currentContents && entry.result.complete);
