@@ -1,0 +1,47 @@
+# Kotoba verification
+
+## Reproduce a run
+
+Use an isolated checkout with Node.js 22.12+ or 24, npm, the lockfile and installed Chrome. Playwright creates fresh browser profiles. Keep the owner's database, cloud credentials, vocabulary, backups and normal Chrome profile out of every test. Do not reuse a server from another checkout. The production preview binds 127.0.0.1:4173.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run test:e2e -- --list
+npm run test:e2e
+```
+
+On Windows use npm.cmd. The browser suite serves the built dist directory. In a Chromium-only environment set `KOTOBA_TEST_CHROMIUM` to the installed executable (for example `/usr/bin/chromium`). Keep Playwright traces, screenshots, profiles and generated downloads in ignored test output. Record browser version, viewport, touch emulation and build configuration.
+
+For the mocked two-device and account journeys, build and run with these **synthetic public** values, in the same shell. The test contexts intercept the service requests. Run local-only build and offline/recovery checks separately. Automated audio must be muted and mocked, including persistent browser contexts.
+
+```sh
+export VITE_SUPABASE_URL=https://kotoba-test.supabase.co
+export VITE_SUPABASE_PUBLISHABLE_KEY=synthetic-local-test-key
+npm run build
+npm run test:e2e
+```
+
+For focused work use `npm test -- src/progression/policy.test.ts` or `npm run test:e2e -- e2e/keyboard.spec.ts`. For the representative in-memory and fake-IndexedDB workloads run `KOTOBA_BENCHMARK=phase1 npm test -- src/performance.test.ts src/practice/correction.performance.test.ts src/sync/sync.test.ts`. Timings depend on hardware, browser and competing processes. Artifacts under `artifacts/` identify the workload. A benchmark skipped or bypassed did not measure performance.
+
+## Coverage by behavior
+
+| Surface | Principal checks |
+| --- | --- |
+| All active exercises, introductions, matching support, retries, mental ratings and answer acceptance | Practice engine, quality, learning, word building and exam release Vitest suites. Browser exercises, keyboard, quality, progression and guided journeys. Preserve legacy renderer and saved-board fixtures. |
+| Progressive groups, preparation, eligibility, first initial observation, weights, difficulty and recovery | Guided policy/service/recovery, progression policy, analytics metrics, guarded undo and study-time tests. Cover the unrounded 40% gate, 90% exam threshold, historical unlocks and interrupted sessions. |
+| Undo, reveal, finish, exit, resume, shortcuts and kana | Engine transactions, input composition and shortcut policy, keyboard/mobile journeys and persistent browser restarts. Include native editing, prompt stability and separate desktop actions. |
+| Protected assessment, score, mistake review and history | Official planning, exam release, progression and exam result journeys. Check persisted outcomes, neutral intermediate display and protected rendering. |
+| Management, transfers and backups | Pack import, spreadsheet files including the external workbook, vocabulary/tag management, referential integrity, directory retention, old backups, restoration and interrupted work. |
+| Offline, startup and updates | Startup diagnostics, installed/offline browser journeys, cached files and historical upgrade/recovery. Run an appropriate prior-to-current installed PWA upgrade after changes to startup, service worker, schemas or sync. |
+| Optional services | PGlite migration, authenticated-owner and revision tests, validated snapshots, mocked two-device sync and conflicts. Pronunciation eligibility, cancellation, fallback, quotas and cache tests. Never call paid speech from automation. |
+| Layout and shared UI | Desktop/mobile layouts, exercise geometry, target size, keyboard shrink/restore, safe areas, both themes, tooltips, navigation and settings. Compare equivalent controls across routes and account for intentional differences. |
+
+Historical PWA tests use `scripts/prepare-pwa-upgrade.mjs` to build Git revisions in ignored directories and `scripts/test-pwa-upgrade.mjs` to serve an isolated Pages-style origin on port 4174. They need a full Git history, compatible browser and synthetic public configuration. Preserve previous-release fixtures and keep installed profiles separate from normal browser storage. Record the actual source and destination version for a standalone upgrade run.
+
+## Permanent release requirements
+
+Start with affected unit and browser tests. Before an ordinary release run the maintained unit suite, production build and applicable integrated journeys. Run the full browser suite for stabilization, cross-application changes or shared behavior whose impact cannot be bounded. Verify affected roles and all usages of shared controls on desktop and phone with both themes. Recheck transfers, old data, interrupted sessions, sync conflicts, writer barriers and PWA upgrades when the underlying contracts change. Do not weaken assertions, hide failures, discard useful historical tests or change application behavior merely to obtain a pass.
+
+Record command, revision, cases actually run, passed, failed, skipped with reasons, and environment limitations. Investigate every unexpected failure. Link genuine defects and acceptance decisions to their evidence. Distinguish browser-emulated viewports, synthetic IME events and mocked services from real devices, real keyboards and hosted service checks. Reserve owner acceptance for subjective learning experience, visual quality and physical one-handed/keyboard behavior. Release verification includes reviewing the complete diff, checking migrations when applicable and verifying the remote release SHA and successful deployment.

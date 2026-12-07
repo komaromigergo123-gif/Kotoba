@@ -2,9 +2,9 @@
 
 ## Resume here
 
-Phase 1 is in progress on `stabilization/v0.14.0`. Its production reference is v0.13.5, `3c660759b33297572973d0a3288949c26e4445b3`, deployed by Pages run 47814051834. The original clean workspace was at v0.13.3. The next authorized action is the complete unmodified regression baseline and repository audit.
+Phase 1 is in progress on `stabilization/v0.14.0`. Its production reference is v0.13.5, `3c660759b33297572973d0a3288949c26e4445b3`, deployed by Pages run 47814051834. The original clean workspace was at v0.13.3. The scope checkpoint `48f46d6` is on the remote. Documentation consolidation is complete. Next, finish the baseline, audit evidence and regression repairs.
 
-In a fresh session, inspect `git status --short --branch`, fetch the remote branch, and open it in a separate checkout if local work exists. Compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/stabilization/v0.14.0` and inspect `git log --oneline 3c66075..HEAD`. Read AGENTS.md, this register and the product, architecture and test documentation before editing. Pending documentation consolidation, PROJECT_CONTEXT.md and VERIFICATION.md hold the earlier decision and verification records.
+In a fresh session, inspect `git status --short --branch`, fetch the remote branch, and open it in a separate checkout if local work exists. Compare `git rev-parse HEAD` with `git ls-remote origin refs/heads/stabilization/v0.14.0` and inspect `git log --oneline 3c66075..HEAD`. Read AGENTS.md, this register and the product, architecture and test documentation before editing. Read [PRODUCT_SPEC.md](PRODUCT_SPEC.md), [ARCHITECTURE.md](ARCHITECTURE.md), [TESTING.md](TESTING.md) and [SETUP.md](SETUP.md) as applicable. Release history and historical references are in [CHANGELOG.md](CHANGELOG.md).
 
 Update this section after each completed stage. Record completed work and verification at the relevant ID. At phase closure reconcile every requirement, finding and decision, including explicitly deferred or superseded items, its reason and successor. Preserve history in Git. Future phases require owner authorization.
 
@@ -15,8 +15,8 @@ Update this section after each completed stage. Record completed work and verifi
 | S01 | Isolated branch from deployed stable SHA, working tree reviewed, staged commits pushed, main and production preserved. | Branch created |
 | S02 | Account for every tracked subsystem. Review behavior, dead code, duplication, complexity, dependencies, performance, data integrity, persistence, synchronization and security. Classify confirmed defects, risks and opportunities with evidence. | Open |
 | S03 | Inventory all routes, subpages, dialogs, exercises, feedback, results, management, settings and navigation flows. Inspect equivalent controls, copy, typography, spacing, containers, icons, tooltips, audio, focus, touch, forms, progress and state handling across phones, desktops and both themes. Index representative screenshots against the deployed appearance. | Open |
-| S04 | Separate current use, mandatory instructions, product decisions, architecture, testing, history, setup and stabilization. Preserve compatibility and unresolved contradictions. Verify links. | Open |
-| S05 | Permanent scope control, one-handed mobile practice, application-wide consistency, maintainability, regression and release discipline. Fresh sessions read authoritative instructions first. | Open |
+| S04 | Separate current use, mandatory instructions, product decisions, architecture, testing, history, setup and stabilization. Preserve compatibility and unresolved contradictions. Verify links. | Consolidated |
+| S05 | Permanent scope control, one-handed mobile practice, application-wide consistency, maintainability, regression and release discipline. Fresh sessions read authoritative instructions first. | Established |
 | S06 | Keep F01–F04 approved for subsequent implementation, and decisions D01–D04 protected. | Recorded |
 | S07 | Establish initial and final test/build outcomes, investigate every failure and repair stale tests. Map exercise, guided, preparation, difficulty, matching, assessment, editing, controls, IME, transfer, PWA, sync and layout coverage. No production fixes in Phase 1. | Open |
 | S08 | Distinguish executed, passed, failed and skipped checks, mocks, browser emulation, physical devices and live services. Use isolated synthetic data. Owner acceptance focuses on experience and physical devices. | Open |

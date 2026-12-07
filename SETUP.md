@@ -1,8 +1,8 @@
-# Kotoba setup
+# Installation, deployment and recovery
 
-v0.13.5 uses the existing format-12 synchronization RPC. Hosted installations upgrading from before v0.12.0 still need the [v0.12.0 migration](#upgrading-to-v0120). Local-only installations update in place.
+For local use run `npm ci`, `npm run build` and `npm start` with Node.js 22.12+ (or Node 24). On Windows use the npm.cmd equivalents and Launch Kotoba.cmd. Keep the same browser profile and http://127.0.0.1:4173. The server fails on an occupied port. Opening a different origin creates a separate library.
 
-The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
+Local practice and JSON backups work without cloud configuration. For an existing installation, save unfinished work and back up devices with pending changes before upgrading. Keep site storage, the installed app and the existing account.
 
 ## 1. Supabase (Free plan)
 
@@ -18,8 +18,6 @@ npx.cmd supabase@latest login
 npx.cmd supabase@latest link --project-ref YOUR_PROJECT_REF
 npx.cmd supabase@latest db push
 ```
-
-The optional Supabase plugin can also provide project access for a later setup session. It is not required to run Kotoba.
 
 ## 2. Azure Japanese speech (optional)
 
@@ -39,7 +37,7 @@ Server quotas: 500 UTF-16 code units per request, 20 requests per account per mi
 
 1. Copy `.env.example` to `.env.local`; fill only the Supabase URL and public key. Keep `VITE_BASE_PATH=/` for localhost. Run `npm.cmd ci`, `npm.cmd run build`, then launch normally. This reuses the existing desktop origin and database.
 2. GitHub repository → Settings → Secrets and variables → Actions → **Variables**: add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`. They are public configuration, not Azure secrets.
-3. Pages is configured for GitHub Actions. The public repository is eligible on GitHub Free; no visibility or paid-plan change is needed. Push to `main` or run **Actions → Deploy Kotoba → Run workflow** after changing variables.
+3. Pages is configured for GitHub Actions. The public repository is eligible on GitHub Free; no visibility or paid-plan change is needed. For an authorized release, apply required migrations first, then promote the verified release commit to `main` and verify the Deploy Kotoba workflow at that SHA.
 4. Open `https://komaromigergo123-gif.github.io/Kotoba/`. A deployment without the variables runs local-only and displays the missing setup in Settings. Hash routes under `/Kotoba/` avoid GitHub Pages deep-link 404s. Do not use the Pages origin to migrate the desktop database: origins have separate storage.
 
 ## 4. First desktop upload and phone installation
@@ -53,7 +51,7 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 
 ## Recovery and limits
 
-- v0.5.1 shows the failed synchronization stage and safe diagnostic details in Settings. Automatic retries pause after a failure so they cannot hide the error. Use **Sync now** to retry a connected library, or **Confirm initial library upload** to retry an initial upload. Unfinished optional reviews of earlier completed groups are reconciled automatically while preserving learning evidence. Do not enable anonymous authentication to resolve an initial-upload error.
+- Settings shows the failed synchronization stage and safe diagnostic details in Settings. Automatic retries pause after a failure so they cannot hide the error. Use **Sync now** to retry a connected library, or **Confirm initial library upload** to retry an initial upload. Unfinished optional reviews of earlier completed groups are reconciled automatically while preserving learning evidence. Do not enable anonymous authentication to resolve an initial-upload error.
 
 - Independent offline library changes produce a conflict. Time from each device combines by stable record ID. Both conflicting library snapshots are retained locally; **Download recovery copies** exports valid backups. Browser settings may ask permission for multiple downloads. **Use local version** or **Use remote version** explicitly selects a complete library and retains recorded Study time from both versions. Discarded snapshots remain recoverable on that device until explicit logout/site clearing. Recovery copies are account-filtered and are not uploaded.
 - Sync requires Web Locks (current Chrome/Safari). It runs while the application is open, not as guaranteed iOS/Android background work. Network or expired-login failures retain local changes. An offline device remains usable with its connected local library; reauthenticate online if required.
@@ -65,54 +63,21 @@ Normal use needs no file transfers. Launch, foreground return, reconnection and 
 
 Official references: [Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security), [Edge authentication](https://supabase.com/docs/guides/functions/auth), [Azure limits](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/speech-services-quotas-and-limits), [GitHub Pages availability](https://docs.github.com/en/pages/getting-started-with-github-pages).
 
-## Upgrade existing v0.5.3 installations to v0.6.0
+## Migration order for existing installations
 
-No Azure key, resource, voice, origin, Supabase project, password, account binding or paid tier needs to be recreated.
+Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. No hosted migration follows format 12 for v0.13.5.
 
-1. Download a full backup on each device with unsynchronized edits. Preserve the existing installation and browser/site storage.
-2. In the existing Supabase project's **SQL Editor**, run the entire repository file **supabase/migrations/202611290002_learning_v060.sql** once, after the existing 202611290001 migration. Alternatively use your already linked Supabase CLI migration workflow with **supabase db push**. This adds the v6 revision RPC, protects new snapshots from older-client writes and exposes only the signed-in owner's audio usage. Existing rows, RLS and quotas are retained. No Edge Function redeployment or new environment variables are needed. This session tests the SQL locally; it does not claim to have deployed it to your project.
-3. Desktop: close Kotoba tabs and the existing launcher, run **git pull --ff-only**, **npm.cmd ci**, **npm.cmd run build**, then **Launch Kotoba.cmd**. Use the same **http://127.0.0.1:4173** origin and Chrome profile.
-4. Mobile: connect online, close other Kotoba tabs/windows, open Settings, wait for **Apply available update**, accept it and verify **Kotoba v0.6.0**. Reopen Settings if a previous recovery worker's update was already waiting. Reopen the existing installed app. Do not uninstall, sign out or clear site data. The existing v0.5.3 recovery page remains available if startup fails.
-5. Update every device before synchronizing new changes. If older devices have pending edits, keep their backups and upgrade in place; do not overwrite or reset their local library. Conflicting offline versions still require the existing explicit recovery choice in Settings. Verify Sync now, resume interrupted learning, and test an already cached speaker offline.
+| SQL file under `supabase/migrations/` | Contract introduced |
+| --- | --- |
+| `202611290001_mobile_sync.sql` | Owner-scoped mobile synchronization, audio quota and authentication boundary |
+| `202611290002_learning_v060.sql` | Format 6 and previous-writer protection |
+| `202611300001_progression_v070.sql` | Format 7 and official exams |
+| `202612020001_skills_v080.sql` | Format 8 and skill preparation |
+| `202612020002_packs_v090.sql` | Format 9, senses and folders |
+| `202612020003_word_building_v0100.sql` | Format 10 and saved tile boards |
+| `20261203172101_study_time_v0110.sql` | Format 11 and portable study time |
+| `20261203185000_progressive_learning_v0120.sql` | Format 12 and progressive groups |
 
-If the SQL migration is missing, upload fails safely with PGRST202/42883 diagnostics; local edits stay pending. Apply the migration and retry Sync now. Once a server snapshot is format 6, v0.5.x clients cannot write to it. Main database version 7 also prevents older tabs reopening the new local database. Format-6 backups require v0.6.0; old backups remain readable.
+Verify authenticated access to `public.save_learning_snapshot_v12(bigint,jsonb)`, RLS and denied anonymous/direct table writes before a production rollout. The first format-12 write uses a full snapshot and protects it against older writers. PGRST202/42883 on upload can indicate a missing migration. Preserve pending local edits, apply the missing migration, update all devices in place and retry Sync now. Local databases upgrade to Dexie 13 on open. Earlier backups remain restorable.
 
-**Audio storage** shows device-local count/bytes and offers 1/32/100/250/500 MiB limits plus confirmed clearing. The maximum stays 10,000 entries and each recording stays capped at 1 MiB. Browser quota may be smaller than the chosen cap. **Refresh account usage** calls japanese_audio_usage and displays real current-month reservations and account allowance, separately from cached bytes. Existing Azure Free F0 and account/project quotas are unchanged; no bulk synthesis is triggered.
-
-## Generate vocabulary packs in ChatGPT
-
-Set up a dedicated project using the [ChatGPT project instructions](examples/KOTOBA-PACK-PROJECT.md). Import the resulting `.kotoba.json` file from Packs. The [pack format guide](examples/KOTOBA-PACK-FORMAT.md) covers schema, review and duplicate handling.
-
-## Upgrading synchronization to v0.9.0
-
-Back up existing devices in Settings → Data & backups. For hosted synchronization, apply `supabase/migrations/202612020002_packs_v090.sql` after the v0.8.0 migration and upgrade each device to v0.9.0. The resulting RPC stores snapshot format 9 and prevents old clients from overwriting it. Existing snapshots remain readable. Local-only installations upgrade IndexedDB on open and can import backup formats 1–9.
-
-## Updating to v0.9.1
-
-This release uses the v0.9.0 database and synchronization contracts. Open Settings → Application to check for or apply updates. On v0.9.0, use Settings → Appearance for the initial upgrade if needed.
-
-
-## Upgrading to v0.10.0
-
-1. Download a full backup from Settings → Data & backups on each device with pending changes. Save and exit any active session.
-2. For hosted synchronization, open the existing Supabase project. After `202612020002_packs_v090.sql`, run the full [v0.10.0 migration](supabase/migrations/202612020003_word_building_v0100.sql) in the SQL Editor. Alternatively, if the existing project is linked and its migration history is tracked by the CLI, run `npx supabase db push` from the repository root. The migration adds the format-10 writer and prevents older clients from overwriting a format-10 snapshot. Existing snapshots are upgraded on their next write.
-3. For GitHub Pages, merge the release commit into `main` after applying the SQL migration. A push to `main` starts the Deploy Kotoba workflow. Retain the existing public configuration variables and wait for the Pages deployment to succeed. Desktop installations can pull the release, run `npm ci` and `npm run build`, then launch with the same Chrome profile at `http://127.0.0.1:4173`.
-4. Update every syncing device before resuming synchronization. In the installed PWA, use Settings → Application → Apply available update, verify v0.10.0, and run Sync now if a retry is needed. Resume an interrupted session from its usual entry point.
-
-Local-only installations can skip Supabase. IndexedDB opens at version 11 without rewriting existing records. Backups written by v0.10.0 use format 10. The pronunciation Edge Function uses the existing deployment and settings.
-
-
-## Upgrading to v0.11.0
-
-1. Save and exit active learning on each device. Download a full backup on devices with pending changes.
-2. Run the [Study time migration](supabase/migrations/20261203172101_study_time_v0110.sql) in the existing Supabase project after the v0.10.0 migration. The format-11 writer and legacy write guard install without rewriting existing snapshots. Confirm the new RPC exists and the snapshot table still has RLS before promoting the release to GitHub Pages.
-3. Deploy through `main` and update each device in place from Settings → Application. Verify Kotoba v0.11.0. Desktop users can rebuild and launch at the same local origin. Older clients need the update once their account writes format 11.
-4. Resume learning and synchronize as usual. Study time begins with v0.11.0. Older backups still restore all learning evidence they contain.
-
-Local-only use requires the app update. Dexie creates its Study time table at database version 12. The backup download and optional account sync include timing records. Existing Azure speech configuration carries forward.
-
-## Upgrading to v0.12.0
-
-Apply `supabase/migrations/20261203185000_progressive_learning_v0120.sql` before promoting the application to `main`. Verify that authenticated users can execute `public.save_learning_snapshot_v12(bigint,jsonb)`, that anonymous users cannot, and that authenticated users still lack direct update privileges on `learning_snapshots`.
-
-The first format-12 write uses a full snapshot. Accounts continue to support format-11 writers until that write. After it, clients must update to v0.12.0 to synchronize. Backups from earlier versions remain restorable. The application upgrades existing IndexedDB libraries to version 13 on open.
+If the installed app opens to a blank screen, use the same origin and browser profile to open `recover.html` and choose **Update application files**. Reopen the existing app and check Settings → Application. The recovery path refreshes app files while preserving local learning data. Historical upgrade evidence is available at Git revision `3c66075:VERIFICATION.md`.

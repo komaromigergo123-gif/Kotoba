@@ -1,0 +1,54 @@
+# Release history
+
+Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The unreleased v0.14.0 project is tracked in [STABILIZATION.md](STABILIZATION.md).
+
+| Commit | Published change |
+| --- | --- |
+| `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |
+| `14567db` | v0.13.4 — Simplify exercise interface and improve Android kana input |
+| `a49edc0` | v0.13.3 — Fix mobile kana input, audio states and exercise feedback |
+| `f8cf24f` | v0.13.2 — Improve Home summary and pack card actions |
+| `a5daf71` | v0.13.1 — Remove redundant guided recall check |
+| `88fdbcc` | v0.13.0 — Improve learning methodology and exercise progression |
+| `031a379` | v0.12.4 — Fix group progression and improve introduction results |
+| `c90234d` | v0.12.3 — Preserve partners for single-target mistake practice |
+| `276773a` | v0.12.3 — Improve preparation sessions and exam experience |
+| `75e7a11` | v0.12.2 — Restore five-pair matching and fix Undo and kana input |
+| `a5f0f99` | v0.12.1 — Improve exercise shortcuts, session progress and manual answer acceptance |
+| `8bc4550` | v0.12.0 — Overhaul application UI and introduce progressive group learning |
+| `0931d14` | v0.11.0 — Add foreground study time tracking and redesign Packs |
+| `4947847` | v0.10.2 — Improve mobile exercise layouts and interface clarity |
+| `826ba0b` | v0.10.1 — Folder navigation, interface usability and weighted progression |
+| `94dd6d6` | v0.10.0 — Publish each Kotoba application release |
+| `da092eb` | v0.10.0 — Replace written-form typing with word building and improve session results |
+| `8845418` | v0.9.2 — Improve keyboard shortcuts in focused answer inputs |
+| `f78f433` | v0.9.1 — Improve mobile layouts, updates, and pack management |
+| `22edcc5` | v0.9.0 — Add portable packs and meaning-aware vocabulary |
+| `124f38c` | v0.8.1 — Cap pack practice words and lower mobile exercise controls |
+| `6185967` | v0.8.0 — Introduce skill-based progression and improve learning experience |
+| `ecde453` | v0.7.3 — Add weighted progression and varied preparation exercises |
+| `952c9c6` | v0.7.2 — Organize Settings and remove expandable disclosures |
+| `916cedf` | v0.7.2 — Overhaul desktop layout and learning interface |
+| `c0d24f6` | v0.7.1 — Improve mobile keyboard layout and simplify answer controls |
+| `85cb7a0` | v0.7.0 — Add structured pack progression and final exams |
+| `d55a764` | v0.6.3 — Fix matching pairs layout stability |
+| `50e0800` | v0.6.3 — Preserve shared introduction recovery snapshots |
+| `8838da4` | v0.6.3 — Improve pack navigation and recover unfinished learning groups |
+| `1b2b107` | v0.6.2 — Clean up practice UI and remove hints |
+| `6be2227` | v0.6.1 — Remove duplicate group-results navigation |
+| `b5d424b` | v0.6.1 — Fix interrupted pack learning and simplify learning controls |
+| `5422756` | v0.6.0 — Add AI vocabulary generation and overhaul learning experience |
+| `483dbc5` | v0.5.3 — Fix PWA update startup failure |
+| `d74e785` | v0.5.2 — Fix mobile layout, startup performance and application icon |
+| `eca6708` | v0.5.1 — Fix initial cloud synchronization |
+| `0c49c7e` | v0.5.0 — Add mobile sync and neural Japanese pronunciation |
+| `94eeaad` | v0.4.0 — Improve feedback, customize controls and protect learning data |
+| `4da7057` | v0.3.2 — Simplify interface and add Japanese pronunciation |
+| `35af3cb` | v0.3.1 — Introduce guided vocabulary pack learning |
+| `cb8673b` | v0.3.0 — Improve adaptive learning and vocabulary practice |
+| `0a8575d` | fix: make vocabulary deletion and bulk imports reliable |
+| `26073dc` | v0.2.1 |
+| `8af0c76` | v.0.2.0 |
+| `d615a78` | Initial release — Kotoba v0.1.0 |
+
+The full pre-stabilization project context, design notes, setup guides and historical verification logs are preserved at `3c66075` in Git. For example, run `git show 3c66075:VERIFICATION.md` for the release-by-release test evidence. Integrated AI pack generation was introduced in v0.6.0 and removed in v0.9.1. Its deferred design discussion remains in `3c66075:PROJECT_CONTEXT.md`.

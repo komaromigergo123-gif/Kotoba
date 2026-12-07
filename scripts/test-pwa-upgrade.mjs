@@ -1,5 +1,5 @@
 // Real Chrome installation + historical release upgrade. Only isolated synthetic profiles.
-// Prepare historical /Kotoba/ builds as documented in VERIFICATION.md, then run this file.
+// Prepare historical /Kotoba/ builds as documented in TESTING.md, then run this file.
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import path from 'node:path';
