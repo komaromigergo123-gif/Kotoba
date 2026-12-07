@@ -133,6 +133,9 @@ test('knowledge assessment defers feedback, samples distinct words and retains s
   await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   for (let i = 0; i < 3; i++) {
+    // Type only once the next question has replaced the previous one.
+    await expect.poll(async () => (await savedSession(page)).index).toBe(i);
+    await expect(page.getByLabel('Your answer')).toHaveValue('');
     await page.getByLabel('Your answer').fill('deliberately wrong test answer');
     await page
       .getByRole('button', { name: i === 2 ? 'Finish exam' : 'Continue', exact: true })

@@ -193,14 +193,19 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       .click();
     await expect.poll(() => notes(phone)).toBe('desktop');
     await phone.goto('/vocabulary');
-    const manual = phone.getByRole('button', { name: /Mark .* as difficult/ });
+    // The toggle's name follows its state ("Mark … as difficult" / "Remove difficult marking for …").
+    const manual = phone.getByRole('button', {
+      name: /^(Mark .* as difficult|Remove difficult marking for .*)$/,
+    });
     await expect(manual).toHaveAttribute('aria-pressed', 'true');
     await contexts[1].setOffline(true);
     await manual.click();
     await expect(manual).toHaveAttribute('aria-pressed', 'false');
     await phone.goto('/settings?section=account');
+    await pc.goto('/settings?section=appearance');
     await pc.getByLabel('Theme', { exact: true }).selectOption('light');
     await expect.poll(() => remote?.snapshot.settings[0].theme).toBe('light');
+    await pc.goto('/settings?section=account');
     await contexts[1].setOffline(true);
     await mutate(phone, 'offline phone');
     await mutate(pc, 'new desktop');
@@ -263,6 +268,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     };
     await pc.addInitScript(instrumentAudio);
     await pc.evaluate(instrumentAudio);
+    await pc.goto('/settings?section=audio');
     await pc.getByLabel('Neural Japanese voice').selectOption('ja-JP-KeitaNeural');
     await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => generations).toBe(1);
@@ -354,7 +360,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         ),
       )
       .toBe(2);
-    await pc.getByRole('button', { name: /New to me/ }).click();
+    // A one-word pack's final introduction presents "New to me" as "Start practice".
+    const start = pc.getByRole('button', { name: 'Start practice', exact: true });
+    await expect(start).toHaveAccessibleDescription('New to me');
+    await start.click();
     await pc.getByRole('button', { name: 'Session options', exact: true }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await pc.goto('/');
@@ -376,6 +385,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(generations).toBe(2);
     expect(requestedVoices).toEqual(['ja-JP-KeitaNeural', 'ja-JP-KeitaNeural']);
     await pc.getByRole('link', { name: 'Settings', exact: true }).click();
+    await pc
+      .getByRole('navigation', { name: 'Settings sections' })
+      .getByRole('button', { name: 'Audio', exact: true })
+      .click();
     await expect(pc.getByText(/Last playback: Neural cache/)).toBeVisible();
     await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await phone.reload();
