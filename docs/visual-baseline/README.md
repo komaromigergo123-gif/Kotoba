@@ -16,7 +16,7 @@ npm start        # serves dist on http://127.0.0.1:4173; keep it running
 node scripts/inspect-browser.mjs
 ```
 
-The script uses fresh synthetic profiles, adds the starter collection, blocks every non-local request, mutes and mocks audio, and writes `artifacts/ui-inventory/`. It captures phone (390×844, touch, mobile) and desktop (1440×1000) at device scale 1, in dark and light themes: Home (empty and with the starter collection), Practice, Vocabulary, Packs, Unfiled packs, Statistics, each Settings category, the first pack's Overview, and the guided introduction before and after Continue. Set `KOTOBA_TEST_CHROMIUM` to use another Chromium executable.
+The script uses fresh synthetic profiles, adds the starter collection, blocks every non-local request, mutes and mocks audio, and writes `artifacts/ui-inventory/`. It captures phone (390×844, touch, mobile) and desktop (1440×1000) at device scale 1, in dark and light themes: Home (empty and with the starter collection), Practice, Vocabulary, Packs, Unfiled packs, Statistics, each Settings category, the first pack's Overview, and the guided introduction before and after Continue (the light-theme pass resumes the same session, so it has no separate "after" screen). Set `KOTOBA_TEST_CHROMIUM` to use another Chromium executable.
 
 This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Node 22.23.5, Linux, system fonts. Pixel output depends on browser version and installed fonts, so compare screenshots from the same environment where possible and treat metric differences as the primary signal.
 
@@ -41,7 +41,7 @@ Then view the curated screens beside the new capture of the same name, and any s
 | `phone-dark-settings-learning.png` | Settings → Learning | Section buttons (U07), forms |
 | `phone-dark-guided-next.png` | Guided introduction | Rating row, bottom Finish session, one-handed reach |
 | `phone-light-home.png` | Home, light theme | Theme tokens |
-| `phone-light-guided-next.png` | Guided introduction, light theme | Theme tokens in practice |
+| `phone-light-guided-activity.png` | Guided introduction (resumed), light theme | Theme tokens in practice |
 | `desktop-dark-home.png` | Home | Sidebar, 9 px subtitle (U06), composition |
 | `desktop-dark-guided-next.png` | Guided introduction | Desktop practice layout, shortcut badges |
 | `desktop-light-statistics.png` | Statistics, light theme | Desktop data layout |

@@ -129,8 +129,20 @@ async function inventory(page, device) {
   await page.goto(origin);
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await audit(page, device, 'dark', 'home-empty');
-  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  await page.getByRole('heading', { name: 'Continue learning' }).waitFor();
+  const starter = page.getByRole('button', { name: 'Add starter collection', exact: true });
+  await starter.click();
+  // "Continue learning" also shows on the empty Home; wait until the collection is stored.
+  await starter.waitFor({ state: 'detached' });
+  await page.waitForFunction(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const count = open.result.transaction('packs').objectStore('packs').count();
+          count.onsuccess = () => resolve(count.result > 0);
+        };
+      }),
+  );
   for (const theme of ['dark', 'light']) {
     await page.goto(`${origin}/settings`);
     await page.getByLabel('Theme', { exact: true }).selectOption(theme);
