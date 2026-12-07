@@ -160,6 +160,8 @@ for (const direction of ['meaning', 'production', 'reading'])
     await expect(page.locator('.question-area rt')).toHaveCount(0);
     // Meaning recall now asks for the meaning and the reading, so no reading assist is offered.
     await expect(page.getByRole('button', { name: /Show reading/ })).toHaveCount(0);
+    // Wait for the rendered card so Space reaches its shortcut handler.
+    await expect(page.getByRole('button', { name: /Check answer/ })).toBeEnabled();
     await bodyFocus(page);
     await page.keyboard.press('Space');
     await page.getByRole('button', { name: /Knew it/ }).waitFor();

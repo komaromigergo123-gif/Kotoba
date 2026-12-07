@@ -51,6 +51,8 @@ test('readings default to introductions only, reveal per question and save readi
   await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
   await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  // Navigate only after the finish committed, or Practice still offers the active session.
+  await expect.poll(async () => !!(await current(page))).toBe(false);
   await page.goto('/settings?section=learning');
   await expect(page.getByLabel('Reading display', { exact: true })).toHaveValue('introductions');
   await setup(page, 'Meaning recall', 2);

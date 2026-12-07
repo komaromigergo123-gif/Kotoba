@@ -244,6 +244,8 @@ test.describe('desktop answer shortcuts', () => {
     await expect(page.locator('.feedback-revealed')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+    // The dialog returns focus to its opener after unmounting; move focus only afterwards.
+    await expect(page.getByRole('button', { name: 'Edit vocabulary', exact: true })).toBeFocused();
 
     const next = page.getByRole('button', { name: 'Continue', exact: true });
     await next.focus();

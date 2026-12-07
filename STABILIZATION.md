@@ -4,13 +4,15 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 ## Resume here
 
-**Current state:** Phase 1 (baseline, audit, documentation, regression repairs and handoff) is complete and awaits owner review. Phases 2–5 are not authorized. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Application code on the stabilization branch is identical to production; only tests, tooling and documentation changed. Nothing from this project is deployed or merged to `main`.
+**Current state:** Phase 2 (functional corrections) is complete and awaits owner review. Phases 3–5 are not authorized. Production stays at v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834). Nothing from this project is deployed or merged to `main`; the application version is still 0.13.5.
 
 **Canonical branch:** `stabilization/v0.14.0`. With owner authorization (2026-12-07) it was fast-forwarded to include the Phase 1 work done on `claude/phase-1-stabilization-approval-31ag4t`, which is now historical. Start all further stabilization work from the remote head of `stabilization/v0.14.0`. If an agent must work on a separate branch, create it from that head and return its commits by fast-forward only, with owner approval. Never force-push, never merge to `main`.
 
-**Phase 1 results:** browser suite repaired (A02) and rerun (V12–V13; remaining failures A20 and intermittent A24), test tooling gaps closed (A04–A06), UI inventory captured with a committed [visual baseline](docs/visual-baseline/README.md) (U05–U08), closing evidence recorded (V06–V14). Every review not finished in Phase 1 is an individually tracked, mandatory item in [deferred reviews](#deferred-reviews) (L01–L13) assigned to a phase.
+**Phase 1 results:** browser suite repaired (A02), test tooling gaps closed (A04–A06), UI inventory and [visual baseline](docs/visual-baseline/README.md) (U05–U08), evidence V01–V14.
 
-**Next action:** stop. Phase 2 needs owner authorization. Before or with it the owner should decide A18 (approval), A19, A22, A20 and A24 (verify first), and review the U-items.
+**Phase 2 results:** F01–F04 implemented (exam skips, content validity with sentences, audio classification by tested skill, exact thresholds and round-down display); A18 (planned count), A24 (Undo root cause), A20 (Unicode export names; environment origin) fixed; A19 retired and A22 amended by owner decision; L01–L03 done, raising A25–A27; test races R09–R11 fixed; closing evidence V15–V19. D01–D04 unchanged. Device confirmation of A20 export names stays with L12.
+
+**Next action:** stop. Phase 3 needs owner authorization. Owner decisions open: A25 (revealed exam answers, no current user path), A26 (reading reveal on meaning-only exercises), A16; A27 needs a supported-browser floor (Phase 4).
 
 ### Continuation procedure for a fresh session
 
@@ -184,8 +186,13 @@ Reviews required by S02, S03 and S08 that Phase 1 did not finish. Each is mandat
 | V12 | `4d0a081` tests, `npx playwright test --trace off --workers=3`, local-only build | 172 tests: 168 passed, 2 skipped (sync journeys need the sync build), 2 failed: A20 and A24 (intermittent); 3.0 min. Every earlier race repair held | Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, mocked audio |
 | V13 | `4d0a081` tests, full suite with the synthetic sync build (TESTING.md values) | 172 tests: 171 passed including both sync journeys, 1 failed: A20; 2.9 min. Local-only build restored afterwards | Mocked Supabase and Azure routes, browser emulation only |
 | V14 | closing revision `node scripts/inspect-browser.mjs` | 64 screenshots, 66 entries, 0 console errors, no horizontal overflow; committed as the [visual baseline](docs/visual-baseline/README.md). A starter-collection wait race in the script was fixed first | Same environment as V12 |
+| V15 | Phase 2 closing revision `npm run check` | OK: strict type check of `e2e/` and Prettier | Linux container, Node 22 |
+| V16 | Phase 2 closing revision `npm test` | 34 files: 33 passed, 1 skipped; 387 tests: 385 passed, 2 skipped (opt-in `KOTOBA_BENCHMARK` cases); the A18 `it.fails` is now a passing test | Vitest 4.1.12, fake-indexeddb |
+| V17 | Phase 2 closing revision `npm run build` | OK; 31 precache entries (2,486.6 KiB) | Local-only configuration |
+| V18 | Phase 2 closing revision full suite with the synthetic sync build (TESTING.md values), `--workers=3` | 174 tests: 174 passed, including both mocked two-device/account sync journeys; 3.0 min. Local-only build restored afterwards | Mocked Supabase and Azure routes, Chrome 158 with `LANG=C.UTF-8`, synthetic data |
+| V19 | Phase 2 closing revision full suite, local-only build, `--workers=3` | 174 tests: 172 passed, 2 skipped (sync journeys need the sync build, V18); 2.9 min. Earlier runs in this phase found three test races (R11), fixed and rerun; no product failure remained. A20 and A24 regressions pass. No historical PWA upgrade run: Phase 2 changed no startup, service worker, schema or sync code | Chrome 158, synthetic data |
 
-No physical devices, real keyboards/IMEs, hosted Supabase or Azure services were used in Phase 1.
+No physical devices, real keyboards/IMEs, hosted Supabase or Azure services were used in Phase 1 or Phase 2.
 
 ## Browser test repairs (A02)
 
@@ -203,6 +210,7 @@ Each baseline failure (V04) was reproduced and classified. Selector repairs pres
 | R08 | all specs | Specs were never type-checked (A05). | `npm run check` type-checks `e2e/`. |
 | R10 | packs-v090 | Phase 2: “folder navigation …” typed into folder search while the asynchronous Rename folder dialog still held focus; it failed at that step 3 of 12 times on the unchanged Phase 1 build, previously hidden because the A20 download assertion always failed later. | Wait for the dialog to close and the renamed folder to appear; 16/16 repeats passed. |
 | R09 | guided | Phase 2: “guided backup restore … preserve actual history” navigated right after clicking Archive, before the archive transaction committed; it failed 4 of 6 parallel repeats on the unchanged Phase 1 build and 2 of 4 with Phase 2 changes. | Poll the stored word until archived before navigating; 6/6 parallel repeats passed. |
+| R11 | experience, refinement, keyboard | Phase 2 closing runs: “readings default to introductions only…” navigated right after Finish session, before the finish committed, so Practice still held the active session; “mental …: keyboard reveal/rating…” pressed Space before the Mental recall card rendered; “reveal, undo, reading and Enter…” focused Continue before the closing dialog returned focus to its opener (deferred by the shared dialog, intended behavior). Each failed once in a full parallel run, one while the unit suite ran concurrently. | Poll until no active session; wait for the enabled Check answer button; wait for focus to return to Edit vocabulary. 8–32 repeated runs of each passed with 6 workers. |
 
 ## Phase order
 
