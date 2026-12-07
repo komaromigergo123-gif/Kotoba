@@ -46,20 +46,34 @@ describe('single-step transactional correction', () => {
   it.each(['reading', 'audio'] as const)(
     'disables the previous undo after next-question %s assistance without erasing evidence',
     async (kind) => {
-      const s = await startSession({ ...config, exercises: ['ja-en-type'] });
+      // F02: option audio for English → Japanese choice is assistance; reading reveal is too.
+      const exercise = kind === 'reading' ? 'ja-en-type' : 'en-ja-choice';
+      const s = await startSession({ ...config, exercises: [exercise] });
       const first = s.questions[0];
-      await submitAnswer(s.id, first.targets[0].id, first.expected[0], options);
+      const answerOf = (q: typeof first) =>
+        exercise === 'en-ja-choice' ? q.targets[0].id : q.expected[0];
+      await submitAnswer(s.id, first.targets[0].id, answerOf(first), options);
       await advance(s.id);
       const next = (await current(s)).questions[1];
       if (kind === 'reading') await revealReading(s.id, next.id, next.targets[0].id);
-      else await recordAudioAssistance(s.id, next.id, next.targets[0].id, 'word');
+      else await recordAudioAssistance(s.id, next.id, next.targets[0].id, 'option');
       expect(await undoAnswer('practice')).toBe(false);
       expect(await db.attempts.count()).toBe(1);
-      const answer = await submitAnswer(s.id, next.targets[0].id, next.expected[0], options);
+      const answer = await submitAnswer(s.id, next.targets[0].id, answerOf(next), options);
       expect(answer?.result).toBe('correct');
       expect(eligibleIndependent(answer!)).toBe(false);
     },
   );
+  it('keeps the previous undo after pronouncing a meaning recall prompt (F02)', async () => {
+    const s = await startSession({ ...config, exercises: ['ja-en-type'] });
+    const first = s.questions[0];
+    await submitAnswer(s.id, first.targets[0].id, first.expected[0], options);
+    await advance(s.id);
+    const next = (await current(s)).questions[1];
+    await recordAudioAssistance(s.id, next.id, next.targets[0].id, 'word');
+    expect(await undoAnswer('practice')).toBe(true);
+    expect(await db.attempts.count()).toBe(0);
+  });
   it('reverses typed failure, retry generation and adaptive next question; replacement is initial evidence', async () => {
     const s = await startSession({ ...config, count: 8, maxRetries: 1, exercises: ['ja-en-type'] });
     const q = s.questions[0];

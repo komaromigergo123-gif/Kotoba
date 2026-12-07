@@ -66,7 +66,7 @@ import {
   shuffle,
 } from './exercises';
 import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
-import { audioEligibility } from '../pronunciation/policy';
+import { audioEligibility, audioIsAssistance } from '../pronunciation/policy';
 import {
   checkpointAnswer,
   sealSession,
@@ -911,13 +911,16 @@ export async function submitAnswer(
               ? 'followup'
               : 'initial',
       readingAssisted,
+      // Sessions interrupted before F02 may hold keys for meaning exercises; classify them
+      // by the current rule like live playback.
       audioAssisted:
-        !!s.audioAssistedKeys?.includes(readingKey(q.id, targetId)) ||
-        (!protectedAnswers(s.config) &&
-          !!options.audioAssisted &&
-          (['word', 'sentence', 'option'] as const).some((kind) =>
-            audioEligibility(s, q, targetId, kind),
-          )),
+        audioIsAssistance(s, q, targetId) &&
+        (!!s.audioAssistedKeys?.includes(readingKey(q.id, targetId)) ||
+          (!protectedAnswers(s.config) &&
+            !!options.audioAssisted &&
+            (['word', 'sentence', 'option'] as const).some((kind) =>
+              audioEligibility(s, q, targetId, kind),
+            ))),
       contextualVariant:
         q.contextualVariant ??
         (['sentence-completion', 'sentence-choice'].includes(q.exercise)

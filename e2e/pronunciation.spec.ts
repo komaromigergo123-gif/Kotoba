@@ -182,7 +182,7 @@ async function attempts(page: Page) {
       }),
   );
 }
-test('speaker, replay, Alt+P and IME safety record assistance only on successful pre-answer start', async ({
+test('speaker, replay, Alt+P and IME safety keep meaning recall independent (F02)', async ({
   page,
 }) => {
   page.on('dialog', (dialog) => dialog.accept());
@@ -200,9 +200,11 @@ test('speaker, replay, Alt+P and IME safety record assistance only on successful
   expect((await audioState(page)).spoken).toHaveLength(2);
   await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
   await page.getByRole('button', { name: 'Check answer' }).click();
-  await expect(page.locator('.feedback')).toContainText('Correct with audio assistance');
+  // F02: hearing the visible Japanese prompt does not reveal the meaning being recalled.
+  await expect(page.locator('.feedback')).toContainText('Correct');
+  await expect(page.locator('.feedback')).not.toContainText('audio assistance');
   const saved = (await attempts(page))[0];
-  expect(saved.audioAssisted).toBe(true);
+  expect(saved.audioAssisted).toBe(false);
   expect(saved.result).toBe('correct');
   await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
   await page
@@ -213,7 +215,7 @@ test('speaker, replay, Alt+P and IME safety record assistance only on successful
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await expect.poll(async () => (await audioState(page)).cancellations).toBeGreaterThan(1);
 });
-test('matching speakers preserve card selection and record assistance only for the spoken word', async ({
+test('matching speakers preserve card selection without marking meaning matches assisted (F02)', async ({
   page,
 }) => {
   await mockSpeech(page);
@@ -259,7 +261,7 @@ test('matching speakers preserve card selection and record assistance only for t
     .click();
   await expect.poll(async () => (await attempts(page)).length).toBe(1);
   await expect(second).toHaveAttribute('aria-pressed', 'false');
-  expect((await attempts(page))[0].audioAssisted).toBe(true);
+  expect((await attempts(page))[0].audioAssisted).toBe(false);
 });
 
 test('incorrect feedback keeps word and sentence audio with their Japanese text on mobile', async ({

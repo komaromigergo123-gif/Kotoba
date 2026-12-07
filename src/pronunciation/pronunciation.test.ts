@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PronunciationService, chooseVoice, localJapaneseVoices } from './speech';
-import { audioEligibility, vocabularySpeech } from './policy';
+import { audioEligibility, audioIsAssistance, vocabularySpeech } from './policy';
+import { readingKey } from '../practice/readings';
 import { recordAudioAssistance } from './assistance';
 import { db } from '../db/database';
 import {
@@ -223,6 +224,36 @@ describe('central answer protection', () => {
       ).toBe(true);
     }
   });
+  it('classifies pre-answer playback by the tested skill for every exercise (F02)', () => {
+    const meaning = ['matching', 'ja-en-choice', 'ja-en-type', 'context-meaning'] as const;
+    const revealing = [
+      'en-ja-choice',
+      'en-ja-type',
+      'word-building',
+      'reading',
+      'sentence-completion',
+      'sentence-choice',
+    ] as const;
+    for (const exercise of [...meaning, ...revealing]) {
+      const s = session('ja-en-type');
+      s.questions[0].exercise = exercise;
+      expect(audioIsAssistance(s, s.questions[0], words[0].id)).toBe(
+        !(meaning as readonly string[]).includes(exercise),
+      );
+      s.resolved = [words[0].id];
+      expect(audioIsAssistance(s, s.questions[0], words[0].id)).toBe(false);
+    }
+    const legacy = session('mental', 'meaning');
+    legacy.questions[0].recallDirection = 'meaning';
+    expect(audioIsAssistance(legacy, legacy.questions[0], words[0].id)).toBe(false);
+    for (const direction of [undefined, 'reading', 'production'] as const) {
+      const s = session('mental', direction);
+      s.questions[0].recallDirection = direction;
+      expect(audioIsAssistance(s, s.questions[0], words[0].id)).toBe(true);
+    }
+    const intro = session('introduction');
+    expect(audioIsAssistance(intro, intro.questions[0], words[0].id)).toBe(false);
+  });
   it('blocks protected checks and all deferred exam playback, including after submission', () => {
     for (const mode of ['assessment', 'exam'] as const) {
       const s = session('ja-en-type');
@@ -247,10 +278,12 @@ describe('audio evidence and backups', () => {
     await db.settings.put(defaultSettings);
   });
   it('persists assistance before an answer without changing correctness and excludes independent credit', async () => {
-    const s = await startSession({ ...config, exercises: ['ja-en-type'] }),
+    // English → Japanese option audio speaks candidate answers, so it is assistance (F02).
+    const s = await startSession({ ...config, exercises: ['en-ja-choice'] }),
       q = s.questions[0];
-    await recordAudioAssistance(s.id, q.id, q.targets[0].id, 'word');
-    const a = (await submitAnswer(s.id, q.targets[0].id, q.expected[0], {
+    await recordAudioAssistance(s.id, q.id, q.targets[0].id, 'option');
+    expect((await db.sessions.get(s.id))?.audioAssistedKeys).toHaveLength(1);
+    const a = (await submitAnswer(s.id, q.targets[0].id, q.targets[0].id, {
       hint: false,
       durationMs: 1,
     }))!;
@@ -258,8 +291,32 @@ describe('audio evidence and backups', () => {
     expect(a.audioAssisted).toBe(true);
     expect(eligibleIndependent(a)).toBe(false);
     expect(skillDifficulty(a, 'recognition')).toBe(true);
-    expect(skillDifficulty(a, 'meaning')).toBe(false);
     expect(summarize([a]).assistedRate).toBe(1);
+  });
+  it('keeps independent meaning recall when the visible Japanese prompt is pronounced (F02)', async () => {
+    const s = await startSession({ ...config, exercises: ['ja-en-type'] }),
+      q = s.questions[0];
+    await recordAudioAssistance(s.id, q.id, q.targets[0].id, 'word');
+    expect((await db.sessions.get(s.id))?.audioAssistedKeys).toBeUndefined();
+    const a = (await submitAnswer(s.id, q.targets[0].id, q.expected[0], {
+      hint: false,
+      durationMs: 1,
+      audioAssisted: true,
+    }))!;
+    expect(a.result).toBe('correct');
+    expect(a.audioAssisted).toBe(false);
+    expect(eligibleIndependent(a)).toBe(true);
+  });
+  it('classifies an interrupted pre-F02 meaning recall key by the current rule', async () => {
+    const s = await startSession({ ...config, exercises: ['ja-en-type'] }),
+      q = s.questions[0];
+    await db.sessions.update(s.id, { audioAssistedKeys: [readingKey(q.id, q.targets[0].id)] });
+    const a = (await submitAnswer(s.id, q.targets[0].id, q.expected[0], {
+      hint: false,
+      durationMs: 1,
+    }))!;
+    expect(a.audioAssisted).toBe(false);
+    expect(eligibleIndependent(a)).toBe(true);
   });
   it('never penalizes post-answer playback or allows stale/protected assistance writes', async () => {
     const s = await startSession({ ...config, exercises: ['reading'] }),
@@ -275,9 +332,9 @@ describe('audio evidence and backups', () => {
     expect((await db.sessions.get(s.id))?.audioAssistedKeys).toBeUndefined();
   });
   it('saves a successful in-memory start with the answer even if its intermediate persistence failed', async () => {
-    const s = await startSession({ ...config, exercises: ['ja-en-type'] }),
+    const s = await startSession({ ...config, exercises: ['en-ja-choice'] }),
       q = s.questions[0];
-    const a = (await submitAnswer(s.id, q.targets[0].id, q.expected[0], {
+    const a = (await submitAnswer(s.id, q.targets[0].id, q.targets[0].id, {
       hint: false,
       durationMs: 1,
       audioAssisted: true,
@@ -302,8 +359,9 @@ describe('audio evidence and backups', () => {
     expect(selfAssessmentEvidence([old]).unknownAssistance.total).toBe(1);
   });
   it('round trips optional preferences, interrupted assistance and historical data in full backups', async () => {
-    const s = await startSession({ ...config, exercises: ['ja-en-type'] });
-    await recordAudioAssistance(s.id, s.questions[0].id, s.questions[0].targets[0].id, 'word');
+    const s = await startSession({ ...config, exercises: ['en-ja-choice'] });
+    await recordAudioAssistance(s.id, s.questions[0].id, s.questions[0].targets[0].id, 'option');
+    expect((await db.sessions.get(s.id))?.audioAssistedKeys).toHaveLength(1);
     await db.settings.update('user', {
       pronunciation: { ...defaultPronunciation, voiceURI: 'saved', rate: 0.8, autoWord: true },
     });
