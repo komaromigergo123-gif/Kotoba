@@ -294,7 +294,7 @@ describe('content and preferences', () => {
   it('retains shortcuts in backups and detects simultaneous conflicts without rejecting primary context reuse', async () => {
     expect(shortcutConflicts(defaultShortcuts)).toEqual([]);
     expect(shortcutConflicts({ ...defaultShortcuts, known: ['Digit2'] })).toContain(
-      'Partially knew / Already knew / Knew it',
+      'Partially familiar / Partially knew / Already familiar / Knew it',
     );
     expect(shortcutConflicts({ ...defaultShortcuts, repeat: ['Ctrl+KeyZ'] })).toContain(
       'New session / Undo last answer',

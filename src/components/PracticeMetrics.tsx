@@ -1,6 +1,7 @@
 import { ActionDialog } from './ui';
 import { percent, summarize } from '../analytics/metrics';
 import type { Attempt } from '../domain/models';
+import { mentalRatingLabels } from '../domain/labels';
 
 export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
   const m = summarize(attempts);
@@ -8,8 +9,8 @@ export function ObjectiveBreakdown({ attempts }: { attempts: Attempt[] }) {
     <ActionDialog title="Answer details">
       {!!m.self.total && (
         <p>
-          Mental recall: {m.self.known} Knew it · {m.self.partial} Partially knew · {m.self.unknown}{' '}
-          Did not know
+          Mental recall: {m.self.known} {mentalRatingLabels.knew} · {m.self.partial}{' '}
+          {mentalRatingLabels.partial} · {m.self.unknown} {mentalRatingLabels['did-not-know']}
         </p>
       )}
       <p>

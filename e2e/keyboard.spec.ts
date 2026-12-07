@@ -469,7 +469,7 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   await page.screenshot({ path: info.outputPath('introduction.png') });
   await reveal.tap();
   expect((await question.boundingBox())!.y).toBeCloseTo(before.y, 0);
-  await expectAction(page.getByRole('button', { name: 'New to me' }));
+  await expectAction(page.getByRole('button', { name: 'Unfamiliar' }));
   await page.screenshot({ path: info.outputPath('introduction-feedback.png'), fullPage: true });
 });
 

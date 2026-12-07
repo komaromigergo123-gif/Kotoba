@@ -4,6 +4,12 @@ import type { Example, RecallDirection, Word } from '../domain/models';
 import type { ReactNode } from 'react';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { vocabularySpeech } from '../pronunciation/policy';
+import {
+  familiarities,
+  familiarityLabels,
+  mentalRatings,
+  mentalRatingLabels,
+} from '../domain/labels';
 
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
@@ -70,8 +76,8 @@ export function RecallCard({
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
           <div className="inline recall-ratings">
             {(discovery
-              ? ['New to me', 'Partially knew', 'Already knew']
-              : ['Did not know', 'Partially knew', 'Knew it']
+              ? familiarities.map((value) => familiarityLabels[value])
+              : mentalRatings.map((value) => mentalRatingLabels[value])
             ).map((label, i) => {
               const startsPractice = finalIntroduction && i === 0;
               return (

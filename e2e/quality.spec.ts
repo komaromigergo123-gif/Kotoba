@@ -242,11 +242,17 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await page.reload();
 
   await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
-  await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit Partially knew', exact: true }).press('3');
+  await page
+    .getByRole('button', { name: 'Edit Partially familiar / Partially knew', exact: true })
+    .click();
+  await page
+    .getByRole('button', { name: 'Edit Partially familiar / Partially knew', exact: true })
+    .press('3');
   await expect(page.getByRole('alert')).toContainText('Conflicting actions');
   expect((await rows<Settings>(page, 'settings'))[0].shortcuts?.partial).toBeUndefined();
-  await expect(page.getByRole('button', { name: 'Remove 2 from Partially knew' })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Remove 2 from Partially familiar / Partially knew' }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Reset all to defaults', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+Q');
@@ -420,9 +426,9 @@ test('guided final discovery undo returns to the same group without familiarity 
     page.getByRole('button', { name: 'Continue', exact: true }).locator('kbd'),
   ).toHaveText('Enter / Space');
   await page.keyboard.press('Space');
-  // The final introduction's "New to me" rating is presented as "Start practice".
+  // The final introduction's "Unfamiliar" rating is presented as "Start practice".
   const start = page.getByRole('button', { name: 'Start practice', exact: true });
-  await expect(start).toHaveAccessibleDescription('New to me');
+  await expect(start).toHaveAccessibleDescription('Unfamiliar');
   await expect(start).toBeEnabled();
   await page.keyboard.press('1');
   await expect(page.locator('.practice-active')).toBeVisible();

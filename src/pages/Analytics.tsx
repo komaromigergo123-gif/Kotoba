@@ -20,6 +20,7 @@ import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
 import { exerciseIds } from '../domain/models';
+import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
   const { words, packs, attempts, metrics, sessions, settings, run } = useApp();
@@ -154,15 +155,15 @@ export function StatisticsPage() {
             <h3>Mental recall ratings</h3>
             <dl>
               <div>
-                <dt>Knew it</dt>
+                <dt>{mentalRatingLabels.knew}</dt>
                 <dd>{evidence.total.self.known}</dd>
               </div>
               <div>
-                <dt>Partly knew it</dt>
+                <dt>{mentalRatingLabels.partial}</dt>
                 <dd>{evidence.total.self.partial}</dd>
               </div>
               <div>
-                <dt>Did not know</dt>
+                <dt>{mentalRatingLabels['did-not-know']}</dt>
                 <dd>{evidence.total.self.unknown}</dd>
               </div>
             </dl>

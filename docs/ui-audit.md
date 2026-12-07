@@ -67,6 +67,14 @@ Measured per screen: horizontal overflow, font sizes in use, text under 12 px, t
 - **Results:** session, guided group and exam results already share `ResultHeading`/`ResultMetric` or the exam metrics list; their Return labels now follow page names (U15).
 - **Verification:** exercise inventory screens recaptured (no small text, targets, overlaps or broken words beyond the accepted kana toggle and matching speaker); `keyboard`, `quality`, `experience`, `refinement`, `progression` and `learning` specs pass (88).
 
+## Stage 5: terminology, Statistics and management
+
+- **Label source (U01, U02, D05):** `src/domain/labels.ts` holds the familiarity labels (Unfamiliar / Partially familiar / Already familiar) and Mental recall ratings (Did not know / Partially knew / Knew it) in shortcut order. Introductions, the final-introduction Start practice description, Quick familiarization, Vocabulary details, Statistics, answer details, outcome labels and shortcut descriptions ("Unfamiliar / Did not know", …) read from it. Stored values are unchanged. The Practice setup word filters Familiar and Unfamiliar select words, including unmarked ones, and keep their names. `labels.test.ts` fails if a retired or restated label appears elsewhere in `src`.
+- **Vocabulary details (U01):** "Familiarity: <label>" uses the shared map; the three options show their pressed state (`aria-pressed`) and Clear familiarity follows them.
+- **Statistics rows (A23):** `.review-row` content columns wrap long unbroken text whatever their element (the Statistics rows use `div`, Vocabulary attempt rows `span`); the difficulty action keeps its size. The `test.fail` is a passing test and the Android release test no longer excludes these rows.
+- **Vocabulary table (U16):** at 641–999 px the table was wider than its panel (610 px of content in 517 px at 641 px), clipping Permanently delete. Headers and row actions may wrap (actions form a 2×2 group when space is short) and meaning tags break only between words. From 1000 px the fixed desktop columns are unchanged; phones keep their card layout. Verified at 641, 700, 760, 850, 900, 999, 1000 and 1100 px.
+- **Verification:** `labels.test.ts`, updated unit and browser assertions of the old labels, U01 and U16 regressions in `ui-consistency.spec.ts` (U16 fails without the fix).
+
 ## L04 — CSS and shared components (source review)
 
 `src/styles.css` at the start of Phase 3: 4,933 lines, 1,031 rules, a chronological stack of patches (base, then era blocks "comfortable at browser zoom", "v0.6.0", "v0.7.2 desktop", settings, "application surfaces", exam results, shared active-learning layout) in which later blocks override earlier ones. Tailwind v4 is imported but no component uses a utility class; all styling is global classes. Theme: dark tokens on `:root`, light on `:root[data-theme='light']` (14 color tokens and a shadow); no type, radius, spacing or z-index tokens.

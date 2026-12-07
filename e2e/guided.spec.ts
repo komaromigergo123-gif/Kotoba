@@ -100,7 +100,7 @@ async function discover(page: Page) {
       if (count % 2 === 0) await page.keyboard.press('Enter');
       else await start.click();
     } else {
-      await page.getByRole('button', { name: /New to me/ }).waitFor();
+      await page.getByRole('button', { name: /Unfamiliar/ }).waitFor();
       await page.keyboard.press(count % 3 === 0 ? '2' : '1');
     }
     await expect.poll(async () => !!(await journey(page)).groups.at(-1)!.introduced[id]).toBe(true);
@@ -199,7 +199,7 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('I drink water.', { exact: true })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /New to me/ }).click();
+  await page.getByRole('button', { name: /Unfamiliar/ }).click();
   const steps = page.getByRole('list', { name: 'Group learning steps' });
   await expect(steps.locator('[aria-current=step]')).toHaveText('Introduction');
   expect(await discover(page)).toBe(7);
@@ -363,9 +363,9 @@ test('browser restart retains introduction and saved corrective feedback in an i
     await mockAudio(context);
     page = await context.newPage();
     await page.goto('/packs/guided-pack/learn');
-    await page.getByRole('button', { name: /New to me/ }).waitFor();
+    await page.getByRole('button', { name: /Unfamiliar/ }).waitFor();
     expect(await journey(page)).toEqual(saved);
-    await page.getByRole('button', { name: /New to me/ }).click();
+    await page.getByRole('button', { name: /Unfamiliar/ }).click();
     await discover(page);
     await expect.poll(async () => (await active(page))?.guided?.phase).toBe('practice');
     let s = (await active(page))!,
@@ -616,7 +616,7 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await card.getByRole('button', { name: 'Resume introduction', exact: true }).click();
   for (let i = 0; i < 3; i++) {
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.getByRole('button', { name: /New to me/ }).click();
+    await page.getByRole('button', { name: /Unfamiliar/ }).click();
   }
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);

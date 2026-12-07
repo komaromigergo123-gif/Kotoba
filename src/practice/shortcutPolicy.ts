@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { familiarityLabels, mentalRatingLabels } from '../domain/labels';
 
 const numbered = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, i) => `${prefix}${i + 1}`);
@@ -55,9 +56,9 @@ export const actionLabel = (action: string) =>
     submit: 'Submit answer',
     removeTile: 'Remove last character',
     next: 'Continue',
-    unknown: 'New to me / Did not know',
-    partial: 'Partially knew',
-    known: 'Already knew / Knew it',
+    unknown: `${familiarityLabels.unfamiliar} / ${mentalRatingLabels['did-not-know']}`,
+    partial: `${familiarityLabels.partial} / ${mentalRatingLabels.partial}`,
+    known: `${familiarityLabels.familiar} / ${mentalRatingLabels.knew}`,
     study: 'Study introduction',
     alreadyKnown: 'Introduction already known',
     reading: 'Show reading',

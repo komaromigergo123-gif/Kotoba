@@ -2,6 +2,7 @@ import { independent, dimensions, type Attempt, type Skill } from '../domain/mod
 import { eligibleIndependent, manuallyAccepted } from '../domain/models';
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
+import { mentalRatingLabels } from '../domain/labels';
 type DifficultyState = Pick<ReturnType<typeof wordMetrics>, 'weak' | 'recoveryStartedAt'>;
 
 export const manualDifficulty = (
@@ -106,11 +107,7 @@ export function percent(n: number | null) {
   return n === null ? 'Not assessed' : `${Math.floor(n * 100 + 1e-7)}%`;
 }
 export const objectiveEvidence = (attempts: Attempt[]) => attempts.filter(eligibleIndependent);
-export const assessmentLabels = {
-  knew: 'Knew it',
-  partial: 'Partially knew it',
-  'did-not-know': 'Did not know it',
-};
+export const assessmentLabels = mentalRatingLabels;
 export function outcomeLabel(a: Attempt) {
   return a.assessment
     ? assessmentLabels[a.assessment]

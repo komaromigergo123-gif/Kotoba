@@ -27,6 +27,7 @@ import { WordProgress } from '../progression/WordProgress';
 import { packPreparation } from '../progression/policy';
 import { ProgressLine } from '../components/LearningSummary';
 import { NextGroupUnlock } from './NextGroupUnlock';
+import { familiarities } from '../domain/labels';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import {
   finishGroup,
@@ -130,14 +131,7 @@ export function GuidedLearningPage() {
   }, [packId, pack?.id, loaded, memberState, groupState, phaseState]);
   const rate = (i: 0 | 1 | 2) => {
     if (group && discovery)
-      void work(() =>
-        rateIntroduction(
-          packId,
-          group.id,
-          discovery.id,
-          (['unfamiliar', 'partial', 'familiar'] as const)[i],
-        ),
-      );
+      void work(() => rateIntroduction(packId, group.id, discovery.id, familiarities[i]));
   };
   const reveal = () => {
     if (group && discovery) void work(() => revealIntroduction(packId, group.id, discovery.id));

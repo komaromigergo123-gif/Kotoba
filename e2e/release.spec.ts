@@ -221,37 +221,41 @@ for (const width of [360, 390, 412, 430])
     ).toHaveCount(1);
     if (width === 390)
       await page.screenshot({ path: 'artifacts/v060-statistics-390.png', fullPage: true });
-    // A23 (long unbroken meanings in difficult-word rows) is pinned separately below.
-    await noOverflow(page, '.difficult-statistics .review-row');
+    await noOverflow(page);
     expect(errors).toEqual([]);
   });
-test.fail(
-  'A23: Statistics difficult-word rows wrap long unbroken meanings at 360px',
-  async ({ page }) => {
-    await page.setViewportSize({ width: 360, height: 844 });
-    await seed(page, undefined, true);
-    await page.evaluate(
-      (id) =>
-        new Promise<void>((resolve) => {
-          const open = indexedDB.open('kotoba');
-          open.onsuccess = () => {
-            const tx = open.result.transaction('words', 'readwrite');
-            const store = tx.objectStore('words');
-            store.get(id).onsuccess = (e) =>
-              store.put({ ...(e.target as IDBRequest).result, manuallyDifficult: true });
-            tx.oncomplete = () => {
-              open.result.close();
-              resolve();
-            };
+test('A23: Statistics difficult-word rows wrap long unbroken meanings at 360px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  await seed(page, undefined, true);
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('words', 'readwrite');
+          const store = tx.objectStore('words');
+          store.get(id).onsuccess = (e) =>
+            store.put({ ...(e.target as IDBRequest).result, manuallyDifficult: true });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
           };
-        }),
-      refinementFixture().words[0].id,
-    );
-    await page.goto('/statistics');
-    await expect(page.locator('.difficult-statistics .review-row').first()).toBeVisible();
-    await noOverflow(page);
-  },
-);
+        };
+      }),
+    refinementFixture().words[0].id,
+  );
+  await page.goto('/statistics');
+  const row = page.locator('.difficult-statistics .review-row').first();
+  await expect(row).toBeVisible();
+  await noOverflow(page);
+  // The difficulty action stays whole and inside the row.
+  const rowBox = (await row.boundingBox())!;
+  const action = (await row.getByRole('button').boundingBox())!;
+  expect(action.x + action.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
+  expect(action.width).toBeGreaterThanOrEqual(44);
+});
 test('typed, choice and matching exercises remain usable at Android width', async ({ browser }) => {
   for (const exercise of ['ja-en-type', 'ja-en-choice', 'matching'] as const) {
     const context = await browser.newContext({

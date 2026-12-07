@@ -3,6 +3,7 @@ import { useShortcuts } from './shortcuts';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
+import { familiarities, familiarityLabels } from '../domain/labels';
 import { useRef, useState } from 'react';
 import { Button, Dialog } from '../components/ui';
 import { setFamiliarity } from '../db/database';
@@ -66,9 +67,9 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
             <>
               <VocabularyFeedback word={word} />
               <div className="inline">
-                {(['unfamiliar', 'partial', 'familiar'] as const).map((value, i) => (
+                {familiarities.map((value, i) => (
                   <Button key={value} onClick={() => mark(value)}>
-                    {['Unfamiliar', 'Partially familiar', 'Already familiar'][i]}{' '}
+                    {familiarityLabels[value]}{' '}
                     <ShortcutKey action={['unknown', 'partial', 'known'][i]} />
                   </Button>
                 ))}

@@ -126,6 +126,58 @@ test('U03: Vocabulary details keeps the speaker beside, not inside, the heading'
   expect(Math.abs(s.y + s.height / 2 - (h.y + h.height / 2))).toBeLessThan(h.height / 2);
 });
 
+test('U01: Vocabulary details shows and selects familiarity with the shared labels', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').first().click();
+  const details = page.getByRole('dialog', { name: 'Vocabulary details' });
+  await expect(details.getByText('Familiarity: Not marked')).toBeVisible();
+  const options = details.locator('button[aria-pressed]', { hasText: /familiar/i });
+  await expect(options).toHaveText(['Unfamiliar', 'Partially familiar', 'Already familiar']);
+  for (const option of await options.all())
+    await expect(option).toHaveAttribute('aria-pressed', 'false');
+  await details.getByRole('button', { name: 'Partially familiar' }).click();
+  await expect(details.getByText('Familiarity: Partially familiar')).toBeVisible();
+  await expect(details.getByRole('button', { name: 'Partially familiar' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await details.getByRole('button', { name: 'Clear familiarity' }).click();
+  await expect(details.getByText('Familiarity: Not marked')).toBeVisible();
+});
+
+test('U16: every Vocabulary row action stays visible at tablet widths', async ({ page }) => {
+  await addStarter(page);
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').first().waitFor();
+  for (const width of [641, 700, 850, 999, 1000]) {
+    await page.setViewportSize({ width, height: 900 });
+    const table = page.locator('.vocabulary-table');
+    expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    const bounds = (await table.boundingBox())!;
+    const actions = page
+      .locator('.vocabulary-table tbody tr')
+      .first()
+      .locator('.row-actions button');
+    await expect(actions).toHaveCount(4);
+    for (const box of await actions.evaluateAll((buttons) =>
+      buttons.map((b) => b.getBoundingClientRect().toJSON() as DOMRect),
+    ))
+      expect(box.right, `${width}px`).toBeLessThanOrEqual(bounds.x + bounds.width);
+    // Meaning tags wrap between words, never inside one.
+    for (const chip of await page.locator('.vocabulary-table .tag-chip').all())
+      expect(
+        await chip.evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size;
+        }),
+      ).toBe(1);
+  }
+});
+
 test.describe('touch layouts', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 

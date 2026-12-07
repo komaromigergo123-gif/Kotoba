@@ -361,9 +361,9 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         ),
       )
       .toBe(2);
-    // A one-word pack's final introduction presents "New to me" as "Start practice".
+    // A one-word pack's final introduction presents "Unfamiliar" as "Start practice".
     const start = pc.getByRole('button', { name: 'Start practice', exact: true });
-    await expect(start).toHaveAccessibleDescription('New to me');
+    await expect(start).toHaveAccessibleDescription('Unfamiliar');
     await start.click();
     await pc.getByRole('button', { name: 'Session options', exact: true }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();

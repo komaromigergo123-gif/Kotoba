@@ -727,7 +727,8 @@ fieldset {
 .review-row:last-child {
   border-bottom: 0;
 }
-.review-row > span {
+/* Content columns wrap long unbroken text whatever their element (A23); actions keep their size. */
+.review-row > :is(span, div) {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1994,9 +1995,6 @@ progress::-moz-progress-bar {
   .main[data-page='vocabulary'] table {
     table-layout: fixed;
   }
-  .main[data-page='vocabulary'] th {
-    white-space: normal;
-  }
   .main[data-page='vocabulary'] th:first-child {
     width: 48px;
   }
@@ -3198,8 +3196,16 @@ progress::-moz-progress-bar {
 .vocabulary-table table {
   font-size: var(--text-base);
 }
+/* Headers and row actions may wrap so every action fits at tablet widths (U16). */
 .vocabulary-table th {
   font-size: var(--text-xs);
+  white-space: normal;
+}
+.vocabulary-table .row-actions {
+  flex-wrap: wrap;
+}
+.vocabulary-table .tag-chip {
+  overflow-wrap: break-word;
 }
 .vocabulary-table :is(td, th) {
   padding-inline: clamp(7px, 1vw, 17px);
@@ -3415,7 +3421,6 @@ progress::-moz-progress-bar {
   }
   .vocabulary-table .row-actions {
     gap: 0;
-    flex-wrap: wrap;
     justify-content: flex-end;
   }
   .vocabulary-table .row-actions button {

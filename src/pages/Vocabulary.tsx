@@ -23,6 +23,7 @@ import { IconButton, Button, Dialog, Empty } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { meaningsOf } from '../domain/meanings';
 import { now, type Word } from '../domain/models';
+import { familiarities, familiarityLabels } from '../domain/labels';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { PackImportDialog } from '../transfer/PackImportDialog';
@@ -54,6 +55,7 @@ export function VocabularyPage() {
   const [archived, setArchived] = useState(false);
   const [form, setForm] = useState<Word | 'new' | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
+  const detailFamiliarity = detail && words.find((w) => w.id === detail.id)?.familiarity;
   const [selected, setSelected] = useState<string[]>([]);
   const selectedLabel = `${selected.length} selected ${selected.length === 1 ? 'word' : 'words'}`;
   const [bulkPack, setBulkPack] = useState('');
@@ -568,17 +570,26 @@ export function VocabularyPage() {
             {detail.source && <p className="muted">Source · {detail.source}</p>}
             <DifficultyButton wordId={detail.id} />
             <WordExamples wordId={detail.id} />
-            <p>Familiarity: {words.find((w) => w.id === detail.id)?.familiarity ?? 'Not marked'}</p>
+            <p>
+              Familiarity: {detailFamiliarity ? familiarityLabels[detailFamiliarity] : 'Not marked'}
+            </p>
             <div className="inline">
-              {(['familiar', 'partial', 'unfamiliar', undefined] as const).map((value) => (
+              {familiarities.map((value) => (
                 <Button
-                  key={value ?? 'clear'}
+                  key={value}
                   variant="ghost"
+                  aria-pressed={detailFamiliarity === value}
                   onClick={() => run(() => setFamiliarity([detail.id], value))}
                 >
-                  {value ?? 'Clear familiarity'}
+                  {familiarityLabels[value]}
                 </Button>
               ))}
+              <Button
+                variant="ghost"
+                onClick={() => run(() => setFamiliarity([detail.id], undefined))}
+              >
+                Clear familiarity
+              </Button>
             </div>
             <h3>Recent attempts</h3>
             {(attemptsByWord.get(detail.id) ?? [])
