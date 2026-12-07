@@ -309,10 +309,10 @@ export function GuidedLearningPage() {
                 total={current.length}
               />
               <section className="question-area discovery-question" key={discovery.id}>
-                <h2 className="question-prompt" lang="ja">
-                  {discovery.japanese}
+                <div className="question-prompt ja-with-audio" lang="ja">
+                  <h2>{discovery.japanese}</h2>
                   {discoveryAudio(vocabularySpeech(discovery), 'word')}
-                </h2>
+                </div>
                 <RecallCard
                   discovery
                   finalIntroduction={finalIntroduction}

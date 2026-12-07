@@ -364,18 +364,20 @@ export function VocabularyPage() {
                   return (
                     <tr key={w.id}>
                       <td className="vocab-select">
-                        <input
-                          type="checkbox"
-                          aria-label={`Select ${w.japanese}`}
-                          checked={selected.includes(w.id)}
-                          onChange={(e) =>
-                            setSelected(
-                              e.target.checked
-                                ? [...selected, w.id]
-                                : selected.filter((id) => id !== w.id),
-                            )
-                          }
-                        />
+                        <label>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select ${w.japanese}`}
+                            checked={selected.includes(w.id)}
+                            onChange={(e) =>
+                              setSelected(
+                                e.target.checked
+                                  ? [...selected, w.id]
+                                  : selected.filter((id) => id !== w.id),
+                              )
+                            }
+                          />
+                        </label>
                       </td>
                       <td className="vocab-japanese">
                         <button className="word-link" onClick={() => setDetail(w)} lang="ja">
@@ -501,13 +503,13 @@ export function VocabularyPage() {
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="Vocabulary details">
         {detail && (
           <div className="word-detail">
-            <h2 lang="ja">
-              {detail.japanese}
+            <div className="word-title ja-with-audio" lang="ja">
+              <h2>{detail.japanese}</h2>
               <PronunciationButton
                 text={vocabularySpeech(detail)}
                 source={{ text: detail.japanese, reading: detail.reading }}
               />
-            </h2>
+            </div>
             <p>
               {detail.reading}
               {detail.readings.map((reading) => (

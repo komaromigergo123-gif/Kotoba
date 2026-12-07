@@ -186,7 +186,7 @@ hr {
 .brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   color: var(--text);
   font-size: 23px;
   font-weight: 600;
@@ -208,7 +208,7 @@ hr {
   font-size: var(--text-xs);
   display: block;
   color: var(--muted);
-  letter-spacing: 0.1px;
+  letter-spacing: -0.1px;
   font-weight: 400;
   line-height: 1.35;
 }
@@ -581,6 +581,9 @@ tbody tr:hover {
   z-index: 50;
   animation: fade-in 0.15s ease;
 }
+.dialog-content:focus {
+  outline: none;
+}
 .dialog-content {
   position: fixed;
   left: calc((100vw + env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) / 2);
@@ -685,7 +688,7 @@ fieldset {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.word-detail > h2 {
+.word-detail > .word-title {
   font-size: 45px;
 }
 .word-detail > p {
@@ -799,6 +802,14 @@ mark {
   min-height: 110px;
   overflow-wrap: anywhere;
   line-height: 1.6;
+}
+/* The Japanese heading and its speaker sit side by side; the speaker stays outside the heading
+   so the heading's accessible name is only the Japanese (U03). */
+.ja-with-audio > h2 {
+  display: inline;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
 }
 .question-prompt rt {
   font-size: 24px;
@@ -1483,7 +1494,7 @@ td small {
   color: var(--text);
 }
 .recall-answer .learning-meaning,
-.word-detail > h2 {
+.word-detail > .word-title {
   font-size: clamp(24px, 3vw, 32px);
   color: var(--text);
   font-weight: 600;
@@ -1720,13 +1731,6 @@ details > summary {
   select,
   textarea {
     font-size: var(--text-lg);
-  }
-  .btn,
-  .pronunciation-button,
-  .icon-button {
-    min-height: 44px;
-    min-width: 44px;
-    touch-action: manipulation;
   }
   .main {
     margin-left: 0;
@@ -2093,16 +2097,21 @@ progress::-moz-progress-bar {
   gap: 20px;
   align-items: start;
 }
+/* Phones and tablets: category buttons size to their labels and wrap as whole buttons, so a
+   label never breaks inside a word (U07). Desktop uses the sticky single-column rail. */
 .settings-nav {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .settings-nav .btn {
+  flex: 1 1 auto;
   min-height: 48px;
-  padding: 8px 4px;
+  padding: 8px 12px;
   font-size: var(--text-sm);
   border: 1px solid var(--border);
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .settings-nav .btn[aria-pressed='true'] {
   color: var(--accent);
@@ -2164,6 +2173,7 @@ progress::-moz-progress-bar {
     gap: 28px;
   }
   .settings-nav {
+    display: grid;
     position: sticky;
     top: 28px;
     grid-template-columns: 1fr;
@@ -2471,7 +2481,6 @@ progress::-moz-progress-bar {
 }
 .pack-menu .btn {
   justify-content: flex-start;
-  min-height: 40px;
   text-align: start;
 }
 .pack-menu .pack-danger {
@@ -2497,11 +2506,9 @@ progress::-moz-progress-bar {
   }
 }
 @media (pointer: coarse) {
-  .folder-card .row-actions button,
-  .pack-more,
-  .pack-menu .btn {
-    min-width: 44px;
-    min-height: 44px;
+  .pack-more {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
   }
 }
 
@@ -3253,8 +3260,8 @@ progress::-moz-progress-bar {
 }
 .dialog-header .icon-button {
   flex: none;
-  min-height: 40px;
-  min-width: 40px;
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
 }
 .dialog-content :is(.field > label, .check-line) {
   font-size: var(--text-md);
@@ -3264,9 +3271,6 @@ progress::-moz-progress-bar {
 }
 .dialog-content :is(input:not([type='checkbox']), textarea, select) {
   font-size: var(--text-lg);
-}
-.dialog-content .btn {
-  min-height: 42px;
 }
 @media (min-width: 1000px) {
   .main[data-page='home'] {
@@ -3372,6 +3376,13 @@ progress::-moz-progress-bar {
     width: 19px;
     height: 19px;
   }
+  .vocabulary-table .vocab-select label {
+    display: grid;
+    place-items: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    margin: -12px;
+  }
   .vocabulary-table .vocab-japanese {
     grid-area: japanese;
     min-width: 0;
@@ -3394,8 +3405,6 @@ progress::-moz-progress-bar {
     justify-content: flex-end;
   }
   .vocabulary-table .row-actions button {
-    min-width: 41px;
-    min-height: 42px;
     align-items: center;
     justify-content: center;
   }
@@ -3431,11 +3440,11 @@ progress::-moz-progress-bar {
     gap: 10px;
   }
   .tag-chip button {
-    min-width: 38px;
-    min-height: 40px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
   }
   .dialog-content .tag-options li {
-    min-height: 42px;
+    min-height: var(--touch-min);
   }
   .dialog-header {
     margin-bottom: 14px;
@@ -3834,8 +3843,8 @@ progress::-moz-progress-bar {
   padding-inline-end: 4.75rem;
 }
 .practice-active .kana-toggle {
-  min-width: 44px;
-  min-height: 40px;
+  min-width: var(--touch-min);
+  min-height: var(--touch-min);
 }
 .practice-active .answer-form > .btn,
 .practice-active .recall-answer > .btn,
@@ -3874,17 +3883,24 @@ progress::-moz-progress-bar {
 .practice-active .recall-ratings {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
   gap: 6px;
   margin-top: 8px;
 }
+/* Rating buttons share one height; a label never breaks inside a word, shortcut badges wrap
+   below it when the button is narrow (U08). */
 .practice-active .recall-ratings > .btn {
   min-height: 52px;
   width: 100%;
   padding: 6px;
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: 4px;
 }
 .start-practice-label {
   display: grid;
   gap: 2px;
+  white-space: nowrap;
 }
 .start-practice-label small {
   color: inherit;
@@ -3991,5 +4007,38 @@ progress::-moz-progress-bar {
   }
   .practice-active input {
     scroll-margin-block: 54px 60px;
+  }
+}
+/* Touch layouts: every control offers at least --touch-min of usable area. Inline links and
+   checkbox rows extend their hit area without moving neighbouring content. */
+@media (max-width: 600px), (pointer: coarse) {
+  .btn,
+  .pronunciation-button,
+  .icon-button,
+  .row-actions button,
+  .word-link {
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    touch-action: manipulation;
+  }
+  .checks label,
+  .check-line,
+  .settings-content .check-line {
+    min-height: var(--touch-min);
+  }
+  input:not([type='checkbox'], [type='radio']),
+  select {
+    min-height: var(--touch-min);
+  }
+  .folder-breadcrumb a,
+  .inline-action {
+    padding-block: 11px;
+    margin-block: -11px;
+  }
+  .folder-breadcrumb a {
+    min-width: var(--touch-min);
+  }
+  .inline-action {
+    display: inline-block;
   }
 }

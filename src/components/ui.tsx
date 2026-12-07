@@ -36,15 +36,24 @@ export function Button({
 }: ComponentPropsWithRef<'button'> & VariantProps<typeof buttonVariants>) {
   return <button className={cn(buttonVariants({ variant }), className)} {...props} />;
 }
+/** Icon-only control with its accessible name and shared tooltip; `.icon-button` by default. */
 export function IconButton({
   tooltip,
+  className = 'icon-button',
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { tooltip: string; 'aria-label': string }) {
   return (
     <Tooltip label={tooltip}>
-      <button type="button" {...props} />
+      <button type="button" className={className} {...props} />
     </Tooltip>
   );
+}
+// Last input modality, so a dialog that opens without keyboard use on a touch screen does not
+// show the Close tooltip and focus ring (U13). Keyboard users keep the normal focus order.
+let keyboardModality = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', () => (keyboardModality = true), true);
+  window.addEventListener('pointerdown', () => (keyboardModality = false), true);
 }
 export function Dialog({
   open,
@@ -62,17 +71,23 @@ export function Dialog({
   trigger?: ReactElement;
 }) {
   const opener = useRef<HTMLElement | null>(null);
+  const content = useRef<HTMLDivElement>(null);
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogPrimitive.Trigger asChild>{trigger}</DialogPrimitive.Trigger>}
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
         <DialogPrimitive.Content
+          ref={content}
           className={cn('dialog-content', className)}
           aria-describedby={undefined}
-          onOpenAutoFocus={() => {
+          onOpenAutoFocus={(event) => {
             opener.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            if (!keyboardModality && window.matchMedia('(pointer: coarse)').matches) {
+              event.preventDefault();
+              content.current?.focus({ preventScroll: true });
+            }
           }}
           onCloseAutoFocus={(event) => {
             if (!trigger && opener.current?.isConnected && opener.current !== document.body) {

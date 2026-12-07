@@ -1,0 +1,173 @@
+import { test, expect, addStarter, type Page, type Locator } from './fixtures';
+
+/** Phase 3 shared-control invariants (U03, U05, U07–U10, U13). */
+
+/** Number of rendered text lines in an element (one rect per line box). */
+async function lines(locator: Locator) {
+  return locator.evaluate((element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const tops = new Set<number>();
+    for (const rect of range.getClientRects()) if (rect.width > 1) tops.add(Math.round(rect.top));
+    return tops.size;
+  });
+}
+
+/** Every target is at least 44 px and its own centre activates it, not a neighbour. */
+async function usableTargets(page: Page, selector: string) {
+  const failures = await page.evaluate((selector) => {
+    const problems: string[] = [];
+    for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+      const target = element.closest('label') ?? element;
+      const rect = target.getBoundingClientRect();
+      if (!rect.width || rect.bottom < 0 || rect.top > innerHeight) continue;
+      const name = element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '';
+      // Skip targets currently scrolled beneath fixed navigation.
+      const centre = document.elementFromPoint(
+        rect.left + rect.width / 2,
+        rect.top + rect.height / 2,
+      );
+      if (!centre || !target.contains(centre)) continue;
+      if (rect.width < 43.5 || rect.height < 43.5)
+        problems.push(`${name}: ${rect.width}x${rect.height}`);
+      for (const [x, y] of [
+        [rect.left + 2, rect.top + rect.height / 2],
+        [rect.right - 2, rect.top + rect.height / 2],
+        [rect.left + rect.width / 2, rect.top + 2],
+        [rect.left + rect.width / 2, rect.bottom - 2],
+      ]) {
+        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
+        const hit = document.elementFromPoint(x, y);
+        if (hit && !target.contains(hit) && hit.closest('button, a, label, input'))
+          problems.push(`${name}: edge ${Math.round(x)},${Math.round(y)} hits another control`);
+      }
+    }
+    return problems;
+  }, selector);
+  expect(failures).toEqual([]);
+}
+
+test('U07: Settings categories keep whole-word labels on phones and a single rail on desktop', async ({
+  page,
+}) => {
+  await page.goto('/settings');
+  const nav = page.getByRole('navigation', { name: 'Settings sections' });
+  const buttons = nav.getByRole('button');
+  await expect(buttons).toHaveCount(7);
+  for (const width of [360, 390, 412, 600, 768]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const button of await buttons.all()) {
+      expect(await lines(button), `${await button.textContent()} at ${width}px`).toBe(1);
+      expect(await button.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const lefts = new Set<number>();
+  for (const button of await buttons.all()) lefts.add(Math.round((await button.boundingBox())!.x));
+  expect(lefts.size).toBe(1);
+});
+
+test('U08: the final-introduction rating row has equal heights and an unbroken Start practice label', async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await addStarter(page);
+  await page.goto('/packs/folders');
+  await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+  const start = page.getByRole('button', { name: 'Start practice', exact: true });
+  const progress = page.locator('.discovery-question');
+  for (let i = 0; i < 20; i++) {
+    await page
+      .getByRole('button', { name: /^Continue/ })
+      .first()
+      .click();
+    await page.locator('.recall-ratings').waitFor();
+    if (await start.isVisible()) break;
+    const prompt = (await progress.locator('h2').textContent())!;
+    await page.locator('.recall-ratings .btn').nth(1).click();
+    await expect(progress.locator('h2')).not.toHaveText(prompt);
+  }
+  await expect(start).toBeVisible();
+  for (const width of [1440, 1000]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const heights = await page
+      .locator('.recall-ratings > .btn')
+      .evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+    expect(new Set(heights).size, `heights at ${width}px: ${heights}`).toBe(1);
+    const label = page.locator('.start-practice-label');
+    expect(await label.evaluate((l) => l.firstChild!.textContent!.trim())).toBe('Start practice');
+    const firstLine = await label.evaluate((l) => {
+      const range = document.createRange();
+      range.selectNodeContents(l.firstChild!);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(firstLine).toBe(1);
+  }
+});
+
+test('U03: Vocabulary details keeps the speaker beside, not inside, the heading', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/vocabulary');
+  await page.locator('.word-link').first().click();
+  const dialog = page.getByRole('dialog', { name: 'Vocabulary details' });
+  const title = dialog.locator('.word-title');
+  const heading = title.getByRole('heading');
+  const japanese = (await heading.textContent())!.trim();
+  await expect(dialog.getByRole('heading', { name: japanese, exact: true })).toBeVisible();
+  await expect(heading.locator('button')).toHaveCount(0);
+  const speaker = title.getByRole('button', { name: 'Pronounce word' });
+  const [h, s] = [(await heading.boundingBox())!, (await speaker.boundingBox())!];
+  expect(s.x - (h.x + h.width)).toBeLessThan(32);
+  expect(Math.abs(s.y + s.height / 2 - (h.y + h.height / 2))).toBeLessThan(h.height / 2);
+});
+
+test.describe('touch layouts', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test('U05, U09, U10: phone controls offer 44 px hit areas that do not overlap', async ({
+    page,
+  }) => {
+    await addStarter(page);
+    await page.goto('/vocabulary');
+    await page.locator('.row-actions button').first().waitFor();
+    await usableTargets(page, '.row-actions button, .vocab-select input, .pagination button');
+    await page.getByRole('button', { name: 'Add word', exact: true }).first().tap();
+    const dialog = page.getByRole('dialog');
+    await usableTargets(
+      page,
+      '.dialog-content button, .dialog-content input, .dialog-content select',
+    );
+    await dialog.getByRole('button', { name: 'Close' }).tap();
+    await page.goto('/packs/folders');
+    await page.locator('.pack-card').first().waitFor();
+    await usableTargets(page, '.folder-breadcrumb a, .pack-card button');
+    await page.goto('/settings?section=audio');
+    await usableTargets(page, '.settings-content .inline-action, .settings-content input');
+  });
+
+  test('U13: a dialog opened without the keyboard shows no Close tooltip or focus ring', async ({
+    page,
+  }) => {
+    await page.goto('/practice?activity=preferences');
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await expect(dialog).toBeFocused();
+    expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).toBe(
+      'none',
+    );
+    // Keyboard order is unchanged: Tab reaches Close first, Escape closes.
+    await page.keyboard.press('Tab');
+    await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await page.getByRole('button', { name: 'Preferences', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Close' })).toBeFocused();
+  });
+});

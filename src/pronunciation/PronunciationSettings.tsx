@@ -126,6 +126,7 @@ export function PronunciationSettings() {
         {state.error && <p role="status">{state.error}</p>}
         {!state.voices.length && (
           <a
+            className="inline-action"
             href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"
             target="_blank"
             rel="noreferrer"

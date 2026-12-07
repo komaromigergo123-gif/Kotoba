@@ -58,10 +58,10 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
       <small>Familiarity is self-reported, separate from checked recall.</small>
       {word ? (
         <div className="stack">
-          <h2 className="question-prompt" lang="ja">
-            {word.japanese}
+          <div className="question-prompt ja-with-audio" lang="ja">
+            <h2>{word.japanese}</h2>
             {audio(vocabularySpeech(word), 'word')}
-          </h2>
+          </div>
           {revealed ? (
             <>
               <VocabularyFeedback word={word} />
