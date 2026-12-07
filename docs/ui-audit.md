@@ -58,6 +58,15 @@ Measured per screen: horizontal overflow, font sizes in use, text under 12 px, t
 - **Wording (U15):** see STABILIZATION.md.
 - **Verification:** all 16 native confirmations removed (no `confirm(` callers remain); specs that auto-accepted native dialogs now confirm the themed dialog explicitly (`confirmDialog` in `e2e/fixtures.ts`); 18 affected specs (171 tests), `confirmations.spec.ts` (7) and the synthetic-sync `mobile-sync.spec.ts` (2) pass; inventory now captures the confirmation screens with no small targets, overlaps or broken words.
 
+## Stage 4: exercises, feedback and results
+
+- **Feedback labels (U11):** one style without trailing periods; the revealed outcome reads "Answer revealed" in feedback and on matching cards.
+- **Feedback actions (U12):** Accept manually, Accept & save alternative and Edit word use `--text-sm`, the size of the other secondary actions in active learning.
+- **Skip (safeguard 2):** evaluated and kept in place. In protected assessments and deferred exams it sits directly under Continue, within thumb reach and next to the answer it skips; the bottom row there holds only Finish session, which submits the exam, so moving Skip beside it would raise the risk of a mistaken submission.
+- **Reach (safeguard 6):** `keyboard.spec.ts` now checks all nine exercises and the introduction at 360 px with a simulated 24 px bottom inset: Finish session and Reveal answer are fully in the viewport, just above the inset, unobscured, in one row and of equal height; each exercise keeps its own layout above them. Typed exercises keep their keyboard-resize checks.
+- **Results:** session, guided group and exam results already share `ResultHeading`/`ResultMetric` or the exam metrics list; their Return labels now follow page names (U15).
+- **Verification:** exercise inventory screens recaptured (no small text, targets, overlaps or broken words beyond the accepted kana toggle and matching speaker); `keyboard`, `quality`, `experience`, `refinement`, `progression` and `learning` specs pass (88).
+
 ## L04 — CSS and shared components (source review)
 
 `src/styles.css` at the start of Phase 3: 4,933 lines, 1,031 rules, a chronological stack of patches (base, then era blocks "comfortable at browser zoom", "v0.6.0", "v0.7.2 desktop", settings, "application surfaces", exam results, shared active-learning layout) in which later blocks override earlier ones. Tailwind v4 is imported but no component uses a utility class; all styling is global classes. Theme: dark tokens on `:root`, light on `:root[data-theme='light']` (14 color tokens and a shadow); no type, radius, spacing or z-index tokens.

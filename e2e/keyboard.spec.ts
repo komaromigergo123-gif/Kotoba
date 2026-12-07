@@ -323,6 +323,48 @@ for (const width of [360, 412])
     });
   }
 
+// Safeguard 6: one-handed reach is judged against the visible viewport and its bottom inset,
+// not a fixed band, and each exercise keeps its own layout above the shared bottom controls.
+for (const exercise of [
+  'matching',
+  'ja-en-choice',
+  'en-ja-choice',
+  'ja-en-type',
+  'word-building',
+  'reading',
+  'mental',
+  'sentence-completion',
+  'sentence-choice',
+  'introduction',
+] as const)
+  test(`${exercise} keeps its bottom controls within thumb reach and unobscured`, async ({
+    page,
+  }) => {
+    await setPhone(page, 360);
+    await seed(page, exercise);
+    const finish = page.getByRole('button', { name: 'Finish session', exact: true });
+    await expectBottomAction(finish);
+    const finishBox = (await finish.boundingBox())!;
+    const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+    if (await reveal.count()) {
+      await expectBottomAction(reveal);
+      const revealBox = (await reveal.boundingBox())!;
+      expect(Math.abs(revealBox.y - finishBox.y)).toBeLessThanOrEqual(1);
+      expect(Math.abs(revealBox.height - finishBox.height)).toBeLessThanOrEqual(1);
+    }
+    for (const control of [finish, ...((await reveal.count()) ? [reveal] : [])]) {
+      const covered = await control.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return !hit || !element.contains(hit);
+      });
+      expect(covered).toBe(false);
+    }
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+
 test('mental recall keeps its prompt in place when revealing the answer', async ({
   page,
 }, info) => {

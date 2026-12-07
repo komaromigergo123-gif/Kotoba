@@ -958,9 +958,11 @@ kbd {
 .feedback-manual {
   border-color: var(--accent);
 }
+/* Secondary feedback actions match the other secondary actions of active learning (Show reading,
+   question actions): --text-sm, aligned with the text (U12). */
 .feedback .btn-ghost {
-  font-size: var(--text-xs);
   padding-left: 0;
+  font-size: var(--text-sm);
 }
 @media (pointer: coarse) {
   .main kbd {

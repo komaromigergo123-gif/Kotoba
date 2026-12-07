@@ -180,7 +180,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         : result === 'skipped'
           ? 'Skipped'
           : result === 'revealed'
-            ? 'Answer shown'
+            ? 'Answer revealed'
             : 'Saved';
   }
   const rightResolved = (id: string) =>
@@ -870,11 +870,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 ) : feedback.result === 'incorrect' ? (
                   'Incorrect'
                 ) : feedback.result === 'manual' ? (
-                  'Accepted by you.'
+                  'Accepted by you'
                 ) : feedback.result === 'skipped' ? (
                   'Skipped'
                 ) : (
-                  'Answer revealed.'
+                  'Answer revealed'
                 )}
               </strong>
               <VocabularyFeedback
