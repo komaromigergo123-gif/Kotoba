@@ -238,6 +238,8 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+W');
   await edit.click();
   await edit.press('Alt+q');
+  // The row renders stored settings; wait for the binding before reloading.
+  await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
   await page.reload();
 
   await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
