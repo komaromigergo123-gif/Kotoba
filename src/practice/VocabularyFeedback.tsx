@@ -61,8 +61,10 @@ export function VocabularyFeedback({
       <p className="learning-reading" lang="ja">
         {word.japanese}
         {readings.length ? ` · ${readings.join(' / ')}` : ''}
-        {wordAudio}
-        <DifficultyButton wordId={word.id} />
+        <span className="learning-reading-actions">
+          {wordAudio}
+          <DifficultyButton wordId={word.id} />
+        </span>
       </p>
       {!!submitted && <p>Your answer: {submitted}</p>}
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}

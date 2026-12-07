@@ -303,10 +303,9 @@ test('mental recall keeps its prompt in place when revealing the answer', async 
   const reading = page.getByRole('button', { name: 'Show reading', exact: true });
   await expectAction(reveal);
   await expect(reveal.locator('kbd')).toBeHidden();
-  await expectAction(reading);
+  await expect(reading).toHaveCount(0);
   const promptY = await expectAnchoredPrompt(page);
   await page.screenshot({ path: info.outputPath('mental-question.png') });
-  await reading.tap();
   await reveal.tap();
   expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
   await page.screenshot({ path: info.outputPath('mental-feedback.png'), fullPage: true });
@@ -457,4 +456,61 @@ test('kana aliases convert while typing and when inserting pasted romaji at the 
   expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
   await input.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
+});
+
+test('mobile-style input and composition commit kana without Space or Enter', async ({ page }) => {
+  await setPhone(page);
+  await seed(page, 'reading', true);
+  const input = page.getByLabel('Your answer');
+  await input.tap();
+  await expect(input).toHaveAttribute('autocorrect', 'off');
+  await expect(input).toHaveAttribute('spellcheck', 'false');
+  const cdp = await page.context().newCDPSession(page);
+  const compose = (text: string) =>
+    cdp.send('Input.imeSetComposition', {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+
+  for (const [romaji, kana] of [
+    ['ka', 'か'],
+    ['shi', 'し'],
+    ['kyou', 'きょう'],
+    ['shouhi', 'しょうひ'],
+    ['dzu', 'づ'],
+    ['se-bu', 'せーぶ'],
+    ['SE-BU', 'セーブ'],
+  ]) {
+    await input.fill('');
+    await compose(romaji.slice(0, -1));
+    await cdp.send('Input.insertText', { text: romaji });
+    await expect(input).toHaveValue(kana);
+  }
+  await input.fill('');
+  await cdp.send('Input.insertText', { text: 'n' });
+  await expect(input).toHaveValue('n');
+  await cdp.send('Input.insertText', { text: 'a' });
+  await expect(input).toHaveValue('な');
+  await input.press('Backspace');
+  await expect(input).toHaveValue('');
+
+  await input.fill('かきく');
+  await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(1, 2));
+  await compose('shi');
+  await cdp.send('Input.insertText', { text: 'shi' });
+  await expect(input).toHaveValue('かしく');
+  expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
+  await input.press('ArrowLeft');
+  await input.press('Backspace');
+  await expect(input).toHaveValue('しく');
+
+  await input.fill('');
+  await compose('にほ');
+  await expect(input).toHaveValue('にほ');
+  await compose('日本');
+  await expect(input).toHaveValue('日本');
+  await cdp.send('Input.insertText', { text: '日本' });
+  await expect(input).toHaveValue('日本');
+  await expect(page.locator('.feedback')).toHaveCount(0);
 });

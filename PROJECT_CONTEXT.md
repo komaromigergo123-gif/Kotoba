@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-06 for Kotoba v0.13.2. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-07 for Kotoba v0.13.3. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -127,3 +127,10 @@ If revisited: one plain-language request field and one generation action, no dif
 - Keep Today to Study time and Words practiced. Use muted seconds alongside hours and minutes. Accuracy stays in Statistics.
 - Show Difficult words directly on eligible pack cards. Apply the same difficulty classification to the introduced vocabulary within the pack's current guide scope and use the pack practice engine. Keep official exam retakes available as a secondary action when the current pack can sit another exam.
 - Use the exact saved activity to distinguish Practice from Resume practice and to label interrupted introductions and exams. Keep the primary action and Overview at the bottom of every pack card. Dexie 13, backup/sync format 12 and the hosted RPC carry forward.
+
+## v0.13.3 — Mobile input, audio and results
+
+- Use the shared Japanese input for immediate conversion of committed romaji. Disable keyboard prediction hints in Japanese fields and leave native composition intact until commit.
+- Reserve the speaker's violet highlight for playback. Place vocabulary and sentence speakers beside the Japanese they pronounce after feedback becomes available. Preserve protected prompts and deferred assessment feedback.
+- Show Word progress inline after initial guided practice. Include earlier vocabulary practiced during the activity and label words that were only introduced. Exclude matching support and historical credit from activity gains.
+- Distinguish enabled secondary actions from disabled controls in both themes. Dexie 13, backup and sync format 12, and the hosted RPC carry forward.

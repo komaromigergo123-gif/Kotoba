@@ -1,5 +1,5 @@
 import { IconButton } from './ui';
-import { useLayoutEffect, useRef, type InputHTMLAttributes, type RefObject } from 'react';
+import { useRef, type InputHTMLAttributes, type RefObject } from 'react';
 import { toKana } from 'wanakana';
 
 const customKanaMapping = { dzu: 'づ', dzi: 'ぢ' };
@@ -36,40 +36,41 @@ export function JapaneseInput({
   ...props
 }: Props) {
   const composing = useRef(false);
-  const selection = useRef<[number, number] | null>(null);
-  useLayoutEffect(() => {
-    if (selection.current && inputRef.current === document.activeElement) {
-      inputRef.current?.setSelectionRange(...selection.current);
-      selection.current = null;
+  function updateValue(element: HTMLInputElement) {
+    const raw = element.value;
+    const converted = enabled ? convertKana(raw) : raw;
+    if (converted !== raw) {
+      const start = element.selectionStart ?? raw.length;
+      const end = element.selectionEnd ?? start;
+      const direction = element.selectionDirection ?? undefined;
+      const mapOffset = (offset: number) => {
+        if (offset === 0) return 0;
+        const suffix = convertKana(raw.slice(offset));
+        return converted.endsWith(suffix)
+          ? converted.length - suffix.length
+          : Math.min(converted.length, convertKana(raw.slice(0, offset)).length);
+      };
+      // Apply the committed edit even if React sees the same final state. Update the DOM
+      // before restoring the selection so shrinking a syllable doesn't move the caret.
+      element.value = converted;
+      element.setSelectionRange(mapOffset(start), mapOffset(end), direction);
     }
-  }, [value, inputRef]);
+    onValueChange(converted);
+  }
   return (
     <div className="japanese-input">
       <input
         {...props}
         ref={inputRef}
         value={value}
+        autoComplete={showToggle ? 'off' : props.autoComplete}
+        autoCorrect={showToggle ? 'off' : props.autoCorrect}
+        autoCapitalize={showToggle ? 'off' : props.autoCapitalize}
+        spellCheck={showToggle ? false : props.spellCheck}
         onChange={(e) => {
-          const element = e.currentTarget;
-          const raw = element.value;
-          if (!enabled || composing.current || (e.nativeEvent as InputEvent).isComposing) {
-            onValueChange(raw);
-            return;
-          }
-          const start = element.selectionStart ?? raw.length;
-          const end = element.selectionEnd ?? start;
-          const converted = convertKana(raw);
-          selection.current = [
-            convertKana(raw.slice(0, start)).length,
-            convertKana(raw.slice(0, end)).length,
-          ];
-          onValueChange(converted);
-          // React can skip a render when an edit converts back to the same value.
-          if (converted === value) {
-            element.value = converted;
-            element.setSelectionRange(...selection.current);
-            selection.current = null;
-          }
+          if (composing.current || (e.nativeEvent as InputEvent).isComposing)
+            onValueChange(e.currentTarget.value);
+          else updateValue(e.currentTarget);
         }}
         onCompositionStart={(e) => {
           composing.current = true;
@@ -77,7 +78,7 @@ export function JapaneseInput({
         }}
         onCompositionEnd={(e) => {
           composing.current = false;
-          onValueChange(e.currentTarget.value);
+          updateValue(e.currentTarget);
           onCompositionEnd?.(e);
         }}
         onKeyDown={(e) => {

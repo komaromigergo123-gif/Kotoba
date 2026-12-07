@@ -18,14 +18,15 @@ export function useSessionAudio(session: Session, selectedId: string) {
   useEffect(() => () => speech.cancelMatching(`${q.id}:`), [q.id]);
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const canPlay = (id: string, kind: AudioKind) => audioEligibility(latest.current, q, id, kind);
-  function play(text: string, id: string, kind: AudioKind, onEnd?: () => void) {
+  function play(text: string, id: string, kind: AudioKind, onEnd?: () => void, optionId?: string) {
     speech.play(
       text,
-      `${q.id}:${kind}:${id}:${text}`,
+      audioKey(text, id, kind, optionId),
       preferences,
       () => canPlay(id, kind),
       () => {
-        if (audioIsAssistance(latest.current, q, id)) startedKeys.current.add(`${q.id}:${id}`);
+        if (!audioIsAssistance(latest.current, q, id)) return;
+        startedKeys.current.add(`${q.id}:${id}`);
         pending.current = run(() => recordAudioAssistance(session.id, q.id, id, kind));
       },
       onEnd,
@@ -36,6 +37,9 @@ export function useSessionAudio(session: Session, selectedId: string) {
           }
         : undefined,
     );
+  }
+  function audioKey(text: string, id: string, kind: AudioKind, optionId?: string) {
+    return `${q.id}:${kind}:${optionId ?? id}:${text}`;
   }
   function primary() {
     const target =
@@ -54,21 +58,22 @@ export function useSessionAudio(session: Session, selectedId: string) {
   useEffect(() => {
     if (!revealed || q.exercise === 'matching' || autoPlayed.current === autoKey) return;
     autoPlayed.current = autoKey;
+    const target = q.targets.find((w) => w.id === session.feedback?.vocabularyId) ?? q.targets[0];
     const sentence = () => {
-      if (preferences.autoSentence && q.example && canPlay(q.targets[0].id, 'sentence'))
-        play(q.example.japanese, q.targets[0].id, 'sentence');
+      if (preferences.autoSentence && q.example && canPlay(target.id, 'sentence'))
+        play(q.example.japanese, target.id, 'sentence');
     };
-    if (preferences.autoWord && canPlay(q.targets[0].id, 'word'))
-      play(vocabularySpeech(q.targets[0]), q.targets[0].id, 'word', sentence);
+    if (preferences.autoWord && canPlay(target.id, 'word'))
+      play(vocabularySpeech(target), target.id, 'word', sentence);
     else sentence();
   }, [autoKey]);
   return {
     settled: () => pending.current,
     wasAssisted: (id: string) => startedKeys.current.has(`${q.id}:${id}`),
-    button: (text: string, id = q.targets[0].id, kind: AudioKind = 'word') => (
+    button: (text: string, id = q.targets[0].id, kind: AudioKind = 'word', optionId?: string) => (
       <PronunciationButton
         text={text}
-        audioKey={`${q.id}:${kind}:${id}:${text}`}
+        audioKey={audioKey(text, id, kind, optionId)}
         label={
           kind === 'sentence'
             ? 'Pronounce sentence'
@@ -79,7 +84,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
         shortcut={kind === 'word' && id === primaryTarget?.id}
         answerInput={!session.feedback && registry[q.exercise].render === 'typing'}
         allowed={() => canPlay(id, kind)}
-        play={() => play(text, id, kind)}
+        play={() => play(text, id, kind, undefined, optionId)}
       />
     ),
   };

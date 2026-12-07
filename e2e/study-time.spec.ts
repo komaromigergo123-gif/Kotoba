@@ -332,7 +332,29 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(card(0).getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
   await expect(card(1)).toContainText('3 of 7 words introduced');
   await expect(card(1).getByRole('button', { name: 'Resume introduction' })).toBeVisible();
-  await expect(card(1).getByRole('button', { name: 'Difficult words' })).toBeVisible();
+  const difficult = card(1).getByRole('button', { name: 'Difficult words' });
+  await expect(difficult).toBeEnabled();
+  const normalBorder = await difficult.evaluate((button) => getComputedStyle(button).borderColor);
+  await expect(difficult).toHaveCSS('opacity', '1');
+  expect(normalBorder).not.toBe('rgba(0, 0, 0, 0)');
+  await difficult.hover();
+  await expect(difficult).not.toHaveCSS('border-color', normalBorder);
+  await page.mouse.down();
+  await expect(difficult).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 1)');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await page.keyboard.press('Tab');
+  await difficult.focus();
+  await expect(difficult).toBeFocused();
+  await expect(difficult).toHaveCSS('outline-style', 'solid');
+  // Compare the same variant under its native disabled state.
+  await difficult.evaluate((button: HTMLButtonElement) => {
+    button.disabled = true;
+  });
+  await expect(difficult).toHaveCSS('opacity', '0.45');
+  await difficult.evaluate((button: HTMLButtonElement) => {
+    button.disabled = false;
+  });
   await expect(card(2).getByRole('button', { name: 'Retake exam' })).toBeVisible();
   await expect(card(3)).toContainText('Learned');
   await expect(card(3).locator('.pack-secondary-actions').getByRole('button')).toHaveText([

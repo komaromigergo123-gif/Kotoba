@@ -156,9 +156,11 @@ for (const exercise of [
       exercise === 'context-meaning' || exercise === 'sentence-completion' ? 'eat' : 'eat / to eat',
     );
     await expect(content.locator('.learning-reading')).toHaveCount(1);
-    await expect(content.getByRole('button', { name: 'Pronounce word', exact: true })).toHaveCount(
-      ['reading', 'context-meaning', 'sentence-completion', 'mental'].includes(exercise) ? 1 : 0,
-    );
+    await expect(
+      content
+        .locator('.learning-reading')
+        .getByRole('button', { name: 'Pronounce word', exact: true }),
+    ).toBeVisible();
     await expect(
       content.getByRole('button', { name: 'Pronounce sentence', exact: true }),
     ).toBeVisible();

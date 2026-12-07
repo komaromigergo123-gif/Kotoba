@@ -9,6 +9,7 @@
   --text: #efedf5;
   --muted: #a09dac;
   --border: #2c2a35;
+  --action-border: #6b657d;
   --accent: #a18af5;
   --accent-fill: #8970df;
   --accent-dim: #292239;
@@ -30,6 +31,7 @@
   --text: #24202e;
   --muted: #686172;
   --border: #dfdbe7;
+  --action-border: #8d839e;
   --accent: #6850bd;
   --accent-fill: #7057c7;
   --accent-dim: #eee8fb;
@@ -303,6 +305,7 @@ hr {
   min-height: 40px;
   transition:
     background 0.16s,
+    border-color 0.16s,
     transform 0.16s;
   white-space: normal;
   max-width: 100%;
@@ -322,19 +325,31 @@ hr {
 }
 .btn-secondary {
   background: var(--panel-hover);
-  border-color: var(--border);
+  border-color: var(--action-border);
   color: var(--text);
 }
-.btn-secondary:hover:not(:disabled) {
+@media (hover: hover) {
+  .btn-secondary:hover:not(:disabled) {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+  }
+}
+.btn-secondary:active:not(:disabled) {
+  background: var(--input);
   border-color: var(--accent);
+  transform: translateY(1px);
 }
 .btn-ghost {
-  color: var(--muted);
+  color: var(--text);
   background: transparent;
 }
 .btn-ghost:hover:not(:disabled) {
   color: var(--text);
   background: var(--panel-hover);
+}
+.btn-ghost:active:not(:disabled) {
+  background: var(--input);
+  transform: translateY(1px);
 }
 .btn-danger {
   background: #8c344c;
@@ -2404,12 +2419,16 @@ td small {
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--text);
   cursor: pointer;
   line-height: 1;
 }
-.pronunciation-button:hover,
-.pronunciation-button.playing {
+@media (hover: hover) {
+  .pronunciation-button:hover:not(:disabled) {
+    border-color: var(--action-border);
+  }
+}
+.pronunciation-button[aria-pressed='true'] {
   background: var(--accent-dim);
   color: var(--accent);
 }
@@ -2535,6 +2554,16 @@ details > summary {
   font-size: clamp(24px, 3vw, 30px);
   line-height: 1.6;
   color: var(--text);
+}
+.learning-reading-actions {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  vertical-align: middle;
+  margin-inline-start: 4px;
+}
+.learning-reading-actions .pronunciation-button {
+  margin-left: 0;
 }
 .vocabulary-feedback .learning-sentence {
   font-size: clamp(20px, 2.5vw, 26px);
@@ -3770,11 +3799,7 @@ progress::-moz-progress-bar {
   padding-inline: 8px;
   text-align: center;
 }
-.pack-secondary-actions .btn {
-  color: var(--muted);
-}
 .pack-bottom-actions .btn-ghost {
-  color: var(--muted);
   gap: 5px;
   padding-inline: 4px;
   white-space: nowrap;
@@ -3930,7 +3955,7 @@ progress::-moz-progress-bar {
 }
 .word-progress-value {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4ch 5ch;
+  grid-template-columns: minmax(0, 1fr) 4ch 7ch;
   gap: 8px;
   align-items: center;
   text-align: right;

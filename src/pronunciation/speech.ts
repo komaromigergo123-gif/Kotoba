@@ -60,10 +60,11 @@ export class PronunciationService {
     this.pendingKey = '';
     this.request?.abort();
     this.request = undefined;
-    if (this.media) {
-      this.media.pause();
-      this.media.removeAttribute('src');
-      this.media = undefined;
+    const media = this.media;
+    this.media = undefined;
+    if (media) {
+      media.pause();
+      media.removeAttribute('src');
     }
     if (this.mediaUrl) {
       URL.revokeObjectURL(this.mediaUrl);
@@ -83,21 +84,22 @@ export class PronunciationService {
     onEnd?: () => void,
     source?: AudioSource,
   ) {
-    if (
-      preferences.enabled &&
-      allowed() &&
-      text.trim() &&
-      preferences.provider !== 'local' &&
-      typeof Audio !== 'undefined'
-    ) {
-      this.cancel();
+    if (!preferences.enabled || !allowed() || !text.trim()) return false;
+    this.cancel();
+    if (preferences.provider !== 'local' && typeof Audio !== 'undefined') {
       const request = new AbortController();
       this.request = request;
       this.pendingKey = key;
       let origin = '';
       let reason = '';
+      const requestAllowed = () => {
+        if (request.signal.aborted || this.request !== request) return false;
+        if (allowed()) return true;
+        this.cancel();
+        return false;
+      };
       const fallback = (why: string) => {
-        if (request.signal.aborted || this.request !== request || !allowed()) return;
+        if (!requestAllowed()) return;
         this.play(text, key, { ...preferences, provider: 'local' }, allowed, onStart, onEnd);
         this.update({ lastSource: 'Local fallback', fallbackReason: why });
       };
@@ -112,7 +114,7 @@ export class PronunciationService {
         },
       )
         .then((blob) => {
-          if (request.signal.aborted || this.request !== request || !allowed()) return;
+          if (!requestAllowed()) return;
           if (!blob) {
             fallback(reason || 'Neural audio unavailable.');
             return;
@@ -147,8 +149,18 @@ export class PronunciationService {
               if (allowed()) onEnd?.();
             }
           };
+          media.onwaiting = () => {
+            if (this.media === media) this.update({ active: '' });
+          };
+          media.onpause = () => {
+            // A natural end also emits pause before ended. Keep the completion callback.
+            if (this.media === media && !media.ended) this.cancel();
+          };
+          media.onabort = () => {
+            if (this.media === media) this.cancel();
+          };
           const failed = (error?: unknown) => {
-            if (request.signal.aborted || this.media !== media || !allowed()) return;
+            if (this.media !== media || !requestAllowed()) return;
             if (error instanceof DOMException && error.name === 'NotAllowedError') {
               this.cancel();
               this.update({
@@ -166,16 +178,13 @@ export class PronunciationService {
         .catch(() => fallback('Neural request failed or timed out.'));
       return true;
     }
-    if (!preferences.enabled || !allowed() || !text.trim() || !this.synth || !this.Utterance)
-      return false;
+    if (!this.synth || !this.Utterance) return false;
     const voice = chooseVoice(this.synth.getVoices(), preferences.voiceURI);
     if (!voice) {
       this.refresh();
       this.update({ error: 'No local Japanese fallback voice is available.' });
       return false;
     }
-    this.cancel();
-    this.pendingKey = key;
     this.update({ lastSource: 'Local voice', fallbackReason: '', lastVoice: voice.name });
     let utterance: SpeechSynthesisUtterance;
     try {
@@ -199,13 +208,23 @@ export class PronunciationService {
     utterance.onend = () => {
       if (this.current === utterance) {
         this.current = undefined;
+        this.pendingKey = '';
         this.update({ active: '' });
         if (allowed()) onEnd?.();
       }
     };
+    utterance.onpause = () => {
+      if (this.current === utterance) this.update({ active: '' });
+    };
+    utterance.onresume = () => {
+      if (this.current !== utterance) return;
+      if (allowed()) this.update({ active: key });
+      else this.cancel();
+    };
     utterance.onerror = (event) => {
       if (this.current !== utterance) return;
       this.current = undefined;
+      this.pendingKey = '';
       this.update({
         active: '',
         error: ['canceled', 'interrupted'].includes(event.error)
@@ -214,13 +233,17 @@ export class PronunciationService {
       });
     };
     this.current = utterance;
+    this.pendingKey = key;
     this.update({ error: '' });
     try {
       this.synth.speak(utterance);
       return true;
     } catch {
-      this.current = undefined;
-      this.update({ active: '', error: 'Playback failed. Check the voice in Settings.' });
+      if (this.current === utterance) {
+        this.current = undefined;
+        this.pendingKey = '';
+        this.update({ active: '', error: 'Playback failed. Check the voice in Settings.' });
+      }
       return false;
     }
   }

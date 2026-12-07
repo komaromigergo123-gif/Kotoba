@@ -217,6 +217,18 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
     expect(earlier.length / session.questions.length).toBeLessThanOrEqual(0.26);
     await phase(page, 'practice');
     await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+    const wordProgress = page.locator('.word-progress-row');
+    const practiced = (await rows<Attempt>(page, 'attempts')).filter(
+      (a) => a.sessionId === session.id && !a.preparationSupport,
+    );
+    const reviewed = practiced.filter((a) => earlierIds.has(a.vocabularyId));
+    expect(reviewed.length).toBeGreaterThan(0);
+    for (const id of new Set(reviewed.map((a) => a.vocabularyId))) {
+      const word = f.words.find((w) => w.id === id)!;
+      await expect(
+        wordProgress.filter({ has: page.getByText(word.japanese, { exact: true }) }),
+      ).toHaveCount(1);
+    }
   }
   expect((await journey(page)).groups).toHaveLength(5);
   await page.getByRole('button', { name: 'Return to pack', exact: true }).click();
@@ -699,6 +711,12 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   await expect(page.getByText('Group 1 · Introduction', { exact: true })).toBeVisible();
   await expect(page.getByText('Words introduced', { exact: true })).toBeVisible();
   await expect(page.getByText('Accuracy', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Word preparation', exact: true })).toHaveCount(0);
+  await expect(page.locator('.word-progress-row')).toHaveCount(10);
+  await expect(
+    page.locator('.word-progress [aria-label^="Session change"]').first(),
+  ).toHaveAttribute('aria-label', /Session change [1-9]\d* percentage points/);
   await expect(page.getByRole('progressbar', { name: 'Next group unlock' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);
@@ -733,6 +751,43 @@ test('76-word introduction shows shared results on desktop and mobile after norm
     await expect(page).toHaveURL(/\/session\?session=/);
     expect((await journey(page)).groups).toHaveLength(1);
   }
+});
+
+test('introduction results label words with no practice attempts', async ({ page }) => {
+  const { words, attempts } = await seed(page, 5);
+  const saved: PackLearning = {
+    version: 1,
+    packId: 'guided-pack',
+    preferences: { groupSize: 5, objective: 'balanced', retrieval: 'mixed', includePrevious: true },
+    completedCollection: true,
+    packDeleted: false,
+    deletedVocabularyIds: [],
+    groups: [
+      {
+        id: 'completed-introduction',
+        wordIds: words.map((word) => word.id),
+        introduced: Object.fromEntries(words.map((word) => [word.id, { source: 'shared' }])),
+        phase: 'complete',
+        sessionIds: [],
+        checkSkipped: true,
+        finishedEarly: false,
+      },
+    ],
+  };
+  await put(page, 'packLearning', saved);
+  await page.goto('/packs/guided-pack/learn');
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  await expect(
+    page.locator('.results-metrics > div').filter({ hasText: 'Words practiced' }).locator('strong'),
+  ).toHaveText('0');
+  await expect(page.getByText('Accuracy', { exact: true })).toHaveCount(0);
+  const progress = page.locator('.word-progress-row');
+  await expect(progress).toHaveCount(words.length);
+  await expect(progress.getByText('Introduced only', { exact: true })).toHaveCount(words.length);
+  await expect(progress.locator('[aria-label="Session change 0 percentage points"]')).toHaveCount(
+    words.length,
+  );
+  expect(await rows<Attempt>(page, 'attempts')).toEqual(attempts);
 });
 
 test('Pack Overview shows actual preparation for introduced groups and labels only the immediate next group', async ({

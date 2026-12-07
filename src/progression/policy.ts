@@ -17,7 +17,7 @@ export function packPreparation(
   words: Word[],
   attempts: Attempt[],
   examples: Example[] = [],
-  sessionId?: string,
+  activity?: string | { sessionIds: ReadonlySet<string>; through?: string },
 ) {
   const grouped = groupAttempts(attempts);
   const authored = new Map<string, Example[]>();
@@ -35,11 +35,16 @@ export function packPreparation(
     const progress = preparationSkills(word, evidence, examples, eligible);
     return { word, ...progress };
   });
-  const byId = sessionId ? new Map(entries.map((entry) => [entry.word.id, entry])) : undefined;
+  const inActivity = (a: Attempt) =>
+    typeof activity === 'string'
+      ? a.sessionId === activity
+      : !!activity?.sessionIds.has(a.sessionId);
+  const through = typeof activity === 'string' ? undefined : activity?.through;
+  const byId = activity ? new Map(entries.map((entry) => [entry.word.id, entry])) : undefined;
   const practiced = new Set(
-    sessionId
+    activity
       ? attempts
-          .filter((a) => a.sessionId === sessionId && !a.preparationSupport)
+          .filter((a) => inActivity(a) && !a.preparationSupport && a.exercise !== 'introduction')
           .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
           .map((a) => a.vocabularyId)
       : [],
@@ -47,17 +52,26 @@ export function packPreparation(
   const wordProgress = [...practiced].flatMap((id) => {
     const entry = byId?.get(id);
     if (!entry || !entry.applicable) return [];
+    const wordExamples = authored.get(id) ?? [];
+    const evidence = grouped.get(id) ?? [];
+    // Keep the gain attached to the completed activity even when the current total has grown.
+    const atCompletion = through
+      ? evidence.filter((a) => inActivity(a) || a.timestamp <= through)
+      : evidence;
     const before = preparationSkills(
       entry.word,
-      (grouped.get(id) ?? []).filter((a) => a.sessionId !== sessionId),
-      authored.get(id) ?? [],
+      atCompletion.filter((a) => !inActivity(a)),
+      wordExamples,
       eligible,
     );
+    const after = through
+      ? preparationSkills(entry.word, atCompletion, wordExamples, eligible)
+      : entry;
     return [
       {
         word: entry.word,
         percent: entry.percent,
-        change: entry.percent - before.percent,
+        change: after.percent - before.percent,
       },
     ];
   });

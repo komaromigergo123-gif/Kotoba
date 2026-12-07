@@ -104,6 +104,8 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
   const input = useRef<HTMLInputElement>(null);
   const lock = useRef(false);
   const feedback = s.feedback;
+  const feedbackWord =
+    feedback && (q.targets.find((w) => w.id === feedback.vocabularyId) ?? q.targets[0]);
   const deferred = deferredExam(s.config);
   const submitLabel = deferred
     ? s.index + 1 === s.questions.length
@@ -478,15 +480,15 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
         </div>
         {q.phase === 'corrective' && <p className="muted">Retry</p>}
         {exercise.render === 'introduction' ? (
-          <div className="word-detail">
-            <VocabularyFeedback
-              word={target}
-              example={q.example}
-              showReading={readingVisible}
-              wordAudio={audio.button(vocabularySpeech(target))}
-              sentenceAudio={q.example && audio.button(q.example.japanese, target.id, 'sentence')}
-            />
-            {!feedback && (
+          !feedback && (
+            <div className="word-detail">
+              <VocabularyFeedback
+                word={target}
+                example={q.example}
+                showReading={readingVisible}
+                wordAudio={audio.button(vocabularySpeech(target))}
+                sentenceAudio={q.example && audio.button(q.example.japanese, target.id, 'sentence')}
+              />
               <div className="inline">
                 <Button
                   disabled={busy}
@@ -503,8 +505,8 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                   I already know this word {shortcut('alreadyKnown')}
                 </Button>
               </div>
-            )}
-          </div>
+            </div>
+          )
         ) : exercise.render === 'matching' ? (
           <>
             <p className="muted">Select a Japanese word, then its English meaning.</p>
@@ -590,7 +592,9 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               ) : (
                 q.prompt
               )}
-              {!productionPrompt &&
+              {!feedback &&
+                !mentalRevealed &&
+                !productionPrompt &&
                 !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
                 !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
                 (q.exercise === 'context-meaning'
@@ -641,26 +645,28 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
               <p className="muted">Type the missing expression.</p>
             )}
             {exercise.render === 'mental' ? (
-              <RecallCard
-                word={target}
-                direction={q.recallDirection}
-                example={q.example}
-                expected={q.expected}
-                equivalents={q.equivalents}
-                otherMeanings={q.otherMeanings}
-                audio={(text, kind) => audio.button(text, target.id, kind)}
-                revealed={mentalRevealed}
-                busy={busy || !!feedback || editing}
-                onReveal={revealMental}
-                onRate={(i) =>
-                  void submit(
-                    '',
-                    target.id,
-                    undefined,
-                    (['did-not-know', 'partial', 'knew'] as const)[i],
-                  )
-                }
-              />
+              !feedback && (
+                <RecallCard
+                  word={target}
+                  direction={q.recallDirection}
+                  example={q.example}
+                  expected={q.expected}
+                  equivalents={q.equivalents}
+                  otherMeanings={q.otherMeanings}
+                  audio={(text, kind) => audio.button(text, target.id, kind)}
+                  revealed={mentalRevealed}
+                  busy={busy || editing}
+                  onReveal={revealMental}
+                  onRate={(i) =>
+                    void submit(
+                      '',
+                      target.id,
+                      undefined,
+                      (['did-not-know', 'partial', 'knew'] as const)[i],
+                    )
+                  }
+                />
+              )
             ) : exercise.render === 'word-building' ? (
               !feedback && (
                 <WordBuilding
@@ -687,7 +693,8 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                       {shortcut(`choice${index + 1}`)}
                     </button>
                     {q.exercise === 'en-ja-choice' &&
-                      audio.button(c.reading || c.label, target.id, 'option')}
+                      c.id !== feedbackWord?.id &&
+                      audio.button(c.reading || c.label, target.id, 'option', c.id)}
                   </div>
                 ))}
               </div>
@@ -772,7 +779,7 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
             Several words share this meaning. Other valid answers are accepted.
           </p>
         )}
-        {feedback ? (
+        {feedback && feedbackWord ? (
           <div
             className={`feedback feedback-${feedback.assessment ? 'self-assessed' : feedback.result}`}
             role="status"
@@ -816,29 +823,18 @@ function SessionQuestion({ session: s, onPause }: { session: Session; onPause?: 
                 )}
               </strong>
               <VocabularyFeedback
-                word={q.targets.find((w) => w.id === feedback.vocabularyId) ?? target}
+                word={feedbackWord}
                 example={q.example}
                 otherMeanings={q.otherMeanings}
                 contextual={['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
                   q.exercise,
                 )}
                 submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
-                wordAudio={
-                  q.exercise === 'en-ja-type' ||
-                  q.exercise === 'word-building' ||
-                  (q.exercise === 'mental' && productionPrompt) ||
-                  q.exercise === 'reading' ||
-                  ['sentence-completion', 'sentence-choice', 'context-meaning'].includes(q.exercise)
-                    ? audio.button(
-                        vocabularySpeech(
-                          q.targets.find((w) => w.id === feedback.vocabularyId) ?? target,
-                        ),
-                        feedback.vocabularyId,
-                      )
-                    : undefined
-                }
+                wordAudio={audio.button(vocabularySpeech(feedbackWord), feedbackWord.id)}
                 expected={feedback.expected}
-                sentenceAudio={q.example && audio.button(q.example.japanese, target.id, 'sentence')}
+                sentenceAudio={
+                  q.example && audio.button(q.example.japanese, feedbackWord.id, 'sentence')
+                }
               />
               {canAcceptManually(s) && (
                 <div className="inline">

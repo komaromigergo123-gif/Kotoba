@@ -421,3 +421,10 @@ The normal controller completes initial guided practice and leaves the learner a
 - Pack cards, Pack Overview and Home resolve the primary action from the same saved pack and session state. Pack launches use the interrupted-session dialog for conflicts with the ordinary session slot. A confirmed switch commits the finish and new launch together.
 - Difficult words launches the existing pack practice configuration with the introduced group scope. Retake exam uses the same official launch as Exam results, preserving historical sessions and using the current exam distribution.
 - Dexie 13 and backup/sync format 12 carry forward. There are no schema changes or migration steps.
+
+## v0.13.3 input, playback and introduction results
+
+- The shared Japanese input converts direct edits and keyboard composition commits with WanaKana. It lets the native keyboard manage pre-edit text, disables predictive and autocorrect hints in Japanese fields, and restores the caret or selection when conversion shortens the value.
+- Speaker styling derives from the shared service's active clip key. Pointer hover uses a border, and keyboard focus uses an outline. Neural media and local speech events clear or resume their own active state. A canceled or superseded clip cannot affect its replacement.
+- Session feedback uses the existing audio policy and cache for the authored reading and full example. The assistance recorder runs only when eligible pre-answer audio starts.
+- Introduction results reuse Word progress. They compare preparation with and without the selected group's saved initial-practice attempts through the activity's completion. The current total uses all available evidence. Earlier-group targets appear once, matching support is excluded, and introduced-only words show zero gain. Dexie 13 and backup/sync format 12 carry forward.

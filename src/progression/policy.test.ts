@@ -463,3 +463,38 @@ it('attributes only newly completed requirements across the full active pack', (
     0,
   );
 });
+
+it('attributes a resumed introduction across its practice sessions and excludes later evidence from gains', () => {
+  const [newest, earlier, support] = words;
+  const first = attempt({ vocabularyId: newest.id, sessionId: 'initial' }, 2);
+  const resumed = attempt(
+    { vocabularyId: earlier.id, sessionId: 'resumed', exercise: 'reading' },
+    3,
+  );
+  const result = packPreparation(
+    words,
+    [
+      attempt({ vocabularyId: newest.id, sessionId: 'historical', exercise: 'reading' }, 1),
+      first,
+      resumed,
+      attempt(
+        {
+          vocabularyId: support.id,
+          sessionId: 'resumed',
+          exercise: 'matching',
+          preparationSupport: true,
+        },
+        3,
+      ),
+      attempt({ vocabularyId: newest.id, sessionId: 'resumed' }, 4),
+      attempt({ vocabularyId: earlier.id, sessionId: 'later', exercise: 'reading' }, 5),
+    ],
+    [example],
+    { sessionIds: new Set(['initial', 'resumed']), through: attempt({}, 4).timestamp },
+  );
+  expect(result.wordProgress.map(({ word }) => word.id)).toEqual([newest.id, earlier.id]);
+  expect(result.wordProgress[0].change).toBe(14);
+  expect(result.wordProgress[0].percent).toBeGreaterThan(result.wordProgress[0].change);
+  expect(result.wordProgress[1].change).toBeGreaterThan(0);
+  expect(result.wordProgress[1].change).toBe(result.wordProgress[1].percent);
+});

@@ -1,6 +1,6 @@
 import { IconButton } from '../components/ui';
 import { ShortcutKey } from '../practice/ShortcutKey';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useId, useSyncExternalStore } from 'react';
 import { Volume2 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { defaultPronunciation } from '../domain/models';
@@ -12,7 +12,7 @@ export const useSpeech = () => useSyncExternalStore(speech.subscribe, speech.sna
 export function PronunciationButton({
   text,
   label = 'Pronounce word',
-  audioKey = text,
+  audioKey,
   allowed = () => true,
   onStart,
   play,
@@ -33,20 +33,26 @@ export function PronunciationButton({
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
   const state = useSpeech();
+  const instance = useId();
+  const key = audioKey ?? `speaker:${instance}:${text}`;
+  // Session and discovery keys are owned by their activity so autoplay and shortcuts share them.
+  useEffect(() => {
+    if (audioKey === undefined) return () => speech.cancelMatching(key);
+  }, [audioKey, key]);
   if (!preferences.enabled || !allowed()) return null;
   const available = preferences.provider !== 'local' || (state.supported && !!state.voices.length);
   return (
     <IconButton
-      className={`pronunciation-button ${state.active === audioKey ? 'playing' : ''}`}
+      className="pronunciation-button"
       aria-label={label}
-      aria-pressed={state.active === audioKey}
+      aria-pressed={state.active === key}
       disabled={!available}
       tooltip={available ? label : 'No local Japanese voice. See Settings → Pronunciation.'}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
         if (play) play();
-        else speech.play(text, audioKey, preferences, allowed, onStart, undefined, source);
+        else speech.play(text, key, preferences, allowed, onStart, undefined, source);
       }}
     >
       <Volume2 size={19} />

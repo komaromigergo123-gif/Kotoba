@@ -12,7 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
-import { ActionDialog, Button, Empty } from '../components/ui';
+import { Button, Empty } from '../components/ui';
 import { db } from '../db/database';
 import { summarize, percent } from '../analytics/metrics';
 
@@ -21,7 +21,8 @@ import { RecallCard } from '../practice/RecallCard';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { orderedMembers } from './policy';
-import { WordPreparation } from '../progression/PackProgress';
+import { WordProgress } from '../progression/WordProgress';
+import { packPreparation } from '../progression/policy';
 import { ProgressLine } from '../components/LearningSummary';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
@@ -173,15 +174,42 @@ export function GuidedLearningPage() {
       navigate(`/packs/${packId}`);
     });
   if (group && stage && resultGroup) {
-    const introductionIds = new Set(
-      data.sessions
-        .filter(
-          (session) => session.guided?.groupId === group.id && session.guided.phase !== 'difficult',
-        )
-        .map(({ id }) => id),
+    const introductionSessions = data.sessions.filter(
+      (session) =>
+        session.guided?.packId === packId &&
+        session.guided.groupId === group.id &&
+        session.guided.phase !== 'difficult',
     );
-    const evidence = attempts.filter((attempt) => introductionIds.has(attempt.sessionId));
+    const introductionIds = new Set(introductionSessions.map(({ id }) => id));
+    const practice = introductionSessions.filter((session) => session.guided?.phase === 'practice');
+    const practiceIds = new Set(practice.map(({ id }) => id));
+    const evidence = attempts.filter(
+      (attempt) =>
+        practiceIds.has(attempt.sessionId) &&
+        !attempt.preparationSupport &&
+        attempt.exercise !== 'introduction',
+    );
     const practiced = new Set(evidence.map(({ vocabularyId }) => vocabularyId));
+    const through = practice
+      .flatMap(({ endedAt }) => endedAt ?? [])
+      .sort()
+      .at(-1);
+    const preparation = packPreparation(members, attempts, examples, {
+      sessionIds: practiceIds,
+      through,
+    });
+    const wordProgress = [
+      ...preparation.wordProgress,
+      ...preparation.entries
+        .filter(
+          ({ word, applicable }) =>
+            applicable &&
+            group.introduced[word.id] &&
+            current.some((item) => item.id === word.id) &&
+            !practiced.has(word.id),
+        )
+        .map(({ word, percent }) => ({ word, percent, change: 0, introducedOnly: true })),
+    ];
     const time = recorded?.filter(
       (row) =>
         row.groupId === resultGroup && (!row.sessionId || introductionIds.has(row.sessionId)),
@@ -195,7 +223,7 @@ export function GuidedLearningPage() {
             label="Words introduced"
             value={current.filter((word) => group.introduced[word.id]).length}
           />
-          {!!practiced.size && <ResultMetric label="Words practiced" value={practiced.size} />}
+          <ResultMetric label="Words practiced" value={practiced.size} />
           <ResultMetric
             label="Introduction study time"
             value={time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded'}
@@ -203,7 +231,7 @@ export function GuidedLearningPage() {
           {accuracy !== null && <ResultMetric label="Accuracy" value={percent(accuracy)} />}
         </div>
         {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
-        {!stage.pending.length && stage.next === 'prepare' && (
+        {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
           <ProgressLine label="Exam preparation" value={stage.preparation.percent} />
         )}
         <div className="results-actions">
@@ -215,12 +243,8 @@ export function GuidedLearningPage() {
           <Button variant="ghost" onClick={leave}>
             Return to pack
           </Button>
-          {stage.groupProgress && (
-            <ActionDialog title="Word preparation">
-              {() => <WordPreparation progress={stage.groupProgress!} />}
-            </ActionDialog>
-          )}
         </div>
+        {!!wordProgress.length && <WordProgress entries={wordProgress} />}
       </div>
     );
   }

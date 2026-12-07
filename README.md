@@ -1,4 +1,11 @@
-# Kotoba v0.13.2
+# Kotoba v0.13.3
+
+- Japanese answer fields convert completed romaji as you type and when the keyboard commits composed text. Native Japanese IME input remains available.
+- Speaker buttons highlight during playback. Answer feedback offers separate pronunciation controls beside the Japanese vocabulary and example sentence.
+- Introduction results show individual preparation and gains from the initial guided practice, including earlier words that were practiced. Words that were only introduced are labeled.
+- Secondary actions have clearer borders and distinct interaction states. Update in place without a database or synchronization migration.
+
+## v0.13.2 — Home and pack actions
 
 - Home shows today's Study time and Words practiced in a compact card. Accuracy remains available in Statistics.
 - Pack cards offer Difficult words for eligible introduced vocabulary and Retake exam when a previous official exam exists and another is available. The primary action and Overview stay together at the bottom.

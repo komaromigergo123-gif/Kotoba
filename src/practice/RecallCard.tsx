@@ -3,6 +3,7 @@ import { Button } from '../components/ui';
 import type { Example, RecallDirection, Word } from '../domain/models';
 import type { ReactNode } from 'react';
 import { VocabularyFeedback } from './VocabularyFeedback';
+import { vocabularySpeech } from '../pronunciation/policy';
 
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
@@ -53,11 +54,7 @@ export function RecallCard({
         <>
           <VocabularyFeedback
             word={word}
-            wordAudio={
-              !discovery && direction !== 'meaning'
-                ? audio?.(word.reading || word.japanese, 'word')
-                : undefined
-            }
+            wordAudio={!discovery && audio?.(vocabularySpeech(word), 'word')}
             example={example}
             otherMeanings={otherMeanings}
             expected={

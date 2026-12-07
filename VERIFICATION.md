@@ -428,3 +428,10 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - The maintained suite passed 365 tests with two opt-in skips. The focused guided, exam, progression and study-time suite passed 98 tests. Strict TypeScript, the production build and `git diff --check` passed.
 - Twelve selected journeys passed across focused runs in fresh headless Chromium profiles with muted and mocked audio. The Today fixtures cover seconds, minutes, hours and a five-digit word count. Pack layouts cover desktop and phone widths, long names, fixed-width Overview links and both secondary actions.
 - The guided and exam journeys check saved introductions, practice and exams, return to Practice after a finished session, pack study-time attribution and the current official exam distribution. Dexie remains at version 13 and backup/sync format 12 carries forward. No migration is required.
+
+## v0.13.3
+
+- The maintained unit suite passed 367 tests with two opt-in skips. Strict TypeScript, the production build and `git diff --check` passed.
+- Fifty-two selected Playwright journeys passed across focused runs in fresh headless Chromium profiles with muted, mocked audio. The tests cover switching and ending clips, scoped highlights in Vocabulary details, correct and incorrect feedback, deferred exams, and the difference between pre-answer assistance and post-answer playback. A broader run encountered an older Experience journey that still opens the wrong Settings section during setup.
+- The mobile input checks drive Chromium's IME composition and text insertion events as well as a touch viewport. They cover Latin commits, pending `n`, direct Japanese composition, caret edits and shortcuts. Physical Samsung Galaxy A56 testing was unavailable.
+- Introduction checks cover a resumed 76-word journey, earlier-group practice, introduced-only rows, and desktop and mobile layouts. Dexie remains at version 13 and backup/sync format 12 carries forward. No migration is required.

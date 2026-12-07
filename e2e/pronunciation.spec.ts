@@ -76,6 +76,7 @@ async function seed(
   exercise: ExerciseId,
   change: Partial<Session['config']> = {},
   auto = false,
+  form?: { japanese: string; reading: string },
 ) {
   const fixture = refinementFixture();
   fixture.sessions = [];
@@ -98,6 +99,7 @@ async function seed(
     ...change,
   };
   const target = fixture.words.find((w) => w.id === 'synthetic-eat')!;
+  if (form) Object.assign(target, form, { readings: [form.reading] });
   const q = registry[exercise].generate(
     target,
     fixture.words.filter((w) => !w.archived),
@@ -202,12 +204,10 @@ test('speaker, replay, Alt+P and IME safety record assistance only on successful
   const saved = (await attempts(page))[0];
   expect(saved.audioAssisted).toBe(true);
   expect(saved.result).toBe('correct');
-  await expect(
-    page.locator('.feedback').getByRole('button', { name: 'Pronounce word', exact: true }),
-  ).toHaveCount(0);
+  await expect(page.locator('.question-prompt .pronunciation-button')).toHaveCount(0);
   await page
-    .locator('.question-prompt')
-    .getByRole('button', { name: 'Pronounce word', exact: true })
+    .locator('.feedback .learning-reading')
+    .getByRole('button', { name: 'Pronounce word' })
     .click();
   expect(await attempts(page)).toEqual([saved]);
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
@@ -218,11 +218,37 @@ test('matching speakers preserve card selection and record assistance only for t
 }) => {
   await mockSpeech(page);
   const s = await seed(page, 'matching');
-  await page.locator('.match-item').first().getByRole('button', { name: 'Pronounce word' }).click();
+  const speakers = page.locator('.match-item').getByRole('button', { name: 'Pronounce word' });
+  const first = speakers.first();
+  const second = speakers.nth(1);
+  const idleBackground = await first.evaluate((button) => getComputedStyle(button).backgroundColor);
+  const speechEvent = (type: 'end' | 'error') =>
+    page.evaluate((type) => {
+      const { utterance } = (
+        window as unknown as {
+          audioFixture: { utterance: SpeechSynthesisUtterance };
+        }
+      ).audioFixture;
+      utterance.dispatchEvent(new Event(type));
+    }, type);
+  await first.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'true');
+  await expect(first).not.toHaveCSS('background-color', idleBackground);
+  await speechEvent('end');
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  // The pointer is still on the same button.
+  await expect(first).toHaveCSS('background-color', idleBackground);
+  await first.click();
+  await second.click();
+  await expect(first).toHaveAttribute('aria-pressed', 'false');
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+  await speechEvent('error');
+  await expect(second).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.japanese-card.selected')).toHaveCount(0);
   await page.locator('.japanese-card').nth(1).click();
   await page.keyboard.press('Alt+p');
   await expect(page.locator('.japanese-card.selected')).toHaveCount(1);
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
   expect((await audioState(page)).spoken.at(-1)).toBe(s.questions[0].targets[1].reading);
   expect(await attempts(page)).toHaveLength(0);
   await page
@@ -232,7 +258,42 @@ test('matching speakers preserve card selection and record assistance only for t
     .nth(s.questions[0].choices.findIndex((choice) => choice.id === s.questions[0].targets[1].id))
     .click();
   await expect.poll(async () => (await attempts(page)).length).toBe(1);
+  await expect(second).toHaveAttribute('aria-pressed', 'false');
   expect((await attempts(page))[0].audioAssisted).toBe(true);
+});
+
+test('incorrect feedback keeps word and sentence audio with their Japanese text on mobile', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await mockSpeech(page);
+  const {
+    questions: [q],
+  } = await seed(page, 'ja-en-type', {}, false, {
+    japanese: '特定非常災害対策本部設置規則',
+    reading: 'とくていひじょうさいがいたいさくほんぶせっちきそく',
+  });
+  await page.getByLabel('Your answer').fill('incorrect test answer');
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  const feedback = page.locator('.feedback-incorrect');
+  const word = feedback
+    .locator('.learning-reading')
+    .getByRole('button', { name: 'Pronounce word' });
+  const sentence = feedback
+    .locator('.learning-sentence')
+    .getByRole('button', { name: 'Pronounce sentence' });
+  await expect(feedback.locator('.learning-reading')).toContainText(q.targets[0].japanese);
+  await expect(feedback.locator('.learning-meaning .pronunciation-button')).toHaveCount(0);
+  const before = await attempts(page);
+  await word.click();
+  await expect(word).toHaveAttribute('aria-pressed', 'true');
+  await sentence.click();
+  await expect(word).toHaveAttribute('aria-pressed', 'false');
+  await expect(sentence).toHaveAttribute('aria-pressed', 'true');
+  expect((await audioState(page)).spoken).toEqual([q.targets[0].reading, q.example!.japanese]);
+  expect(await attempts(page)).toEqual(before);
+  expect(before[0].audioAssisted).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 test('production mental reveal attaches word audio to Japanese feedback, never the English prompt', async ({
   page,
@@ -317,7 +378,8 @@ test('missing and failing speech never prevent practice; settings persist across
   expect((await attempts(page))[0].audioAssisted).toBe(false);
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
-  await expect(page.getByText(/No local Japanese voice found/)).toBeVisible();
+  await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Japanese voice', exact: true })).toBeDisabled();
   await page.getByLabel('Enable pronunciation controls').click();
   await expect(page.getByLabel('Enable pronunciation controls')).not.toBeChecked();
   await page.reload();
@@ -365,4 +427,31 @@ test('unsupported speech leaves ordinary practice fully usable', async ({ page }
   await page.getByRole('button', { name: 'Check answer' }).click();
   await expect(page.locator('.feedback')).toContainText('Correct');
   expect((await attempts(page))[0].audioAssisted).toBe(false);
+});
+
+test('vocabulary details highlights only its active speaker and stops playback when closed', async ({
+  page,
+}) => {
+  await mockSpeech(page);
+  const {
+    questions: [q],
+  } = await seed(page, 'ja-en-type');
+  await page.goto('/vocabulary');
+  const row = page.locator('tr').filter({
+    has: page.locator('.word-link').filter({ hasText: q.targets[0].japanese }),
+  });
+  const tableSpeaker = row.locator('.pronunciation-button');
+  await row.locator('.word-link').click();
+  const dialog = page.getByRole('dialog', { name: 'Vocabulary details' });
+  const word = dialog.getByRole('button', { name: 'Pronounce word', exact: true });
+  await word.click();
+  await expect(word).toHaveAttribute('aria-pressed', 'true');
+  await expect(tableSpeaker).toHaveAttribute('aria-pressed', 'false');
+  const sentence = dialog.getByRole('button', { name: 'Pronounce sentence', exact: true }).first();
+  await sentence.click();
+  await expect(word).toHaveAttribute('aria-pressed', 'false');
+  await expect(sentence).toHaveAttribute('aria-pressed', 'true');
+  const before = (await audioState(page)).cancellations;
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect.poll(async () => (await audioState(page)).cancellations).toBe(before + 1);
 });

@@ -9,10 +9,14 @@ class Media {
   static blocked = false;
   src = '';
   playbackRate = 1;
+  ended = false;
   onplaying?: () => void;
   onended?: () => void;
   onerror?: () => void;
-  pause = vi.fn();
+  onpause?: () => void;
+  onabort?: () => void;
+  onwaiting?: () => void;
+  pause = vi.fn(() => this.onpause?.());
   removeAttribute = vi.fn();
   constructor() {
     Media.instances.push(this);
@@ -113,4 +117,46 @@ it('reports a safe offline fallback reason and never falls back for canceled req
   service.cancelMatching('next');
   await settled();
   expect(speak).toHaveBeenCalledTimes(1);
+});
+
+it('clears neural playback on completion, interruption, failure and cancellation', async () => {
+  neural.mockResolvedValue(new Blob(['synthetic']));
+  const end = vi.fn();
+  service.play('みず', 'question:word', defaultPronunciation, undefined, undefined, end);
+  await settled();
+  const word = Media.instances[0];
+  expect(service.snapshot().active).toBe('question:word');
+  word.onwaiting?.();
+  expect(service.snapshot().active).toBe('');
+  word.onplaying?.();
+  expect(service.snapshot().active).toBe('question:word');
+  word.ended = true;
+  word.onpause?.();
+  word.onended?.();
+  expect(service.snapshot().active).toBe('');
+  expect(end).toHaveBeenCalledTimes(1);
+
+  service.play('文章。', 'question:sentence', defaultPronunciation);
+  await settled();
+  const sentence = Media.instances[1];
+  word.onerror?.();
+  word.onended?.();
+  expect(service.snapshot().active).toBe('question:sentence');
+  sentence.onerror?.();
+  expect(service.snapshot().active).toBe('');
+  expect(speak).toHaveBeenCalledTimes(1);
+
+  for (const stop of [
+    (media: Media) => media.onpause?.(),
+    (media: Media) => media.onabort?.(),
+    () => service.cancelMatching('question:'),
+  ]) {
+    service.play('文章。', 'question:sentence', defaultPronunciation);
+    await settled();
+    const active = Media.instances.at(-1)!;
+    expect(service.snapshot().active).toBe('question:sentence');
+    stop(active);
+    active.onplaying?.();
+    expect(service.snapshot().active).toBe('');
+  }
 });

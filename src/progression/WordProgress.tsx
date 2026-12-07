@@ -3,17 +3,20 @@ import type { packPreparation } from './policy';
 export function WordProgress({
   entries,
 }: {
-  entries: ReturnType<typeof packPreparation>['wordProgress'];
+  entries: (ReturnType<typeof packPreparation>['wordProgress'][number] & {
+    introducedOnly?: boolean;
+  })[];
 }) {
   return (
     <section className="word-progress">
       <h2>Word progress</h2>
       <ul className="word-progress-list">
-        {entries.map(({ word, percent, change }) => (
+        {entries.map(({ word, percent, change, introducedOnly }) => (
           <li key={word.id} className="word-progress-row">
             <div className="word-progress-label">
               <strong lang="ja">{word.japanese}</strong>
               <span>{word.meanings.join(' / ')}</span>
+              {introducedOnly && <small className="muted">Introduced only</small>}
             </div>
             <div className="word-progress-value">
               <progress
@@ -29,7 +32,7 @@ export function WordProgress({
                 aria-label={`Session change ${Math.round(change)} percentage points`}
               >
                 {change > 0 ? '+' : ''}
-                {Math.round(change)}%
+                {Math.round(change)} pp
               </span>
             </div>
           </li>
