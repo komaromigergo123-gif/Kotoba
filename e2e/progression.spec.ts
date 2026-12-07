@@ -857,6 +857,160 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   );
 });
 
+test('A24: keyboard submission works immediately after a pointer Undo in a large library', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = refinementFixture();
+  const packId = fixture.packs[0].id;
+  const [template] = starterWords();
+  const current = {
+    ...template,
+    id: 'a24-target',
+    japanese: 'まま',
+    reading: 'まま',
+    meanings: ['As it is'],
+    packIds: [packId],
+  };
+  // A large library makes the Undo availability query (it hashes the whole library) slower
+  // than the session query, which is when the pointer-focused Undo button used to linger.
+  const library = Array.from({ length: 4000 }, (_, i) => ({
+    ...template,
+    id: `a24-library-${i}`,
+    japanese: `語${i}`,
+    meanings: [`synthetic meaning ${i}`],
+    packIds: [],
+  }));
+  fixture.words = [current, ...library];
+  fixture.attempts = [];
+  fixture.examples = [];
+  const config = {
+    ...defaultConfig,
+    adaptive: false,
+    count: 1,
+    packIds: [packId],
+    packActivity: 'practice' as const,
+    exercises: ['word-building' as const],
+    maxRetries: 0,
+  };
+  const q = registry['word-building'].generate(current, [], seeded(3), config, 1);
+  fixture.sessions = [
+    {
+      id: 'a24',
+      config,
+      questions: [q],
+      seed: 1,
+      startedAt: current.createdAt,
+      status: 'active',
+      index: 0,
+      resolved: [],
+      hintedQuestionIds: [],
+      planned: 1,
+    },
+  ];
+  await seedPack(page, fixture);
+  await page.goto('/packs/' + packId + '/session?session=a24');
+  // A slower device widens the interval between the session and Undo availability updates.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  const tiles = page.locator('.word-building-tiles button');
+  await expect(tiles.locator('.word-building-character')).toHaveText(q.tiles!);
+  const indices = q.tiles!.flatMap((tile, i) => (tile === 'ま' ? [i] : []));
+  for (let round = 0; round < 3; round++) {
+    await page.keyboard.press('Alt+r');
+    await expect(page.locator('.feedback-revealed')).toBeVisible();
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    // On the frame the question returns, Enter must reach the shortcut dispatcher: a focused,
+    // still-mounted Undo button would take it as a second Undo and the answer would be lost.
+    const focused = await page.waitForFunction(
+      () => !document.querySelector('.feedback') && `focus:${document.activeElement?.textContent}`,
+      undefined,
+      { polling: 'raf' },
+    );
+    expect(await focused.jsonValue()).not.toMatch(/^focus:Undo/);
+    await expect(tiles.locator('.word-building-character')).toHaveText(q.tiles!);
+    for (const index of indices) await page.keyboard.press(String((index + 1) % 10));
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.feedback-correct')).toBeVisible();
+    await expect(page.getByText('Undo unavailable', { exact: false })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    await expect(page.locator('.feedback')).toHaveCount(0);
+  }
+  const saved = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const request = open.result.transaction('attempts').objectStore('attempts').count();
+          request.onsuccess = () => resolve(request.result);
+        };
+      }),
+  );
+  expect(saved).toBe(0);
+});
+
+test('A24: Enter after a pointer Skip submits the next Word building answer in an exam', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const fixture = refinementFixture();
+  const packId = fixture.packs[0].id;
+  const words = starterWords()
+    .slice(0, 2)
+    .map((w) => ({ ...w, packIds: [packId] }));
+  words[1] = { ...words[1], japanese: 'まま', reading: 'まま', meanings: ['As it is'] };
+  fixture.words = words;
+  fixture.attempts = [];
+  const config = {
+    ...defaultConfig,
+    adaptive: false,
+    mode: 'exam' as const,
+    feedbackMode: 'deferred' as const,
+    count: 2,
+    exercises: ['word-building' as const],
+    maxRetries: 0,
+  };
+  const questions = words.map((w, i) =>
+    registry['word-building'].generate(w, [], seeded(i + 1), config, 1),
+  );
+  fixture.sessions = [
+    {
+      id: 'a24-skip',
+      config,
+      questions,
+      seed: 1,
+      startedAt: words[0].createdAt,
+      status: 'active',
+      index: 0,
+      resolved: [],
+      hintedQuestionIds: [],
+      planned: 2,
+    },
+  ];
+  await seedPack(page, fixture);
+  await page.goto('/practice?session=a24-skip');
+  const tiles = page.locator('.word-building-tiles button');
+  await expect(tiles.locator('.word-building-character')).toHaveText(questions[0].tiles!);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(tiles.locator('.word-building-character')).toHaveText(questions[1].tiles!);
+  const q = questions[1];
+  for (const index of q.tiles!.flatMap((tile, i) => (tile === 'ま' ? [i] : [])))
+    await page.keyboard.press(String((index + 1) % 10));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Exam completed' })).toBeVisible();
+  const attempts = await page.evaluate(
+    () =>
+      new Promise<{ result: string; answer: string }[]>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const request = open.result.transaction('attempts').objectStore('attempts').getAll();
+          request.onsuccess = () => resolve(request.result);
+        };
+      }),
+  );
+  expect(attempts.map((a) => a.result).sort()).toEqual(['correct', 'skipped']);
+});
+
 test.describe('touch Word building', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 

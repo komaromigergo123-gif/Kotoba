@@ -1,5 +1,5 @@
 import { ShortcutKey } from './ShortcutKey';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Undo2 } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -24,13 +24,27 @@ export function UndoButton({
     const value = await db.undoCheckpoints.get(scope);
     return value ? { value, available: await canUndo(value) } : undefined;
   }, [scope]);
-  const undo = () =>
+  // The checkpoint this button already undid, or is undoing, until its query catches up.
+  const [consumed, setConsumed] = useState<object>();
+  const undo = () => {
+    // A24: release focus before the restored question renders. Otherwise this button keeps
+    // focus until its availability query catches up, and the dispatcher leaves Enter to the
+    // focused button, so the learner's next submit would activate Undo a second time.
+    button.current?.blur();
+    const current = checkpoint?.value;
+    if (!current || consumed === current) return;
+    setConsumed(current);
     void run(async () => {
       speech.cancel();
-      if (!(await undoAnswer(scope)))
-        notify('Undo unavailable because the session or vocabulary changed.');
+      const undone = await undoAnswer(scope);
+      if (!undone) notify('Undo unavailable because the session or vocabulary changed.');
+      return undone;
+    }).then((undone) => {
+      // A failed attempt leaves nothing consumed; a retained checkpoint stays usable.
+      if (!undone) setConsumed(undefined);
     });
-  const available = !!checkpoint?.available && !disabled;
+  };
+  const available = !!checkpoint?.available && !disabled && consumed !== checkpoint.value;
   useShortcuts({ undo: available ? () => button.current?.click() : undefined });
   if (!checkpoint) return null;
   return (

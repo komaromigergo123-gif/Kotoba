@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useApp } from '../app/context';
 import {
   bindings,
@@ -106,7 +106,9 @@ export function useShortcuts(
 ) {
   const { settings } = useApp();
   const entry = useRef<Registration>({ handlers, settings: settings.shortcuts, ...options });
-  useEffect(() => {
+  // Update at commit, before the browser can deliver a key for the newly rendered state
+  // (a passive effect could still dispatch the previous render's handlers).
+  useLayoutEffect(() => {
     entry.current = { handlers, settings: settings.shortcuts, ...options };
   });
   useEffect(() => {
