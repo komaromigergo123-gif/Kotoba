@@ -648,7 +648,6 @@ async function createSession(
         await db.sessions.toArray(),
         members.every((w) => introduced.has(w.id)),
         packPreparation(members, attempts, examples).ready,
-        examples,
       ) ||
       packContents(members, examples) !== officialExam.contents
     )
@@ -1022,6 +1021,8 @@ export async function submitAnswer(
               1,
               alternatives,
             );
+          // Reusing the original sentence still makes a new translation question.
+          else retry.contextualVariant = 'translation';
         }
         retry.id = uid();
         retry.phase = 'corrective';

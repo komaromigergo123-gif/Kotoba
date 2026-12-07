@@ -16,7 +16,13 @@ import {
 } from './policy';
 import { packExamHistory, officialExamStatus } from './examHistory';
 import { percent } from '../analytics/metrics';
-import { defaultConfig, type Attempt, type Session, type Example } from '../domain/models';
+import {
+  defaultConfig,
+  type Attempt,
+  type Session,
+  type Example,
+  type Word,
+} from '../domain/models';
 import { effectiveDifficulty, manualDifficulty, wordMetrics } from '../analytics/metrics';
 import { guidedFixture } from '../guided/fixture';
 import { packExercises, preparationWeights, skillProgress } from './skills';
@@ -251,8 +257,8 @@ describe('pack preparation', () => {
       success('en-ja-type', { vocabularyId: w.id, sessionId: 'second' }),
     ]);
     const hasExam = [{ officialExam: { packId, contents: packContents(words, []) } }] as Session[];
-    expect(packExamUnlocked(packId, words, legacy, [], true, 0, [])).toBe(true);
-    expect(packExamUnlocked(packId, words, legacy, [], false, 0, [])).toBe(false);
+    expect(packExamUnlocked(packId, words, legacy, [], true, 0)).toBe(true);
+    expect(packExamUnlocked(packId, words, legacy, [], false, 0)).toBe(false);
     expect(
       packExamUnlocked(
         packId,
@@ -261,11 +267,10 @@ describe('pack preparation', () => {
         [],
         true,
         0,
-        [],
       ),
     ).toBe(false);
-    expect(packExamUnlocked(packId, words, [], hasExam, true, 0, [])).toBe(true);
-    expect(packExamUnlocked(packId, words, [], [], true, words.length, [])).toBe(true);
+    expect(packExamUnlocked(packId, words, [], hasExam, true, 0)).toBe(true);
+    expect(packExamUnlocked(packId, words, [], [], true, words.length)).toBe(true);
   });
 });
 
@@ -551,17 +556,82 @@ describe('official exam content validity (F03)', () => {
         questions: [{ id: 'q', targets: [word] }],
       } as Session;
       const answers = [attempt({ sessionId: 'exam' })];
-      expect(packExamUnlocked(packId, words, [], [session], true, 0, authored)).toBe(true);
+      expect(packExamUnlocked(packId, words, [], [session], true, 0)).toBe(true);
       expect(
         packExamHistory(packId, words, authored, [session], new Map([['exam', answers]])).learned,
       ).toBe(true);
     }
+  });
+
+  it('keeps earned access after a sentence edit while the earlier result becomes outdated', () => {
     const changed = [sentence('s1', { translation: 'Changed.' })];
+    for (const contents of [legacy, saved]) {
+      const session = {
+        id: 'exam',
+        status: 'completed',
+        config: defaultConfig,
+        startedAt: timestamp(0),
+        officialExam: { packId, contents },
+        questions: [{ id: 'q', targets: [word] }],
+      } as Session;
+      const answers = new Map([['exam', [attempt({ sessionId: 'exam' })]]]);
+      // The sentence was edited, added or removed and preparation is no longer complete
+      // (0 of the pack ready), yet access stays earned because the vocabulary is unchanged.
+      expect(packExamUnlocked(packId, words, [], [session], true, 0)).toBe(true);
+      // A current fingerprint's result becomes outdated; a legacy word-only one never
+      // recorded sentences and stays current while its words are unchanged.
+      for (const examples of [changed, [], [...authored, sentence('s2')]])
+        expect(packExamHistory(packId, words, examples, [session], answers).learned).toBe(
+          contents === legacy,
+        );
+      // Introductions and membership rules still apply.
+      expect(packExamUnlocked(packId, words, [], [session], false, 0)).toBe(false);
+      expect(packExamUnlocked('other-pack', words, [], [session], true, 0)).toBe(false);
+    }
+    // A new fingerprint whose result no longer matches is outdated: not learned, not current.
     const session = {
       id: 'exam',
+      status: 'completed',
+      config: defaultConfig,
+      startedAt: timestamp(0),
       officialExam: { packId, contents: saved },
+      questions: [{ id: 'q', targets: [word] }],
     } as Session;
-    expect(packExamUnlocked(packId, words, [], [session], true, 0, changed)).toBe(false);
+    const history = packExamHistory(
+      packId,
+      words,
+      changed,
+      [session],
+      new Map([['exam', [attempt({ sessionId: 'exam' })]]]),
+    );
+    expect(history.learned).toBe(false);
+    expect(history.history[0].currentContents).toBe(false);
+  });
+
+  it('does not extend earned access to newly added or edited vocabulary', () => {
+    const session = { id: 'exam', officialExam: { packId, contents: saved } } as Session;
+    const added: Word = { ...word, id: 'added-word', japanese: '新語', reading: 'しんご' };
+    expect(packExamUnlocked(packId, [...words, added], [], [session], true, 0)).toBe(false);
+    expect(
+      packExamUnlocked(
+        packId,
+        [{ ...word, meanings: ['changed'] }, ...words.slice(1)],
+        [],
+        [session],
+        true,
+        0,
+      ),
+    ).toBe(false);
+    expect(
+      packExamUnlocked(
+        packId,
+        words,
+        [],
+        [{ id: 'x', officialExam: { packId, contents: 'not json' } } as Session],
+        true,
+        0,
+      ),
+    ).toBe(false);
   });
 });
 

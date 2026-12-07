@@ -307,6 +307,37 @@ describe('transactional pair and self-assessment progression', () => {
       registry['sentence-completion'].evaluate(saved.questions[4], saved.questions[4].expected[0]),
     ).toBe(true);
   });
+  it('A19: a corrective retry of a saved Japanese-only question without another sentence uses translation', async () => {
+    await installContextExamples();
+    const s = await startSession({
+      ...manual,
+      count: 7,
+      wordIds: ['context-eat'],
+      exercises: ['sentence-completion'],
+      maxRetries: 1,
+    });
+    // An interrupted pre-retirement session: the saved question is Japanese-only and
+    // its sentence is the only remaining one for the word.
+    const legacy = {
+      ...structuredClone(s.questions[0]),
+      contextualVariant: 'japanese-only' as const,
+    };
+    await db.sessions.update(s.id, { questions: [legacy, ...s.questions.slice(1)] });
+    const others = (
+      await db.examples.where('vocabularyIds').equals('context-eat').toArray()
+    ).filter((e) => e.id !== legacy.example?.id);
+    await db.examples.bulkDelete(others.map((e) => e.id));
+    const authored = await db.examples.toArray();
+    const attempt = await submitAnswer(s.id, legacy.targets[0].id, 'wrong', options);
+    expect(attempt?.contextualVariant).toBe('japanese-only');
+    const saved = (await db.sessions.get(s.id))!;
+    expect(saved.questions[0]).toEqual(legacy);
+    const retry = saved.questions.find((q) => q.retryOf === legacy.id)!;
+    expect(retry).toMatchObject({ phase: 'corrective', contextualVariant: 'translation' });
+    expect(retry.example?.id).toBe(legacy.example?.id);
+    expect(retry.example?.translation).toBe(legacy.example?.translation);
+    expect(await db.examples.toArray()).toEqual(authored);
+  });
   it('saves wrong and corrective matching pairs without a feedback screen or confirmations', async () => {
     const s = await startSession({ ...manual, count: 3, exercises: ['matching'] });
     const q = s.questions[0];

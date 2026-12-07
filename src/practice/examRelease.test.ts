@@ -27,6 +27,7 @@ import { checkedSnapshot, content } from '../sync/snapshot';
 import { createBackup, restoreBackup } from '../transfer/files';
 import { packLearningSchema } from '../guided/models';
 import { packProgression } from '../guided/progression';
+import { startOfficialExam } from '../guided/continuePack';
 import {
   advance,
   finishSession,
@@ -467,7 +468,7 @@ describe('persisted exam answers and targeted practice', () => {
     expect(
       packExamHistory(packId, words, examples, [learned], new Map([[learned.id, passed]])).learned,
     ).toBe(true);
-    expect(packExamUnlocked(packId, words, [], [start], true, 0, examples)).toBe(true);
+    expect(packExamUnlocked(packId, words, [], [start], true, 0)).toBe(true);
     expect(packPreparation(words, [contextAnswer], examples).entries[0].percent).toBe(0);
 
     await advance(interrupted.id);
@@ -551,6 +552,94 @@ describe('persisted exam answers and targeted practice', () => {
     },
   );
 
+  it('F03: a sentence edit outdates the earlier result but keeps earned access below full preparation', async () => {
+    const introduce = (members: Word[]) =>
+      db.packLearning.put(
+        packLearningSchema.parse({
+          version: 1,
+          packId,
+          preferences: {},
+          groups: Array.from({ length: Math.ceil(members.length / 15) }, (_, i) => {
+            const group = members.slice(i * 15, i * 15 + 15);
+            return {
+              id: `group-${i}`,
+              wordIds: group.map((word) => word.id),
+              introduced: Object.fromEntries(
+                group.map((word) => [word.id, { source: 'discovered' }]),
+              ),
+              phase: 'complete',
+              sessionIds: [],
+              nextGroupUnlocked: true,
+            };
+          }),
+        }),
+      );
+    await introduce(words);
+    const questions = newExam(words, 31);
+    const earlier: Session = {
+      id: 'earned-exam',
+      seed: 1,
+      status: 'completed',
+      index: questions.length,
+      resolved: [],
+      config: finalExamConfig(defaultConfig, packId, words),
+      officialExam: { packId, contents: packContents(words, examples) },
+      startedAt: words[0].createdAt,
+      endedAt: words[0].createdAt,
+      hintedQuestionIds: [],
+      questions,
+      planned: questions.length,
+    };
+    const passed = questions.flatMap((q) =>
+      q.targets.map((word, i) =>
+        attempt(i, {
+          sessionId: earlier.id,
+          questionId: q.id,
+          vocabularyId: word.id,
+          exercise: q.exercise,
+          phase: 'initial',
+        }),
+      ),
+    );
+    await db.sessions.add(earlier);
+    // No preparation evidence: access exists only because the exam was earned earlier.
+    expect(packPreparation(words, [], examples).ready).toBeLessThan(words.length);
+    await db.examples.update(examples[0].id, { translation: 'An edited translation.' });
+    const edited = await db.examples.toArray();
+    const history = packExamHistory(
+      packId,
+      words,
+      edited,
+      [earlier],
+      new Map([[earlier.id, passed]]),
+    );
+    expect(history.history[0].currentContents).toBe(false);
+    expect(history.learned).toBe(false);
+    const learning = await db.packLearning.get(packId);
+    expect(packProgression(packId, words, learning, [earlier], [], edited).unlocked).toBe(true);
+    const retake = await startOfficialExam(
+      defaultConfig,
+      packId,
+      words,
+      packContents(words, edited),
+    );
+    expect(retake.officialExam?.contents).toBe(packContents(words, edited));
+    expect((await db.sessions.get(earlier.id))!).toEqual(earlier);
+    await db.sessions.delete(retake.id);
+
+    // A newly added, unprepared word is not made eligible by the earlier exam.
+    const added: Word = { ...words[0], id: 'added-word', japanese: '新', reading: 'しん' };
+    await db.words.add(added);
+    await introduce([...words, added]);
+    const members = [...words, added];
+    expect(
+      packProgression(packId, members, await db.packLearning.get(packId), [earlier], [], edited)
+        .unlocked,
+    ).toBe(false);
+    await expect(
+      startOfficialExam(defaultConfig, packId, members, packContents(members, edited)),
+    ).rejects.toThrow('fully prepare');
+  });
   it('practices only incorrect and skipped requirements with current content and leaves exam history intact', async () => {
     const questions = newExam(words.slice(0, 12), 21);
     const legacy: Session = {

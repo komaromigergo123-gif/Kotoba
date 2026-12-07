@@ -96,15 +96,17 @@ export function packExamUnlocked(
   sessions: Session[],
   introduced: boolean,
   ready: number,
-  examples: Example[],
 ) {
   if (!introduced || !words.length) return false;
   if (ready === words.length) return true;
+  // Earned access follows the pack's vocabulary, not its sentences: a sentence edit makes an
+  // earlier result outdated without withdrawing permission to retake the exam (F03).
+  const vocabulary = JSON.stringify(wordContents(words));
   if (
     sessions.some(
       (session) =>
         session.officialExam?.packId === packId &&
-        currentExamContents(session.officialExam.contents, words, examples),
+        examVocabulary(session.officialExam.contents) === vocabulary,
     )
   )
     return true;
@@ -252,6 +254,19 @@ export function currentExamContents(saved: string | undefined, words: Word[], ex
     !!saved &&
     (saved === packContents(words, examples) || saved === JSON.stringify(wordContents(words)))
   );
+}
+/** The vocabulary part of a saved fingerprint, for legacy word-only and current records. */
+function examVocabulary(saved: string | undefined) {
+  if (!saved) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return undefined;
+    const last: unknown = parsed.at(-1);
+    const sentences = Array.isArray(last) && last.length === 2 && last[0] === SENTENCE_CONTENTS;
+    return JSON.stringify(sentences ? parsed.slice(0, -1) : parsed);
+  } catch {
+    return undefined;
+  }
 }
 export const OFFICIAL_EXAM_MIX = [
   ['ja-en-type', 50],
