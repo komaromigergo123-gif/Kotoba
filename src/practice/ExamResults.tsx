@@ -18,7 +18,13 @@ import { packProgression } from '../guided/progression';
 import { startOfficialExam } from '../guided/continuePack';
 import { officialExamStatus, packExamHistory } from '../progression/examHistory';
 import { ExamHistory } from '../progression/PackProgress';
-import { currentOfficialExam, examResult, OFFICIAL_EXAM_MIX } from '../progression/policy';
+import {
+  currentOfficialExam,
+  examPassed,
+  examResult,
+  formatScore,
+  OFFICIAL_EXAM_MIX,
+} from '../progression/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { practiceExamMistakes, startSession } from './engine';
@@ -70,7 +76,7 @@ export function ExamResults({
     : status.complete
       ? 'Exam completed'
       : 'Exam unfinished';
-  const passed = !!official && status.complete && status.score >= 90;
+  const passed = !!official && examPassed(status);
   const answers = useMemo(() => {
     const byTarget = new Map(
       savedAnswers.map((attempt) => [
@@ -89,10 +95,6 @@ export function ExamResults({
   const mistakes = answers.filter(({ attempt }) => attempt && examMistake(attempt));
   const missed = examMistakePlan(session, savedAnswers, words, examples, settings.config, offset);
   const tested = new Set(answers.filter(({ attempt }) => attempt).map(({ word }) => word.id)).size;
-  const skipped = answers.filter(({ attempt }) => attempt?.result === 'skipped').length;
-  const unanswered = answers.filter(
-    ({ attempt }) => !attempt || attempt.result === 'revealed',
-  ).length;
   const timing = useLiveQuery(
     () => db.studyTime.where('sessionId').equals(session.id).toArray(),
     [session.id],
@@ -145,7 +147,7 @@ export function ExamResults({
           {showScore && (
             <div className="exam-score-line">
               <strong>
-                {status.score.toFixed(1)}
+                {formatScore(status.score)}
                 <span>%</span>
               </strong>
               <span className="exam-grade">Grade {status.grade}</span>
@@ -171,8 +173,8 @@ export function ExamResults({
           )}
           <Metric label="Words tested" value={tested} />
           <Metric label="Study time" value={time} />
-          {skipped > 0 && <Metric label="Skipped" value={skipped} />}
-          {unanswered > 0 && <Metric label="Unanswered" value={unanswered} />}
+          {status.skipped > 0 && <Metric label="Skipped" value={status.skipped} />}
+          {status.unanswered > 0 && <Metric label="Unanswered" value={status.unanswered} />}
         </dl>
         <div className="exam-result-actions">
           <Link

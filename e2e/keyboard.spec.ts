@@ -443,7 +443,8 @@ test('protected assessment skips without revealing an answer', async ({ page }) 
   await expect(input).toHaveValue('');
   await expect(page.locator('.feedback')).toHaveCount(0);
   await page.getByRole('button', { name: 'Skip', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  // F01: explicitly skipped targets are submitted answers, so the exam is complete.
+  await expect(page.getByRole('heading', { name: 'Exam completed' })).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.locator('.exam-metrics').getByText('Skipped')).toBeVisible();
 });

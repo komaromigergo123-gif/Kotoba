@@ -2,7 +2,7 @@ import { independent, type Attempt, type Example, type Session, type Word } from
 import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
 import type { LearningGroup, PackLearning } from './models';
 import { introducedIds } from './policy';
-import { packExamUnlocked, packPreparation } from '../progression/policy';
+import { formatScore, packExamUnlocked, packPreparation } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
 import { groupAttempts } from '../analytics/metrics';
 import { packSessionId, sessionResumeAction } from './activity';
@@ -246,7 +246,7 @@ export function packProgression(
   const learned = exams.learned && unlocked;
   const latest = exams.completed[0];
   const examDetail =
-    latest && `Exam · ${latest.result.score.toFixed(1)}% · Grade ${latest.result.grade}`;
+    latest && `Exam · ${formatScore(latest.result.score)}% · Grade ${latest.result.grade}`;
   const info = {
     learning,
     group,

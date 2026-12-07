@@ -542,8 +542,12 @@ test('protected custom exams resume older feedback and advance choice, skip, and
       .click();
     await expect(page.locator('.feedback, .incorrect-choice, .matched')).toHaveCount(0);
   }
-  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  // F01: an explicitly skipped target is a submitted answer, so the exam is complete.
+  await expect(page.getByRole('heading', { name: 'Exam completed' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('Skipped', { exact: true })).toBeVisible();
+  await expect(page.locator('.exam-metrics').getByText('Unanswered', { exact: true })).toHaveCount(
+    0,
+  );
   expect(
     (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === session.id),
   ).toHaveLength(session.planned);

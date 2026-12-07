@@ -1,4 +1,5 @@
 import { officialExamStatus } from '../progression/examHistory';
+import { formatScore } from '../progression/policy';
 import { ChevronRight, Play } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -133,7 +134,7 @@ export function LearningOverviewPage() {
             <div className="compact-exam">
               <span>Latest exam</span>
               <strong>
-                {exams.history[0].result.score.toFixed(1)}% · {exams.history[0].result.grade}
+                {formatScore(exams.history[0].result.score)}% · {exams.history[0].result.grade}
               </strong>
               <span className="muted">{officialExamStatus(exams.history[0].result)}</span>
             </div>

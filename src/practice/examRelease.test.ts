@@ -284,11 +284,13 @@ describe('persisted exam answers and targeted practice', () => {
     expect(done.status).toBe('completed');
     expect(done.feedback).toBeUndefined();
     expect(evidence).toHaveLength(2);
+    // F01: an explicit skip is a submitted, incorrect answer reported separately.
     expect(examResult(done, evidence)).toMatchObject({
       correct: 1,
       incorrect: 0,
-      unanswered: 1,
-      complete: false,
+      skipped: 1,
+      unanswered: 0,
+      complete: true,
       score: 50,
       grade: 'F',
     });

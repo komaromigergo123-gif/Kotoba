@@ -1,7 +1,7 @@
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { preparationPercent } from '../guided/progression';
-import type { packPreparation } from './policy';
+import { formatScore, type packPreparation } from './policy';
 import { officialExamStatus, type packExamHistory } from './examHistory';
 import { Link } from 'react-router-dom';
 import { sessionHref } from '../guided/activity';
@@ -46,7 +46,7 @@ export function ExamHistory({
         <li key={session.id}>
           <Link to={sessionHref(session)}>
             <strong>
-              {result.score.toFixed(1)}% <span>Grade {result.grade}</span>
+              {formatScore(result.score)}% <span>Grade {result.grade}</span>
             </strong>
           </Link>
           <div>

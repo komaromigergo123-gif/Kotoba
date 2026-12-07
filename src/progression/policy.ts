@@ -240,6 +240,34 @@ export function finalExamConfig(base: Config, packId: string, words: Word[]): Co
     selection: 'random',
   };
 }
+/** The exact official pass threshold; grades start at these exact percentages. */
+export const EXAM_PASS_PERCENT = 90;
+const EXAM_GRADES = [
+  ['S', 95],
+  ['A', EXAM_PASS_PERCENT],
+  ['B', 80],
+  ['C', 70],
+  ['D', 60],
+] as const;
+
+export function examGrade(score: number) {
+  return EXAM_GRADES.find(([, minimum]) => score >= minimum)?.[0] ?? 'F';
+}
+
+/**
+ * Show a score with one decimal without ever rounding it up to a threshold it has not reached
+ * (188/209 = 89.95% shows 89.9%). The tolerance absorbs binary representation error only: a
+ * genuine ratio of attempt counts is at least 1/total of a tenth away from the next tenth.
+ */
+export function formatScore(score: number) {
+  return (Math.floor(score * 10 + 1e-7) / 10).toFixed(1);
+}
+
+/**
+ * Score every planned target. An explicit skip is a submitted answer that scores as incorrect but
+ * is reported separately; a target without a saved answer (an early finish) or with a revealed
+ * answer stays unanswered and keeps the exam incomplete.
+ */
 export function examResult(session: Session, attempts: Attempt[]) {
   const answers = new Map(
     attempts
@@ -248,34 +276,28 @@ export function examResult(session: Session, attempts: Attempt[]) {
   );
   let correct = 0,
     incorrect = 0,
+    skipped = 0,
     unanswered = 0;
   for (const question of session.questions)
     for (const word of question.targets) {
       const answer = answers.get(question.id + '/' + word.id);
-      if (!answer || answer.result === 'skipped' || answer.result === 'revealed') unanswered++;
+      if (!answer || answer.result === 'revealed') unanswered++;
+      else if (answer.result === 'skipped') skipped++;
       else if (independent(answer) && !manuallyAccepted(answer)) correct++;
       else incorrect++;
     }
-  const total = correct + incorrect + unanswered;
+  const total = correct + incorrect + skipped + unanswered;
   const score = total ? (correct * 100) / total : 0;
-  const grade =
-    score >= 95
-      ? 'S'
-      : score >= 90
-        ? 'A'
-        : score >= 80
-          ? 'B'
-          : score >= 70
-            ? 'C'
-            : score >= 60
-              ? 'D'
-              : 'F';
   return {
     correct,
     incorrect,
+    skipped,
     unanswered,
     score,
-    grade,
+    grade: examGrade(score),
     complete: total > 0 && unanswered === 0 && session.status === 'completed',
   };
 }
+
+export const examPassed = (result: ReturnType<typeof examResult>) =>
+  result.complete && result.score >= EXAM_PASS_PERCENT;

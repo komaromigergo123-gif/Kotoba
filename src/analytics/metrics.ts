@@ -101,8 +101,9 @@ export function rate(attempts: Attempt[]) {
   const checked = objectiveEvidence(attempts);
   return checked.length ? checked.filter(independent).length / checked.length : null;
 }
+/** Whole-percent accuracy, rounded down so it never shows a threshold that was not reached. */
 export function percent(n: number | null) {
-  return n === null ? 'Not assessed' : `${Math.round(n * 100)}%`;
+  return n === null ? 'Not assessed' : `${Math.floor(n * 100 + 1e-7)}%`;
 }
 export const objectiveEvidence = (attempts: Attempt[]) => attempts.filter(eligibleIndependent);
 export const assessmentLabels = {

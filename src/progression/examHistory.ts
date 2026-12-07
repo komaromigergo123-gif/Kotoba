@@ -1,4 +1,4 @@
-import { examResult, packContents, currentOfficialExam } from './policy';
+import { examPassed, examResult, packContents, currentOfficialExam } from './policy';
 import type { Attempt, Session, Word } from '../domain/models';
 
 export function packExamHistory(
@@ -18,15 +18,15 @@ export function packExamHistory(
       currentFormat: currentOfficialExam(session),
     }));
   const completed = history.filter((entry) => entry.currentContents && entry.result.complete);
-  const learned = completed.some((entry) => entry.result.score >= 90);
-  const learnedResult = completed.find((entry) => entry.result.score >= 90);
+  const learnedResult = completed.find((entry) => examPassed(entry.result));
+  const learned = !!learnedResult;
   return { contents, history, completed, learned, learnedResult };
 }
 
 export function officialExamStatus(result: ReturnType<typeof examResult>) {
   return !result.complete
     ? 'Exam unfinished'
-    : result.score >= 90
+    : examPassed(result)
       ? 'Exam passed'
       : 'Exam not passed';
 }

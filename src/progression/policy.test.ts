@@ -8,8 +8,13 @@ import {
   packPracticeConfig,
   packExamUnlocked,
   examResult,
+  examGrade,
+  examPassed,
+  formatScore,
   packContents,
 } from './policy';
+import { packExamHistory, officialExamStatus } from './examHistory';
+import { percent } from '../analytics/metrics';
 import { defaultConfig, type Attempt, type Session, type Example } from '../domain/models';
 import { effectiveDifficulty, manualDifficulty, wordMetrics } from '../analytics/metrics';
 import { guidedFixture } from '../guided/fixture';
@@ -348,6 +353,115 @@ it('scores all planned targets and never completes an unanswered exam', () => {
     unanswered: 1,
     complete: false,
     grade: 'F',
+  });
+});
+
+describe('official exam scoring (F01, F04)', () => {
+  const exam = (
+    results: (Attempt['result'] | undefined)[],
+    status: Session['status'] = 'completed',
+  ) => {
+    const session = {
+      id: 'exam',
+      config: defaultConfig,
+      status,
+      officialExam: { packId, contents: packContents(words) },
+      startedAt: timestamp(0),
+      questions: results.map((_, i) => ({ id: 'q' + i, targets: [word] })),
+    } as Session;
+    const answers = results.flatMap((result, i) =>
+      result ? [attempt({ sessionId: 'exam', questionId: 'q' + i, result }, i)] : [],
+    );
+    return { session, answers, result: examResult(session, answers) };
+  };
+  const repeat = <T>(n: number, value: T) => Array.from({ length: n }, () => value);
+
+  it('scores explicit skips as incorrect and passes a fully submitted exam at exactly 90%', () => {
+    const { result } = exam([...repeat(9, 'correct' as const), 'skipped']);
+    expect(result).toMatchObject({ correct: 9, incorrect: 0, skipped: 1, unanswered: 0 });
+    expect(result).toMatchObject({ score: 90, grade: 'A', complete: true });
+    expect(examPassed(result)).toBe(true);
+    expect(officialExamStatus(result)).toBe('Exam passed');
+  });
+
+  it('distinguishes incorrect, skipped and unanswered targets', () => {
+    const { result } = exam(['correct', 'incorrect', 'skipped', undefined, 'revealed']);
+    expect(result).toMatchObject({ correct: 1, incorrect: 1, skipped: 1, unanswered: 2 });
+    expect(result.score).toBe(20);
+    expect(result.complete).toBe(false);
+  });
+
+  it('keeps a prematurely finished exam ineligible even above the threshold', () => {
+    const { result } = exam([...repeat(19, 'correct' as const), undefined]);
+    expect(result.score).toBe(95);
+    expect(result.complete).toBe(false);
+    expect(examPassed(result)).toBe(false);
+    expect(officialExamStatus(result)).toBe('Exam unfinished');
+    expect(exam(repeat(4, 'correct' as const), 'active').result.complete).toBe(false);
+  });
+
+  it('marks the pack learned from a submitted exam with skips at the threshold', () => {
+    const { session, answers } = exam([...repeat(9, 'correct' as const), 'skipped']);
+    const history = packExamHistory(packId, words, [session], new Map([['exam', answers]]));
+    expect(history.learned).toBe(true);
+    const failed = exam([...repeat(8, 'correct' as const), 'skipped', 'skipped']);
+    expect(
+      packExamHistory(packId, words, [failed.session], new Map([['exam', failed.answers]])).learned,
+    ).toBe(false);
+  });
+
+  it('never displays a below-threshold score as reaching it (188/209)', () => {
+    const { result } = exam([
+      ...repeat(188, 'correct' as const),
+      ...repeat(21, 'incorrect' as const),
+    ]);
+    expect(result.score).toBeCloseTo(89.952, 3);
+    expect(formatScore(result.score)).toBe('89.9');
+    expect(result.grade).toBe('B');
+    expect(examPassed(result)).toBe(false);
+    expect(officialExamStatus(result)).toBe('Exam not passed');
+  });
+
+  it('keeps exact grade boundaries and formats exact scores unchanged', () => {
+    expect([95, 94.99, 90, 89.99, 80, 79.99, 70, 69.99, 60, 59.99, 0].map(examGrade)).toEqual([
+      'S',
+      'A',
+      'A',
+      'B',
+      'B',
+      'C',
+      'C',
+      'D',
+      'D',
+      'F',
+      'F',
+    ]);
+    for (const [correct, total, shown] of [
+      [189, 210, '90.0'],
+      [19, 20, '95.0'],
+      [723, 1000, '72.3'],
+      [1, 3, '33.3'],
+      [2, 3, '66.6'],
+      [209, 209, '100.0'],
+      [0, 5, '0.0'],
+    ] as const)
+      expect(formatScore((correct * 100) / total)).toBe(shown);
+    for (let total = 1; total <= 400; total++)
+      for (let correct = 0; correct <= total; correct++) {
+        const score = (correct * 100) / total;
+        const shown = Number(formatScore(score));
+        expect(shown).toBeLessThanOrEqual(score + 1e-9);
+        expect(score - shown).toBeLessThan(0.1);
+        expect(examGrade(shown)).toBe(examGrade(score));
+      }
+  });
+
+  it('never rounds accuracy up to a threshold', () => {
+    expect(percent(0.8495)).toBe('84%');
+    expect(percent(0.85)).toBe('85%');
+    expect(percent(2 / 3)).toBe('66%');
+    expect(percent(0.29)).toBe('29%');
+    expect(percent(null)).toBe('Not assessed');
   });
 });
 
