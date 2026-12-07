@@ -6,7 +6,12 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import { Eye, SkipForward } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { introducedIds } from '../guided/policy';
-import { ExerciseHeader, ExerciseProgress, type ExerciseDetails } from './ExerciseHeader';
+import {
+  ExerciseActions,
+  ExerciseHeader,
+  ExerciseProgress,
+  type ExerciseDetails,
+} from './ExerciseHeader';
 import { useApp } from '../app/context';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts } from './shortcuts';
@@ -905,7 +910,19 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           </div>
         ) : null}
       </section>
-      <div className="question-actions">
+      {canRevealOrSkip && (assessment || deferred) && (
+        <div className="question-actions">
+          <Button
+            variant="ghost"
+            disabled={busy || !nextTarget}
+            onClick={() => submit('', nextTarget?.id, 'skipped')}
+          >
+            <SkipForward size={16} />
+            Skip {shortcut('skip', available && !!nextTarget)}
+          </Button>
+        </div>
+      )}
+      <ExerciseActions busy={busy || editing} onFinish={() => leave(true)}>
         {undoAllowed(s) && (
           <UndoButton
             scope={undoScope(s)}
@@ -913,28 +930,17 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             answerInput={typing && !feedback}
           />
         )}
-        {canRevealOrSkip && (
+        {canRevealOrSkip && !assessment && !deferred && (
           <Button
             variant="ghost"
             disabled={busy || !nextTarget}
-            onClick={() =>
-              submit('', nextTarget?.id, assessment || deferred ? 'skipped' : 'revealed')
-            }
+            onClick={() => submit('', nextTarget?.id, 'revealed')}
           >
-            {assessment || deferred ? (
-              <>
-                <SkipForward size={16} />
-                Skip {shortcut('skip', available && !!nextTarget)}
-              </>
-            ) : (
-              <>
-                <Eye size={16} />
-                Reveal answer {shortcut('reveal', available && !!nextTarget)}
-              </>
-            )}
+            <Eye size={16} />
+            Reveal answer {shortcut('reveal', available && !!nextTarget)}
           </Button>
         )}
-      </div>
+      </ExerciseActions>
     </div>
   );
 }

@@ -17,7 +17,7 @@ import { db } from '../db/database';
 import { summarize, percent } from '../analytics/metrics';
 
 import { ActiveSession } from '../practice/ActiveSession';
-import { ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
+import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
 import { RecallCard } from '../practice/RecallCard';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
@@ -332,15 +332,15 @@ export function GuidedLearningPage() {
                   />
                 )}
               </section>
-              <div className="question-actions">
-                <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />
-              </div>
             </>
           ) : (
             <p className="question-area" role="status">
               Preparing your next questions…
             </p>
           )}
+          <ExerciseActions busy={busy || editing} onFinish={finishEarly}>
+            {discovery && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
+          </ExerciseActions>
         </div>
       );
   }

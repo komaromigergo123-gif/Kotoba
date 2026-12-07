@@ -635,8 +635,7 @@ test.describe('mobile exercise polish', () => {
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.boundingBox())!.y;
     const track = (await page.getByRole('progressbar').boundingBox())!;
-    expect(before - track.y - track.height).toBeLessThan(80);
-    expect(before).toBeGreaterThan(track.y + track.height + 8);
+    expect(before - track.y - track.height).toBeLessThan(112);
     await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
     await page.screenshot({ path: info.outputPath('mental-unanswered-412.png') });
     await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
@@ -701,7 +700,7 @@ test.describe('mobile exercise polish', () => {
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.boundingBox())!.y;
     const track = (await page.getByRole('progressbar').boundingBox())!;
-    expect(before - track.y - track.height).toBeLessThan(80);
+    expect(before - track.y - track.height).toBeLessThan(112);
     const target = prompt.locator('mark');
     await expect(target).toHaveText('保存');
     await expect(page.getByText('Target expression:', { exact: false })).toHaveCount(0);
@@ -751,7 +750,7 @@ test.describe('mobile exercise polish', () => {
     await expect(page.getByText('Type the meaning of 食べる in this sentence.')).toBeVisible();
   });
 
-  test('long sentence completion scrolls to the answer and keeps session options reachable', async ({
+  test('long sentence completion scrolls to the answer and keeps Finish session reachable', async ({
     page,
   }) => {
     const session = await seed(page, 'sentence-completion', {}, {}, false, (q) => {
@@ -762,6 +761,7 @@ test.describe('mobile exercise polish', () => {
     const input = page.getByRole('textbox', { name: 'Your answer' });
     const check = page.getByRole('button', { name: 'Check answer', exact: true });
     const options = page.getByRole('button', { name: 'Session options' });
+    const finish = page.getByRole('button', { name: 'Finish session', exact: true });
     await expect(check).toBeDisabled();
     const disabledOpacity = await check.evaluate((button) =>
       Number(getComputedStyle(button).opacity),
@@ -776,14 +776,10 @@ test.describe('mobile exercise polish', () => {
       .poll(() => check.evaluate((button) => Number(getComputedStyle(button).opacity)))
       .toBeGreaterThan(disabledOpacity);
     await expect(check).toBeInViewport({ ratio: 1 });
-    await expect(options).toBeInViewport({ ratio: 1 });
+    await expect(options).toBeHidden();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
-    await options.tap();
-    await expect(
-      page.getByRole('button', { name: 'Finish session', exact: true }),
-    ).toBeInViewport();
-    await page.keyboard.press('Escape');
-    await expect(options).toHaveAttribute('aria-expanded', 'false');
+    await finish.scrollIntoViewIfNeeded();
+    await expect(finish).toBeInViewport({ ratio: 1 });
     await check.tap();
     await expect(page.locator('.feedback-correct')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
@@ -881,7 +877,6 @@ test.describe('mobile exercise polish', () => {
 
   test('results center labels and icons, including wrapped labels', async ({ page }, info) => {
     await seed(page, 'ja-en-type');
-    await page.getByRole('button', { name: 'Session options', exact: true }).click();
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
     await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);

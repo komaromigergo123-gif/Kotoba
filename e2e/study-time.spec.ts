@@ -461,7 +461,6 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`session=${review.id}$`));
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session' }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect
@@ -484,7 +483,6 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await clockHeld(page);
   await tick(page, 5000);
   page.on('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session' }).click();
   await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();

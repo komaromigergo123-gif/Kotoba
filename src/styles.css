@@ -4792,7 +4792,7 @@ progress::-moz-progress-bar {
   flex-wrap: wrap;
   gap: 2px 6px;
 }
-.practice-active .question-actions:empty {
+.practice-active .question-actions > .mobile-finish-session {
   display: none;
 }
 .practice-active .question-actions > .btn {
@@ -4801,8 +4801,13 @@ progress::-moz-progress-bar {
   font-size: 0.8125rem;
   padding: 6px 10px;
 }
-.practice-active .question-actions > .btn:only-child:has(svg.lucide-eye) {
+.practice-active .exercise-actions > .btn:first-child:has(svg.lucide-eye) {
   margin-inline-start: auto;
+}
+@media (width > 640px) {
+  .practice-active .exercise-actions:has(> .mobile-finish-session:only-child) {
+    display: none;
+  }
 }
 .practice-active .recall-ratings {
   display: grid;
@@ -4869,14 +4874,43 @@ progress::-moz-progress-bar {
 }
 @media (max-width: 640px) {
   .main:has(.practice-active) {
-    padding-block: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-bottom, 0px));
+    --exercise-top-inset: env(safe-area-inset-top, 0px);
+    --exercise-bottom-inset: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    padding-block: var(--exercise-top-inset) var(--exercise-bottom-inset);
+  }
+  .practice-active {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--exercise-top-inset) - var(--exercise-bottom-inset));
+  }
+  .exercise-header .exercise-overflow {
+    display: none;
   }
   .practice-active .question-area {
-    padding-top: 12px;
+    padding-top: clamp(12px, calc(25dvh - 100px), 104px);
   }
-  .practice-active .answer-form,
+  .practice-active .question-area[data-renderer='matching'] {
+    padding-top: clamp(12px, calc(14dvh - 59px), 58px);
+  }
+  .practice-active .exercise-actions {
+    display: flex;
+    width: 100%;
+    margin-block-start: auto;
+    padding-block-start: 10px;
+  }
+  .practice-active .exercise-actions > .mobile-finish-session {
+    display: inline-flex;
+    margin-inline-start: auto;
+  }
+  .practice-active .exercise-actions > .btn:first-child:has(svg.lucide-eye) {
+    margin-inline-start: 0;
+  }
   .practice-active .recall-answer {
     margin-top: 10px;
+  }
+  .practice-active .answer-form,
+  .practice-active .recall-answer:not(:has(> .recall-ratings)) {
+    margin-top: clamp(10px, calc(15dvh - 65px), 66px);
   }
   .practice-active .answer-form {
     flex-direction: column;

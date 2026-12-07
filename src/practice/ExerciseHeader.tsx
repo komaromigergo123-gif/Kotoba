@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, MoreHorizontal, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
 import { Tooltip } from '../components/Tooltip';
@@ -129,6 +129,31 @@ export function ExerciseHeader({
         </ol>
       )}
     </>
+  );
+}
+
+export function ExerciseActions({
+  children,
+  busy,
+  onFinish,
+}: {
+  children?: ReactNode;
+  busy: boolean;
+  onFinish: () => void;
+}) {
+  return (
+    <div className="question-actions exercise-actions">
+      {children}
+      <Button
+        type="button"
+        variant="ghost"
+        className="mobile-finish-session"
+        disabled={busy}
+        onClick={onFinish}
+      >
+        Finish session
+      </Button>
+    </div>
   );
 }
 

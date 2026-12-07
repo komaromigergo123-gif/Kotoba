@@ -1,6 +1,6 @@
 # Kotoba — persistent project context
 
-Reconciled on 2026-12-07 for Kotoba v0.13.4. Read this record of product decisions alongside the current code.
+Reconciled on 2026-12-07 for Kotoba v0.13.5. Read this record of product decisions alongside the current code.
 
 ## How to resume development
 
@@ -142,3 +142,8 @@ If revisited: one plain-language request field and one generation action, no dif
 - Active exercises share the compact header, question progress and action layout. Pack-level details belong in overviews or Session options. Save & exit preserves unfinished sessions. Finish session retains the existing confirmed behavior. Later preparation, ordinary practice and exams omit the initial step indicator.
 - Automatic romaji input should display completed kana before Android Latin composition commits. Preserve the keyboard's editing buffer during composition and convert the committed value with WanaKana. Native Japanese candidate selection and direct Latin mode retain their normal input.
 - Dexie 13, backup/sync format 12 and the hosted RPC carry forward. Physical Samsung Keyboard verification is pending.
+
+## v0.13.5 — Mobile exercise layout
+
+- Put Undo, Reveal answer and confirmed Finish session in the mobile exercise footer according to existing eligibility rules. Keep the desktop Session options menu.
+- Lower the mobile exercise content using bounded viewport spacing. Reserve room for the bottom safe area and let long questions or keyboard-resized sessions scroll in document flow.

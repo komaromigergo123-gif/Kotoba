@@ -1,4 +1,9 @@
-# Kotoba v0.13.4
+# Kotoba v0.13.5
+
+- On phones, Undo, Reveal answer and Finish session sit at the bottom of the exercise. The exercise sits lower on the screen and uses tighter spacing when the keyboard reduces the viewport.
+- Update in place. No database or synchronization migration is required.
+
+## v0.13.4 — Exercise layout and Android kana input
 
 - Active learning uses a compact header and question count. Close with Save & exit to resume later. Open Session options for pack details and the confirmed Finish session action.
 - Group learning shows Introduction and Practice from the first word. Start practice on the final revealed word records New to me and opens practice immediately. The other familiarity choices also advance. Initial practice ends at Session results.
@@ -359,4 +364,4 @@ The flag icon marks a word difficult in Vocabulary, discovery, feedback and revi
 
 Statistics shows active/introduced vocabulary, strong measured recall, effective/manual difficulty, mutually exclusive current evidence categories and six skill panels with independent denominators and separate other evidence. Performance/date charts can filter by pack and period. All-pack performance retains archived/deleted history; pack views use current memberships including archived entries. The timeline is actual distinct vocabulary encountered through recorded attempts in the period, not reconstructed historical mastery. Current classifications use all available evidence. Weak-skill and difficult-word buttons use the existing practice engine and respect interrupted sessions.
 
-On phones, active sessions and guided discovery hide global navigation, retain a compact exit/progress header and allow natural scrolling. Reveal/rating/answer controls remain accessible with resized viewports. **Save & exit** preserves the current phase. **Finish session** is available under **Session options** and asks for confirmation. Home shows both ordinary and guided resumable activity. No separate mobile mode is required.
+On phones, active sessions and guided discovery hide global navigation, retain a compact exit/progress header and allow natural scrolling. **Save & exit** preserves the current phase. **Finish session** asks for confirmation and is available at the bottom on phones and under **Session options** on desktop. Home shows both ordinary and guided resumable activity. No separate mobile mode is required.

@@ -442,3 +442,8 @@ The focused browser journeys exercise desktop shortcuts, touch layout, native co
 - Fifty-six selected Playwright journeys passed across focused runs in headless Chromium with mocked and muted audio. They cover the shared exercise shell, group transitions, resumed sessions, saved evidence, protected exams and short and long questions in resized touch viewports.
 - Chromium's composition driver sends noncancelable Latin composition updates and native Japanese candidate changes. The regression checks visible kana before commit, the committed value, selection replacement, deletion, direct Latin mode and desktop romaji typing. Samsung Keyboard and the physical software keyboard layout still need device verification.
 - On the Galaxy A56, update the installed PWA to v0.13.4 and launch Kanji reading. With automatic kana enabled and Samsung Keyboard in English, type `chi`, then `zu`, without dismissing the keyboard. Check for `ち` and then `ちず` immediately. Try backspace, a caret edit and Check answer. Repeat with the direct Latin toggle and with Japanese candidate selection.
+
+## v0.13.5
+
+- The maintained unit suite passed 367 tests with two opt-in skips. Strict TypeScript and the production build passed. No data migration is required.
+- Twenty-seven selected Playwright journeys passed across focused runs in fresh headless Chromium profiles. They covered mobile safe-area placement for the bottom actions, naturally scrolling long questions, keyboard-sized viewports, guided session interruption and desktop exercise layouts. Physical phone keyboard placement was not measured.

@@ -1,6 +1,6 @@
 # Kotoba setup
 
-v0.13.4 uses the existing format-12 synchronization RPC. Hosted installations upgrading from before v0.12.0 still need the [v0.12.0 migration](#upgrading-to-v0120). Local-only installations update in place.
+v0.13.5 uses the existing format-12 synchronization RPC. Hosted installations upgrading from before v0.12.0 still need the [v0.12.0 migration](#upgrading-to-v0120). Local-only installations update in place.
 
 The localhost application remains at http://127.0.0.1:4173. Existing IndexedDB is preserved. Cloud features require the setup below; local practice and manual backups work without it.
 

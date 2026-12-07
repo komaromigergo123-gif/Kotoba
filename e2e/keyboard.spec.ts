@@ -26,6 +26,14 @@ async function expectAction(control: Locator) {
   expect(box.y).toBeLessThan(phoneHeight + 120);
 }
 
+async function expectBottomAction(control: Locator) {
+  await expect(control).toBeInViewport({ ratio: 1 });
+  const box = (await control.boundingBox())!;
+  const bottomGap = phoneHeight - box.y - box.height;
+  expect(bottomGap).toBeGreaterThanOrEqual(navigationInset);
+  expect(bottomGap).toBeLessThan(navigationInset + 24);
+}
+
 async function expectAnchoredPrompt(page: Page) {
   const bar = (await page.getByRole('progressbar').boundingBox())!;
   const prompt = (await page.locator('.question-prompt').boundingBox())!;
@@ -258,6 +266,7 @@ for (const width of [360, 412])
       const input = page.getByLabel('Your answer');
       const check = page.getByRole('button', { name: 'Check answer', exact: true });
       const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+      const finish = page.getByRole('button', { name: 'Finish session', exact: true });
       await expect(input).toBeVisible();
       await expect(input).not.toBeFocused();
       await expectAnchoredPrompt(page);
@@ -265,7 +274,9 @@ for (const width of [360, 412])
       const headerY = (await header.boundingBox())!.y;
       if (width === 412) await page.screenshot({ path: info.outputPath('question.png') });
       await expectAction(check);
-      await expectAction(reveal);
+      expect((await check.boundingBox())!.y).toBeGreaterThan(phoneHeight * 0.4);
+      await expectBottomAction(reveal);
+      await expectBottomAction(finish);
       await input.tap();
       await page.setViewportSize({ width, height: keyboardHeight });
       const resized = (await input.boundingBox())!;
@@ -277,7 +288,7 @@ for (const width of [360, 412])
       await expect(
         header.getByRole('button', { name: 'Save & exit', exact: true }),
       ).toBeInViewport();
-      await expect(header.getByRole('button', { name: 'Session options' })).toBeInViewport();
+      await expect(header.getByRole('button', { name: 'Session options' })).toBeHidden();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
       await input.fill(
         exercise === 'sentence-completion' && width === 412 ? 'たべます' : q.expected[0],
@@ -362,7 +373,9 @@ test('matching reveal resolves one target and undo restores the pair', async ({ 
   await expect(page.locator('.feedback')).toBeVisible();
   await page.screenshot({ path: info.outputPath('matching-feedback.png'), fullPage: true });
   await expectAction(page.getByRole('button', { name: 'Continue', exact: true }));
-  await expect(page.getByRole('button', { name: 'Undo' }).locator('kbd')).toBeHidden();
+  const undo = page.getByRole('button', { name: 'Undo', exact: true });
+  await expectBottomAction(undo);
+  await expect(undo.locator('kbd')).toBeHidden();
   await page.keyboard.press('u');
   await expect(page.locator('.feedback')).toBeHidden();
   await reveal.tap();
