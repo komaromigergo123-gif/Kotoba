@@ -161,7 +161,7 @@ test('Japanese input handles live typing, pending n, cursor edits, selection, pa
   await expect(toggle).toHaveAttribute('aria-pressed', 'true'); // separate completion preference
 });
 
-test('matching evaluates immediately, survives reload and finishes solely by selecting cards', async ({
+test('matching evaluates immediately, survives reload and finishes with Continue on the completed board', async ({
   page,
 }, testInfo) => {
   await setup(page, 'Matching pairs', 3);
@@ -187,6 +187,11 @@ test('matching evaluates immediately, survives reload and finishes solely by sel
     await left.nth(i).click();
     await right.nth(q.choices.findIndex((c) => c.id === q.targets[i].id)).click();
   }
+  // v0.14.1: the completed board stays with one compact result until Continue.
+  await expect(page.locator('.matching-complete')).toHaveText(/All pairs matched/);
+  await expect(page.locator('.japanese-card.matched')).toHaveCount(q.targets.length);
+  await expect(page.locator('.vocabulary-feedback')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   const attempts = await rows<Attempt>(page, 'attempts');
   expect(attempts).toHaveLength(4);

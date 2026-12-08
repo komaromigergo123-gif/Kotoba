@@ -843,10 +843,10 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await expect(progress).toHaveCount(12);
   await expect(
     progress.filter({ hasText: fixture.words[0].japanese }).locator('.muted'),
-  ).toHaveText('0 pp');
+  ).toHaveText('0%');
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
-    '+24 pp',
+    '+24%',
   );
   const row1 = (await progress.nth(0).boundingBox())!;
   const row2 = (await progress.nth(1).boundingBox())!;
@@ -867,7 +867,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.reload();
   await expect(progress).toHaveCount(12);
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
-    '+24 pp',
+    '+24%',
   );
 });
 

@@ -30,6 +30,7 @@ import {
   finishSession,
 } from './engine';
 import { chooseAdaptive } from './policy';
+import { undoAnswer } from './undo';
 import { registry, seeded } from './exercises';
 import { installContextExamples } from '../domain/contextExamples';
 
@@ -382,7 +383,7 @@ describe('transactional pair and self-assessment progression', () => {
     expect(retry.example?.translation).toBe(legacy.example?.translation);
     expect(await db.examples.toArray()).toEqual(authored);
   });
-  it('saves wrong and corrective matching pairs without a feedback screen or confirmations', async () => {
+  it('saves wrong and corrective matching pairs without a feedback screen or confirmations, then waits on the completed board', async () => {
     const s = await startSession({ ...manual, count: 3, exercises: ['matching'] });
     const q = s.questions[0];
     const [a, b] = q.targets;
@@ -399,6 +400,20 @@ describe('transactional pair and self-assessment progression', () => {
     expect((await db.sessions.get(s.id))?.resolved).toEqual([a.id]);
     for (let i = 1; i < q.targets.length; i++)
       await submit(q.targets[i].id, q.targets[i].id, i + 1);
+    // The completed board stays with its last pair as feedback, across a restart, until the
+    // learner continues explicitly.
+    db.close();
+    await db.open();
+    const completed = (await db.sessions.get(s.id))!;
+    expect(completed).toMatchObject({ status: 'active', index: 0 });
+    expect(completed.resolved).toHaveLength(q.targets.length);
+    expect(completed.feedback).toMatchObject({
+      vocabularyId: q.targets.at(-1)!.id,
+      result: 'correct',
+    });
+    await advance(s.id, 'stale-feedback');
+    expect((await db.sessions.get(s.id))?.status).toBe('active');
+    await advance(s.id, completed.feedback!.id);
     expect((await db.sessions.get(s.id))?.status).toBe('completed');
     const attempts = await db.attempts.toArray();
     expect(attempts).toHaveLength(4);
@@ -408,6 +423,23 @@ describe('transactional pair and self-assessment progression', () => {
       phase: 'initial',
       result: 'incorrect',
     });
+  });
+  it('undoes the final pair of a completed matching board back to the open board', async () => {
+    const s = await startSession({ ...manual, count: 3, exercises: ['matching'] });
+    const q = s.questions[0];
+    for (const [i, target] of q.targets.entries())
+      await submitAnswer(s.id, target.id, target.id, {
+        ...options,
+        questionId: q.id,
+        revision: i,
+      });
+    expect((await db.sessions.get(s.id))?.feedback?.vocabularyId).toBe(q.targets.at(-1)!.id);
+    expect(await undoAnswer('practice')).toBe(true);
+    const restored = (await db.sessions.get(s.id))!;
+    expect(restored).toMatchObject({ status: 'active', index: 0 });
+    expect(restored.feedback).toBeUndefined();
+    expect(restored.resolved).toEqual(q.targets.slice(0, -1).map(({ id }) => id));
+    expect(await db.attempts.count()).toBe(q.targets.length - 1);
   });
   it('deferred matching saves used cards independently of correctness and auto-finishes identically', async () => {
     const s = await startSession({

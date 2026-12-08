@@ -29,11 +29,13 @@ export function VocabularyFeedback({
   contextual = false,
   sentenceAudio,
   wordAudio,
-  submitted,
   expected,
   notes = true,
   showReading = true,
   showWritten = true,
+  prompt,
+  showSentence = true,
+  showTranslation = true,
 }: {
   word: Word;
   example?: Example;
@@ -41,11 +43,14 @@ export function VocabularyFeedback({
   contextual?: boolean;
   sentenceAudio?: ReactNode;
   wordAudio?: ReactNode;
-  submitted?: string;
   expected?: string[];
   notes?: boolean;
   showReading?: boolean;
   showWritten?: boolean;
+  /** The retained question's text; feedback omits an exact repetition of it. */
+  prompt?: string;
+  showSentence?: boolean;
+  showTranslation?: boolean;
 }) {
   const context = contextual && example ? contextualAnswers(word, example) : [];
   const meanings = context.length ? context : [...word.meanings, ...(otherMeanings ?? [])];
@@ -54,29 +59,33 @@ export function VocabularyFeedback({
   const readings = showReading
     ? [...new Set([word.reading, ...word.readings])].filter((r) => r !== word.japanese)
     : [];
+  // The written form stays when it is the only Japanese shown beside its audio.
+  const written = showWritten && !(prompt === word.japanese && readings.length);
+  const meaning = meanings.join(' / ');
   const extraAnswers = expected?.filter(
     (a) => ![word.japanese, ...readings, ...meanings].includes(a),
   );
   return (
     <div className="vocabulary-feedback">
-      <p className="learning-meaning">{meanings.join(' / ')}</p>
+      {meaning !== prompt && <p className="learning-meaning">{meaning}</p>}
       <p className="learning-reading" lang="ja">
-        {showWritten && word.japanese}
-        {readings.length > 0 && `${showWritten ? ' · ' : ''}${readings.join(' / ')}`}
+        {written && word.japanese}
+        {readings.length > 0 && `${written ? ' · ' : ''}${readings.join(' / ')}`}
         <span className="learning-reading-actions">
           {wordAudio}
           <DifficultyButton wordId={word.id} />
         </span>
       </p>
-      {!!submitted && <p>Your answer: {submitted}</p>}
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}
-      {example && (
+      {example && (showSentence || showTranslation) && (
         <blockquote>
-          <p className="learning-sentence" lang="ja">
-            {example.japanese}
-            {sentenceAudio}
-          </p>
-          <p className="sentence-translation">{example.translation}</p>
+          {showSentence && (
+            <p className="learning-sentence" lang="ja">
+              {example.japanese}
+              {sentenceAudio}
+            </p>
+          )}
+          {showTranslation && <p className="sentence-translation">{example.translation}</p>}
         </blockquote>
       )}
       {explanation && <p>{explanation}</p>}

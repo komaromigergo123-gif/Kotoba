@@ -15,7 +15,7 @@ This applies to every session, including a fresh Codex session with no conversat
 
 ## Interaction and visual requirements
 
-- Prioritize one-handed mobile exercise use. Eligible Undo, Reveal answer and confirmed Finish session stay directly accessible near the bottom. Keep inputs, submission, continuation and frequent actions within thumb reach. Keep ordinary content toward the middle without excessive space above it or compressing it into the upper half. Never relocate these controls to a top overflow menu.
+- Prioritize one-handed mobile exercise use. Eligible Undo and confirmed Finish session stay directly accessible in the bottom controls, and Reveal answer sits directly below the answering control. Keep inputs, submission, continuation and frequent actions within thumb reach. Keep ordinary content toward the middle without excessive space above it or compressing it into the upper half. Never relocate these controls to a top overflow menu.
 - Preserve natural scrolling for long content, keyboard and native IME behavior, safe areas, stable matching boards, word-building tiles and exercise positions. Maintain the separate desktop layout and keyboard workflow. Protect these behaviors with regression tests.
 - UI consistency is an application-wide requirement: reported examples are never an exhaustive list. Inspect every affected usage of a shared issue across all routes, dialogs, exercises and both themes. Use shared tokens and components where practical, and correct shared CSS at its source. Equivalent controls should look and behave consistently. Preserve intentional functional differences. Available actions must appear enabled. Keep visible language concise, natural and functional. The approved appearance remains the visual reference.
 

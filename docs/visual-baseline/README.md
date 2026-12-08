@@ -20,6 +20,8 @@ The script runs the Playwright inventory in `e2e/inventory/` with fresh syntheti
 
 This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Node 22.23.5, Linux, system fonts. The Phase 4 closing capture in the same environment matched it without a refresh (V43 in STABILIZATION.md). Pixel output depends on browser version and installed fonts, so compare screenshots from the same environment where possible and treat metric differences as the primary signal.
 
+**v0.14.1 refresh (D09, U19; V62 in STABILIZATION.md):** `summary.json` and nine curated exercise and Finish session screens were recaptured at application version 0.14.1 in Chrome for Testing 158.0.8127.88 headless (the baseline environment). Only font-size sets changed (92 feedback screens and dialogs captured over them keep their question and omit repeated text); overflow, small text, touch targets, overlaps, broken words, dimmed controls and unnamed buttons are identical. The two guided screens differ by antialiasing only and were kept.
+
 ## Compare
 
 ```sh

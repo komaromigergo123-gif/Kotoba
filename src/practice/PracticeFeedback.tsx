@@ -39,6 +39,8 @@ export function PracticeFeedback({
   wordAudio,
   sentenceAudio,
   acceptance,
+  promptSentence = false,
+  promptTranslation = false,
   children,
 }: {
   feedback: Attempt;
@@ -48,6 +50,9 @@ export function PracticeFeedback({
   wordAudio?: ReactNode;
   sentenceAudio?: ReactNode;
   acceptance?: ReactNode;
+  /** The retained question already shows the example sentence or its translation. */
+  promptSentence?: boolean;
+  promptTranslation?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -64,7 +69,9 @@ export function PracticeFeedback({
           contextual={['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
             question.exercise,
           )}
-          submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
+          prompt={question.prompt}
+          showSentence={!promptSentence}
+          showTranslation={!promptTranslation}
           wordAudio={wordAudio}
           expected={feedback.expected}
           sentenceAudio={sentenceAudio}

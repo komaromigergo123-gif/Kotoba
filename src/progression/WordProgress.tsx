@@ -1,5 +1,11 @@
 import type { packPreparation } from './policy';
 
+/** Display only: the change is in percentage points and shown with a percent sign. */
+export const sessionChange = (change: number) => {
+  const rounded = Math.round(change) || 0;
+  return `${rounded > 0 ? '+' : ''}${rounded}%`;
+};
+
 export function WordProgress({
   entries,
 }: {
@@ -29,10 +35,9 @@ export function WordProgress({
                 className={
                   change > 0 ? 'result-correct' : change < 0 ? 'result-incorrect' : 'muted'
                 }
-                aria-label={`Session change ${Math.round(change)} percentage points`}
+                aria-label={`Session change ${sessionChange(change)}`}
               >
-                {change > 0 ? '+' : ''}
-                {Math.round(change)} pp
+                {sessionChange(change)}
               </span>
             </div>
           </li>

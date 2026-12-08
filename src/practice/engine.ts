@@ -990,9 +990,13 @@ export async function submitAnswer(
     await db.sessions.put(nextSession);
     const packId = packSessionId(s);
     if (packId) await touchPackActivity([packId]);
+    // A completed matching board keeps its last attempt as feedback so the learner sees the
+    // board and continues explicitly; deferred exams still advance atomically.
     if (
       deferredExam(s.config) ||
-      (q.exercise === 'matching' && options.result !== 'revealed') ||
+      (q.exercise === 'matching' &&
+        options.result !== 'revealed' &&
+        resolved.length < q.targets.length) ||
       q.exercise === 'mental' ||
       q.exercise === 'introduction'
     )

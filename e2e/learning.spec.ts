@@ -93,7 +93,10 @@ test('sentence editor previews authored questions, saves and practices contextua
   await page.getByLabel('Your answer').fill(q.expected[0]);
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.locator('.feedback-correct')).toBeVisible();
-  await expect(page.locator('.feedback')).toContainText(q.example!.translation);
+  // The retained question shows the translation once; feedback adds the completed sentence.
+  await expect(page.locator('.context-translation')).toHaveText(q.example!.translation);
+  await expect(page.locator('.feedback')).not.toContainText(q.example!.translation);
+  await expect(page.locator('.feedback .learning-sentence')).toContainText(q.example!.japanese);
   await page.keyboard.press('Enter');
   await expect(page.getByText('100%')).toBeVisible();
 });

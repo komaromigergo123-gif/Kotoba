@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.1 — Exercise UX consistency (not yet published)
+
+No migration, schema or synchronization change; saved sessions, backups and progress remain compatible.
+
+- **Matching pairs:** pairs are still checked as they are made. A completed board stays visible with one compact “All pairs matched” result and Continue (Enter or Space on desktop) instead of advancing automatically. Incorrect pairs, progress, scoring, Undo and saved-session restoration are unchanged; deferred exams still advance without feedback.
+- **Reveal answer:** a secondary action directly below Check answer, the choices or the matching board in every ordinary exercise. Undo and Finish session stay in the bottom controls; protected assessments still offer no reveal.
+- **Feedback:** every exercise keeps its question after submission, with the submitted answer or selection locked in place and the Correct, Incorrect or Revealed feedback beneath it. Feedback no longer repeats what the question already shows.
+- **Word progress:** session changes read +15% and -5% again instead of +15 pp; calculations and rounding are unchanged.
+
 ## v0.14.0 — Stabilize learning, data integrity and synchronization (published 2026-12-08, `fae6392`)
 
 Requires the Supabase migration `20261208120000_study_time_generations_v0140.sql` **before** any v0.14.0 device synchronizes, and every installed device must be updated in place: after the first v0.14.0 sync the account uses format 13 and v0.13.x builds can no longer write or download it. The local database upgrades to Dexie 14, which earlier builds cannot open. Earlier backups (formats 1–13) remain restorable. Follow the rollout order in [SETUP.md](SETUP.md#migration-order-for-existing-installations).

@@ -753,7 +753,7 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   await expect(page.locator('.word-progress-row')).toHaveCount(10);
   await expect(
     page.locator('.word-progress [aria-label^="Session change"]').first(),
-  ).toHaveAttribute('aria-label', /Session change [1-9]\d* percentage points/);
+  ).toHaveAttribute('aria-label', /Session change \+[1-9]\d*%/);
   await expect(page.getByRole('progressbar', { name: 'Next group unlock' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);
@@ -821,9 +821,7 @@ test('introduction results label words with no practice attempts', async ({ page
   const progress = page.locator('.word-progress-row');
   await expect(progress).toHaveCount(words.length);
   await expect(progress.getByText('Introduced only', { exact: true })).toHaveCount(words.length);
-  await expect(progress.locator('[aria-label="Session change 0 percentage points"]')).toHaveCount(
-    words.length,
-  );
+  await expect(progress.locator('[aria-label="Session change 0%"]')).toHaveCount(words.length);
   expect(await rows<Attempt>(page, 'attempts')).toEqual(attempts);
 });
 

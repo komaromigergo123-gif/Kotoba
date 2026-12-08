@@ -283,7 +283,9 @@ test('incorrect feedback keeps word and sentence audio with their Japanese text 
   const sentence = feedback
     .locator('.learning-sentence')
     .getByRole('button', { name: 'Pronounce sentence' });
-  await expect(feedback.locator('.learning-reading')).toContainText(q.targets[0].japanese);
+  // The retained prompt shows the written form; the feedback row carries the reading.
+  await expect(page.locator('.question-prompt')).toContainText(q.targets[0].japanese);
+  await expect(feedback.locator('.learning-reading')).toContainText(q.targets[0].reading);
   await expect(feedback.locator('.learning-meaning .pronunciation-button')).toHaveCount(0);
   const before = await attempts(page);
   await word.click();

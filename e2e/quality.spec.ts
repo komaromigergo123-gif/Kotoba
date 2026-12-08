@@ -160,9 +160,16 @@ for (const exercise of [
         .locator('.learning-reading')
         .getByRole('button', { name: 'Pronounce word', exact: true }),
     ).toBeVisible();
+    // A context-meaning prompt is the sentence itself: it keeps its speaker on the retained
+    // question and the feedback does not repeat it.
     await expect(
-      content.getByRole('button', { name: 'Pronounce sentence', exact: true }),
+      (exercise === 'context-meaning' ? page.locator('.question-prompt') : content).getByRole(
+        'button',
+        { name: 'Pronounce sentence', exact: true },
+      ),
     ).toBeVisible();
+    if (exercise === 'context-meaning')
+      await expect(content.locator('.learning-sentence')).toHaveCount(0);
     if (exercise === 'reading') await expect(content).not.toContainText('— eat / to eat.');
     if (exercise === 'context-meaning')
       await expect(content).toContainText('authored surface form');
@@ -769,9 +776,15 @@ test.describe('mobile exercise polish', () => {
       '1 of 1 completed',
     );
     await page.setViewportSize({ width: 412, height: 892 });
-    await expect(prompt).toHaveCount(0);
-    await expect(page.locator('.feedback .learning-sentence')).toHaveText(
-      '変更した設定を保存する。',
+    // v0.14.1: the sentence stays as the question with its speaker; feedback adds only the
+    // translation instead of repeating the sentence.
+    await expect(prompt).toHaveText(/変更した設定を保存する。/);
+    await expect(prompt.getByRole('button', { name: 'Pronounce sentence' })).toBeVisible();
+    await expect(input).toBeDisabled();
+    await expect(input).toHaveValue('save');
+    await expect(page.locator('.feedback .learning-sentence')).toHaveCount(0);
+    await expect(page.locator('.feedback .sentence-translation')).toHaveText(
+      'Save the changed settings.',
     );
     await page.screenshot({ path: info.outputPath('context-feedback.png') });
   });
@@ -864,7 +877,11 @@ test.describe('mobile exercise polish', () => {
           ? 'Valid answer, but this question was testing 選択. No progress added.'
           : 'Correct',
       );
-      await expect(prompt).toHaveCount(0);
+      await expect(prompt).toHaveText('selection');
+      await expect(page.getByRole('group', { name: 'Your answer' })).toHaveText(
+        ambiguous ? equivalent : '選択',
+      );
+      await expect(tiles).toHaveCount(0);
       if (ambiguous) await page.screenshot({ path: info.outputPath('word-building-feedback.png') });
     });
   }

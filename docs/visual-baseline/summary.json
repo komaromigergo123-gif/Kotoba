@@ -225,7 +225,8 @@
         24.8,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -731,10 +732,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -760,10 +761,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -815,10 +816,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -846,7 +847,6 @@
         23,
         27,
         32,
-        34,
         44
       ],
       "textBelow12px": [],
@@ -902,7 +902,6 @@
         23,
         27,
         32,
-        34,
         44
       ],
       "textBelow12px": [],
@@ -957,7 +956,7 @@
         23,
         27,
         32,
-        34
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1152,7 +1151,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1179,7 +1179,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1232,7 +1233,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1285,7 +1287,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1538,7 +1541,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1565,7 +1569,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1620,7 +1625,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1645,7 +1651,6 @@
         15,
         16,
         16.8,
-        19,
         21,
         23,
         24,
@@ -1705,7 +1710,6 @@
         15,
         16,
         16.8,
-        19,
         21,
         23,
         24,
@@ -1736,12 +1740,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1765,12 +1770,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1823,12 +1829,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1881,12 +1888,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -1940,7 +1948,7 @@
         23,
         27,
         32,
-        34
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2286,7 +2294,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2798,7 +2807,8 @@
         24.8,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3304,10 +3314,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3333,10 +3343,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3388,10 +3398,10 @@
         16,
         19,
         23,
-        24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3419,7 +3429,6 @@
         23,
         27,
         32,
-        34,
         44
       ],
       "textBelow12px": [],
@@ -3475,7 +3484,6 @@
         23,
         27,
         32,
-        34,
         44
       ],
       "textBelow12px": [],
@@ -3530,7 +3538,7 @@
         23,
         27,
         32,
-        34
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3725,7 +3733,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3752,7 +3761,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3805,7 +3815,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3858,7 +3869,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4111,7 +4123,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4138,7 +4151,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4193,7 +4207,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4218,7 +4233,6 @@
         15,
         16,
         16.8,
-        19,
         21,
         23,
         24,
@@ -4278,7 +4292,6 @@
         15,
         16,
         16.8,
-        19,
         21,
         23,
         24,
@@ -4309,12 +4322,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4338,12 +4352,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4396,12 +4411,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4454,12 +4470,13 @@
         14,
         15,
         16,
-        19,
+        16.8,
         23,
         24,
         27,
         32,
-        34
+        34,
+        38
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4513,7 +4530,7 @@
         23,
         27,
         32,
-        34
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -4859,7 +4876,8 @@
         23,
         27,
         32,
-        34
+        34,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5374,7 +5392,8 @@
         15,
         16,
         20,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5977,7 +5996,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -6074,7 +6092,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6116,7 +6135,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -6237,7 +6255,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6257,10 +6276,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6326,7 +6345,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6370,7 +6390,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6586,7 +6607,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6606,10 +6628,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6679,7 +6701,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6778,7 +6801,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -6803,7 +6826,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -6878,7 +6901,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -6928,7 +6951,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -6975,7 +6998,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7756,7 +7780,8 @@
         15,
         16,
         20,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8359,7 +8384,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -8456,7 +8480,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8498,7 +8523,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -8619,7 +8643,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8639,10 +8664,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8708,7 +8733,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8752,7 +8778,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8968,7 +8995,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8988,10 +9016,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -9061,7 +9089,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -9160,7 +9189,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -9185,7 +9214,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -9260,7 +9289,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -9310,7 +9339,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -9357,7 +9386,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10138,7 +10168,8 @@
         15,
         16,
         20,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10741,7 +10772,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -10838,7 +10868,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10880,7 +10911,6 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
         17,
@@ -11001,7 +11031,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11021,10 +11052,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11090,7 +11121,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11134,7 +11166,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11350,7 +11383,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11370,10 +11404,10 @@
       "overflowX": false,
       "fontSizes": [
         13,
-        14,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11443,7 +11477,8 @@
         13,
         15,
         16,
-        24
+        24,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11542,7 +11577,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -11567,7 +11602,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -11642,7 +11677,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -11692,7 +11727,7 @@
         14,
         15,
         16,
-        17,
+        16.8,
         23,
         24
       ],
@@ -11739,7 +11774,8 @@
         13,
         15,
         16,
-        24
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {

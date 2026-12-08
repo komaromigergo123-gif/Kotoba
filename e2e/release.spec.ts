@@ -432,9 +432,17 @@ for (const width of [360, 390, 430, 1440])
       for (let i = 0; i < q.targets.length; i++) {
         await left.nth(i).click();
         await right.nth(q.choices.findIndex((c) => c.id === q.targets[i].id)).click();
-        if (i < q.targets.length - 1)
-          await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
+        await expect(left.nth(i).locator('[lang="ja"]')).toHaveText(q.targets[i].japanese);
       }
+      // The completed board keeps its written forms beside one compact result (v0.14.1).
+      const done = page.locator('.matching-complete');
+      await expect(done).toHaveText(/All pairs matched/);
+      await noOverflow(page);
+      await page.screenshot({
+        path: info.outputPath('matching-complete-' + width + '.png'),
+        fullPage: true,
+      });
+      await done.getByRole('button', { name: /^Continue/ }).click();
       await expect(
         page.getByRole('heading', { name: 'Session results', exact: true }),
       ).toBeVisible();

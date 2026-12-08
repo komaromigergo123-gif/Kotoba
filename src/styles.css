@@ -3887,8 +3887,56 @@ progress::-moz-progress-bar {
   font-size: var(--text-sm);
   padding: 6px 10px;
 }
-.practice-active .exercise-actions > .btn:first-child:has(svg.lucide-eye) {
-  margin-inline-start: auto;
+/* Reveal answer sits directly below the answering control as its secondary alternative. */
+.practice-active .reveal-action {
+  display: flex;
+  justify-content: center;
+  margin: 4px auto 0;
+}
+.practice-active .reveal-action > .btn {
+  width: auto;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  padding: 6px 10px;
+}
+/* A submitted answer stays in place, locked and marked by its result. */
+.practice-active .answer-form[data-answered] > .btn {
+  visibility: hidden;
+}
+.practice-active .answer-form input:disabled {
+  color: var(--text);
+  opacity: 1;
+}
+.practice-active .answer-form[data-result='correct'] input,
+.word-building-answer[data-result='correct'] {
+  border-color: var(--success-line);
+  background: var(--success-tint);
+}
+.practice-active .answer-form[data-result='incorrect'] input,
+.word-building-answer[data-result='incorrect'] {
+  border-color: var(--danger-line);
+  background: var(--danger-tint);
+}
+.word-building-submitted {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-height: 48px;
+  padding: 0 2px;
+  font-size: 24px;
+}
+.practice-active .feedback.matching-complete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 12px 16px;
+}
+.practice-active .feedback.matching-complete > .btn {
+  margin-top: 0;
 }
 @media (min-width: 641px) {
   .practice-active .exercise-actions:has(> .mobile-finish-session:only-child) {
@@ -3995,9 +4043,6 @@ progress::-moz-progress-bar {
     display: inline-flex;
     margin-inline-start: auto;
   }
-  .practice-active .exercise-actions > .btn:first-child:has(svg.lucide-eye) {
-    margin-inline-start: 0;
-  }
   .practice-active .recall-answer {
     margin-top: 10px;
   }
@@ -4007,6 +4052,9 @@ progress::-moz-progress-bar {
   }
   .practice-active .answer-form {
     flex-direction: column;
+  }
+  .practice-active .answer-form[data-answered] > .btn {
+    display: none;
   }
   .practice-active .answer-form .japanese-input {
     flex-basis: auto;

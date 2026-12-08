@@ -8,6 +8,8 @@ const tileText = (tile: string) => (tile.trim() ? tile : '␣');
 export function WordBuilding({
   tiles,
   selected,
+  submitted,
+  result,
   disabled,
   onSelect,
   onRemove,
@@ -17,6 +19,9 @@ export function WordBuilding({
 }: {
   tiles: string[];
   selected: number[];
+  /** The checked answer, shown locked in place of the tiles after submission. */
+  submitted?: string[];
+  result?: string;
   disabled: boolean;
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
@@ -31,6 +36,25 @@ export function WordBuilding({
       answer.current.scrollLeft = answer.current.scrollWidth;
     previousCount.current = selected.length;
   }, [selected.length]);
+  if (submitted)
+    return (
+      <div className="word-building">
+        <div
+          className="word-building-answer"
+          data-result={result}
+          role="group"
+          aria-label="Your answer"
+        >
+          <div className="word-building-answer-tiles">
+            {submitted.map((tile, index) => (
+              <span key={index} className="word-building-submitted" lang="ja">
+                <span className="word-building-character">{tileText(tile)}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
   return (
     <div className="word-building">
       <div

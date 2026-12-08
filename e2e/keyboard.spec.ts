@@ -1,114 +1,18 @@
-import { test, expect, type Page } from './fixtures';
-import type { Locator } from '@playwright/test';
-import { refinementFixture } from './refinement-fixture';
-import { defaultConfig, type ExerciseId, type Session, type Config } from '../src/domain/models';
-import { registry, seeded } from '../src/practice/exercises';
-import { generateQuestions } from '../src/practice/engine';
-import type { Shortcuts } from '../src/practice/shortcutPolicy';
+import { test, expect } from './fixtures';
+import {
+  expectAction,
+  expectAnchoredPrompt,
+  expectBottomAction,
+  navigationInset,
+  phoneHeight,
+  seed,
+  setPhone,
+} from './exercise-fixture';
 
 test.use({ hasTouch: true });
 
-const phoneHeight = 892;
-const navigationInset = 24;
 const keyboardHeight = 430;
 
-async function setPhone(page: Page, width = 412) {
-  await page.setViewportSize({ width, height: phoneHeight });
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: navigationInset } });
-}
-
-async function expectAction(control: Locator) {
-  await expect(control).toBeVisible();
-  const box = (await control.boundingBox())!;
-  expect(box.height).toBeGreaterThanOrEqual(44);
-  expect(box.y).toBeGreaterThan(150);
-  expect(box.y).toBeLessThan(phoneHeight + 120);
-}
-
-async function expectBottomAction(control: Locator) {
-  await expect(control).toBeInViewport({ ratio: 1 });
-  const box = (await control.boundingBox())!;
-  const bottomGap = phoneHeight - box.y - box.height;
-  expect(bottomGap).toBeGreaterThanOrEqual(navigationInset);
-  expect(bottomGap).toBeLessThan(navigationInset + 24);
-}
-
-async function expectAnchoredPrompt(page: Page) {
-  const bar = (await page.getByRole('progressbar').boundingBox())!;
-  const prompt = (await page.locator('.question-prompt').boundingBox())!;
-  expect(bar.y).toBeLessThan(115);
-  const center = prompt.y + prompt.height / 2;
-  expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 8);
-  expect(center).toBeLessThan(phoneHeight * 0.49);
-  return prompt.y;
-}
-
-async function seed(
-  page: Page,
-  exercise: ExerciseId,
-  protectedExam = false,
-  reading?: string,
-  shortcuts?: Shortcuts,
-) {
-  const fixture = refinementFixture();
-  if (shortcuts) fixture.settings.shortcuts = shortcuts;
-  const words = fixture.words.filter((w) => !w.archived);
-  const config: Config = {
-    ...defaultConfig,
-    adaptive: false,
-    exercises: [exercise],
-    count: exercise === 'matching' ? 5 : 2,
-    maxRetries: 0,
-    mode: protectedExam ? 'assessment' : 'practice',
-    feedbackMode: protectedExam ? 'deferred' : 'immediate',
-  };
-  const word = words.find((w) => registry[exercise].eligible(w, words, fixture.examples))!;
-  if (reading) Object.assign(word, { japanese: '続き', reading, readings: [reading] });
-  const question =
-    exercise === 'matching'
-      ? generateQuestions(words, config, 2)[0]
-      : registry[exercise].generate(word, words, seeded(2), config, 2, fixture.examples);
-  const session: Session = {
-    id: 'keyboard',
-    config,
-    seed: 2,
-    startedAt: new Date().toISOString(),
-    status: 'active',
-    index: 0,
-    resolved: [],
-    hintedQuestionIds: [],
-    questions: [question, { ...question, id: question.id + '-next' }],
-    planned: question.targets.length * 2,
-  };
-  await page.goto('/');
-  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
-  await page.evaluate(
-    ({ fixture, session }) =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction(
-            ['words', 'packs', 'examples', 'settings', 'sessions'],
-            'readwrite',
-          );
-          for (const name of ['words', 'packs', 'examples'] as const)
-            for (const row of fixture[name]) tx.objectStore(name).put(row);
-          tx.objectStore('settings').put(fixture.settings);
-          tx.objectStore('sessions').put(session);
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    { fixture, session },
-  );
-  await page.goto('/practice?session=keyboard');
-  return question;
-}
 test.describe('desktop answer shortcuts', () => {
   test.use({ hasTouch: false });
 
@@ -294,7 +198,10 @@ for (const width of [360, 412])
       if (width === 412) await page.screenshot({ path: info.outputPath('question.png') });
       await expectAction(check);
       expect((await check.boundingBox())!.y).toBeGreaterThan(phoneHeight * 0.4);
-      await expectBottomAction(reveal);
+      // Reveal answer follows Check answer directly; session actions stay at the bottom.
+      await expectAction(reveal);
+      const checkBox = (await check.boundingBox())!;
+      expect((await reveal.boundingBox())!.y - checkBox.y - checkBox.height).toBeLessThan(24);
       await expectBottomAction(finish);
       await input.tap();
       await page.setViewportSize({ width, height: keyboardHeight });
@@ -317,11 +224,13 @@ for (const width of [360, 412])
       if (exercise === 'ja-en-type') await check.tap();
       else await input.press('Enter');
       await expect(page.locator('.feedback')).toBeVisible();
-      await expect(input).toHaveCount(0);
+      // The question and the locked answer stay; feedback follows them.
+      await expect(input).toBeDisabled();
+      await expect(reveal).toHaveCount(0);
       await page.setViewportSize({ width, height: phoneHeight });
       const next = page.getByRole('button', { name: 'Continue', exact: true });
       await expectAction(next);
-      await expect(page.locator('.question-prompt')).toHaveCount(0);
+      await expectAnchoredPrompt(page);
       expect((await header.boundingBox())!.y).toBeCloseTo(headerY, 0);
       if (width === 412)
         await page.screenshot({ path: info.outputPath('feedback.png'), fullPage: true });
@@ -364,10 +273,17 @@ for (const exercise of [
     const finishBox = (await finish.boundingBox())!;
     const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
     if (await reveal.count()) {
-      await expectBottomAction(reveal);
+      // v0.14.1: Reveal answer sits directly below the answering control, in view and above
+      // the bottom session controls.
+      await expectAction(reveal);
+      await expect(reveal).toBeInViewport({ ratio: 1 });
       const revealBox = (await reveal.boundingBox())!;
-      expect(Math.abs(revealBox.y - finishBox.y)).toBeLessThanOrEqual(1);
-      expect(Math.abs(revealBox.height - finishBox.height)).toBeLessThanOrEqual(1);
+      expect(revealBox.y + revealBox.height).toBeLessThanOrEqual(finishBox.y);
+      const answering = (await page
+        .locator('.answer-form, .word-building-actions, .answer-options, .matching-board')
+        .boundingBox())!;
+      expect(revealBox.y - answering.y - answering.height).toBeGreaterThanOrEqual(-1);
+      expect(revealBox.y - answering.y - answering.height).toBeLessThan(24);
     }
     for (const control of [finish, ...((await reveal.count()) ? [reveal] : [])]) {
       const covered = await control.evaluate((element) => {

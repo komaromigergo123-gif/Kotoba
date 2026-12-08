@@ -142,11 +142,8 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();
       await expect(page.locator('.learning-meaning')).toBeVisible();
     }
-    if (exercise.render === 'typing') {
-      await expect(prompt).toHaveCount(0);
-    } else if (before) {
-      expect((await prompt.boundingBox())!.y).toBe(before.y);
-    }
+    // Every exercise keeps its question in place after submission (v0.14.1).
+    if (before) expect((await prompt.boundingBox())!.y).toBe(before.y);
     await page.screenshot({
       path: info.outputPath(`${exercise.id}-${viewports[i % 3].width}.png`),
       fullPage: true,

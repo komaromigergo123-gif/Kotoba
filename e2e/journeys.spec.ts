@@ -107,12 +107,15 @@ async function complete(page: Page) {
     const active = (await sessions(page)).find((s) => s.status === 'active');
     if (!active) break;
     const q = active.questions[active.index];
-    if (!active.feedback) await answerQuestion(page, q, active.resolved);
-    if (q.exercise === 'matching') {
-      await expect
-        .poll(async () => (await sessions(page)).find((s) => s.id === active.id)?.revision)
-        .not.toBe(active.revision);
-      continue;
+    if (!active.feedback) {
+      await answerQuestion(page, q, active.resolved);
+      // Each matching pair saves at once; a completed board then waits for Continue.
+      if (q.exercise === 'matching') {
+        await expect
+          .poll(async () => (await sessions(page)).find((s) => s.id === active.id)?.revision)
+          .not.toBe(active.revision);
+        continue;
+      }
     }
     await page.locator('.feedback').getByRole('button', { name: 'Continue', exact: true }).click();
     await expect
