@@ -4,6 +4,8 @@ import { db } from '../db/database';
 import { meaningAnswers, meaningsOf, translationKey } from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
 import { download } from './files';
+import { MAX_IMPORT_BYTES, checkImportEntries, checkImportText } from './limits';
+import { utf8Length } from '../domain/utf8';
 
 const text = z.string().trim().min(1);
 const nonblank = z.string().regex(/\S/u);
@@ -93,8 +95,12 @@ export type PackEntry = z.infer<typeof packEntrySchema>;
 export type PackExample = z.infer<typeof packExampleSchema>;
 export type NativePack = z.infer<typeof nativePackSchema>;
 
+/** Reads native pack text: bytes are checked before parsing and entries before any review (A36). */
 export function readPackJSON(value: string) {
-  return packEnvelopeSchema.parse(JSON.parse(value.replace(/^\uFEFF/, '')));
+  checkImportText(value);
+  const pack = packEnvelopeSchema.parse(JSON.parse(value.replace(/^\uFEFF/, '')));
+  checkImportEntries(pack.vocabulary.length);
+  return pack;
 }
 
 export function toPackExample(example: Example, contextual: boolean): PackExample {
@@ -243,9 +249,19 @@ export function packFileName(name: string) {
   return `${stem || 'pack'}.kotoba.json`;
 }
 
+/**
+ * Downloads a native pack. Readable indented JSON is used while it fits the import budget;
+ * larger packs use compact JSON so the file stays importable (A36). Returns a warning when even
+ * the compact file exceeds the budget; the export itself is never withheld.
+ */
 export async function exportPack(pack: Pack) {
   const file = await makeNativePack(pack.id);
-  download(JSON.stringify(file, null, 2), packFileName(file.name), 'application/json');
+  let text = JSON.stringify(file, null, 2);
+  if (utf8Length(text) > MAX_IMPORT_BYTES) text = JSON.stringify(file);
+  download(text, packFileName(file.name), 'application/json');
+  return utf8Length(text) > MAX_IMPORT_BYTES
+    ? 'This pack file exceeds the 10 MB import limit. Split the pack before importing it again.'
+    : undefined;
 }
 
 export async function exportExclusionList() {

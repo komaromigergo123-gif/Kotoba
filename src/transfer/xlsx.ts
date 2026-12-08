@@ -1,5 +1,7 @@
 import JSZip from 'jszip';
 import { SaxesParser } from 'saxes';
+import { utf8Length } from '../domain/utf8';
+import { XLSX_LIMITS } from './limits';
 
 const spreadsheet = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const relationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -15,9 +17,16 @@ const escapeAttribute = (value: string) =>
 
 // ExcelJS 4.4 matches literal tag names (including workbook/sheets and r:id).
 // Resolve XML namespaces before canonicalizing names; never rewrite cell text by regex.
-export function normalizeSpreadsheetXml(xml: string) {
+export function normalizeSpreadsheetXml(xml: string, limit = XLSX_LIMITS.entryBytes) {
   const parser = new SaxesParser({ xmlns: true });
   const output: string[] = [];
+  let bytes = 0;
+  // Namespace declarations can expand tag-heavy XML; bound the normalized output too (A36).
+  const emit = (piece: string) => {
+    bytes += utf8Length(piece);
+    if (bytes > limit) throw new WorkbookLimitError('A workbook part is too large to read.');
+    output.push(piece);
+  };
   const names: string[] = [];
   let changed = false;
   parser.on('doctype', () => {
@@ -51,25 +60,78 @@ export function normalizeSpreadsheetXml(xml: string) {
     else if (!tag.prefix) attributes.set('xmlns', tag.uri);
     else attributes.set(`xmlns:${tag.prefix}`, tag.uri);
     if (hasRelationship) attributes.set('xmlns:r', relationships);
-    output.push(
+    emit(
       `<${name}${[...attributes].map(([key, value]) => ` ${key}="${escapeAttribute(value)}"`).join('')}>`,
     );
   });
-  parser.on('closetag', () => output.push(`</${names.pop()!}>`));
-  parser.on('text', (text) => output.push(escapeText(text)));
-  parser.on('cdata', (text) => output.push(escapeText(text)));
+  parser.on('closetag', () => emit(`</${names.pop()!}>`));
+  parser.on('text', (text) => emit(escapeText(text)));
+  parser.on('cdata', (text) => emit(escapeText(text)));
   parser.write(xml).close();
   return changed ? output.join('') : xml;
 }
 
+export class WorkbookLimitError extends Error {
+  constructor(message: string) {
+    super(
+      `${message} Workbooks may hold at most 128 parts, 32 MB per part and 64 MB in total once expanded. Nothing was imported.`,
+    );
+    this.name = 'WorkbookLimitError';
+  }
+}
+
+interface InflateStream {
+  on(event: 'data', listener: (chunk: Uint8Array) => void): InflateStream;
+  on(event: 'error', listener: (error: Error) => void): InflateStream;
+  on(event: 'end', listener: () => void): InflateStream;
+  pause(): InflateStream;
+  resume(): InflateStream;
+}
+/** Inflates one entry, counting actual bytes and stopping as soon as a budget is exceeded. */
+function measure(entry: JSZip.JSZipObject, remaining: number) {
+  return new Promise<number>((resolve, reject) => {
+    let bytes = 0;
+    // JSZip 3's internal stream is untyped; it inflates incrementally so counting can stop early.
+    const stream = (
+      entry as unknown as { internalStream(type: 'uint8array'): InflateStream }
+    ).internalStream('uint8array');
+    stream
+      .on('data', (chunk: Uint8Array) => {
+        bytes += chunk.length;
+        if (bytes > XLSX_LIMITS.entryBytes || bytes > remaining) {
+          stream.pause();
+          reject(new WorkbookLimitError('This workbook expands beyond the import limit.'));
+        }
+      })
+      .on('error', reject)
+      .on('end', () => resolve(bytes))
+      .resume();
+  });
+}
+
+/** Rejects archives whose entry count or actual inflated size exceeds the workbook budget. */
+export async function checkWorkbookArchive(zip: JSZip) {
+  const entries = Object.values(zip.files).filter((entry) => !entry.dir);
+  if (Object.keys(zip.files).length > XLSX_LIMITS.entries)
+    throw new WorkbookLimitError('This workbook has too many parts.');
+  let total = 0;
+  for (const entry of entries) total += await measure(entry, XLSX_LIMITS.totalBytes - total);
+  return total;
+}
+
 export async function compatibleWorkbook(buffer: ArrayBuffer): Promise<ArrayBuffer> {
   const zip = await JSZip.loadAsync(buffer);
+  await checkWorkbookArchive(zip);
   let changed = false;
+  let normalizedTotal = 0;
   for (const entry of Object.values(zip.files)) {
     if (entry.dir || (!/^xl\/.*\.(xml|rels)$/.test(entry.name) && entry.name !== '_rels/.rels'))
       continue;
     const xml = await entry.async('string');
     const normalized = normalizeSpreadsheetXml(xml);
+    normalizedTotal += utf8Length(normalized);
+    if (normalizedTotal > XLSX_LIMITS.totalBytes)
+      throw new WorkbookLimitError('This workbook expands beyond the import limit.');
     if (normalized !== xml) {
       zip.file(entry.name, normalized);
       changed = true;

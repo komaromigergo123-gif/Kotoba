@@ -1,4 +1,7 @@
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
+import { utf8Length } from '../domain/utf8';
+
+export { utf8Length };
 
 /**
  * One capacity policy for every local full backup producer and for restore (A32).
@@ -22,24 +25,6 @@ const mib = (bytes: number) => {
   const value = bytes / (1024 * 1024);
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
 };
-
-/** UTF-8 byte length without allocating an encoded copy of a large backup. */
-export function utf8Length(text: string) {
-  let bytes = 0;
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code < 0x80) bytes += 1;
-    else if (code < 0x800) bytes += 2;
-    else if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-      const next = text.charCodeAt(i + 1);
-      if (next >= 0xdc00 && next <= 0xdfff) {
-        bytes += 4;
-        i++;
-      } else bytes += 3; // Lone surrogates encode as U+FFFD.
-    } else bytes += 3;
-  }
-  return bytes;
-}
 
 /** Compact JSON, checked against the shared limit before any file is offered or written. */
 export function serializeBackup(backup: unknown, limit = MAX_LOCAL_BACKUP_BYTES) {

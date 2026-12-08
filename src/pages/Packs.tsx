@@ -20,7 +20,7 @@ import { FolderOptions } from '../components/FolderOptions';
 import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
-  const { packs, words, attempts, sessions, run } = useApp();
+  const { packs, words, attempts, sessions, run, notify } = useApp();
   const [confirm, confirmation] = useConfirm();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const { busy, launchPack, conflictDialog } = usePackLaunch();
@@ -218,7 +218,12 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               add={() => openQuickCapture(pack.id)}
               move={() => setMoving(pack.id)}
               edit={() => setEdit(pack)}
-              download={() => void run(() => exportPack(pack))}
+              download={() =>
+                void run(async () => {
+                  const warning = await exportPack(pack);
+                  if (warning) notify(warning);
+                })
+              }
               remove={() =>
                 void confirm({
                   title: `Delete pack “${pack.name}”?`,

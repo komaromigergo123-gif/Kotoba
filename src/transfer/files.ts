@@ -1,4 +1,5 @@
 import { unresolvedSense } from '../domain/meanings';
+import { MAX_IMPORT_BYTES, importTooLarge } from './limits';
 import { uniqueTags } from '../domain/tags';
 import { cleanCheckpoint, cleanCorrection, cleanSession } from '../domain/legacyVocabulary';
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
@@ -227,7 +228,7 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
   };
 }
 export async function readImport(file: File): Promise<Preview> {
-  if (file.size > 10 * 1024 * 1024) throw new Error('File is too large. Maximum size is 10 MB.');
+  if (file.size > MAX_IMPORT_BYTES) throw importTooLarge();
   let rows: Row[] = [];
   let examples: Example[] = [];
   if (file.name.toLowerCase().endsWith('.csv')) {
@@ -246,7 +247,8 @@ export async function readImport(file: File): Promise<Preview> {
     try {
       const { compatibleWorkbook } = await import('./xlsx');
       await book.xlsx.load(await compatibleWorkbook(await file.arrayBuffer()));
-    } catch {
+    } catch (error) {
+      if (error instanceof Error && error.name === 'WorkbookLimitError') throw error;
       throw new Error(
         'Could not read this Excel workbook. Choose a valid, unencrypted .xlsx file exported by your spreadsheet application. CSV is also supported.',
       );

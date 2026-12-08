@@ -12,7 +12,7 @@ import {
   importPackWithReceipt,
   senseMatches,
   previewPackFile,
-  previewPackJSON,
+  previewPackText,
   reviewPack,
   type ImportAction,
   type ImportRow,
@@ -119,11 +119,7 @@ export function PackImportDialog({
               <Button
                 variant="secondary"
                 disabled={busy || !pasted.trim()}
-                onClick={() =>
-                  void process(async () =>
-                    previewPackJSON(pasted, await db.words.toArray(), await db.examples.toArray()),
-                  )
-                }
+                onClick={() => void process(() => previewPackText(pasted))}
               >
                 Preview JSON
               </Button>

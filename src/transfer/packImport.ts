@@ -16,6 +16,7 @@ import {
   type Word,
 } from '../domain/models';
 import { readImport } from './files';
+import { MAX_IMPORT_BYTES, importTooLarge } from './limits';
 import {
   combinePackEntries,
   packEntrySchema,
@@ -210,13 +211,21 @@ export function previewPackJSON(json: string, library: Word[], examples: Example
   return reviewPack(readPackJSON(json), library, examples);
 }
 
+const readLibrary = () => Promise.all([db.words.toArray(), db.examples.toArray()]);
+
+/** Pasted pack JSON: size and entry limits apply before the library is read. */
+export async function previewPackText(json: string) {
+  const source = readPackJSON(json);
+  const [library, examples] = await readLibrary();
+  return reviewPack(source, library, examples);
+}
+
 export async function previewPackFile(file: File) {
-  const [library, examples] = await Promise.all([db.words.toArray(), db.examples.toArray()]);
-  if (file.name.toLowerCase().endsWith('.json')) {
-    return previewPackJSON(await file.text(), library, examples);
-  }
+  if (file.size > MAX_IMPORT_BYTES) throw importTooLarge();
+  if (file.name.toLowerCase().endsWith('.json')) return previewPackText(await file.text());
   const workbook = await readImport(file);
   if (workbook.errors.length) throw new Error(workbook.errors.join(' '));
+  const [library, examples] = await readLibrary();
   const byWordId = new Map<string, Example[]>();
   for (const example of workbook.examples)
     for (const id of example.vocabularyIds) {
