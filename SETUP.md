@@ -108,7 +108,7 @@ Format 14 protects isolated difficult-word practice (D10) from older clients, wh
    - The security advisors list nothing new.
    - A v0.14.0 device still synchronizes. Format-13 accounts keep working until adoption.
 5. **Promote v0.14.2.** Promote to the deployment branch and verify the Pages run at the released SHA.
-6. **Update every installed device in place.** Use **Settings → Application → Apply available update**. Then reload or close every other Kotoba tab or window on that device before practicing. An older tab left open keeps running the old code against the same local database (A51).
+6. **Update every installed device in place.** Use **Settings → Application → Apply available update**. Then reload or close every other Kotoba tab or window on that device before practicing. An older tab left open keeps running the old code against the same local database (A51). The owner accepted this remaining same-device risk with this procedure (D12); no further local barrier or unlock revalidation exists.
 7. **Adopt format 14.**
    - The first v0.14.2 **Sync now** uploads a full format-14 snapshot. The A45 full-upload size limit applies; check the library size first.
    - From then on, every format-13 write fails on the server with “Update Kotoba to v0.14.2 before synchronizing” (code 0A000), and nothing changes.

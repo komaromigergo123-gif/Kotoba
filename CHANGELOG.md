@@ -12,7 +12,7 @@ Requires the Supabase migration `20261208200000_isolated_practice_v0142.sql` **b
 - **Synchronization:** format 14 keeps isolated difficult-word practice away from versions that would count it as progress. A device refused by a newer server format or shown a newer library now says “Update Kotoba…” instead of a generic error.
 - **Initial practice:** within one guided initial practice or preparation session a word meets each exercise at most once (Mental recall once in either direction); extra practice for unfamiliar words uses only unused exercises. Corrective retries are unchanged.
 
-## v0.14.1 — Exercise UX consistency (not yet published)
+## v0.14.1 — Exercise UX consistency (published 2026-12-08, `1d8c131`)
 
 No migration, schema or synchronization change; saved sessions, backups and progress remain compatible.
 
@@ -37,6 +37,7 @@ Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
 
 | Commit | Published change |
 | --- | --- |
+| `1d8c131` | v0.14.1 — Exercise UX consistency |
 | `fae6392` | v0.14.0 — Stabilize learning, data integrity and synchronization |
 | `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |
 | `14567db` | v0.13.4 — Simplify exercise interface and improve Android kana input |
