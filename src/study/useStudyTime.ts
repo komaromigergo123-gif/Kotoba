@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { db } from '../db/database';
 import { type StudyActivity } from './ledger';
 import { StudyTracker } from './tracker';
+import { readGeneration, StaleGenerationError } from './generation';
 
 let tracker: StudyTracker | undefined;
 let activeOwner: object | undefined;
@@ -15,8 +16,12 @@ function getTracker() {
     lock: async (signal, hold) => {
       if (navigator.locks) await navigator.locks.request('kotoba-study-time', { signal }, hold);
     },
-    save: (rows) =>
-      db.transaction('rw', db.studyTime, async () => {
+    generation: () => db.transaction('r', db.metadata, readGeneration),
+    save: (rows, generation) =>
+      db.transaction('rw', [db.studyTime, db.metadata], async () => {
+        // Fence against a reset, restore or synchronized replacement since the clock started.
+        const current = await readGeneration();
+        if (current !== generation) throw new StaleGenerationError(current);
         const previous = await db.studyTime.bulkGet(rows.map((row) => row.id));
         await db.studyTime.bulkPut(
           rows.filter((row, i) => row.durationMs > (previous[i]?.durationMs ?? 0)),

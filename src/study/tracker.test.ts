@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checkpointMs, StudyTracker } from './tracker';
+import { StaleGenerationError } from './generation';
 import {
   formatStudyTime,
   mergeStudyTime,
@@ -13,7 +14,8 @@ let mono: number;
 let foreground: boolean;
 let rows: StudyTime[];
 let pending: Promise<void>;
-let save: ReturnType<typeof vi.fn<(batch: StudyTime[]) => Promise<void>>>;
+let generation: string | null;
+let save: ReturnType<typeof vi.fn<(batch: StudyTime[], expected: string | null) => Promise<void>>>;
 
 function controller() {
   const tracker = new StudyTracker({
@@ -26,6 +28,7 @@ function controller() {
       pending = queued;
       return queued;
     },
+    generation: async () => generation,
     save,
   });
   return tracker;
@@ -44,7 +47,9 @@ beforeEach(() => {
   foreground = true;
   rows = [];
   pending = Promise.resolve();
-  save = vi.fn(async (batch) => {
+  generation = null;
+  save = vi.fn(async (batch, expected) => {
+    if (expected !== generation) throw new StaleGenerationError(generation);
     rows = mergeStudyTime(rows, batch);
   });
 });
@@ -182,3 +187,40 @@ it.each([
 ] as const)('formats %i milliseconds as %s', (ms, label) =>
   expect(formatStudyTime(ms)).toBe(label),
 );
+
+it('discards time held under a replaced ledger generation and restarts counting (A37)', async () => {
+  const tracker = controller();
+  tracker.setActivity({ sessionId: 'old', exercise: 'mental' });
+  await advance(0);
+  await advance(4000);
+  // Another tab resets progress: the ledger moves to a new generation before this tab saves.
+  generation = 'reset';
+  rows = [];
+  tracker.setActivity();
+  await advance(0);
+  expect(rows).toEqual([]);
+  tracker.setActivity({ sessionId: 'new', exercise: 'mental' });
+  await advance(0);
+  await advance(3000);
+  tracker.setActivity();
+  await advance(0);
+  expect(rows).toEqual([expect.objectContaining({ sessionId: 'new', durationMs: 3000 })]);
+  expect(save).toHaveBeenLastCalledWith(expect.anything(), 'reset');
+});
+
+it('fences a checkpoint in flight when the ledger is replaced mid-interval (A37)', async () => {
+  const tracker = controller();
+  tracker.setActivity({ sessionId: 'held', exercise: 'mental' });
+  await advance(0);
+  generation = 'restored';
+  wall += checkpointMs;
+  mono += checkpointMs;
+  await vi.advanceTimersByTimeAsync(checkpointMs); // The periodic checkpoint is rejected as stale.
+  expect(save).toHaveBeenCalledWith(expect.anything(), null);
+  expect(rows).toEqual([]);
+  await advance(2000);
+  tracker.setActivity();
+  await advance(0);
+  // Only time after the rejection is kept, now under the restored generation.
+  expect(rows).toEqual([expect.objectContaining({ sessionId: 'held', durationMs: 2000 })]);
+});

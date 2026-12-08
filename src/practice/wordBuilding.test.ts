@@ -175,7 +175,7 @@ describe('saved construction and typing', () => {
   it('round-trips an interrupted tile board through backup and sync validation', async () => {
     const s = await startSession(config);
     const backup = await createBackup();
-    expect(backup.version).toBe(12);
+    expect(backup.version).toBe(13);
     const portable = checkedSnapshot(backup);
     expect(portable.sessions[0].questions[0].tiles).toEqual(s.questions[0].tiles);
     await restoreBackup(validateBackup(JSON.parse(JSON.stringify(backup))));

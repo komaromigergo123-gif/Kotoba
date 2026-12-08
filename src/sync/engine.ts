@@ -1,9 +1,9 @@
 import { retainGroupUnlocks } from '../guided/models';
-import type { PackLearning } from '../guided/models';
 import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
 import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
-import { mergeStudyTime, type StudyTime } from '../study/ledger';
+import { mergeStudyTime } from '../study/ledger';
+import { generationOf, withFreshGeneration } from '../study/generation';
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
@@ -29,15 +29,18 @@ export async function rememberRecovery(label: string, snapshot: Backup, owner: s
     value: { owner, snapshot },
   });
 }
-/** Recheck library edits under the write lock and retain newer time checkpoints. */
-async function apply(
-  snapshot: Backup,
-  expectedLibrary: string,
-  state: SyncState,
-  remoteStudyTime: StudyTime[] = [],
-  remoteProgress: PackLearning[] = [],
-) {
+/**
+ * Recheck library edits under the write lock and retain newer time checkpoints. Study-time rows
+ * merge by greatest checkpoint only within the generation `snapshot` carries (A37): the generation
+ * row is library content, so the three-way check against the acknowledged base has already chosen
+ * the authoritative ledger, and rows of a replaced generation are never merged back into it.
+ */
+async function apply(snapshot: Backup, expectedLibrary: string, state: SyncState, remote?: Backup) {
   const b = checkedSnapshot(snapshot);
+  const generation = generationOf(b);
+  const sameLedger = (other: Backup) => generationOf(other) === generation;
+  const remoteStudyTime = remote && sameLedger(remote) ? remote.studyTime : [];
+  const remoteProgress = remote?.packLearning ?? [];
   await db.transaction('rw', db.tables, async () => {
     const local = await createBackup();
     if (content(local, false) !== expectedLibrary)
@@ -52,7 +55,8 @@ async function apply(
         otherProgress.get(learning.packId),
       ),
     );
-    b.studyTime = mergeStudyTime(mergeStudyTime(b.studyTime, local.studyTime), remoteStudyTime);
+    const localStudyTime = sameLedger(local) ? local.studyTime : [];
+    b.studyTime = mergeStudyTime(mergeStudyTime(b.studyTime, localStudyTime), remoteStudyTime);
     if (content(b, false) === expectedLibrary) {
       const previous = new Map(local.studyTime.map((row) => [row.id, row.durationMs]));
       await db.studyTime.bulkPut(
@@ -193,8 +197,7 @@ export class SyncEngine {
               base: content(remote.snapshot),
               lastSuccess: new Date().toISOString(),
             },
-            remote.snapshot.studyTime,
-            remote.snapshot.packLearning,
+            remote.snapshot,
           );
           return;
         }
@@ -217,7 +220,11 @@ export class SyncEngine {
       });
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
   }
-  /** Both library versions remain downloadable. Study-time identities are unioned. */
+  /**
+   * Both library versions remain downloadable. Within one study-time generation, row identities
+   * are unioned. Across generations the chosen side's ledger is kept whole; keeping this device's
+   * ledger publishes it behind a fresh generation so every device adopts it explicitly (A37).
+   */
   async resolve(choice: 'local' | 'remote', expectedRevision?: number, expectedLibrary?: string) {
     this.stage('Resolving preserved conflict');
     const state = await this.state();
@@ -242,8 +249,9 @@ export class SyncEngine {
       await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
     }
     if (remote.snapshot) {
+      const crossLedger = generationOf(local) !== generationOf(remote.snapshot);
       await apply(
-        choice === 'remote' ? remote.snapshot : local,
+        choice === 'remote' ? remote.snapshot : crossLedger ? withFreshGeneration(local) : local,
         content(local, false),
         {
           owner: this.owner,
@@ -251,8 +259,7 @@ export class SyncEngine {
           base: content(remote.snapshot),
           lastSuccess: new Date().toISOString(),
         },
-        remote.snapshot.studyTime,
-        remote.snapshot.packLearning,
+        remote.snapshot,
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {

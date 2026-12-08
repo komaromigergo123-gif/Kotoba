@@ -1,4 +1,5 @@
 import { unresolvedSense } from '../domain/meanings';
+import { GENERATION_KEY, freshGeneration } from '../study/generation';
 import { MAX_IMPORT_BYTES, importTooLarge } from './limits';
 import { uniqueTags } from '../domain/tags';
 import { cleanCheckpoint, cleanCorrection, cleanSession } from '../domain/legacyVocabulary';
@@ -608,6 +609,7 @@ export const backupSchema = z.object({
     z.literal(10),
     z.literal(11),
     z.literal(12),
+    z.literal(13),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -628,7 +630,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 12 as const,
+      version: 13 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -709,6 +711,9 @@ function checkBackup(b: Backup) {
     throw new Error('Undo records require backup version 5.');
   if (b.version < 11 && b.studyTime.length)
     throw new Error('Study time requires backup version 11.');
+  const generations = b.metadata.filter((row) => row.key === GENERATION_KEY);
+  if (generations.length && (b.version < 13 || !generations[0].value))
+    throw new Error('A study-time generation requires backup version 13.');
   if (
     new Set(b.undoCheckpoints.map((c) => c.scope)).size !== b.undoCheckpoints.length ||
     new Set(b.corrections.map((c) => c.id)).size !== b.corrections.length
@@ -914,6 +919,8 @@ export async function restoreBackup(input: unknown) {
       await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
       await db.corrections.bulkAdd(b.corrections);
       await db.studyTime.bulkAdd(b.studyTime);
+      // The file's ledger is restored under a fresh generation, never the file's marker (A37).
+      await db.metadata.put(freshGeneration());
     }),
   );
 }

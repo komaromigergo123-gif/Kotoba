@@ -1,4 +1,6 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
+import type { StudyTime } from '../study/ledger';
 import { db, initialize, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../transfer/files';
@@ -287,7 +289,7 @@ it('synchronizes undo as removed active evidence plus a retained correction audi
   expect(remote.snapshot?.sessions[0].index).toBe(0);
 });
 
-it('unions foreground checkpoints by identity on competing devices and after an older restore', async () => {
+it('unions foreground checkpoints by identity on competing devices; an older restore replaces the ledger (A37)', async () => {
   const localWord = starterWords()[0];
   await db.words.put(localWord);
   const shared = {
@@ -320,11 +322,15 @@ it('unions foreground checkpoints by identity on competing devices and after an 
   await engine().sync();
   expect(remote.revision).toBe(revision);
 
-  // The earlier snapshot contains the same ID with a smaller checkpoint.
+  // The earlier snapshot contains the same ID with a smaller checkpoint. Restoring it is an
+  // explicit replacement: the file's ledger is kept, including its older checkpoint, and the
+  // newer rows of the replaced generation are not merged back from the server.
   remote.revision++;
   await restoreBackup(earlier);
   await engine().sync();
-  expect(await db.studyTime.toArray()).toEqual(expect.arrayContaining([updated, phone]));
+  expect(await db.studyTime.toArray()).toEqual([shared]);
+  await engine().sync();
+  expect(remote.snapshot?.studyTime).toEqual([shared]);
 });
 
 it('preserves both devices’ time when the learner resolves a real library conflict', async () => {
@@ -347,4 +353,137 @@ it('preserves both devices’ time when the learner resolves a real library conf
   await engine().resolve('local');
   expect(remote.snapshot!.words[0].notes).toBe('Desktop edit');
   expect(remote.snapshot!.studyTime).toEqual(expect.arrayContaining([row, phone]));
+});
+
+describe('study-time generations (A37)', () => {
+  const row = (durationMs: number, id = crypto.randomUUID()) =>
+    ({ id, exercise: 'reading', day: '2026-12-03', durationMs }) as const;
+  /** Another device's reset or restore: the ledger is replaced behind a fresh generation. */
+  function remoteReplacement(rows: StudyTime[]) {
+    const snapshot = remote.snapshot!;
+    snapshot.metadata = [
+      ...snapshot.metadata.filter((r) => r.key !== GENERATION_KEY),
+      freshGeneration(),
+    ];
+    snapshot.studyTime = rows;
+    remote.revision++;
+  }
+  /** This device's reset: same transaction as Settings, ledger cleared and replaced. */
+  const localReset = () =>
+    db.transaction('rw', db.studyTime, db.metadata, async () => {
+      await db.studyTime.clear();
+      await db.metadata.put(freshGeneration());
+    });
+
+  it('keeps legacy acknowledgement bytes for an unmarked ledger', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.studyTime.put(row(1000));
+    const b = await createBackup();
+    expect(b.version).toBe(13);
+    expect(generationOf(b)).toBeNull();
+    expect(content(b)).toBe(content({ ...b, version: 12 }));
+    expect(content(b)).not.toContain(GENERATION_KEY);
+  });
+
+  it('a returning device with only old-generation time adopts the replaced ledger', async () => {
+    await db.words.put(starterWords()[0]);
+    const shared = row(4000);
+    await db.studyTime.put(shared);
+    await engine().connect(true);
+    // Offline: this device keeps studying under the old generation…
+    await db.studyTime.put({ ...shared, durationMs: 9000 });
+    await db.studyTime.put(row(2000));
+    // …while another device resets study time.
+    const fresh = row(500);
+    remoteReplacement([fresh]);
+    await engine().sync();
+    expect(await db.studyTime.toArray()).toEqual([fresh]);
+    expect(generationOf(await createBackup())).toBe(generationOf(remote.snapshot!));
+    const revision = remote.revision;
+    await engine().sync();
+    expect(remote.revision).toBe(revision);
+    expect(remote.snapshot!.studyTime).toEqual([fresh]);
+  });
+
+  it('a local reset is published without merging the server’s older ledger back', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.studyTime.put(row(4000));
+    await engine().connect(true);
+    // Another device keeps adding old-generation time (time is not library content).
+    remote.snapshot!.studyTime.push(row(3000));
+    remote.revision++;
+    await localReset();
+    const after = row(1000);
+    await db.studyTime.put(after);
+    await engine().sync();
+    expect(await db.studyTime.toArray()).toEqual([after]);
+    await engine().sync();
+    expect(remote.snapshot!.studyTime).toEqual([after]);
+    expect(generationOf(remote.snapshot!)).toBe(generationOf(await createBackup()));
+  });
+
+  it('repeated restores each replace the ledger; interrupted sync retries safely', async () => {
+    await db.words.put(starterWords()[0]);
+    const shared = row(4000);
+    await db.studyTime.put(shared);
+    await engine().connect(true);
+    const file = await createBackup();
+    await db.studyTime.put({ ...shared, durationMs: 8000 });
+    await engine().sync();
+    await restoreBackup(file);
+    const first = generationOf(await createBackup());
+    await restoreBackup(file);
+    const second = generationOf(await createBackup());
+    expect(first).not.toBeNull();
+    expect(second).not.toBe(first);
+    // The upload is interrupted before the server commits (lost acknowledgements are 4B.4).
+    beforePush = async () => {
+      beforePush = undefined;
+      throw new Error('Network lost');
+    };
+    await expect(engine().sync()).rejects.toThrow('Network lost');
+    await engine().sync();
+    expect(remote.snapshot!.studyTime).toEqual([shared]);
+    expect(generationOf(remote.snapshot!)).toBe(second);
+    expect(await db.studyTime.toArray()).toEqual([shared]);
+  });
+
+  it('concurrent resets conflict; each choice keeps one whole ledger and both stay recoverable', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.studyTime.put(row(4000));
+    await engine().connect(true);
+    const phone = row(3000);
+    remoteReplacement([phone]);
+    await localReset();
+    const desk = row(1000);
+    await db.studyTime.put(desk);
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+    const copies = await db.deviceState.filter((r) => r.key.startsWith('sync-recovery-')).toArray();
+    expect(copies.map((r) => (r.value as { snapshot: Backup }).snapshot.studyTime)).toEqual(
+      expect.arrayContaining([[desk], [phone]]),
+    );
+    const phoneGeneration = generationOf(remote.snapshot!);
+    const deskGeneration = generationOf(await createBackup());
+    await engine().resolve('local');
+    const published = generationOf(remote.snapshot!);
+    expect(published).not.toBe(phoneGeneration);
+    expect(published).not.toBe(deskGeneration);
+    expect(remote.snapshot!.studyTime).toEqual([desk]);
+    expect(await db.studyTime.toArray()).toEqual([desk]);
+  });
+
+  it('keeping the server’s replaced ledger drops this device’s ledger whole', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.studyTime.put(row(4000));
+    await engine().connect(true);
+    const phone = row(3000);
+    remoteReplacement([phone]);
+    await db.words.update(starterWords()[0].id, { notes: 'Desktop edit' });
+    await db.studyTime.put(row(1000));
+    // An independent library edit plus a remote replacement is a genuine conflict.
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+    await engine().resolve('remote');
+    expect(await db.studyTime.toArray()).toEqual([phone]);
+    expect(generationOf(await createBackup())).toBe(generationOf(remote.snapshot!));
+  });
 });

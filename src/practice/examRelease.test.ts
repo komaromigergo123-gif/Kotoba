@@ -20,7 +20,8 @@ import {
   preparationConfig,
 } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
-import { attempt } from '../test-fixtures';
+import { attempt, withoutGeneration } from '../test-fixtures';
+import { generationOf } from '../study/generation';
 import { registry, seeded } from './exercises';
 import { quickPractice } from './quickPractice';
 import { checkedSnapshot, content } from '../sync/snapshot';
@@ -457,10 +458,13 @@ describe('persisted exam answers and targeted practice', () => {
       durationMs: 180_000,
     });
     const backup = await createBackup();
-    expect(backup.version).toBe(12);
+    expect(backup.version).toBe(13);
     expect(content(checkedSnapshot(backup))).toBe(content(backup));
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
-    expect(content(await createBackup())).toBe(content(backup));
+    // Restore keeps every record and assigns a fresh study-time generation (A37).
+    const restored = await createBackup();
+    expect(generationOf(restored)).not.toBe(generationOf(backup));
+    expect(content(withoutGeneration(restored))).toBe(content(withoutGeneration(backup)));
     expect(quickPractice((await db.settings.get('user'))!.config).exercises).toEqual([
       'ja-en-type',
     ]);

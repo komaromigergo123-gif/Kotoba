@@ -5,6 +5,7 @@ import { starterWords } from '../domain/starter';
 import { startSession, submitAnswer } from '../practice/engine';
 import { attempt } from '../test-fixtures';
 import { createBackup, restoreBackup, type Backup } from '../transfer/files';
+import { withoutGeneration } from '../test-fixtures';
 import { MAX_LOCAL_BACKUP_BYTES, prepareFullBackup, readBackupFile, utf8Length } from './capacity';
 import { writeLocalBackup, type BackupDevice } from './localBackups';
 
@@ -124,7 +125,7 @@ it.skipIf(!process.env.KOTOBA_BENCHMARK)(
     expect(status).toBe('Backup saved.');
     const folderText = [...files.values()][0];
 
-    const comparable = (b: Backup) => ({ ...b, exportedAt: '' });
+    const comparable = (b: Backup) => ({ ...withoutGeneration(b), exportedAt: '' });
     for (const text of [download.text, folderText]) {
       await db.delete();
       await db.open();

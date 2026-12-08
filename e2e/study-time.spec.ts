@@ -195,6 +195,77 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
   expect(recorded.every((row) => row.exercise === 'ja-en-type' && !row.packId)).toBe(true);
 });
 
+test('a tab holding the clock discards time from before another tab replaced the ledger (A37)', async ({
+  context,
+  page,
+}) => {
+  await deterministicTime(context);
+  const fixture = refinementFixture();
+  const packId = fixture.packs[0].id;
+  const old: StudyTime = {
+    id: crypto.randomUUID(),
+    day: '2026-01-01',
+    exercise: 'reading',
+    durationMs: 60000,
+  };
+  await seed(page, {
+    words: fixture.words,
+    packs: fixture.packs,
+    studyTime: [old],
+    settings: [
+      {
+        ...fixture.settings,
+        config: {
+          ...fixture.settings.config,
+          packIds: [packId],
+          count: 1,
+          adaptive: false,
+          exercises: ['ja-en-type'],
+        },
+      },
+    ],
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.getByLabel('Your answer')).toBeVisible();
+  await clockHeld(page);
+  await tick(page, 9000);
+  const sessionUrl = page.url();
+  // Another tab resets study time: same transaction as Settings, a fresh generation. It runs on
+  // a separate raw connection so this tab keeps focus (opening a page would blur and flush it).
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['studyTime', 'metadata'], 'readwrite');
+          tx.objectStore('studyTime').clear();
+          tx.objectStore('metadata').put({
+            key: 'study-time-generation',
+            value: crypto.randomUUID(),
+          });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await tick(page, 3000);
+  await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.getByRole('heading', { name: 'Practice', exact: true }).waitFor();
+  // The held checkpoint belongs to the replaced ledger and is never written (a late write would
+  // also appear in the final ledger below).
+  expect(await ledger(page)).toEqual([]);
+  await page.goto(sessionUrl);
+  await expect(page.getByLabel('Your answer')).toBeVisible();
+  await clockHeld(page);
+  await tick(page, 5000);
+  await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await expect.poll(async () => (await ledger(page)).map((row) => row.durationMs)).toEqual([5000]);
+});
+
 function finishedExam(id: string, packId: string, words: Word[], complete: boolean) {
   const startedAt = '2026-01-03T12:00:00.000Z';
   const config = { ...defaultConfig, mode: 'exam' as const, count: words.length };

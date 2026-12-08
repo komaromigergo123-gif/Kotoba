@@ -13,6 +13,7 @@ import { useApp } from '../app/context';
 import { Button, Field, ActionDialog } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
+import { freshGeneration } from '../study/generation';
 import { restoreBackup, download, exportVocabulary } from '../transfer/files';
 import { prepareFullBackup, readBackupFile } from '../backup/capacity';
 import { installStarter } from '../domain/starter';
@@ -379,6 +380,8 @@ export function SettingsPage() {
                 for (const table of db.tables)
                   if (table.name !== 'deviceState') await table.clear();
                 await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
+                // A full replacement starts a fresh study-time ledger generation (A37).
+                await db.metadata.put(freshGeneration());
               }),
             );
             await initialize();

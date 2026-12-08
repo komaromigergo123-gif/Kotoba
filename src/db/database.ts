@@ -125,6 +125,9 @@ export class KotobaDB extends Dexie {
               row.value.base = upgradeSyncBase(row.value.base);
           });
       });
+    // Writer barrier for portable format 13 (study-time generations, A37). No data is rewritten;
+    // older installed builds cannot open a database another tab or update has upgraded.
+    this.version(14).stores({});
   }
 }
 export const db = new KotobaDB();

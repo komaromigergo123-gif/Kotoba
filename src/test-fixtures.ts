@@ -19,3 +19,8 @@ export function attempt(i: number, overrides: Partial<Attempt> = {}): Attempt {
     ...overrides,
   };
 }
+
+/** Restore assigns a fresh study-time generation (A37); compare libraries without it. */
+export function withoutGeneration<T extends { metadata: { key: string }[] }>(b: T): T {
+  return { ...b, metadata: b.metadata.filter((row) => row.key !== 'study-time-generation') };
+}

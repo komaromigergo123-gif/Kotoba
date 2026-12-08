@@ -29,6 +29,7 @@ import { packExercises, preparationWeights, skillProgress } from './skills';
 import { checkedSnapshot, content, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
 import { db } from '../db/database';
+import { withoutGeneration } from '../test-fixtures';
 import { recentPacks, sessionHref } from '../guided/activity';
 
 const fixture = guidedFixture(3, false);
@@ -320,7 +321,7 @@ describe('difficulty and recovery', () => {
       ).toHaveLength(enabled === true ? 0 : 1);
       expect(
         validateBackup({
-          ...saved,
+          ...withoutGeneration(saved),
           version: 7,
           words: [{ ...restored, difficultyRecovery: undefined }],
         }).words[0].manuallyDifficult,

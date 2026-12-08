@@ -12,6 +12,8 @@ import { prepareFullBackup, serializeBackup } from '../backup/capacity';
 import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';
 import { audioCache } from '../pronunciation/neural';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { GENERATION_KEY, generationOf } from '../study/generation';
 
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
@@ -28,6 +30,13 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
   const { run } = useApp();
   const [confirm, confirmation] = useConfirm();
+  // A37: when the two versions hold different study-time ledgers, a choice keeps one whole.
+  const separateLedgers = useLiveQuery(async () => {
+    if (state.phase !== 'conflict') return false;
+    const conflict = (await readSyncState())?.conflict?.snapshot;
+    const local = (await db.metadata.get(GENERATION_KEY))?.value ?? null;
+    return !!conflict && generationOf(conflict) !== local;
+  }, [state.phase]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -178,6 +187,12 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                     Both versions are preserved. Download both before selecting the complete library
                     to continue with. No automatic merge is attempted.
                   </p>
+                  {separateLedgers && (
+                    <p>
+                      Study time was reset or replaced separately on each side. The chosen version
+                      keeps only its own study time; the other stays in the recovery copies.
+                    </p>
+                  )}
                   {(['local', 'remote'] as const).map((choice) => (
                     <Button
                       key={choice}
