@@ -1,6 +1,6 @@
 # Kotoba v0.14.0 Phase 5: final acceptance and release preparation
 
-Status: Phase 5 was authorized by the owner on 2026-12-08, after approving Phases 1–4 and the Phase 4 review corrections A43 and A44. This file is the authoritative record of the release candidate, its verification, the device acceptance checklist and the production rollout checklist. Progress and IDs (V-, A-, D-, L-items) live in [STABILIZATION.md](../STABILIZATION.md). Release notes are in [CHANGELOG.md](../CHANGELOG.md). Permanent migration rules stay in [SETUP.md](../SETUP.md#migration-order-for-existing-installations).
+Status: **v0.14.0 released on 2026-12-08** (see the [production rollout record](#production-rollout-record)). Phase 5 was authorized by the owner on 2026-12-08, after approving Phases 1–4 and the Phase 4 review corrections A43 and A44. This file is the authoritative record of the release candidate, its verification, the device acceptance checklist and the production rollout checklist. Progress and IDs (V-, A-, D-, L-items) live in [STABILIZATION.md](../STABILIZATION.md). Release notes are in [CHANGELOG.md](../CHANGELOG.md). Permanent migration rules stay in [SETUP.md](../SETUP.md#migration-order-for-existing-installations).
 
 **Stop condition:** this phase stops at the production release approval gate. Merging to `main`, deploying Pages, applying the production migration and deleting branches each need explicit owner authorization.
 
@@ -145,3 +145,36 @@ Older clients cannot write after format-13 adoption and cannot open a Dexie 14 d
 12. **Cleanup after success (separately authorized):** delete obsolete branches `claude/phase-1-stabilization-approval-31ag4t`, `claude/kotoba-v0.14.0-phase-4-zarlot` and the session branch `ccr-6c7d8329-mceomd`. Keep `stabilization/v0.14.0` until the owner retires it. Optionally delete the test project `kotoba-v0140-rc-test` in the Supabase dashboard; it costs nothing and may be paused automatically.
 
 **If deployment fails** (step 7): production stays on v0.13.5 and nothing has adopted format 13. Fix forward on the stabilization branch, or leave `main` where it was; the migration is backward compatible with v0.13.5. **If a device opens to a blank screen** after updating, open `recover.html` on the same origin and choose Update application files (SETUP.md). **If adoption fails** (step 9) with a timeout, the server keeps the format-12 library and v0.14.0 devices keep their data locally. Do not use v0.13.5 again on an updated device. Apply the D08 timeout change and retry Sync now. **If a defect appears after adoption**, ship a compatible v0.14.x fix; never roll the client back. Earlier backups restore into v0.14.0.
+
+## Production rollout record
+
+Authorized by the owner on 2026-12-08, with D08 approved at the existing server timeout and physical-device acceptance (L12) deferred until after the release. Branch deletion waits for the owner's confirmation that both devices work.
+
+| Step | Result |
+| --- | --- |
+| 1 Approve | Release authorized. D08: production snapshot 3,144,043 bytes (owner and read-only check agree), within the measured 8.6 MB margin, so the default 8 s timeout is kept. L12 deferred by the owner. |
+| 2 Backups | Owner exported a 4.81 MB full backup before the migration. The server row was format 12, revision 1393, content MD5 `77baa669…`, last updated 13:14:47 UTC. |
+| 3 Timeout | Not applied (D08). `authenticated` remains `statement_timeout=8s`. |
+| 4 Server first | `20261208120000_study_time_generations_v0140.sql` applied to `ddfgdgldzannrpppetly` (history entry `20261208132219 study_time_generations_v0140`). Before applying, the production v10–v12 writers had MD5 fingerprints identical to the test project's. The older v0.5–v0.9 and audio functions differed only by CRLF line endings from their original Windows SQL-editor paste. |
+| 5 Verify | All seven functions the migration creates or replaces have MD5 fingerprints identical to the byte-exact test-project load, so the production copy is exact. `public.save_learning_snapshot_v13(bigint, text, text, boolean, uuid, text)` is executable by `authenticated` and not `anon`. `learning_snapshot_receipts` has RLS, an owner-only select policy, select-only access for `authenticated` and 0 rows. A forced-rollback call of production `save_learning_snapshot_v12` as the owner with the owner's own snapshot was accepted (1393 → 1394, then rolled back): v0.13.5 keeps writing the format-12 account. Afterwards revision 1393, MD5, size and `updated_at` were unchanged. |
+| 6 Promote | `main` fast-forwarded `3c66075..fae6392` (the release candidate; no merge commit, no other commit). |
+| 7 Deploy | Deploy Kotoba run 48069611554 at `fae6392`: build and deploy succeeded (13:24:13 UTC). GitHub deployment 8379509531 for `github-pages` at `fae6392` has status success. This container cannot reach `github.io`, so the live page was not opened here. The owner confirms Settings → Application on the phone. |
+| 8–10 Devices, adoption, verification | Owner: follow [Updating your devices](#updating-your-devices). Adoption happens at the first v0.14.0 sync. |
+| 11 Record | This section, CHANGELOG.md and STABILIZATION.md on `stabilization/v0.14.0`. `main` stays at the released `fae6392`; these documentation-only commits reach `main` only with the owner's approval. |
+| 12 Cleanup | Waiting for the owner's confirmation that both devices work. |
+
+### Updating your devices
+
+Do this in one sitting; it takes about 10 minutes. Your data stays on each device and on the server throughout.
+
+1. **Before updating, on both devices** (still v0.13.5): open Kotoba online, finish or Save & exit any session, and in Settings → Account press **Sync now** until it shows synced.
+2. **PC** (production checkout, `http://127.0.0.1:4173`): close the Kotoba browser tab and the server window. In the Kotoba folder run `git status` (it must be on `main` with no local changes), then `git pull --ff-only` and `npm.cmd ci`. Start **Launch Kotoba.cmd**, which rebuilds and opens Kotoba. If Kotoba shows an update, apply it from Settings → Application. Check that Settings → Application shows **Kotoba v0.14.0** and that your packs and Statistics are present. In Settings → Account press **Sync now** and wait until it shows synced. This first v0.14.0 sync converts your account to the new format.
+3. **Phone** (installed app): open Kotoba online. Go to Settings → Application → **Apply available update**. If no update is offered yet, close the app completely, reopen it and wait up to a minute. Check that it shows **Kotoba v0.14.0**, that Settings → Account does not say “Cloud sync is not configured”, and that your data is present. Then press **Sync now** until synced. A recent edit from the PC should now be on the phone.
+4. Tell Claude that both devices are updated. The server-side verification is read-only: version 13, receipts present.
+
+If something goes wrong:
+
+- **“Update Kotoba to v0.14.0 before synchronizing”** on a device means that device is still v0.13.5. Its local data is kept; update it (step 2 or 3), then Sync now.
+- **Blank screen after updating:** open `recover.html` on the same address (`http://127.0.0.1:4173/recover.html` on the PC, `https://komaromigergo123-gif.github.io/Kotoba/recover.html` on the phone) and choose **Update application files**.
+- **A conflict message:** both versions are kept; choose the device whose changes you want in Settings → Account.
+- **Never** reinstall or keep using v0.13.5 after the update; it cannot open the upgraded data. Your 4.81 MB backup restores into v0.14.0 if ever needed.

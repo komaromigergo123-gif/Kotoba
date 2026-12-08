@@ -1,8 +1,8 @@
 # Release history
 
-Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The unreleased v0.14.0 project is tracked in [STABILIZATION.md](STABILIZATION.md).
+Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.0 — Stabilize learning, data integrity and synchronization (release candidate, not yet published)
+## v0.14.0 — Stabilize learning, data integrity and synchronization (published 2026-12-08, `fae6392`)
 
 Requires the Supabase migration `20261208120000_study_time_generations_v0140.sql` **before** any v0.14.0 device synchronizes, and every installed device must be updated in place: after the first v0.14.0 sync the account uses format 13 and v0.13.x builds can no longer write or download it. The local database upgrades to Dexie 14, which earlier builds cannot open. Earlier backups (formats 1–13) remain restorable. Follow the rollout order in [SETUP.md](SETUP.md#migration-order-for-existing-installations).
 
@@ -18,6 +18,7 @@ Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
 
 | Commit | Published change |
 | --- | --- |
+| `fae6392` | v0.14.0 — Stabilize learning, data integrity and synchronization |
 | `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |
 | `14567db` | v0.13.4 — Simplify exercise interface and improve Android kana input |
 | `a49edc0` | v0.13.3 — Fix mobile kana input, audio states and exercise feedback |

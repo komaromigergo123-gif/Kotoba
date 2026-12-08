@@ -65,7 +65,7 @@ Official references: [Supabase RLS](https://supabase.com/docs/guides/database/po
 
 ## Migration order for existing installations
 
-Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. v0.14.0 adds `20261208120000_study_time_generations_v0140.sql` (format 13); it is not applied to any hosted project by development work.
+Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. v0.14.0 adds `20261208120000_study_time_generations_v0140.sql` (format 13); it was applied to the production project on 2026-12-08 before the release was promoted.
 
 | SQL file under `supabase/migrations/` | Contract introduced |
 | --- | --- |
