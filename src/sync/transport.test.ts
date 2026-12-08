@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Backup } from '../backup/snapshot';
@@ -55,6 +56,19 @@ const snapshot = (id: string): Backup => ({
   corrections: [],
   studyTime: [],
 });
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+/** The last upload with its JSON text decoded; the hash must be the SHA-256 of that text. */
+function lastUpload() {
+  const [name, args] = mocks.rpc.mock.lastCall as [string, Record<string, unknown>];
+  const text = args.payload_text as string;
+  expect(args.content_hash).toBe(sha256(text));
+  return {
+    ...args,
+    name,
+    content_hash: text && sha256(text),
+    payload: JSON.parse(text) as unknown,
+  };
+}
 beforeEach(() => {
   vi.resetModules();
   vi.resetAllMocks();
@@ -128,13 +142,15 @@ it('sends deltas only within the acknowledged generation and replacements as ful
   await transport.pull();
   const edited = { ...stored, words: [{ ...stored.words[0], notes: 'edited' }] };
   await transport.push(3, edited, null);
-  expect(mocks.rpc).toHaveBeenLastCalledWith('save_learning_snapshot_v13', {
+  expect(lastUpload()).toEqual({
+    name: 'save_learning_snapshot_v13',
     expected_revision: 3,
+    payload_text: expect.any(String),
     payload: expect.objectContaining({ format: 'kotoba-delta' }),
     expected_generation: null,
     replace_generation: false,
     operation_id: null,
-    content_hash: null,
+    content_hash: expect.any(String),
   });
   const replaced = {
     ...edited,
@@ -142,25 +158,24 @@ it('sends deltas only within the acknowledged generation and replacements as ful
   };
   mocks.rpc.mockResolvedValue({ data: 5, error: null });
   await transport.push(4, replaced, null);
-  expect(mocks.rpc).toHaveBeenLastCalledWith('save_learning_snapshot_v13', {
+  expect(lastUpload()).toEqual({
+    name: 'save_learning_snapshot_v13',
     expected_revision: 4,
+    payload_text: expect.any(String),
     payload: replaced,
     expected_generation: null,
     replace_generation: true,
     operation_id: null,
-    content_hash: null,
+    content_hash: expect.any(String),
   });
   // Later ordinary edits are deltas against the replacement, naming its generation.
   mocks.rpc.mockResolvedValue({ data: 6, error: null });
   await transport.push(5, { ...replaced, packs: [] }, 'fresh');
-  expect(mocks.rpc).toHaveBeenLastCalledWith(
-    'save_learning_snapshot_v13',
-    expect.objectContaining({
-      payload: expect.objectContaining({ format: 'kotoba-delta' }),
-      expected_generation: 'fresh',
-      replace_generation: false,
-    }),
-  );
+  expect(lastUpload()).toMatchObject({
+    payload: { format: 'kotoba-delta' },
+    expected_generation: 'fresh',
+    replace_generation: false,
+  });
 });
 it('adopts format 13 with a full snapshot when the stored library is older', async () => {
   const { createTransport } = await import('./transport');
@@ -174,10 +189,44 @@ it('adopts format 13 with a full snapshot when the stored library is older', asy
   await transport.pull();
   const local = { ...stored, version: 13 } as Backup;
   await transport.push(2, local, null);
-  expect(mocks.rpc).toHaveBeenLastCalledWith(
-    'save_learning_snapshot_v13',
-    expect.objectContaining({ payload: local, replace_generation: false }),
-  );
+  expect(lastUpload()).toMatchObject({ payload: local, replace_generation: false });
+});
+it('records the SHA-256 of the exact payload text before dispatching an operation (A39)', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  mocks.rpc.mockResolvedValue({ data: 1, error: null });
+  const order: string[] = [];
+  mocks.rpc.mockImplementation(async () => {
+    order.push('dispatch');
+    return { data: 1, error: null };
+  });
+  let recorded = '';
+  const sent = snapshot('owner');
+  await createTransport('owner').push(0, sent, null, {
+    id: 'op',
+    record: async (hash) => {
+      order.push('record');
+      recorded = hash;
+    },
+  });
+  expect(order).toEqual(['record', 'dispatch']);
+  const upload = lastUpload();
+  expect(upload).toMatchObject({
+    operation_id: 'op',
+    payload: JSON.parse(JSON.stringify(sent)),
+  });
+  expect(recorded).toBe(upload.content_hash);
+  // Nothing is sent when the pending write cannot be recorded first.
+  mocks.rpc.mockClear();
+  await expect(
+    createTransport('owner').push(0, snapshot('owner'), null, {
+      id: 'op-2',
+      record: async () => {
+        throw new Error('Storage full');
+      },
+    }),
+  ).rejects.toThrow('Storage full');
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });
 it('pins each request to the token of the checked session (A39)', async () => {
   const { createTransport } = await import('./transport');

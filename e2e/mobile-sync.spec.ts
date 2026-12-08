@@ -3,6 +3,7 @@ import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/backup/snapshot';
 import { loadEnv } from 'vite';
+import { createHash } from 'node:crypto';
 
 const cloudUrl =
   loadEnv('production', process.cwd(), 'VITE_').VITE_SUPABASE_URL ||
@@ -313,12 +314,21 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       if (request.url().includes('/rpc/save_learning_snapshot')) {
         const {
           expected_revision,
-          payload,
+          payload_text,
           expected_generation,
           replace_generation,
           operation_id,
           content_hash,
         } = request.postDataJSON();
+        // Mirrors the server: the payload is JSON text whose SHA-256 binds the receipt (A39).
+        const payload = JSON.parse(payload_text);
+        const payloadHash = createHash('sha256').update(payload_text).digest('hex');
+        if (content_hash !== payloadHash)
+          return route.fulfill({
+            status: 400,
+            headers,
+            body: JSON.stringify({ code: '22023', message: 'Content hash' }),
+          });
         uploads.push({
           rpc: new URL(request.url()).pathname.split('/').pop()!,
           full: payload.format === 'kotoba',
@@ -369,7 +379,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
           }
         }
         remote = { revision: expected_revision + 1, snapshot };
-        if (operation_id) receipts.set(operation_id, { revision: remote.revision, content_hash });
+        if (operation_id)
+          receipts.set(operation_id, { revision: remote.revision, content_hash: payloadHash });
         return route.fulfill({ headers, body: JSON.stringify(remote.revision) });
       }
       return route.fulfill({

@@ -34,6 +34,7 @@ import { attempt } from '../test-fixtures';
 import { undoAnswer } from '../practice/undo';
 import { recentPacks } from '../guided/activity';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 let remote: { revision: number; snapshot: Backup | null };
 let beforePush: (() => Promise<void>) | undefined;
@@ -49,9 +50,12 @@ const transport: Transport = {
     return result;
   },
   push: async (revision, snapshot, generation, operation) => {
+    // Mirrors the server: the receipt is bound to the hash of the exact payload received (A39).
+    const hash = createHash('sha256').update(JSON.stringify(snapshot)).digest('hex');
+    await operation?.record(hash);
     const receipt = operation && receipts.get(operation.id);
     if (receipt) {
-      if (receipt.hash !== operation.hash) throw new Error('Operation ID reused');
+      if (receipt.hash !== hash) throw new Error('Operation ID reused');
       return receipt.revision;
     }
     if (revision !== remote.revision) throw new Error('Revision conflict');
@@ -60,7 +64,7 @@ const transport: Transport = {
       throw new Error('Unexpected study-time generation');
     await beforePush?.();
     remote = { revision: revision + 1, snapshot: structuredClone(snapshot) };
-    if (operation) receipts.set(operation.id, { revision: remote.revision, hash: operation.hash });
+    if (operation) receipts.set(operation.id, { revision: remote.revision, hash });
     if (loseAcknowledgement) {
       loseAcknowledgement = false;
       throw new Error('Network lost after commit');
@@ -651,6 +655,27 @@ describe('lost acknowledgements (A39)', () => {
     const state = await readSyncState();
     expect((await conflictSnapshot(state!.conflict!))?.words[0].notes).toBe('phone');
     expect((await db.words.toArray())[0].notes).toBe('sent');
+  });
+
+  it('never acknowledges from a receipt bound to another payload or revision', async () => {
+    for (const tamper of [
+      (r: { revision: number; hash: string }) => ({ ...r, hash: '0'.repeat(64) }),
+      (r: { revision: number; hash: string }) => ({ ...r, revision: r.revision + 1 }),
+    ]) {
+      await db.deviceState.clear();
+      remote = { revision: 0, snapshot: null };
+      receipts.clear();
+      await connected();
+      await editNotes('sent');
+      loseAcknowledgement = true;
+      await expect(engine().sync()).rejects.toThrow();
+      for (const [id, receipt] of receipts) receipts.set(id, tamper(receipt));
+      remote.snapshot!.words[0].notes = 'phone';
+      remote.revision++;
+      // Without a matching receipt the upload is ambiguous, so both versions are preserved.
+      await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+      expect((await db.words.toArray())[0].notes).toBe('sent');
+    }
   });
 
   it('re-sends an upload that never committed under a new operation', async () => {

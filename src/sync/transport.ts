@@ -6,6 +6,10 @@ import type { Transport } from './engine';
 import { generationOf } from '../study/generation';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
 let owner: string | undefined;
 /**
  * Confirms the expected owner and returns the Authorization header for one remote operation
@@ -98,14 +102,19 @@ export const createTransport = (expectedOwner: string): Transport => ({
       generationOf(pulled.snapshot) === generation
         ? snapshotDelta(pulled.snapshot, snapshot)
         : snapshot;
+    // The server hashes these exact bytes and binds the receipt to them, so the hash is recorded
+    // before dispatch and a committed operation can later be recognized (A39).
+    const text = JSON.stringify(payload);
+    const hash = await sha256(text);
+    await operation?.record(hash);
     const { data, error, status } = await cloud
       .rpc('save_learning_snapshot_v13', {
         expected_revision: revision,
-        payload,
+        payload_text: text,
         expected_generation: generation,
         replace_generation: replace,
         operation_id: operation?.id ?? null,
-        content_hash: operation?.hash ?? null,
+        content_hash: hash,
       })
       .setHeader('Authorization', authorization);
     if (error?.code === 'PGRST202' || error?.code === '42883')

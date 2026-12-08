@@ -82,13 +82,33 @@ begin
   return markers->0->>'value';
 end $$;
 
+-- A complete format-13 library the client can restore: the envelope fields and every table the
+-- client requires (optional tables are defaulted by the client and may be absent), each with valid
+-- rows. Applied to the stored result of every full snapshot and delta before it is committed.
+create or replace function kotoba_private.check_snapshot_envelope(snapshot jsonb)
+returns void language plpgsql immutable set search_path = '' as $$
+declare
+  required constant text[] := array['words','packs','examples','sessions','attempts','settings','metadata'];
+  table_name text;
+begin
+  if snapshot->'format' is distinct from '"kotoba"'::jsonb or snapshot->'version' is distinct from '13'::jsonb
+     or jsonb_typeof(snapshot->'exportedAt') is distinct from 'string' then
+    raise exception 'Invalid snapshot envelope';
+  end if;
+  foreach table_name in array required loop
+    if not snapshot ? table_name then raise exception 'Missing % table', table_name; end if;
+  end loop;
+end $$;
+
 revoke all on function kotoba_private.snapshot_id_key(text) from public, anon;
 revoke all on function kotoba_private.check_snapshot_rows(text, jsonb) from public, anon;
 revoke all on function kotoba_private.study_time_generation(jsonb) from public, anon;
+revoke all on function kotoba_private.check_snapshot_envelope(jsonb) from public, anon;
 
 -- Upload receipts (A39): one row per committed operation, bound to the owner, the client's
--- operation ID and the SHA-256 of the canonical content it sent. Only the latest 64 per account
--- are kept. Owners can read their own receipts to recover a lost acknowledgement.
+-- operation ID and the SHA-256 the server computed over the exact payload text it committed.
+-- Only the latest 64 per account are kept. Owners can read their own receipts to recover a lost
+-- acknowledgement.
 create table public.learning_snapshot_receipts (
   user_id uuid not null references auth.users(id) on delete cascade,
   operation_id uuid not null,
@@ -105,10 +125,12 @@ grant select on public.learning_snapshot_receipts to authenticated;
 
 -- Protocol adoption and every generation change require a full snapshot. A full snapshot that
 -- changes the generation must say so (replace_generation) and name the generation it replaces;
--- ordinary saves and deltas keep the stored generation.
+-- ordinary saves and deltas keep the stored generation. The payload arrives as JSON text so the
+-- server hashes the exact bytes: a supplied content_hash must equal that SHA-256, and a receipt
+-- acknowledges a repeated operation ID only for an identical payload.
 create or replace function kotoba_private.save_learning_snapshot_v13(
   expected_revision bigint,
-  payload jsonb,
+  payload_text text,
   expected_generation text default null,
   replace_generation boolean default false,
   operation_id uuid default null,
@@ -128,6 +150,8 @@ declare
   stored_generation text;
   next_generation text;
   receipt public.learning_snapshot_receipts;
+  payload jsonb;
+  payload_hash text;
 begin
   if uid is null or coalesce(auth.jwt()->>'is_anonymous', 'false') <> 'false' then
     raise exception 'Account required' using errcode = '42501';
@@ -135,16 +159,24 @@ begin
   -- Lock also covers initial inserts: two revision-zero requests cannot both succeed.
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
   select revision, snapshot into current_revision, stored from public.learning_snapshots where user_id = uid for update;
+  if payload_text is null or octet_length(payload_text) > 67108864 then
+    raise exception 'Invalid or oversized snapshot';
+  end if;
+  payload_hash := encode(sha256(convert_to(payload_text, 'UTF8')), 'hex');
+  if operation_id is not null and (content_hash is null or content_hash !~ '^[0-9a-f]{64}$') then
+    raise exception 'Invalid operation receipt';
+  end if;
+  -- The receipt is bound to what the server received, never to a client claim.
+  if content_hash is not null and content_hash <> payload_hash then
+    raise exception 'Content hash does not match the payload' using errcode = '22023';
+  end if;
   if operation_id is not null then
-    if content_hash is null or content_hash !~ '^[0-9a-f]{64}$' then
-      raise exception 'Invalid operation receipt';
-    end if;
     select * into receipt from public.learning_snapshot_receipts r
       where r.user_id = uid and r.operation_id = save_learning_snapshot_v13.operation_id;
     if found then
       -- A duplicate dispatch of a committed operation is acknowledged, never applied twice;
-      -- the same ID with other content is never acknowledged.
-      if receipt.content_hash <> content_hash then
+      -- the same ID with any other payload is never acknowledged.
+      if receipt.content_hash <> payload_hash then
         raise exception 'Operation ID reused with different content' using errcode = '22023';
       end if;
       return receipt.revision;
@@ -153,7 +185,12 @@ begin
   if coalesce(current_revision, 0) <> expected_revision then
     raise exception 'Revision conflict' using errcode = '40001';
   end if;
-  if jsonb_typeof(payload) is distinct from 'object' or octet_length(payload::text) > 67108864 then
+  begin
+    payload := payload_text::jsonb;
+  exception when others then
+    raise exception 'Invalid or oversized snapshot';
+  end;
+  if jsonb_typeof(payload) is distinct from 'object' then
     raise exception 'Invalid or oversized snapshot';
   end if;
   if payload->>'format' = 'kotoba-delta' then
@@ -187,8 +224,8 @@ begin
         ) rows
       ));
     end loop;
-  elsif payload->>'format' = 'kotoba' then
-    if payload->>'version' is distinct from '13' then raise exception 'Version 13 snapshot required'; end if;
+  elsif payload->'format' = '"kotoba"'::jsonb then
+    if payload->'version' is distinct from '13'::jsonb then raise exception 'Version 13 snapshot required'; end if;
     if exists(select 1 from jsonb_object_keys(payload) k
               where not (k = any(portable) or k in ('format', 'version', 'exportedAt'))) then
       raise exception 'Unknown snapshot field';
@@ -202,6 +239,7 @@ begin
   end if;
   if not (result ? 'folders') then result := jsonb_set(result, '{folders}', '[]'::jsonb); end if;
   if not (result ? 'studyTime') then result := jsonb_set(result, '{studyTime}', '[]'::jsonb); end if;
+  perform kotoba_private.check_snapshot_envelope(result);
   next_generation := kotoba_private.study_time_generation(result);
   if stored is not null then
     stored_generation := kotoba_private.study_time_generation(stored);
@@ -213,14 +251,14 @@ begin
       raise exception 'Study-time replacement must carry a new generation';
     end if;
   end if;
-  if result->>'format' is distinct from 'kotoba' or result->>'version' is distinct from '13' or octet_length(result::text) > 67108864 then
+  if octet_length(result::text) > 67108864 then
     raise exception 'Invalid or oversized snapshot';
   end if;
   insert into public.learning_snapshots(user_id, revision, snapshot) values(uid, expected_revision + 1, result)
   on conflict(user_id) do update set revision = excluded.revision, snapshot = excluded.snapshot, updated_at = now();
   if operation_id is not null then
     insert into public.learning_snapshot_receipts(user_id, operation_id, revision, content_hash)
-      values(uid, operation_id, expected_revision + 1, content_hash);
+      values(uid, operation_id, expected_revision + 1, payload_hash);
     delete from public.learning_snapshot_receipts r where r.user_id = uid and r.operation_id not in (
       select k.operation_id from public.learning_snapshot_receipts k where k.user_id = uid
       order by k.revision desc limit 64);
@@ -228,20 +266,20 @@ begin
   return expected_revision + 1;
 end $$;
 
-revoke all on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) from public, anon;
-grant execute on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) to authenticated;
+revoke all on function kotoba_private.save_learning_snapshot_v13(bigint, text, text, boolean, uuid, text) from public, anon;
+grant execute on function kotoba_private.save_learning_snapshot_v13(bigint, text, text, boolean, uuid, text) to authenticated;
 
 create or replace function public.save_learning_snapshot_v13(
   expected_revision bigint,
-  payload jsonb,
+  payload_text text,
   expected_generation text default null,
   replace_generation boolean default false,
   operation_id uuid default null,
   content_hash text default null
 )
 returns bigint language sql security invoker set search_path = '' as $$
-  select kotoba_private.save_learning_snapshot_v13(expected_revision, payload, expected_generation,
+  select kotoba_private.save_learning_snapshot_v13(expected_revision, payload_text, expected_generation,
     replace_generation, operation_id, content_hash);
 $$;
-revoke all on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) from public, anon;
-grant execute on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) to authenticated;
+revoke all on function public.save_learning_snapshot_v13(bigint, text, text, boolean, uuid, text) from public, anon;
+grant execute on function public.save_learning_snapshot_v13(bigint, text, text, boolean, uuid, text) to authenticated;

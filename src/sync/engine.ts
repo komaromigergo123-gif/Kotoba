@@ -47,19 +47,19 @@ export interface SyncState {
   conflict?: Remote & { copy?: string };
 }
 const stateKey = 'sync-state';
-/** Upload identity: the server records a receipt bound to owner, ID and content hash (A39). */
-export type Operation = { id: string; hash: string };
+/**
+ * Upload identity (A39). The transport computes the SHA-256 of the exact payload it sends and
+ * calls `record` with it before dispatch; the server verifies that hash and binds its receipt for
+ * `id` to it, so a matching receipt proves that this payload committed.
+ */
+export type Operation = { id: string; record(hash: string): Promise<void> };
 /** An upload that may have committed without its acknowledgement arriving. */
-type PendingWrite = Operation & { owner: string; revision: number; content: string };
+type PendingWrite = { id: string; hash: string; owner: string; revision: number; content: string };
 const pendingKey = 'sync-pending-write';
 const readPending = async (owner: string) => {
   const pending = (await db.deviceState.get(pendingKey))?.value as PendingWrite | undefined;
   return pending?.owner === owner ? pending : undefined;
 };
-async function sha256(text: string) {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 /** Records an acknowledgement and retires the pending write in one transaction. */
 const acknowledge = (state: SyncState) =>
   db.transaction('rw', db.deviceState, async () => {
@@ -165,12 +165,16 @@ export class SyncEngine {
     content: string,
     generation: Generation,
   ) {
-    const operation = { id: crypto.randomUUID(), hash: await sha256(content) };
-    await db.deviceState.put({
-      key: pendingKey,
-      value: { ...operation, owner: this.owner, revision, content } satisfies PendingWrite,
+    const id = crypto.randomUUID();
+    const committed = await this.transport.push(revision, snapshot, generation, {
+      id,
+      record: async (hash) => {
+        await db.deviceState.put({
+          key: pendingKey,
+          value: { id, hash, owner: this.owner, revision, content } satisfies PendingWrite,
+        });
+      },
     });
-    const committed = await this.transport.push(revision, snapshot, generation, operation);
     await this.verified();
     return committed;
   }
@@ -190,7 +194,8 @@ export class SyncEngine {
     this.stage('Checking an unacknowledged upload');
     const receipt = (await this.transport.receipt?.(pending.id)) ?? null;
     await this.verified();
-    if (receipt?.hash === pending.hash) {
+    // The receipt carries the server's hash of the committed payload, based on the pending revision.
+    if (receipt?.hash === pending.hash && receipt.revision === pending.revision + 1) {
       const acknowledged = { ...state, revision: receipt.revision, base: pending.content };
       await acknowledge(acknowledged);
       return { state: acknowledged };

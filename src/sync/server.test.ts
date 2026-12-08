@@ -1,6 +1,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
+import { validateBackup } from '../backup/snapshot';
 let pg: PGlite;
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
@@ -415,7 +417,7 @@ describe('format 13: study-time generations and the server writer barrier (A37)'
     expected: string | null = null,
     replace = false,
   ) =>
-    pg.query('select public.save_learning_snapshot_v13($1,$2::jsonb,$3,$4)', [
+    pg.query('select public.save_learning_snapshot_v13($1,$2,$3,$4)', [
       revision,
       JSON.stringify(payload),
       expected,
@@ -431,6 +433,11 @@ describe('format 13: study-time generations and the server writer barrier (A37)'
     version: 13,
     exportedAt: '',
     words: [{ id: 'w' }],
+    packs: [],
+    examples: [],
+    sessions: [],
+    attempts: [],
+    settings: [],
     metadata: [],
     studyTime: [],
     ...extra,
@@ -556,6 +563,44 @@ describe('format 13: study-time generations and the server writer barrier (A37)'
     expect(await head()).toEqual(before);
   });
 
+  it('commits only complete libraries the client can restore, keeping the last revision on rejection', async () => {
+    await asUser(owner);
+    const before = await head();
+    const { revision } = before;
+    const current = before.snapshot.metadata as { key: string; value: string }[];
+    const keep = (extra: Record<string, unknown> = {}) => full({ metadata: current, ...extra });
+    const without = (name: string) => {
+      const { [name]: _omitted, ...rest } = keep() as Record<string, unknown>;
+      return rest;
+    };
+    const invalid: [unknown, string][] = [
+      [{ format: 'kotoba', version: 13, exportedAt: '' }, 'Missing words table'],
+      ...['words', 'packs', 'examples', 'sessions', 'attempts', 'settings', 'metadata'].map(
+        (name): [unknown, string] => [without(name), `Missing ${name} table`],
+      ),
+      [without('exportedAt'), 'Invalid snapshot envelope'],
+      [keep({ exportedAt: 5 }), 'Invalid snapshot envelope'],
+      [keep({ version: '13' }), 'Version 13 snapshot required'],
+      [keep({ format: ['kotoba'] }), 'Invalid or oversized snapshot'],
+      [keep({ folders: null }), 'Invalid folders rows'],
+      [keep({ packLearning: {} }), 'Invalid packLearning rows'],
+    ];
+    for (const [payload, message] of invalid)
+      await expect(v13(revision, payload)).rejects.toThrow(message);
+    await expect(
+      pg.query('select public.save_learning_snapshot_v13($1,$2)', [revision, '{"format":']),
+    ).rejects.toThrow('Invalid or oversized snapshot');
+    expect(await head()).toEqual(before);
+    // Tables the client defaults stay optional; the stored result restores in the client.
+    const minimal = without('studyTime');
+    await v13(revision, minimal);
+    const stored = await head();
+    expect(stored.snapshot).toMatchObject({ folders: [], studyTime: [] });
+    expect(() => validateBackup({ ...stored.snapshot, words: [] })).not.toThrow();
+    await v13(stored.revision, delta({ words: { upsert: [], remove: ['w'] } }));
+    expect((await head()).snapshot).toMatchObject({ words: [], packs: [], metadata: current });
+  });
+
   it('keeps format-13 writes owner-scoped and refuses anonymous callers', async () => {
     await asUser(other);
     const { revision, snapshot } = await head();
@@ -572,12 +617,25 @@ describe('format 13: study-time generations and the server writer barrier (A37)'
 });
 
 describe('upload receipts (A39)', () => {
-  const hash = (seed: string) => seed.repeat(64).slice(0, 64);
-  const save = (revision: number, payload: unknown, operation: string, contentHash: string) =>
+  const text = (payload: unknown) => JSON.stringify(payload);
+  const hash = (payload: unknown) => createHash('sha256').update(text(payload)).digest('hex');
+  const save = (
+    revision: number,
+    payload: unknown,
+    operation: string | null,
+    contentHash: string | null = hash(payload),
+  ) =>
     pg.query<{ revision: number }>(
-      'select public.save_learning_snapshot_v13($1,$2::jsonb,null,false,$3,$4) as revision',
-      [revision, JSON.stringify(payload), operation, contentHash],
+      'select public.save_learning_snapshot_v13($1,$2,null,false,$3,$4) as revision',
+      [revision, text(payload), operation, contentHash],
     );
+  const receipt = async (operation: string) =>
+    (
+      await pg.query<{ revision: number; content_hash: string }>(
+        'select revision, content_hash from public.learning_snapshot_receipts where operation_id = $1',
+        [operation],
+      )
+    ).rows;
   const head = async () => {
     const result = await pg.query<{ revision: number; snapshot: unknown }>(
       'select revision, snapshot from public.learning_snapshots',
@@ -593,36 +651,92 @@ describe('upload receipts (A39)', () => {
     await asUser(other);
     const before = await head();
     const operation = crypto.randomUUID();
-    const first = await save(before.revision, words('receipt-a'), operation, hash('a'));
+    const first = await save(before.revision, words('receipt-a'), operation);
     expect(Number(first.rows[0].revision)).toBe(before.revision + 1);
     const committed = await head();
     // The acknowledgement was lost; the same operation is sent again, even against a stale
     // revision, and returns the committed revision without a second write.
-    const again = await save(before.revision, words('receipt-a'), operation, hash('a'));
+    const again = await save(before.revision, words('receipt-a'), operation);
     expect(Number(again.rows[0].revision)).toBe(before.revision + 1);
     expect(await head()).toEqual(committed);
-    const receipts = await pg.query<{ revision: number; content_hash: string }>(
-      'select revision, content_hash from public.learning_snapshot_receipts where operation_id = $1',
-      [operation],
+    // The receipt holds the server's own SHA-256 of the exact payload text it committed.
+    const rows = await receipt(operation);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].content_hash).toBe(hash(words('receipt-a')));
+    expect(Number(rows[0].revision)).toBe(before.revision + 1);
+  });
+
+  it('acknowledges a duplicate full snapshot only for identical bytes', async () => {
+    await asUser(other);
+    const before = await head();
+    const library = { ...(before.snapshot as Record<string, unknown>), words: [{ id: 'full-a' }] };
+    const operation = crypto.randomUUID();
+    await save(before.revision, library, operation);
+    const committed = await head();
+    expect(Number((await save(before.revision, library, operation)).rows[0].revision)).toBe(
+      committed.revision,
     );
-    expect(receipts.rows).toHaveLength(1);
-    expect(receipts.rows[0].content_hash).toBe(hash('a'));
-    expect(Number(receipts.rows[0].revision)).toBe(before.revision + 1);
+    const modified = { ...library, words: [{ id: 'full-b' }] };
+    await expect(save(committed.revision, modified, operation, hash(library))).rejects.toThrow(
+      'Content hash does not match the payload',
+    );
+    await expect(save(committed.revision, modified, operation)).rejects.toThrow(
+      'Operation ID reused with different content',
+    );
+    expect(await head()).toEqual(committed);
+    expect((await receipt(operation))[0].content_hash).toBe(hash(library));
   });
 
   it('never acknowledges or applies a reused operation ID with other content', async () => {
     await asUser(other);
     const before = await head();
     const operation = crypto.randomUUID();
-    await save(before.revision, words('receipt-b'), operation, hash('b'));
+    const sent = words('receipt-b');
+    await save(before.revision, sent, operation);
     const committed = await head();
+    // A modified payload reusing the operation ID and the original, now incorrect, hash.
     await expect(
-      save(committed.revision, words('receipt-c'), operation, hash('c')),
+      save(committed.revision, words('receipt-c'), operation, hash(sent)),
+    ).rejects.toThrow('Content hash does not match the payload');
+    // The same modified payload with its own correct hash still cannot reuse the ID.
+    await expect(save(committed.revision, words('receipt-c'), operation)).rejects.toThrow(
+      'Operation ID reused with different content',
+    );
+    // The same JSON value serialized differently is a different payload.
+    await expect(
+      pg.query('select public.save_learning_snapshot_v13($1,$2,null,false,$3,$4)', [
+        before.revision,
+        text(sent).replace(':', ': '),
+        operation,
+        createHash('sha256').update(text(sent).replace(':', ': ')).digest('hex'),
+      ]),
     ).rejects.toThrow('Operation ID reused with different content');
-    await expect(
-      save(committed.revision, words('x'), crypto.randomUUID(), 'short'),
-    ).rejects.toThrow('Invalid operation receipt');
     expect(await head()).toEqual(committed);
+    expect((await receipt(operation))[0].content_hash).toBe(hash(sent));
+  });
+
+  it('rejects an incorrect or malformed content hash before writing anything', async () => {
+    await asUser(other);
+    const before = await head();
+    const operation = crypto.randomUUID();
+    const payload = words('receipt-d');
+    await expect(save(before.revision, payload, operation, hash(words('other')))).rejects.toThrow(
+      'Content hash does not match the payload',
+    );
+    await expect(save(before.revision, payload, null, 'f'.repeat(64))).rejects.toThrow(
+      'Content hash does not match the payload',
+    );
+    await expect(save(before.revision, payload, operation, 'short')).rejects.toThrow(
+      'Invalid operation receipt',
+    );
+    await expect(save(before.revision, payload, operation, null)).rejects.toThrow(
+      'Invalid operation receipt',
+    );
+    expect(await head()).toEqual(before);
+    expect(await receipt(operation)).toHaveLength(0);
+    // The rejected ID was never bound, so the correct dispatch still commits.
+    await save(before.revision, payload, operation);
+    expect((await head()).revision).toBe(before.revision + 1);
   });
 
   it('keeps receipts owner-private, read-only and limited to the latest 64', async () => {
@@ -632,7 +746,7 @@ describe('upload receipts (A39)', () => {
     for (let i = 0; i < 66; i++) {
       const operation = crypto.randomUUID();
       operations.push(operation);
-      await save(revision, words(`bulk-${i % 3}`), operation, hash(String(i % 10)));
+      await save(revision, words(`bulk-${i % 3}`), operation);
       revision++;
     }
     const kept = await pg.query<{ operation_id: string }>(
@@ -644,7 +758,7 @@ describe('upload receipts (A39)', () => {
     );
     await expect(
       pg.query(
-        `insert into public.learning_snapshot_receipts(user_id, operation_id, revision, content_hash) values ('${other}', '${crypto.randomUUID()}', 1, '${hash('f')}')`,
+        `insert into public.learning_snapshot_receipts(user_id, operation_id, revision, content_hash) values ('${other}', '${crypto.randomUUID()}', 1, '${'f'.repeat(64)}')`,
       ),
     ).rejects.toThrow('permission denied');
     await asUser(owner);
