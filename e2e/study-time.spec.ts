@@ -1,4 +1,11 @@
-import { test, confirmDialog, expect, type BrowserContext, type Page } from './fixtures';
+import {
+  test,
+  captureDialog,
+  confirmDialog,
+  expect,
+  type BrowserContext,
+  type Page,
+} from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
@@ -517,6 +524,52 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(page.getByRole('heading', { name: 'Last 6 months' })).toBeVisible();
   await page.getByLabel('Pack', { exact: true }).selectOption(packs[4].id);
   await expect(page.getByText('No study time recorded for this pack.')).toBeVisible();
+});
+
+test('study statistics opens both complete breakdowns when six rows are available', async ({
+  page,
+}, info) => {
+  const basePack = refinementFixture().packs[0];
+  const packs = Array.from({ length: 5 }, (_, i) => ({
+    ...basePack,
+    id: `study-detail-${i}`,
+    name: `Synthetic study pack ${i + 1}`,
+  }));
+  const exercises = [
+    'introduction',
+    'matching',
+    'ja-en-type',
+    'reading',
+    'mental',
+    'word-building',
+  ] as const;
+  await seed(page, {
+    packs,
+    studyTime: exercises.map(
+      (exercise, i) =>
+        ({
+          id: `study-detail-${i}`,
+          exercise,
+          durationMs: (i + 1) * 60000,
+          day: localDay(Date.now()),
+          packId: packs[i]?.id,
+        }) satisfies StudyTime,
+    ),
+  });
+  await page.goto('/statistics');
+  for (const [title, slug] of [
+    ['By pack', 'study-by-pack'],
+    ['By exercise', 'study-by-exercise'],
+  ] as const) {
+    const breakdown = page
+      .locator('.study-breakdowns > div')
+      .filter({ has: page.getByRole('heading', { name: title }) });
+    await breakdown.getByRole('button', { name: 'View all 6', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await expect(dialog.locator('dt')).toHaveCount(6);
+    await captureDialog(page, title, slug, info);
+    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  }
 });
 
 test('Today stays compact with large totals and formats hours, minutes and seconds', async ({

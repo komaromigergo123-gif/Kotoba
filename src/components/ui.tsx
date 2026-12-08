@@ -3,6 +3,7 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { Tooltip } from './Tooltip';
+import { Link } from 'react-router-dom';
 import { X } from 'lucide-react';
 import {
   cloneElement,
@@ -10,7 +11,6 @@ import {
   useId,
   useRef,
   useState,
-  type ButtonHTMLAttributes,
   type ComponentPropsWithRef,
   type ReactElement,
   type ReactNode,
@@ -37,15 +37,30 @@ export function Button({
 }: ComponentPropsWithRef<'button'> & VariantProps<typeof buttonVariants>) {
   return <button className={cn(buttonVariants({ variant }), className)} {...props} />;
 }
-/** Icon-only control with its accessible name and shared tooltip; `.icon-button` by default. */
+/** Navigation with the same visual variants as Button. */
+export function ButtonLink({
+  className,
+  variant,
+  ...props
+}: ComponentPropsWithRef<typeof Link> & VariantProps<typeof buttonVariants>) {
+  return <Link className={cn(buttonVariants({ variant }), className)} {...props} />;
+}
+
+/** Icon-only control with its accessible name, shared hit area and tooltip. */
 export function IconButton({
   tooltip,
-  className = 'icon-button',
+  className,
+  variant,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { tooltip: string; 'aria-label': string }) {
+}: ComponentPropsWithRef<'button'> &
+  VariantProps<typeof buttonVariants> & { tooltip: string; 'aria-label': string }) {
   return (
     <Tooltip label={tooltip}>
-      <button type="button" className={className} {...props} />
+      <button
+        type="button"
+        className={cn('icon-button', variant && buttonVariants({ variant }), className)}
+        {...props}
+      />
     </Tooltip>
   );
 }
@@ -112,11 +127,11 @@ export function Dialog({
         >
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-            <Tooltip label="Close">
-              <DialogPrimitive.Close className="icon-button" aria-label="Close" disabled={busy}>
+            <DialogPrimitive.Close asChild>
+              <IconButton tooltip="Close" aria-label="Close" disabled={busy}>
                 <X size={20} />
-              </DialogPrimitive.Close>
-            </Tooltip>
+              </IconButton>
+            </DialogPrimitive.Close>
           </div>
           {children}
         </DialogPrimitive.Content>

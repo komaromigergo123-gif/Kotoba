@@ -1,9 +1,8 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
-import { Button } from '../components/ui';
+import { Button, ButtonLink } from '../components/ui';
 import { ActivityCard, ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
@@ -116,9 +115,9 @@ export function HomePage() {
           ) : (
             <>
               <p className="muted">Choose a pack to start learning.</p>
-              <Link to="/packs" className="btn btn-primary">
+              <ButtonLink to="/packs">
                 Browse packs <ArrowRight size={17} />
-              </Link>
+              </ButtonLink>
               {!available.length && (
                 <Button variant="ghost" onClick={() => run(installStarter)}>
                   Add starter collection
@@ -127,9 +126,9 @@ export function HomePage() {
             </>
           )}
           {interrupted && (
-            <Link className="btn btn-secondary" to={sessionHref(interrupted)}>
+            <ButtonLink variant="secondary" to={sessionHref(interrupted)}>
               {sessionResumeAction(interrupted)}
-            </Link>
+            </ButtonLink>
           )}
         </section>
         <section className="today-panel panel stack">
@@ -166,14 +165,14 @@ export function HomePage() {
             </Button>
           </ActivityCard>
           <ActivityCard icon={<Target size={19} />} title="Difficult words">
-            <Link className="btn btn-secondary" to="/practice?activity=difficult">
+            <ButtonLink variant="secondary" to="/practice?activity=difficult">
               Set up practice
-            </Link>
+            </ButtonLink>
           </ActivityCard>
           <ActivityCard icon={<Layers3 size={19} />} title="Browse packs">
-            <Link className="btn btn-secondary" to="/packs">
+            <ButtonLink variant="secondary" to="/packs">
               Open packs
-            </Link>
+            </ButtonLink>
           </ActivityCard>
           <ActivityCard icon={<BookOpen size={19} />} title="Add vocabulary">
             <Button variant="secondary" onClick={() => openQuickCapture()}>

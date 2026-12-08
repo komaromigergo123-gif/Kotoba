@@ -11,7 +11,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field, ActionDialog } from '../components/ui';
-import { ConfirmDialog } from '../components/ConfirmDialog';
+import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
 import {
   createBackup,
@@ -19,7 +19,6 @@ import {
   validateBackup,
   download,
   exportVocabulary,
-  type Backup,
 } from '../transfer/files';
 import { installStarter } from '../domain/starter';
 import { installContextExamples } from '../domain/contextExamples';
@@ -41,7 +40,7 @@ export function SettingsPage() {
   const key = useShortcutLabel();
   const { settings, run, notify } = useApp();
   const [persistent, setPersistent] = useState<boolean | null>(null);
-  const [backup, setBackup] = useState<Backup | null>(null);
+  const [confirmRestore, restoreConfirmation] = useConfirm();
   const [reset, setReset] = useState(false);
   const [confirmation, setConfirmation] = useState('');
   useEffect(() => {
@@ -237,7 +236,24 @@ export function SettingsPage() {
                         if (f)
                           void run(async () => {
                             if (f.size > 50 * 1024 * 1024) throw new Error('Backup exceeds 50 MB.');
-                            setBackup(validateBackup(JSON.parse(await f.text())));
+                            const backup = validateBackup(JSON.parse(await f.text()));
+                            await confirmRestore({
+                              title: 'Restore this backup?',
+                              message: `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.`,
+                              confirmLabel: 'Replace data & restore',
+                              destructive: true,
+                              children: (
+                                <p className="error">
+                                  Restoring replaces all current application data. The complete
+                                  backup has been validated before this step. If synchronization is
+                                  connected, this replacement also synchronizes.
+                                </p>
+                              ),
+                              action: async () => {
+                                await restoreBackup(backup);
+                                notify('Backup restored.');
+                              },
+                            });
                           });
                         e.target.value = '';
                       }}
@@ -353,30 +369,7 @@ export function SettingsPage() {
           {section === 'account' && <SyncSettings />}
         </div>
       </div>
-      <ConfirmDialog
-        open={!!backup}
-        title="Restore this backup?"
-        message={
-          backup &&
-          `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.`
-        }
-        confirmLabel="Replace data & restore"
-        destructive
-        onCancel={() => setBackup(null)}
-        onConfirm={() =>
-          backup &&
-          run(async () => {
-            await restoreBackup(backup);
-            setBackup(null);
-            notify('Backup restored.');
-          })
-        }
-      >
-        <p className="error">
-          Restoring replaces all current application data. The complete backup has been validated
-          before this step. If synchronization is connected, this replacement also synchronizes.
-        </p>
-      </ConfirmDialog>
+      {restoreConfirmation}
       <ConfirmDialog
         open={reset}
         title="Delete all local data?"

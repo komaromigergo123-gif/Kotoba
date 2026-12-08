@@ -2,7 +2,7 @@ import { starterWords } from '../src/domain/starter';
 import { characters } from '../src/domain/characters';
 import { currentOfficialExam, finalExamConfig, packContents } from '../src/progression/policy';
 import { packExercises } from '../src/progression/skills';
-import { test, confirmDialog, expect, type Page } from './fixtures';
+import { test, captureDialog, confirmDialog, expect, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { generateQuestions } from '../src/practice/engine';
 import { registry, seeded } from '../src/practice/exercises';
@@ -210,7 +210,16 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     .click();
   await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
+  await captureDialog(page, 'Final exam history', 'final-exam-history', testInfo);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })
+    .getByRole('link', { name: 'Overview', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
+  await captureDialog(page, 'Final exam history', 'overview-exam-history', testInfo);
+  await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   await expect(
@@ -302,6 +311,11 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(page.locator('.exam-summary')).toContainText('Grade S');
   await expect(page.locator('.exam-summary')).toContainText('100.0%');
   await expect(page.getByRole('button', { name: 'Practice mistakes' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Previous exam results' }).click();
+  const previous = page.getByRole('dialog', { name: 'Previous exam results' });
+  await expect(previous.getByText(/Earlier exam format/)).toBeVisible();
+  await captureDialog(page, 'Previous exam results', 'previous-exam-results', testInfo);
+  await previous.getByRole('button', { name: 'Close', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('exam-passed-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: testInfo.outputPath('exam-passed-mobile.png'), fullPage: true });

@@ -151,6 +151,44 @@ it('preserves independent offline changes and requires explicit conflict recover
     await db.deviceState.filter((r) => r.key.startsWith('sync-recovery-local-conflict')).count(),
   ).toBeGreaterThan(0);
 });
+it('rejects an initial upload once a remote library or a binding exists', async () => {
+  const word = starterWords()[0];
+  await db.words.put(word);
+  const snapshot = await createBackup();
+  const local = content(snapshot, false);
+  await db.words.update(word.id, { notes: 'Changed before upload' });
+  await expect(engine().connect(true, local)).rejects.toThrow('The local library changed');
+  expect(remote.revision).toBe(0);
+
+  await engine().connect(true);
+  await expect(engine().connect(true, local)).rejects.toThrow('already connected');
+  await db.deviceState.delete('sync-state');
+  await expect(engine().connect(true, local)).rejects.toThrow('A remote library already exists');
+  expect(await readSyncState()).toBeUndefined();
+  expect(remote.revision).toBe(1);
+  expect((await db.words.get(word.id))?.notes).toBe('Changed before upload');
+});
+it('requires a new conflict decision when the local library or preserved conflict changes', async () => {
+  const word = starterWords()[0];
+  await db.words.put(word);
+  await engine().connect(true);
+  await db.words.update(word.id, { notes: 'Local edit' });
+  remote.snapshot!.words[0].notes = 'Remote edit';
+  remote.revision++;
+  await expect(engine().sync()).rejects.toThrow('Conflicting offline');
+  const approved = content(await createBackup(), false);
+  await db.words.update(word.id, { notes: 'Later local edit' });
+  await expect(engine().resolve('remote', remote.revision, approved)).rejects.toThrow(
+    'The local library changed',
+  );
+  expect((await db.words.get(word.id))?.notes).toBe('Later local edit');
+  await engine().resolve('remote');
+  await expect(engine().resolve('local', remote.revision, approved)).rejects.toThrow(
+    'The synchronization conflict changed',
+  );
+  expect((await db.words.get(word.id))?.notes).toBe('Remote edit');
+  expect(remote.revision).toBe(2);
+});
 it('rejects another account and malformed downloads without mutating local data', async () => {
   await db.words.put(starterWords()[0]);
   await engine().connect(true);

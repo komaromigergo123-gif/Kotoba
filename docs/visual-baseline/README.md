@@ -28,7 +28,7 @@ diff docs/visual-baseline/summary.json artifacts/ui-inventory/summary.json
 
 Then view the curated screens beside the new capture of the same name, and any screen whose metrics changed. Explain every difference. Refresh the baseline only for intended, approved changes: copy `summary.json` and the files listed below from `artifacts/ui-inventory/` into this directory, update the capture details above, and record the refresh at L13.
 
-Accepted entries in this baseline: the kana toggle overlaps the answer field and the matching speaker overlaps its card (approved compositions; the stacked control receives the tap), and the phone Packs "Unfiled packs" title link measures 25 px tall although its hit area is the whole folder card. Final exam history, Previous exam results and Group vocabulary are not reached by the synthetic run (covered by `v012.spec.ts` and `settings-layout.spec.ts`); long unbroken Statistics meanings (A23) are covered by `release.spec.ts`.
+Accepted entries in this baseline: the kana toggle overlaps the answer field and the matching speaker overlaps its card (approved compositions; the stacked control receives the tap), and the phone Packs "Unfiled packs" title link measures 25 px tall although its hit area is the whole folder card. The broad inventory missed Final exam history, Previous exam results and Group vocabulary. The [independent review captures](#independent-review-dialog-captures) use journeys that reach these states. Long unbroken Statistics meanings (A23) are covered by `release.spec.ts`.
 
 ## Curated screens
 
@@ -62,3 +62,23 @@ Accepted entries in this baseline: the kana toggle overlaps the answer field and
 | `desktop-dark-guided-final-introduction.png` | Final introduction ratings | Desktop rating row (U08) |
 | `desktop-dark-exercise-matching-question.png` | Matching pairs | Desktop board and shortcut badges |
 | `desktop-light-statistics.png` | Statistics, light theme | Desktop data layout |
+
+
+## Independent review dialog captures
+
+The targeted journeys reuse a historical exam and retake, an assigned group, a generated full backup, and six synthetic study-time entries. They capture each dialog at 390 × 844 and 1440 × 1000 in both themes and check that the dialog fits the viewport without horizontal scrolling. The phone dimensions are responsive Chromium emulation. The files below are the curated dark phone views. The original 458-screen summary remains the broad inventory reference.
+
+| Capture | Journey and state |
+| --- | --- |
+| [Final exam history](screens/phone-dark-dialog-overview-exam-history.png) | `progression.spec.ts`, Pack Overview with an older official exam. The same journey also captures the Pack card entry. |
+| [Previous exam results](screens/phone-dark-dialog-previous-exam-results.png) | `progression.spec.ts`, a completed retake showing previous attempts and their format. |
+| [Group vocabulary](screens/phone-dark-dialog-group-vocabulary.png) | `settings-layout.spec.ts`, the first assigned group's ten words. |
+| [Restore backup](screens/phone-dark-dialog-restore-backup.png) | `management.spec.ts`, a valid downloaded backup at the destructive confirmation before any replacement. |
+| [Study time by pack](screens/phone-dark-dialog-study-by-pack.png) | `study-time.spec.ts`, all six entries including general practice. |
+| [Study time by exercise](screens/phone-dark-dialog-study-by-exercise.png) | `study-time.spec.ts`, all six exercises. |
+
+Reproduce the supplemental views after a local-only build. Playwright writes all four layouts per dialog to `test-results/`.
+
+```sh
+npx playwright test e2e/progression.spec.ts e2e/settings-layout.spec.ts e2e/management.spec.ts e2e/study-time.spec.ts --grep 'official exam resumes|pack preparation and evidence|220-row contextual|study statistics opens'
+```

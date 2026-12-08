@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, MoreHorizontal, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
-import { Tooltip } from '../components/Tooltip';
 
 export type ExerciseDetails = {
   packName: string;
@@ -52,31 +51,22 @@ export function ExerciseHeader({
   return (
     <>
       <header className="exercise-header">
-        <IconButton
-          className="icon-button"
-          aria-label="Save & exit"
-          tooltip="Save & exit"
-          disabled={busy}
-          onClick={onExit}
-        >
+        <IconButton aria-label="Save & exit" tooltip="Save & exit" disabled={busy} onClick={onExit}>
           <X size={21} />
         </IconButton>
         <h1>{activity}</h1>
         <div className="exercise-overflow" ref={options}>
-          <Tooltip label="Session options">
-            <button
-              type="button"
-              ref={trigger}
-              className="icon-button"
-              aria-label="Session options"
-              aria-expanded={open}
-              aria-controls={open ? panelId : undefined}
-              disabled={busy}
-              onClick={() => setOpen(!open)}
-            >
-              <MoreHorizontal size={22} />
-            </button>
-          </Tooltip>
+          <IconButton
+            tooltip="Session options"
+            ref={trigger}
+            aria-label="Session options"
+            aria-expanded={open}
+            aria-controls={open ? panelId : undefined}
+            disabled={busy}
+            onClick={() => setOpen(!open)}
+          >
+            <MoreHorizontal size={22} />
+          </IconButton>
           {open && (
             <div className="exercise-menu" id={panelId}>
               {details && (

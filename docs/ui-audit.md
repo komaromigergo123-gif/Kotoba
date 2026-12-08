@@ -104,6 +104,13 @@ All active exercises render in `SessionQuestion` (`ActiveSession.tsx`) by render
 
 Terminology: familiarity has four label sets (U01: raw values in Vocabulary details, Unfamiliar / Partially familiar / Already familiar in Quick familiarization, New to me / Partially knew / Already knew in introductions, Familiar/Unfamiliar in setup); Mental recall ratings have four (U02: exercise, `assessmentLabels`, Statistics, `PracticeMetrics`, shortcut descriptions). Controls: U05–U10 touch sizes, U07 label breaking, U08 rating row, three pressed-state looks (kana toggle, pronunciation, Settings categories; distinct semantics, kept distinct by owner safeguard 7, sharing tokens only). Colors: dark-tuned literals in primary/danger buttons, dialog border and overlay, toast and state tints (U14).
 
+## Phase 3 independent review
+
+- `ButtonLink` now sources its variants from `Button` while rendering a router link. The three ghost icon callers use the shared variant. Dialog Close and Session options use `IconButton`. All icon-only callers keep the shared base class and touch rule, including the kana toggle, pronunciation and pack menu. Row actions share the icon base declarations and use their existing compact padding and hover styling.
+- Kana conversion has its own field-integrated styling. Pronunciation has its own playback and unavailable states. Navigation, familiarity, matching cards, answer choices, word links and the native file chooser keep the semantics and styling of their tasks. The recovery-screen sign-out remains a plain button on the account boundary. These controls have no duplicated `.btn` variant markup to consolidate.
+- The touch regression tests visible centres and edges inside the viewport, dialog bounds and the phone navigation boundary. A synthetic overlapping button independently proves that the centre check reports an interactive obstruction. A synthetic offscreen button exercises clipping. The intended kana/input and matching speaker/card compositions remain separately covered by the exercise journeys.
+- See A30, A31, U17, U18 and V31 onward in [STABILIZATION.md](../STABILIZATION.md) for reproduction and corrections, and the [supplemental dialog captures](visual-baseline/README.md#independent-review-dialog-captures) for the visual follow-up.
+
 ## Shared rules
 
 The rules this audit targeted are implemented and now live in [ARCHITECTURE.md](../ARCHITECTURE.md#interface-system) (engineering) and [PRODUCT_SPEC.md](../PRODUCT_SPEC.md) (user-visible). Breakpoints were not consolidated into fewer widths: stage 1 found no merge with equivalent behavior (owner safeguard 1), so each width is documented by purpose instead.

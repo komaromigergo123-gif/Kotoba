@@ -11,10 +11,10 @@ import { packPreparation } from '../progression/policy';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button } from '../components/ui';
+import { Button, ButtonLink } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
@@ -177,9 +177,9 @@ export function PracticePage() {
         </p>
         <div className="inline">
           {interrupted ? (
-            <Link className="btn btn-primary" to={sessionHref(interrupted)}>
+            <ButtonLink to={sessionHref(interrupted)}>
               {packSessionId(interrupted) ? 'Resume interrupted pack' : 'Resume practice'}
-            </Link>
+            </ButtonLink>
           ) : (
             <Button
               disabled={busy || !selectPool(words, attempts, quick).length}
@@ -321,9 +321,9 @@ function Results({
         >
           Practice difficult words
         </Button>
-        <Link className="btn btn-ghost" to={back}>
+        <ButtonLink variant="ghost" to={back}>
           {back.startsWith('/packs') ? 'Return to pack' : 'Return to Practice'}
-        </Link>
+        </ButtonLink>
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}

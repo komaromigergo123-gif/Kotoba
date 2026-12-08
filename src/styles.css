@@ -329,7 +329,8 @@ hr {
   color: var(--on-accent);
   border-color: var(--danger-fill-border);
 }
-.icon-button {
+.icon-button:where(:not(.btn, .kana-toggle)),
+.row-actions button {
   border: 0;
   background: transparent;
   color: var(--muted);
@@ -528,11 +529,6 @@ tbody tr:hover {
 }
 .row-actions button {
   padding: 7px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--muted);
-  display: flex;
 }
 .row-actions button:hover {
   color: var(--accent);
@@ -4032,9 +4028,7 @@ progress::-moz-progress-bar {
    checkbox rows extend their hit area without moving neighbouring content. */
 @media (max-width: 600px), (pointer: coarse) {
   .btn,
-  .pronunciation-button,
   .icon-button,
-  .row-actions button,
   .word-link {
     min-height: var(--touch-min);
     min-width: var(--touch-min);

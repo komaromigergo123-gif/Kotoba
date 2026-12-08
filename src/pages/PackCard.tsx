@@ -1,10 +1,9 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
 import { useApp } from '../app/context';
 import { effectiveDifficulty } from '../analytics/metrics';
-import { Button, Dialog, IconButton } from '../components/ui';
+import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { introducedIds, orderedMembers } from '../guided/policy';
@@ -126,7 +125,7 @@ export function PackCard({
           className="pack-action-dialog"
           trigger={
             <IconButton
-              className="icon-button pack-more"
+              className="pack-more"
               tooltip="More actions"
               aria-label={`More actions for ${pack.name}`}
             >
@@ -140,13 +139,13 @@ export function PackCard({
                 <div role="group" aria-label="Learning actions">
                   {learningActions.map(({ label, run }) => menuButton(label, run))}
                   {members.length > 0 && (
-                    <Link
-                      className="btn btn-ghost"
+                    <ButtonLink
+                      variant="ghost"
                       to={`/practice?pack=${encodeURIComponent(pack.id)}`}
                       onClick={() => setDialog(undefined)}
                     >
                       Custom practice
-                    </Link>
+                    </ButtonLink>
                   )}
                 </div>
               )}
@@ -247,9 +246,9 @@ export function PackCard({
           >
             <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
           </Button>
-          <Link className="btn btn-ghost" to={`/packs/${pack.id}/overview`}>
+          <ButtonLink variant="ghost" to={`/packs/${pack.id}/overview`}>
             Overview <ChevronRight size={15} aria-hidden="true" />
-          </Link>
+          </ButtonLink>
         </div>
       </div>
     </article>

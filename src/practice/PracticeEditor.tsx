@@ -36,7 +36,7 @@ export function PracticeEditor({
     <div className="inline practice-edit">
       {compact ? (
         <IconButton
-          className="btn btn-ghost"
+          variant="ghost"
           tooltip="Edit word"
           aria-label={`Edit ${word.japanese}`}
           onClick={() => open('word')}

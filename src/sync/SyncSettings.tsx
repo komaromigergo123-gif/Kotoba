@@ -1,8 +1,9 @@
+import Dexie from 'dexie';
 import { useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { cloud } from './client';
 import { readSyncState } from './engine';
-import { subscribeSync, syncSnapshot, syncNow } from './service';
+import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
@@ -33,39 +34,77 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
     if (!cloud) return;
     if (!email.trim() || password.length < 8)
       throw new Error('Enter an email and a password of at least 8 characters.');
-    const binding = await readSyncState();
-    const existing = (await cloud.auth.getSession()).data.session;
-    if (binding && existing) throw new Error('Sign out safely before changing accounts.');
-    const result = signUp
-      ? await cloud.auth.signUp({ email: email.trim(), password })
-      : await cloud.auth.signInWithPassword({ email: email.trim(), password });
-    if (result.error) throw result.error;
-    if (binding && result.data.user?.id !== binding.owner) {
-      await cloud.auth.signOut({ scope: 'local' });
-      throw new Error(
-        'This library is connected to a different account. Sign into its original account.',
-      );
+    const client = cloud;
+    async function authenticate() {
+      const binding = await readSyncState();
+      const existing = (await client.auth.getSession()).data.session;
+      if (binding && existing) throw new Error('Sign out safely before changing accounts.');
+      const result = signUp
+        ? await client.auth.signUp({ email: email.trim(), password })
+        : await client.auth.signInWithPassword({ email: email.trim(), password });
+      if (result.error) throw result.error;
+      if (binding && result.data.user?.id !== binding.owner) {
+        await client.auth.signOut({ scope: 'local' });
+        throw new Error(
+          'This library is connected to a different account. Sign into its original account.',
+        );
+      }
+      return result.data.session;
     }
+    const session = navigator.locks
+      ? await navigator.locks.request('kotoba-sync', authenticate)
+      : await authenticate();
     setPassword('');
     setMessage(
-      signUp && !result.data.session
+      signUp && !session
         ? 'Confirm your email, then sign in here.'
         : 'Signed in. Connect this device below.',
     );
     await syncNow('retry');
   }
+  async function confirmSync(action: 'upload' | 'local' | 'remote') {
+    const owner = state.owner;
+    const upload = action === 'upload';
+    const decision = await db.transaction('r', db.tables, async () => {
+      const binding = await readSyncState();
+      if (upload ? !!binding : binding?.owner !== owner || !binding.conflict)
+        throw new Error('Synchronization changed. Review the action again.');
+      return {
+        owner,
+        library: content(await createBackup(), false),
+        conflictRevision: binding?.conflict?.revision,
+      };
+    });
+    await confirm({
+      title: upload ? 'Upload this local library?' : `Use the complete ${action} library?`,
+      message: upload
+        ? 'It is uploaded to the account only if no remote library exists. A recoverable local copy will be saved first.'
+        : 'Both recovery copies remain on this device.',
+      confirmLabel: upload ? 'Upload library' : `Use ${action} version`,
+      action: () => syncNow(action, decision),
+    });
+  }
   async function signOut() {
     if (!cloud || !navigator.locks) return;
     const client = cloud;
-    await syncNow();
-    await navigator.locks.request('kotoba-sync', () =>
-      db.transaction('rw', db.tables, async () => {
-        const state = await readSyncState();
-        if (state && (state.conflict || content(await createBackup()) !== state.base))
+    const owner = state.owner;
+    async function checkAccount() {
+      const { data, error } = await client.auth.getSession();
+      if (error) throw new Error('Unable to read authentication. Sign in again.');
+      assertSyncAccount(data.session?.user.id, owner);
+    }
+    await syncNow('sync', { owner });
+    const approvedBinding = await navigator.locks.request('kotoba-sync', async () => {
+      await checkAccount();
+      return db.transaction('r', db.tables, async () => {
+        const binding = await readSyncState();
+        if (binding && binding.owner !== owner)
+          throw new Error('This device belongs to another account.');
+        if (binding && (binding.conflict || content(await createBackup()) !== binding.base))
           throw new Error('Resolve conflicts and synchronize pending changes before signing out.');
-      }),
-    );
-    // The sync lock is not held while the owner decides; clearing re-validates under the lock.
+        return binding;
+      });
+    });
     await confirm({
       title: 'Sign out and clear this device?',
       message:
@@ -75,15 +114,24 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       action: () => navigator.locks.request('kotoba-sync', clearDevice),
     });
     async function clearDevice() {
+      await checkAccount();
       // Clear while authenticated. A failed logout leaves an empty device, never another account’s cache.
       await db.transaction('rw', db.tables, async () => {
-        const state = await readSyncState();
-        if (!state) return; // An unconnected library does not belong to the signed-in account.
-        if (state && (state.conflict || content(await createBackup()) !== state.base))
+        const binding = await readSyncState();
+        if (
+          binding?.owner !== approvedBinding?.owner ||
+          binding?.revision !== approvedBinding?.revision ||
+          binding?.base !== approvedBinding?.base
+        )
+          throw new Error('Synchronization changed. Review sign-out again.');
+        if (!binding) return; // An unconnected library does not belong to the signed-in account.
+        if (binding.conflict || content(await createBackup()) !== binding.base)
           throw new Error('New local changes must synchronize first.');
+        await Dexie.waitFor(checkAccount());
         for (const name of portableTables) await db.table(name).clear();
         await db.deviceState.clear();
       });
+      await checkAccount();
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) throw error;
       await audioCache.recordings.clear();
@@ -118,20 +166,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   <Button onClick={() => void syncNow('connect')}>
                     Connect device / download existing library
                   </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={async () => {
-                      if (
-                        await confirm({
-                          title: 'Upload this local library?',
-                          message:
-                            'It is uploaded to the account only if no remote library exists. A recoverable local copy will be saved first.',
-                          confirmLabel: 'Upload library',
-                        })
-                      )
-                        void syncNow('upload');
-                    }}
-                  >
+                  <Button variant="secondary" onClick={() => void run(() => confirmSync('upload'))}>
                     Confirm initial library upload
                   </Button>
                 </>
@@ -146,16 +181,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                     <Button
                       key={choice}
                       variant="secondary"
-                      onClick={async () => {
-                        if (
-                          await confirm({
-                            title: `Use the complete ${choice} library?`,
-                            message: 'Both recovery copies remain on this device.',
-                            confirmLabel: `Use ${choice} version`,
-                          })
-                        )
-                          void syncNow(choice);
-                      }}
+                      onClick={() => void run(() => confirmSync(choice))}
                     >
                       Use {choice} version
                     </Button>

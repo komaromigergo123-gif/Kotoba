@@ -3,6 +3,7 @@ import {
   expect as baseExpect,
   type BrowserContext,
   type Page,
+  type TestInfo,
 } from '@playwright/test';
 export { expect, chromium } from '@playwright/test';
 export type { Page, BrowserContext, TestInfo, Locator } from '@playwright/test';
@@ -111,4 +112,47 @@ export async function examSetup(
   await setup.getByLabel('Question count').fill(String(count));
   await setup.getByLabel('Answer feedback').selectOption(feedback);
   return setup;
+}
+
+/** Captures the same open dialog at the representative phone and desktop layouts. */
+export async function captureDialog(
+  page: Page,
+  name: string | RegExp,
+  slug: string,
+  info: TestInfo,
+) {
+  const dialog = page.getByRole('dialog', { name });
+  await baseExpect(dialog).toBeVisible();
+  await page.mouse.move(0, 0);
+  const viewport = page.viewportSize()!;
+  const theme = await page.locator('html').getAttribute('data-theme');
+  try {
+    for (const [layout, color, width, height] of [
+      ['phone', 'dark', 390, 844],
+      ['phone', 'light', 390, 844],
+      ['desktop', 'dark', 1440, 1000],
+      ['desktop', 'light', 1440, 1000],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate((color) => (document.documentElement.dataset.theme = color), color);
+      await dialog.screenshot({
+        animations: 'disabled',
+        path: info.outputPath(`${layout}-${color}-dialog-${slug}.png`),
+      });
+      const bounds = (await dialog.boundingBox())!;
+      baseExpect(bounds.x).toBeGreaterThanOrEqual(0);
+      baseExpect(bounds.y).toBeGreaterThanOrEqual(0);
+      baseExpect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      baseExpect(bounds.y + bounds.height).toBeLessThanOrEqual(height);
+      baseExpect(
+        await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+      ).toBeLessThanOrEqual(1);
+    }
+  } finally {
+    await page.setViewportSize(viewport);
+    await page.evaluate((theme) => {
+      if (theme === null) delete document.documentElement.dataset.theme;
+      else document.documentElement.dataset.theme = theme;
+    }, theme);
+  }
 }

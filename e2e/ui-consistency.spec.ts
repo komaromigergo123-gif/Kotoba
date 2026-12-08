@@ -13,38 +13,54 @@ async function lines(locator: Locator) {
   });
 }
 
-/** Every target is at least 44 px and its own centre activates it, not a neighbour. */
-async function usableTargets(page: Page, selector: string) {
-  const failures = await page.evaluate((selector) => {
+/** Measure rendered targets and probe only within the visible scrollport. */
+function targetProblems(page: Page, selector: string) {
+  return page.evaluate((selector) => {
     const problems: string[] = [];
+    const navigation = document.querySelector('.sidebar')?.getBoundingClientRect();
+    const controls = 'button, a[href], label, input, select, [role="button"]';
     for (const element of document.querySelectorAll<HTMLElement>(selector)) {
       const target = element.closest('label') ?? element;
       const rect = target.getBoundingClientRect();
-      if (!rect.width || rect.bottom < 0 || rect.top > innerHeight) continue;
-      const name = element.getAttribute('aria-label') ?? element.textContent?.trim() ?? '';
-      // Skip targets currently scrolled beneath fixed navigation.
-      const centre = document.elementFromPoint(
-        rect.left + rect.width / 2,
-        rect.top + rect.height / 2,
-      );
-      if (!centre || !target.contains(centre)) continue;
+      if (!rect.width || !rect.height) continue;
+      const dialog = target.closest('.dialog-content')?.getBoundingClientRect();
+      const left = Math.max(0, dialog?.left ?? 0, rect.left);
+      const right = Math.min(innerWidth, dialog?.right ?? innerWidth, rect.right);
+      // Fixed phone navigation defines where the page scrollport ends. Dialogs sit above it.
+      const pageBottom = navigation?.bottom === innerHeight ? navigation.top : innerHeight;
+      const top = Math.max(0, dialog?.top ?? 0, rect.top);
+      const bottom = Math.min(innerHeight, dialog?.bottom ?? pageBottom, rect.bottom);
+      if (left >= right || top >= bottom) continue;
+      const name =
+        element.getAttribute('aria-label') || element.textContent?.trim() || element.tagName;
       if (rect.width < 43.5 || rect.height < 43.5)
         problems.push(`${name}: ${rect.width}x${rect.height}`);
-      for (const [x, y] of [
-        [rect.left + 2, rect.top + rect.height / 2],
-        [rect.right - 2, rect.top + rect.height / 2],
-        [rect.left + rect.width / 2, rect.top + 2],
-        [rect.left + rect.width / 2, rect.bottom - 2],
+      const x = (left + right) / 2;
+      const y = (top + bottom) / 2;
+      for (const [px, py] of [
+        [x, y],
+        [Math.min(left + 2, x), y],
+        [Math.max(right - 2, x), y],
+        [x, Math.min(top + 2, y)],
+        [x, Math.max(bottom - 2, y)],
       ]) {
-        if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) continue;
-        const hit = document.elementFromPoint(x, y);
-        if (hit && !target.contains(hit) && hit.closest('button, a, label, input'))
-          problems.push(`${name}: edge ${Math.round(x)},${Math.round(y)} hits another control`);
+        const hit = document.elementFromPoint(px, py);
+        const other = hit?.closest(controls);
+        if (other && !target.contains(other)) {
+          const blocker =
+            other.getAttribute('aria-label') || other.textContent?.trim() || other.tagName;
+          problems.push(`${name}: ${Math.round(px)},${Math.round(py)} hits ${blocker}`);
+        } else if (px === x && py === y && !target.contains(hit)) {
+          problems.push(`${name}: visible centre is obstructed`);
+        }
       }
     }
     return problems;
   }, selector);
-  expect(failures).toEqual([]);
+}
+
+async function usableTargets(page: Page, selector: string) {
+  expect(await targetProblems(page, selector)).toEqual([]);
 }
 
 test('U07: Settings categories keep whole-word labels on phones and a single rail on desktop', async ({
@@ -187,6 +203,9 @@ test.describe('touch layouts', () => {
     await addStarter(page);
     await page.goto('/vocabulary');
     await page.locator('.row-actions button').first().waitFor();
+    await expect(page.getByRole('button', { name: /^Mark .* as difficult$/ }).first()).toHaveClass(
+      /\bicon-button\b/,
+    );
     await usableTargets(page, '.row-actions button, .vocab-select input, .pagination button');
     await page.getByRole('button', { name: 'Add word', exact: true }).first().tap();
     const dialog = page.getByRole('dialog');
@@ -200,6 +219,35 @@ test.describe('touch layouts', () => {
     await usableTargets(page, '.folder-breadcrumb a, .pack-card button');
     await page.goto('/settings?section=audio');
     await usableTargets(page, '.settings-content .inline-action, .settings-content input');
+  });
+
+  test('the touch probe reports a blocked centre and ignores an offscreen control', async ({
+    page,
+  }) => {
+    await page.goto('/settings');
+    await page.evaluate(() => {
+      for (const [id, label, top, zIndex] of [
+        ['covered-test-control', 'Covered', '100px', '100'],
+        ['blocking-test-control', 'Blocker', '100px', '101'],
+        ['offscreen-test-control', 'Offscreen', '-100px', '100'],
+      ]) {
+        const button = document.createElement('button');
+        button.id = id;
+        button.textContent = label;
+        Object.assign(button.style, {
+          position: 'fixed',
+          left: '50px',
+          width: '44px',
+          height: '44px',
+          top,
+          zIndex,
+        });
+        document.body.append(button);
+      }
+    });
+    const failures = await targetProblems(page, '#covered-test-control, #offscreen-test-control');
+    expect(failures).toContain('Covered: 72,122 hits Blocker');
+    expect(failures.every((failure) => failure.startsWith('Covered:'))).toBe(true);
   });
 
   test('U13: a dialog opened without the keyboard shows no Close tooltip or focus ring', async ({

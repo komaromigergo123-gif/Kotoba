@@ -26,7 +26,8 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
   return (
     <>
       <IconButton
-        className="btn btn-ghost difficulty-toggle"
+        variant="ghost"
+        className="difficulty-toggle"
         aria-label={
           marked
             ? `Remove difficult marking for ${word.japanese}`

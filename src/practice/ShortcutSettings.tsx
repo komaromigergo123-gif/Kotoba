@@ -92,7 +92,7 @@ export function ShortcutSettings() {
                       : keyLabel(key)}
                   </Button>
                   <IconButton
-                    className="btn btn-ghost"
+                    variant="ghost"
                     tooltip="Remove binding"
                     aria-label={`Remove ${keyLabel(key)} from ${actionLabel(action)}`}
                     onClick={() => {

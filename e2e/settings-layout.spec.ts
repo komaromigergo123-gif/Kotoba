@@ -1,4 +1,4 @@
-import { test, expect, addStarter, readTable, type Page } from './fixtures';
+import { test, expect, addStarter, captureDialog, readTable, type Page } from './fixtures';
 
 /** Applies a settings change and waits until it is stored before the caller reloads. */
 async function persist(page: Page, change: () => Promise<unknown>, table = 'settings') {
@@ -136,7 +136,10 @@ test('pack preparation and evidence dialogs replace disclosures without changing
   await expect(page.locator('main li')).toHaveCount(0);
   await page.getByRole('button', { name: 'View words', exact: true }).click();
   await expect(page.getByRole('dialog').locator('li')).toHaveCount(10);
-  await page.screenshot({ path: info.outputPath('group-words-dialog.png') });
+  await captureDialog(page, 'Group 1 vocabulary', 'group-vocabulary', info);
+  const lastWord = page.getByRole('dialog').locator('li').last();
+  await lastWord.scrollIntoViewIfNeeded();
+  await expect(lastWord).toBeInViewport();
   await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   // The Statistics "Other evidence" dialog was retired by owner decision (A22 in STABILIZATION.md).
 });

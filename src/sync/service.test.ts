@@ -44,10 +44,31 @@ it('executes an explicit upload queued behind an automatic authentication check'
   );
   const { syncNow } = await import('./service');
   const automatic = syncNow();
-  const explicit = syncNow('upload');
+  const explicit = syncNow('upload', { owner: 'owner', library: 'base' });
   release(authenticated());
   await Promise.all([automatic, explicit]);
-  expect(mocks.connect).toHaveBeenCalledExactlyOnceWith(true);
+  expect(mocks.connect).toHaveBeenCalledExactlyOnceWith(true, 'base');
+});
+it('revalidates the confirmed account inside the lock after queued sync work', async () => {
+  let release!: () => void;
+  vi.stubGlobal('navigator', {
+    onLine: true,
+    locks: {
+      request: async (_name: string, work: () => unknown) => {
+        await new Promise<void>((resolve) => (release = resolve));
+        return work();
+      },
+    },
+  });
+  const { syncNow, syncSnapshot } = await import('./service');
+  const upload = syncNow('upload', { owner: 'owner', library: 'base' });
+  const switched = authenticated();
+  switched.data.session.user.id = 'other';
+  mocks.getSession.mockResolvedValue(switched);
+  release();
+  await upload;
+  expect(mocks.connect).not.toHaveBeenCalled();
+  expect(syncSnapshot().message).toBe('Account changed. Review the action again.');
 });
 it('retains explicit failures across background checks and permits an explicit retry', async () => {
   mocks.connect.mockRejectedValueOnce(new Error('Backup contains conflicting guided sessions.'));

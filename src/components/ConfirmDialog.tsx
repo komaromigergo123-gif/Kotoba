@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog } from './ui';
 
 export interface ConfirmOptions {
   title: string;
   message?: ReactNode;
+  children?: ReactNode;
   /** The action verb, e.g. "Delete pack"; the other button is always Cancel. */
   confirmLabel: string;
   destructive?: boolean;
@@ -31,7 +32,6 @@ export function ConfirmDialog({
   onCancel,
 }: Omit<ConfirmOptions, 'action'> & {
   open: boolean;
-  children?: ReactNode;
   confirmDisabled?: boolean;
   onConfirm: () => unknown;
   onCancel: () => void;
@@ -42,14 +42,17 @@ export function ConfirmDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const id = useId();
-  useEffect(() => {
+  useLayoutEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
+  function cancelRequest() {
+    if (open && !running.current) onCancel();
+  }
   async function run() {
-    if (running.current || confirmDisabled) return;
+    if (!open || running.current || confirmDisabled) return;
     running.current = true;
     setBusy(true);
     try {
@@ -62,17 +65,17 @@ export function ConfirmDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => !next && onCancel()}
+      onOpenChange={(next) => !next && cancelRequest()}
       title={title}
       className="confirm-dialog"
       busy={busy}
-      initialFocus={destructive ? cancel : confirm}
+      initialFocus={destructive || confirmDisabled ? cancel : confirm}
       describedBy={message ? id : undefined}
     >
       {message && <p id={id}>{message}</p>}
       {children}
       <div className="dialog-actions">
-        <Button ref={cancel} variant="secondary" disabled={busy} onClick={onCancel}>
+        <Button ref={cancel} variant="secondary" disabled={busy} onClick={cancelRequest}>
           Cancel
         </Button>
         <Button
@@ -89,58 +92,75 @@ export function ConfirmDialog({
   );
 }
 
+interface ConfirmRequest extends ConfirmOptions {
+  id: number;
+  resolve: (ok: boolean) => void;
+  reject: (error: unknown) => void;
+}
+
 /**
- * `const [confirm, confirmation] = useConfirm()`; render `confirmation` in the component and
- * `await confirm({...})`. The promise settles exactly once: true after confirming (and after
- * `action` finishes), false on Cancel, Escape, outside click, a newer request or unmount.
+ * Render the second value and await `confirm(options)`. Each request resolves true after
+ * its action, rejects on action failure, and resolves false on cancellation, replacement or unmount.
  */
 export function useConfirm() {
-  const [request, setRequest] = useState<ConfirmOptions & { key: number }>();
-  const pending = useRef<{ resolve: (ok: boolean) => void; reject: (error: unknown) => void }>(
-    undefined,
-  );
-  const settle = useCallback((ok: boolean, error?: unknown) => {
-    const current = pending.current;
-    pending.current = undefined;
-    setRequest(undefined);
-    if (error !== undefined) current?.reject(error);
-    else current?.resolve(ok);
-  }, []);
-  useEffect(
-    () => () => {
+  const [request, setRequest] = useState<ConfirmRequest>();
+  const [busy, setBusy] = useState(false);
+  const pending = useRef<ConfirmRequest>(undefined);
+  const running = useRef(false);
+  const mounted = useRef(false);
+  const nextId = useRef(0);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       pending.current?.resolve(false);
       pending.current = undefined;
-    },
-    [],
-  );
+    };
+  }, []);
   const confirm = useCallback(
     (options: ConfirmOptions) =>
       new Promise<boolean>((resolve, reject) => {
+        if (!mounted.current) return resolve(false);
         pending.current?.resolve(false);
-        pending.current = { resolve, reject };
-        setRequest((previous) => ({ ...options, key: (previous?.key ?? 0) + 1 }));
+        const next = { ...options, id: ++nextId.current, resolve, reject };
+        pending.current = next;
+        setRequest(next);
       }),
     [],
   );
+  function settle(current: ConfirmRequest, finish: () => void) {
+    if (pending.current !== current) return;
+    pending.current = undefined;
+    setRequest(undefined);
+    finish();
+  }
   const confirmation = request && (
     <ConfirmDialog
-      key={request.key}
+      key={request.id}
       open
       title={request.title}
       message={request.message}
       confirmLabel={request.confirmLabel}
       destructive={request.destructive}
-      onCancel={() => settle(false)}
+      confirmDisabled={busy}
+      onCancel={() => settle(request, () => request.resolve(false))}
       onConfirm={async () => {
+        if (pending.current !== request || running.current) return;
+        running.current = true;
+        setBusy(true);
         try {
           await request.action?.();
+          settle(request, () => request.resolve(true));
         } catch (error) {
-          settle(false, error ?? new Error('Action failed.'));
-          return;
+          settle(request, () => request.reject(error));
+        } finally {
+          running.current = false;
+          if (mounted.current) setBusy(false);
         }
-        settle(true);
       }}
-    />
+    >
+      {request.children}
+    </ConfirmDialog>
   );
   return [confirm, confirmation] as const;
 }

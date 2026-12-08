@@ -1,4 +1,4 @@
-import { expect, confirmDialog, test, type Page } from './fixtures';
+import { expect, captureDialog, confirmDialog, test, type Page } from './fixtures';
 import Papa from 'papaparse';
 import { readFile } from 'node:fs/promises';
 import type { Word, Session, Attempt, Example } from '../src/domain/models';
@@ -164,6 +164,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
     buffer: backupBytes,
     mimeType: 'application/json',
   });
+  await captureDialog(page, 'Restore this backup?', 'restore-backup', testInfo);
   await page.getByRole('button', { name: 'Replace data & restore', exact: true }).click();
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   expect(await readTable<Attempt>(page, 'attempts')).toEqual(history);

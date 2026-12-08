@@ -27,6 +27,7 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
   if (!cloud || binding === null) return children;
+  const client = cloud;
   // Offline use is device-local; an explicit logout clears the bound data first.
   if (binding && !online && (!identity || identity === binding.owner)) return children;
   if (binding === undefined || identity === undefined) return <p>Opening account…</p>;
@@ -35,7 +36,15 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
       <main className="main stack">
         <p>Sign into the account connected to this device to open its library.</p>
         {identity && (
-          <button onClick={() => void cloud?.auth.signOut({ scope: 'local' })}>
+          <button
+            onClick={() => {
+              const signOut = async () => {
+                if ((await client.auth.getSession()).data.session?.user.id === identity)
+                  await client.auth.signOut({ scope: 'local' });
+              };
+              void (navigator.locks ? navigator.locks.request('kotoba-sync', signOut) : signOut());
+            }}
+          >
             Sign out of the other account
           </button>
         )}

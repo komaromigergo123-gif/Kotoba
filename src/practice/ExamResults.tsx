@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, CircleCheck, RotateCcw, Target } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -10,7 +10,7 @@ import {
   percent,
   rate,
 } from '../analytics/metrics';
-import { ActionDialog, Button } from '../components/ui';
+import { ActionDialog, Button, ButtonLink } from '../components/ui';
 import { db } from '../db/database';
 import type { Attempt, Pack, Question, Session } from '../domain/models';
 import { sessionHref } from '../guided/activity';
@@ -179,13 +179,10 @@ export function ExamResults({
           {status.unanswered > 0 && <Metric label="Unanswered" value={status.unanswered} />}
         </dl>
         <div className="exam-result-actions">
-          <Link
-            className="btn btn-primary"
-            to={pack ? `/packs/${pack.id}` : official ? '/packs' : '/practice'}
-          >
+          <ButtonLink to={pack ? `/packs/${pack.id}` : official ? '/packs' : '/practice'}>
             <ArrowLeft size={17} />{' '}
             {pack ? 'Return to pack' : official ? 'Return to Packs' : 'Return to Practice'}
-          </Link>
+          </ButtonLink>
           {!blocked && !!missed.total && (
             <Button
               variant="secondary"

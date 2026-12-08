@@ -8,7 +8,14 @@ import { createBackup } from '../transfer/files';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
 
-let status = { phase: 'disconnected', message: '', email: '', lastSuccess: '', stage: '' };
+let status = {
+  phase: 'disconnected',
+  message: '',
+  owner: '',
+  email: '',
+  lastSuccess: '',
+  stage: '',
+};
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
   status = { ...status, ...change };
@@ -21,9 +28,15 @@ export const subscribeSync = (f: () => void) => {
     listeners.delete(f);
   };
 };
+export function assertSyncAccount(actualOwner: string | undefined, expectedOwner: string) {
+  if (actualOwner !== expectedOwner) throw new Error('Account changed. Review the action again.');
+}
+
+type SyncConfirmation = { owner: string; library?: string; conflictRevision?: number };
 let running: Promise<void> | undefined;
 export async function syncNow(
   action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' = 'sync',
+  confirmation?: SyncConfirmation,
 ) {
   if (!cloud) return;
   const client = cloud;
@@ -31,7 +44,7 @@ export async function syncNow(
     const previous = running;
     await previous;
     if (action === 'sync') return;
-    return syncNow(action);
+    return syncNow(action, confirmation);
   }
   // Background checks must not erase an unresolved explicit-action failure.
   if (action === 'sync' && status.phase === 'failed') return;
@@ -52,18 +65,26 @@ export async function syncNow(
           error: authError,
         } = await timed('authentication', () => client.auth.getSession());
         if (authError) throw new Error('Unable to read authentication. Sign in again.');
+        if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
         if (!session) {
-          update({ phase: 'disconnected', email: '', message: '', stage: '' });
+          update({ phase: 'disconnected', owner: '', email: '', message: '', stage: '' });
           return;
         }
         if (session.user.is_anonymous || !session.user.email)
           throw new Error('Email/password authentication is required. Sign in with your email.');
-        update({ email: session.user.email ?? '', phase: 'syncing', message: '' });
+        update({
+          owner: session.user.id,
+          email: session.user.email,
+          phase: 'syncing',
+          message: '',
+        });
         const engine = new SyncEngine(createTransport(session.user.id), session.user.id, (stage) =>
           update({ stage }),
         );
-        if (action === 'connect' || action === 'upload') await engine.connect(action === 'upload');
-        else if (action === 'local' || action === 'remote') await engine.resolve(action);
+        if (action === 'connect' || action === 'upload')
+          await engine.connect(action === 'upload', confirmation?.library);
+        else if (action === 'local' || action === 'remote')
+          await engine.resolve(action, confirmation?.conflictRevision, confirmation?.library);
         else await timed('background-sync', () => engine.sync());
         const state = await readSyncState();
         if (state?.owner !== session.user.id) {
@@ -137,7 +158,7 @@ export function startSync() {
   });
   cloud.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT')
-      update({ phase: 'disconnected', email: '', message: '', stage: '' });
+      update({ phase: 'disconnected', owner: '', email: '', message: '', stage: '' });
     setTimeout(() => void syncNow(), 0);
   });
   setInterval(() => {

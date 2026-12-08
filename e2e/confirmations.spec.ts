@@ -1,5 +1,7 @@
 import { test, expect, addStarter, confirmDialog, readTable, type Page } from './fixtures';
 import type { Example, Pack, Session, Word } from '../src/domain/models';
+import { readFile } from 'node:fs/promises';
+import type { Backup } from '../src/transfer/files';
 
 /**
  * Themed confirmations (A10, D06, safeguard 4): cancellation, single activation, busy state,
@@ -98,6 +100,48 @@ test('busy confirmations block closing and repeat until the action settles', asy
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Application data reset.')).toBeVisible();
   await expect.poll(async () => (await readTable<Word>(page, 'words')).length).toBe(0);
+});
+
+test('a restore in progress cannot dismiss or approve a second backup', async ({ page }) => {
+  await addStarter(page);
+  await page.goto('/settings?section=data');
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download full backup' }).click();
+  const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8')) as Backup;
+  const file = page.getByLabel('Restore backup file');
+  const choose = (words: Word[]) =>
+    file.setInputFiles({
+      name: 'synthetic-restore.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...backup, words })),
+    });
+  await page.evaluate(
+    () =>
+      new Promise<void>((ready) => {
+        void navigator.locks.request(
+          'kotoba-backup',
+          () =>
+            new Promise<void>((release) => {
+              Object.assign(window, { releaseBackup: release });
+              ready();
+            }),
+        );
+      }),
+  );
+  await choose(backup.words);
+  const dialog = page.getByRole('dialog', { name: 'Restore this backup?' });
+  const restore = dialog.getByRole('button', { name: 'Replace data & restore' });
+  await restore.click();
+  await expect(restore).toHaveAttribute('aria-busy', 'true');
+  await choose(backup.words.slice(0, 1));
+  await expect(dialog).toContainText('contains 1 words');
+  await expect(restore).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { releaseBackup: () => void }).releaseBackup());
+  await expect(restore).toBeEnabled();
+  expect(await readTable(page, 'words')).toHaveLength(backup.words.length);
+  await restore.click();
+  await expect(dialog).toHaveCount(0);
+  expect(await readTable(page, 'words')).toHaveLength(1);
 });
 
 test('non-destructive confirmations focus the action and return focus to the opener', async ({

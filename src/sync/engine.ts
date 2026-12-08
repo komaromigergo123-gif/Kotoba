@@ -94,13 +94,21 @@ export class SyncEngine {
     return state;
   }
   /** Explicit first connection; never uploads a populated desktop implicitly. */
-  async connect(confirmUpload = false) {
+  async connect(confirmUpload = false, expectedLibrary?: string) {
     this.stage('Checking account binding');
-    if (await this.state()) return this.sync();
+    if (await this.state()) {
+      if (confirmUpload)
+        throw new Error('This device is already connected. Review the synchronization status.');
+      return this.sync();
+    }
     this.stage('Creating local recovery snapshot');
     const local = await createBackup();
     this.stage('Reading remote library');
     const remote = await this.transport.pull();
+    if (confirmUpload && (remote.revision !== 0 || remote.snapshot))
+      throw new Error('A remote library already exists. Review the connection options.');
+    if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
+      throw new Error('The local library changed. Review the upload again.');
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
     this.stage('Saving local recovery copy');
     await rememberRecovery('migration', local, this.owner);
@@ -210,12 +218,24 @@ export class SyncEngine {
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
   }
   /** Both library versions remain downloadable. Study-time identities are unioned. */
-  async resolve(choice: 'local' | 'remote') {
+  async resolve(choice: 'local' | 'remote', expectedRevision?: number, expectedLibrary?: string) {
     this.stage('Resolving preserved conflict');
     const state = await this.state();
+    if (expectedRevision !== undefined && state?.conflict?.revision !== expectedRevision)
+      throw new Error('The synchronization conflict changed. Review the conflict again.');
     if (!state?.conflict) return;
     const remote = await this.transport.pull();
+    if (remote.revision !== state.conflict.revision) {
+      if (remote.snapshot && remote.revision > state.conflict.revision) {
+        validateBackup(remote.snapshot);
+        await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
+        await writeState({ ...state, conflict: remote });
+      }
+      throw new Error('The remote library changed. Review the conflict again.');
+    }
     const local = await createBackup();
+    if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
+      throw new Error('The local library changed. Review the conflict again.');
     await rememberRecovery('local-conflict', local, this.owner);
     if (remote.snapshot) {
       validateBackup(remote.snapshot);

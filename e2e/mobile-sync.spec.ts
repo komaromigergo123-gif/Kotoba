@@ -56,6 +56,55 @@ async function authenticate(context: BrowserContext) {
     { owner, storageKey },
   );
 }
+async function confirmAfterAccountSwitch(page: Page) {
+  // Queue confirmation execution behind another tab's work, then replace the session before
+  // releasing the lock. A guard that runs only before acquiring the lock will miss this change.
+  await page.evaluate(
+    () =>
+      new Promise<void>((ready) => {
+        void navigator.locks.request(
+          'kotoba-sync',
+          () =>
+            new Promise<void>((release) => {
+              Object.assign(window, { releaseTestSync: release });
+              ready();
+            }),
+        );
+      }),
+  );
+  const dialog = page.locator('.confirm-dialog');
+  await dialog.locator('.dialog-actions > .btn').last().click();
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await navigator.locks.query()).pending?.some((lock) => lock.name === 'kotoba-sync'),
+      ),
+    )
+    .toBe(true);
+  await page.evaluate((key) => {
+    const previous = localStorage.getItem(key)!;
+    const otherOwner = '22222222-2222-4222-8222-222222222222';
+    const session = JSON.parse(previous);
+    const [header, payload, signature] = session.access_token.split('.');
+    const claims = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/')));
+    claims.sub = otherOwner;
+    const token = btoa(JSON.stringify(claims))
+      .replaceAll('=', '')
+      .replaceAll('+', '-')
+      .replaceAll('/', '_');
+    session.access_token = `${header}.${token}.${signature}`;
+    session.user = { ...session.user, id: otherOwner, email: 'other@example.test' };
+    Object.assign(window, { restoreTestAccount: () => localStorage.setItem(key, previous) });
+    localStorage.setItem(key, JSON.stringify(session));
+    (window as unknown as { releaseTestSync: () => void }).releaseTestSync();
+  }, storageKey);
+  await expect(dialog).toHaveCount(0);
+}
+async function restoreTestAccount(page: Page) {
+  await page.evaluate(() =>
+    (window as unknown as { restoreTestAccount: () => void }).restoreTestAccount(),
+  );
+}
 async function mutate(page: Page, notes: string, seed = false) {
   const word = {
     ...starterWords()[0],
@@ -183,6 +232,13 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       'Requires the documented synthetic Supabase build configuration.',
     );
     await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
+    await confirmAfterAccountSwitch(pc);
+    await expect(pc.getByText('Account changed. Review the action again.')).toBeVisible();
+    expect(remote).toBeNull();
+    expect(await notes(pc)).toBe('desktop');
+    await restoreTestAccount(pc);
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
     await confirmDialog(pc);
     await expect.poll(() => remote?.revision).toBe(1);
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
@@ -218,6 +274,16 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(phone.getByRole('alert')).toContainText('conflict decision');
     await expect(phone.getByText(/^Sync:/)).toHaveCount(0);
     await phone.getByRole('link', { name: 'Open Account & synchronization', exact: true }).click();
+    await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
+    await mutate(pc, 'another desktop edit');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => remote?.snapshot.words[0].notes).toBe('another desktop edit');
+    await confirmDialog(phone);
+    await expect(
+      phone.getByText('The remote library changed. Review the conflict again.'),
+    ).toBeVisible();
+    expect(remote?.snapshot.words[0].notes).toBe('another desktop edit');
+    expect(await notes(phone)).toBe('offline phone');
     await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
     await confirmDialog(phone);
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
@@ -435,6 +501,12 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(confirmation).toHaveCount(0);
     expect(await notes(pc)).toBe('offline phone');
     expect(await heldLocks()).not.toContain('kotoba-sync');
+    await signOut.click();
+    await expect(confirmation).toBeVisible();
+    await confirmAfterAccountSwitch(pc);
+    await expect(pc.getByText('Account changed. Review the action again.')).toBeVisible();
+    expect(await notes(pc)).toBe('offline phone');
+    await restoreTestAccount(pc);
     await signOut.click();
     await confirmDialog(pc);
     await expect.poll(() => notes(pc)).toBeUndefined();
