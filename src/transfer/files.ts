@@ -67,12 +67,37 @@ export interface PreviewRow {
   candidates: Word[];
   action: 'new' | 'update' | 'skip';
   targetId?: string;
+  /** The destination changed after an earlier preview; the choice was reset for review (A34). */
+  changed?: boolean;
 }
 export interface Preview {
   rows: PreviewRow[];
   examples: Example[];
   errors: string[];
   keepOverwrittenArchived?: boolean;
+  /** Raw source rows, kept to refresh the preview against the current library. */
+  source: Row[];
+  /** Destinations as observed by this preview; null records an expected absence (A34). */
+  snapshot: { words: Record<string, Word | null>; examples: Record<string, Example | null> };
+  /** Sentence IDs in the file that replace existing library sentences. */
+  sentenceReplacements: string[];
+}
+/** The library changed under a preview; the import was rolled back and needs a fresh confirmation. */
+export class ImportChangedError extends Error {
+  constructor(
+    readonly rows: number[],
+    readonly sentences: string[],
+  ) {
+    super(
+      `The library changed after this preview (${[
+        rows.length ? `rows ${rows.join(', ')}` : '',
+        sentences.length ? `sentences ${sentences.join(', ')}` : '',
+      ]
+        .filter(Boolean)
+        .join('; ')}). Nothing was imported. Review the refreshed preview and confirm again.`,
+    );
+    this.name = 'ImportChangedError';
+  }
 }
 export const protectCsv = (s: string) => (/^(?:'|[\t\r\n]|\s*[=+@-])/.test(s) ? `'${s}` : s);
 export const unprotectCsv = (s: string) =>
@@ -110,6 +135,11 @@ const same = (a: Word, b: Word) =>
 export async function previewRows(rows: Row[], examples: Example[] = []): Promise<Preview> {
   if (rows.length > 10000) throw new Error('Import limit: 10,000 vocabulary rows.');
   const [words, packs] = await Promise.all([db.words.toArray(), db.packs.toArray()]);
+  const liveExamples = await db.examples.bulkGet(examples.map((e) => e.id));
+  const snapshot: Preview['snapshot'] = {
+    words: {},
+    examples: Object.fromEntries(examples.map((e, i) => [e.id, liveExamples[i] ?? null])),
+  };
   const ids = new Set<string>();
   const signatures = new Set<string>();
   const byId = new Map(words.map((w) => [w.id, w]));
@@ -121,6 +151,9 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
   return {
     examples,
     errors: [],
+    source: rows,
+    snapshot,
+    sentenceReplacements: examples.filter((_, i) => liveExamples[i]).map((e) => e.id),
     rows: rows.map((raw, i) => {
       const r = Object.fromEntries(
         Object.entries(raw).map(([k, v]) => [k.trim(), String(v ?? '')]),
@@ -162,6 +195,8 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
         signatures.add(signature);
         const candidates =
           bySignature.get(JSON.stringify([japanese(word.japanese), japanese(word.reading)])) ?? [];
+        if (r.id && !old) snapshot.words[r.id] = null;
+        for (const candidate of old ? [old] : candidates) snapshot.words[candidate.id] = candidate;
         const kind = old
           ? same(old, word)
             ? 'unchanged'
@@ -272,7 +307,10 @@ export async function readImport(file: File): Promise<Preview> {
     });
   } else throw new Error('Choose a UTF-8 .csv or .xlsx file.');
   if (!rows.length && !examples.length) throw new Error('No vocabulary or sentence rows found.');
-  const preview = await previewRows(rows, examples);
+  return checkPreview(await previewRows(rows, examples));
+}
+async function checkPreview(preview: Preview) {
+  const examples = preview.examples;
   const validIds = new Set([
     ...(await db.words.toArray()).map((w) => w.id),
     ...preview.rows.flatMap((r) => (r.word ? [r.word.id] : [])),
@@ -301,6 +339,35 @@ async function newDanglingSense(target: Word, example: Example) {
     live?.meaningId === example.meaningId && live?.targetVocabularyId === example.targetVocabularyId
   );
 }
+const sameDestination = (a: Word | Example | null | undefined, b: Word | Example | null) =>
+  a === undefined ? b === null : sameRecord(a, b);
+/** Rows whose chosen destination or identity mapping is checked at commit. */
+function checkedDestinations(row: PreviewRow, snapshot: Preview['snapshot']) {
+  if (!row.word) return [];
+  if (row.action === 'update') return [row.targetId ?? row.word.id];
+  if (row.action === 'skip') return row.targetId ? [row.targetId] : [];
+  return snapshot.words[row.word.id] === null ? [row.word.id] : [];
+}
+/** Recomputes a preview against the current library, keeping choices whose destinations are unchanged. */
+export async function refreshPreview(previous: Preview): Promise<Preview> {
+  const next = await checkPreview(await previewRows(previous.source, previous.examples));
+  const before = new Map(previous.rows.map((r) => [r.row, r]));
+  return {
+    ...next,
+    keepOverwrittenArchived: previous.keepOverwrittenArchived,
+    rows: next.rows.map((row) => {
+      const old = before.get(row.row);
+      if (!old || !row.word || row.kind === 'invalid') return row;
+      const ids = [...new Set([...row.candidates, ...old.candidates].map((w) => w.id))];
+      const unchanged = ids.every((id) =>
+        sameRecord(previous.snapshot.words[id] ?? null, next.snapshot.words[id] ?? null),
+      );
+      if (unchanged && (!old.targetId || row.candidates.some((w) => w.id === old.targetId)))
+        return { ...row, action: old.action, targetId: old.targetId };
+      return { ...row, changed: true };
+    }),
+  };
+}
 export async function commitImport(preview: Preview) {
   if (preview.errors.length || preview.rows.some((r) => r.kind === 'invalid'))
     throw new Error('Resolve all invalid rows before importing.');
@@ -309,6 +376,25 @@ export async function commitImport(preview: Preview) {
       'Choose an existing candidate or create a separate entry for every unresolved duplicate.',
     );
   await db.transaction('rw', [db.words, db.packs, db.examples], async () => {
+    // Recheck every previewed destination before any mutation (A34).
+    const staleRows: number[] = [];
+    for (const row of preview.rows)
+      for (const id of checkedDestinations(row, preview.snapshot))
+        if (!sameDestination(preview.snapshot.words[id], (await db.words.get(id)) ?? null)) {
+          staleRows.push(row.row);
+          break;
+        }
+    const staleSentences: string[] = [];
+    for (const example of preview.examples)
+      if (
+        !sameDestination(
+          preview.snapshot.examples[example.id],
+          (await db.examples.get(example.id)) ?? null,
+        )
+      )
+        staleSentences.push(example.id);
+    if (staleRows.length || staleSentences.length)
+      throw new ImportChangedError(staleRows, staleSentences);
     const packs = await db.packs.toArray();
     const sourceOrders = new Map<string, { ids: string[]; seen: Set<string> }>();
     const destinations = new Set<string>();

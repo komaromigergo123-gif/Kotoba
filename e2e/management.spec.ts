@@ -260,3 +260,42 @@ test('ambiguous duplicates can all become separate entries without choosing an e
   expect(target).not.toBe('separate-sense');
   expect((await readTable<Word>(page, 'words')).some((w) => w.id === target)).toBe(true);
 });
+
+test('A34: a preview applied after a later edit is refreshed for confirmation instead of overwriting', async ({
+  page,
+}) => {
+  await page.goto('/vocabulary');
+  await importCsv(page, [seedRow(0)]);
+  await openImport(
+    page,
+    Buffer.from(Papa.unparse([{ ...seedRow(0), notes: 'from file' }]), 'utf8'),
+    'synthetic-overwrite.csv',
+  );
+  await expect(page.getByText(/1 overwrite/)).toBeVisible();
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const tx = request.result.transaction('words', 'readwrite');
+          const store = tx.objectStore('words');
+          const get = store.get('existing-0');
+          get.onsuccess = () =>
+            store.put({
+              ...get.result,
+              notes: 'edited later',
+              updatedAt: new Date().toISOString(),
+            });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+  );
+  await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('The library changed after this preview');
+  await expect(page.getByText('Changed since preview. Review this row.')).toBeVisible();
+  expect((await readTable<Word>(page, 'words'))[0].notes).toBe('edited later');
+  await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await readTable<Word>(page, 'words'))[0].notes).toBe('from file');
+});

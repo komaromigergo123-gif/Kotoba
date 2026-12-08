@@ -1,7 +1,15 @@
 import { useState } from 'react';
 import { Button, Dialog, Field } from '../components/ui';
 import { useApp } from '../app/context';
-import { readImport, commitImport, exportVocabulary, type Preview, type PreviewRow } from './files';
+import {
+  readImport,
+  commitImport,
+  exportVocabulary,
+  refreshPreview,
+  ImportChangedError,
+  type Preview,
+  type PreviewRow,
+} from './files';
 import { importSummary, isDuplicate, resolveDuplicates, unresolvedDuplicate } from './duplicates';
 
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -15,7 +23,12 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
   const filtered =
     preview?.rows.filter(
       (r) =>
-        filter === 'all' || (filter === 'duplicates' ? isDuplicate(r) : unresolvedDuplicate(r)),
+        filter === 'all' ||
+        (filter === 'duplicates'
+          ? isDuplicate(r)
+          : filter === 'changed'
+            ? !!r.changed
+            : unresolvedDuplicate(r)),
     ) ?? [];
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
   const changeRow = (row: PreviewRow, changes: Partial<PreviewRow>) => {
@@ -134,6 +147,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
               <option value="all">All rows</option>
               <option value="duplicates">Duplicates only</option>
               <option value="unresolved">Unresolved only</option>
+              {preview.rows.some((r) => r.changed) && (
+                <option value="changed">Changed since preview</option>
+              )}
             </select>
           </Field>
           {preview.errors.map((e) => (
@@ -163,6 +179,9 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                         {r.error && <small className="error">{r.error}</small>}
                         {unresolvedDuplicate(r) && (
                           <small className="error">Choose a candidate</small>
+                        )}
+                        {r.changed && (
+                          <small className="error">Changed since preview. Review this row.</small>
                         )}
                       </td>
                       <td>
@@ -239,8 +258,12 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
             </div>
           )}
           <p className="muted">
-            {preview.examples.length} example sentences. No changes are saved until you confirm.
-            Invalid rows must be corrected in the source file.
+            {preview.examples.length} example sentences
+            {preview.sentenceReplacements.length
+              ? ` · ${preview.sentenceReplacements.length} replace existing sentences with the same ID (${preview.sentenceReplacements.slice(0, 5).join(', ')}${preview.sentenceReplacements.length > 5 ? ', …' : ''})`
+              : ''}
+            . No changes are saved until you confirm. Invalid rows must be corrected in the source
+            file.
           </p>
           <Button
             disabled={
@@ -260,6 +283,13 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
                 onClose();
               } catch (e) {
                 setError(e instanceof Error ? e.message : 'Import failed');
+                if (e instanceof ImportChangedError) {
+                  try {
+                    setPreview(await refreshPreview(preview));
+                  } catch (refresh) {
+                    setError(refresh instanceof Error ? refresh.message : 'Import failed');
+                  }
+                }
               } finally {
                 setBusy(false);
               }

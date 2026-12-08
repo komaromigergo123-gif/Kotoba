@@ -215,10 +215,19 @@ it('requires individual ambiguous resolution for bulk overwrite and skip, never 
       { ...water, id: 'two', meanings: '["Wednesday abbreviation"]' },
     ]),
   );
-  const base = await previewRows([water], [sentence('ambiguous')]);
-  expect(base.rows[0].targetId).toBeUndefined();
+  let stale: Awaited<ReturnType<typeof previewRows>> | undefined;
   for (const action of ['update', 'skip'] as const) {
+    const base = await previewRows([water], [sentence('ambiguous')]);
+    expect(base.rows[0].targetId).toBeUndefined();
     const examples = await db.examples.toArray();
+    // A34: a preview taken before the previous commit is stale and changes nothing.
+    if (stale) {
+      const reused = resolveDuplicates(stale, action);
+      reused.rows[0].targetId = 'two';
+      await expect(commitImport(reused)).rejects.toThrow(/changed after this preview/);
+      expect(await db.examples.toArray()).toEqual(examples);
+    }
+    stale = base;
     const preview = resolveDuplicates(base, action);
     expect(importSummary(preview).unresolved).toBe(1);
     await expect(commitImport(preview)).rejects.toThrow(/unresolved duplicate/);
