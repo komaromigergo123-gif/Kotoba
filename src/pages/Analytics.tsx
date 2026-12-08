@@ -19,7 +19,9 @@ import { quickPractice } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
-import { exerciseIds } from '../domain/models';
+import { exerciseIds, progressionEvidence } from '../domain/models';
+import { packDifficultConfig } from '../progression/policy';
+import { difficultScope } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
@@ -50,8 +52,12 @@ export function StatisticsPage() {
       : scoped;
   }, [attempts, attemptsByWord, words, packId, since]);
   const evidence = useMemo(() => {
+    // Isolated difficult-word practice is study, not evidence (D10).
     const qualified = filtered.filter(
-      (attempt) => attempt.exercise !== 'introduction' && !attempt.preparationSupport,
+      (attempt) =>
+        attempt.exercise !== 'introduction' &&
+        !attempt.preparationSupport &&
+        progressionEvidence(attempt),
     );
     const byExercise = groupAttempts(qualified, 'exercise');
     return {
@@ -69,18 +75,27 @@ export function StatisticsPage() {
     };
   }, [filtered]);
   const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));
+  const journey = useLiveQuery(() => (packId ? db.packLearning.get(packId) : undefined), [packId]);
+  // A pack's difficult-word practice never includes its words that are not introduced yet.
+  const scope = packId ? difficultScope(journey) : undefined;
+  const practicable = scope ? difficult.filter((word) => scope.introduced.has(word.id)) : difficult;
   const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
   const periodTime = sumStudyTime(study?.filter((row) => row.day >= since) ?? []);
   const practice = () =>
     void run(async () =>
       navigate(
         sessionHref(
-          await startSession({
-            ...quickPractice(settings.config),
-            wordIds: difficult.map((word) => word.id),
-            packIds: packId ? [packId] : [],
-            selection: 'weak',
-          }),
+          await startSession(
+            packId
+              ? packDifficultConfig(settings.config, packId)
+              : {
+                  ...quickPractice(settings.config),
+                  wordIds: difficult.map((word) => word.id),
+                  packIds: [],
+                  selection: 'weak',
+                  isolated: true,
+                },
+          ),
         ),
       ),
     );
@@ -177,11 +192,14 @@ export function StatisticsPage() {
             <h2>Difficult words</h2>
             <p className="muted">Current vocabulary · all recorded practice</p>
           </div>
-          <Button disabled={!difficult.length || !!interrupted} onClick={practice}>
+          <Button disabled={!practicable.length || !!interrupted} onClick={practice}>
             Practice difficult words
           </Button>
         </div>
         {!difficult.length && <p className="muted">No difficult words in this selection.</p>}
+        {!!difficult.length && !practicable.length && (
+          <p className="muted">These words are not introduced in this pack yet.</p>
+        )}
         {difficult.slice(0, 50).map((word) => (
           <div className="review-row" key={word.id}>
             <div lang="ja">

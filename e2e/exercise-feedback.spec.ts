@@ -57,6 +57,27 @@ async function answerIncorrectly(page: Page, exercise: Question['exercise'], q: 
   return answer;
 }
 
+/** The submitted answer that stays above the feedback. */
+function submittedAnswer(page: Page, exercise: Question['exercise']) {
+  if (exercise.endsWith('-choice')) return page.locator('.answer-options');
+  if (exercise === 'word-building') return page.locator('.word-building-answer');
+  return page.getByLabel('Your answer');
+}
+
+/**
+ * v0.14.2: the submitted answer and its feedback form one centered column with a clear gap;
+ * the submitted answer spans exactly the feedback width.
+ */
+async function expectAnswerColumn(page: Page, exercise: Question['exercise'], feedback: string) {
+  const answer = (await submittedAnswer(page, exercise).boundingBox())!;
+  const card = (await page.locator(feedback).boundingBox())!;
+  expect(Math.abs(answer.x + answer.width / 2 - (card.x + card.width / 2))).toBeLessThan(1.5);
+  const gap = card.y - (answer.y + answer.height);
+  expect(gap).toBeGreaterThanOrEqual(12);
+  expect(gap).toBeLessThan(40);
+  expect(Math.abs(answer.width - card.width)).toBeLessThan(1.5);
+}
+
 for (const layout of layouts)
   test.describe(layout.name, () => {
     test.use({ hasTouch: layout.phone });
@@ -106,6 +127,7 @@ for (const layout of layouts)
           await expect(input).toHaveValue(submitted);
           await expect(page.locator('.answer-form[data-result="incorrect"]')).toBeVisible();
         }
+        await expectAnswerColumn(page, exercise, '.feedback-incorrect');
         const next = page.getByRole('button', { name: 'Continue', exact: true });
         if (layout.phone) await expectAction(next);
         await page.screenshot({
@@ -145,6 +167,26 @@ for (const layout of layouts)
         ).toBeLessThanOrEqual(1);
       });
 
+    for (const exercise of ['ja-en-type', 'reading', 'ja-en-choice'] as const)
+      test(`${exercise} keeps a correct answer and its feedback in one column`, async ({
+        page,
+      }, info) => {
+        const q = await open(page, layout, exercise);
+        if (exercise.endsWith('-choice'))
+          await page
+            .locator('.answer-card')
+            .filter({ hasText: q.choices.find((choice) => choice.id === q.targets[0].id)!.label })
+            .click();
+        else {
+          await page.getByLabel('Your answer').fill(q.expected[0]);
+          await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+        }
+        await expect(page.locator('.feedback-correct')).toBeVisible();
+        await expectAnswerColumn(page, exercise, '.feedback-correct');
+        if (layout.phone) await expectAction(page.getByRole('button', { name: 'Continue' }));
+        await page.screenshot({ path: info.outputPath(`${exercise}-correct.png`), fullPage: true });
+      });
+
     test('a completed matching board shows one compact result and waits for Continue', async ({
       page,
     }, info) => {
@@ -177,6 +219,10 @@ for (const layout of layouts)
       const done = page.locator('.matching-complete');
       await expect(done).toHaveText(/All pairs matched/);
       await expect(done).toHaveClass(/feedback-correct/);
+      const boardBox = (await page.locator('.matching-board').boundingBox())!;
+      const doneBox = (await done.boundingBox())!;
+      expect(Math.abs(boardBox.width - doneBox.width)).toBeLessThan(1.5);
+      expect(doneBox.y - (boardBox.y + boardBox.height)).toBeGreaterThanOrEqual(12);
       await expect(page.locator('.japanese-card.matched')).toHaveCount(q.targets.length);
       await expect(page.locator('.vocabulary-feedback')).toHaveCount(0);
       await expect(reveal).toHaveCount(0);

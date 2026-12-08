@@ -247,9 +247,11 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   await expect(page.locator('.results-metrics')).toContainText('Not assessed');
   const attempts = await rows<Attempt>(page, 'attempts');
   expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'partial']);
+  // v0.14.2: no eligible words is explained instead of an unexplained disabled button.
   await expect(
     page.getByRole('button', { name: 'Practice difficult words', exact: true }),
-  ).toBeDisabled();
+  ).toHaveCount(0);
+  await expect(page.locator('.results-actions')).toContainText('No difficult words to practice');
   await page.goto('/history');
   await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
 });

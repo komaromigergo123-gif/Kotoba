@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.2 — Practice improvements and session history (not yet published)
+
+No migration, schema or synchronization format change (backups stay format 13). New attempts from difficult-word practice carry an optional `isolated` marker; update every device in place, because a v0.14.1 device drops the marker when it restores or synchronizes such an attempt and would then count it as ordinary evidence.
+
+- **Difficult-word practice (D10):** available at every stage of a pack, from the pack card, ordinary pack Session results and pack-scoped Statistics, using only words already introduced in that pack. It favors each word's weak-skill exercises and keeps feedback, audio, editing, retries and Undo, but it never changes preparation, unlocks, knowledge classifications, overall accuracy or automatic difficulty marking and recovery. Its results show accuracy, words practiced and study time with one short note. Where no word is eligible, results say so instead of showing a disabled button. Earlier sessions keep counting as before.
+- **Session history:** a history icon opposite Save & exit opens a read-only list of completed exercises, newest first, with each question, answer, expected answer and feedback, matching boards as one entry and introduced words with their familiarity ratings. Not available in exams or protected assessments; it changes no answer, position or Undo.
+- **Answer and feedback:** the answer field, choices, tiles or board and the feedback card share one centered column with consistent spacing on desktop and phone.
+- **Initial practice:** within one guided initial practice or preparation session a word meets each exercise at most once (Mental recall once in either direction); extra practice for unfamiliar words uses only unused exercises. Corrective retries are unchanged.
+
 ## v0.14.1 — Exercise UX consistency (not yet published)
 
 No migration, schema or synchronization change; saved sessions, backups and progress remain compatible.

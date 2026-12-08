@@ -20,6 +20,7 @@ import { summarize, percent } from '../analytics/metrics';
 import { ActiveSession } from '../practice/ActiveSession';
 import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
 import { RecallCard } from '../practice/RecallCard';
+import { SessionHistory } from '../practice/SessionHistory';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { orderedMembers } from './policy';
@@ -295,6 +296,12 @@ export function GuidedLearningPage() {
             details={details}
             step="introduction"
             busy={busy || editing}
+            history={
+              <SessionHistory
+                source={{ kind: 'introduction', packId, groupId: group.id }}
+                disabled={busy || editing}
+              />
+            }
             onExit={leave}
             onFinish={finishEarly}
           />

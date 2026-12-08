@@ -1090,6 +1090,15 @@ kbd {
   margin: 30px 0;
   flex-wrap: wrap;
 }
+.results-note {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: 0.92rem;
+}
+.results-actions > .results-note {
+  margin: 0;
+  align-self: center;
+}
 .result-correct {
   color: var(--green);
 }
@@ -3690,9 +3699,14 @@ progress::-moz-progress-bar {
   z-index: 4;
   top: env(safe-area-inset-top, 0px);
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  /* Equal side columns keep the title centered beside Session history and the session menu. */
+  grid-template-columns: 88px minmax(0, 1fr) 88px;
   align-items: center;
   background: var(--bg);
+}
+.exercise-header-end {
+  display: flex;
+  justify-content: flex-end;
 }
 .exercise-header h1 {
   margin: 0;
@@ -3802,8 +3816,22 @@ progress::-moz-progress-bar {
 }
 
 .practice-active .question-area {
+  /* One centered answer column: the answering control and its feedback share width and axis. */
+  --answer-column: 640px;
+  --feedback-gap: 18px;
   text-align: center;
   padding: clamp(14px, 3vh, 30px) 0 0;
+}
+.practice-active .question-area[data-renderer='choice'] {
+  --answer-column: 740px;
+}
+.practice-active .question-area[data-renderer='matching'] {
+  --answer-column: 780px;
+}
+@media (min-width: 1000px) {
+  .practice-active .question-area:is([data-renderer='choice'], [data-renderer='matching']) {
+    --answer-column: 920px;
+  }
 }
 .practice-active .question-prompt {
   margin: 0;
@@ -3840,7 +3868,7 @@ progress::-moz-progress-bar {
 .practice-active .answer-form,
 .practice-active .recall-answer {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--answer-column);
   margin: 16px auto 0;
   gap: 8px;
 }
@@ -3869,6 +3897,7 @@ progress::-moz-progress-bar {
 .practice-active .answer-options,
 .practice-active .matching-board {
   width: 100%;
+  max-width: var(--answer-column);
   margin: 14px auto 0;
 }
 .practice-active .question-actions {
@@ -3899,9 +3928,13 @@ progress::-moz-progress-bar {
   font-size: var(--text-sm);
   padding: 6px 10px;
 }
-/* A submitted answer stays in place, locked and marked by its result. */
+/* A submitted answer stays in place, locked and marked by its result, and spans the answer
+   column like the feedback beneath it. */
+.practice-active .word-building:has(> .word-building-answer[data-result]) {
+  width: min(100%, var(--answer-column));
+}
 .practice-active .answer-form[data-answered] > .btn {
-  visibility: hidden;
+  display: none;
 }
 .practice-active .answer-form input:disabled {
   color: var(--text);
@@ -3932,7 +3965,6 @@ progress::-moz-progress-bar {
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
-  margin-top: 12px;
   padding: 12px 16px;
 }
 .practice-active .feedback.matching-complete > .btn {
@@ -3970,7 +4002,9 @@ progress::-moz-progress-bar {
   font-weight: 400;
 }
 .practice-active .feedback {
-  margin: 4px 0 0;
+  width: 100%;
+  max-width: var(--answer-column);
+  margin: var(--feedback-gap) auto 0;
   padding: clamp(14px, 3vw, 24px);
 }
 .practice-active .feedback > .btn {
@@ -4032,6 +4066,9 @@ progress::-moz-progress-bar {
   }
   .practice-active .question-area[data-renderer='matching'] {
     padding-top: clamp(12px, calc(14dvh - 59px), 58px);
+  }
+  .practice-active .question-area {
+    --feedback-gap: 14px;
   }
   .practice-active .exercise-actions {
     display: flex;
@@ -4101,5 +4138,139 @@ progress::-moz-progress-bar {
   }
   .inline-action {
     display: inline-block;
+  }
+}
+/* Session history (v0.14.2): a read-only list of completed exercises, newest first. */
+.dialog-content.session-history-dialog {
+  max-width: 600px;
+}
+.session-history-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.session-history-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 10px;
+  width: 100%;
+  min-height: var(--touch-min);
+  padding: 10px 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.session-history-list > li:last-child .session-history-row {
+  border-bottom: 0;
+}
+.session-history-row:hover {
+  background: var(--panel-hover);
+}
+.session-history-number {
+  grid-row: span 2;
+  min-width: 2ch;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.session-history-word {
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+.session-history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.session-history-outcome.tone-correct {
+  color: var(--green);
+}
+.session-history-outcome.tone-incorrect {
+  color: var(--red);
+}
+.session-history-outcome.tone-neutral {
+  color: var(--text);
+}
+.session-history-tag {
+  color: var(--muted);
+  font-style: italic;
+}
+.session-history-empty {
+  margin: 0;
+}
+.session-history-detail {
+  gap: 12px;
+}
+.session-history-detail > .session-history-back {
+  justify-self: start;
+  width: auto;
+  padding-inline: 4px 10px;
+}
+.session-history-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+.session-history-heading h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.session-history-facts {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.session-history-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  gap: 12px;
+}
+.session-history-facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.session-history-facts dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.session-history-prompt {
+  font-size: var(--text-lg);
+}
+.feedback.session-history-feedback {
+  margin: 0;
+}
+.session-history-pairs {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.session-history-pairs > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .session-history-facts > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .session-history-pairs > li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .session-history-pairs > li > :last-child {
+    grid-column: 1 / -1;
   }
 }

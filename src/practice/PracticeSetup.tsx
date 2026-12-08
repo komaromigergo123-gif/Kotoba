@@ -47,7 +47,7 @@ export function PracticeSetup({
     const base = quickPractice(settings.config);
     const scoped = { ...base, packIds: initialPack ? [initialPack] : base.packIds };
     if (exam) return { ...assessmentPreset(scoped, 'balanced'), count: 20 };
-    if (difficult) return { ...scoped, selection: 'weak', unlimited: false };
+    if (difficult) return { ...scoped, selection: 'weak', unlimited: false, isolated: true };
     return scoped;
   });
   const [reviewWords, setReviewWords] = useState<Word[]>();

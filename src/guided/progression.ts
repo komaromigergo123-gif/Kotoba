@@ -22,6 +22,15 @@ export function groupPreparation(group: LearningGroup, preparation: Preparation)
   return { entries, percent };
 }
 
+/** The introduced scope of pack difficult-word practice (D10), the same scope the session uses. */
+export function difficultScope(learning: PackLearning | undefined, groupId?: string) {
+  const group = learning?.groups.find((item) => item.id === groupId);
+  return {
+    groupId: group?.id,
+    introduced: learning && group ? introducedThrough(learning, group) : introducedIds(learning),
+  };
+}
+
 export const preparationPercent = (percent: number) => `${Math.floor(percent)}%`;
 
 export function availablePackExamples(examples: Example[], members: Word[], allowed: Word[]) {
@@ -338,13 +347,14 @@ export async function recordGroupUnlock(
 
 export async function recordUnlocksForAttempt(attempt: Attempt, packIds: string[]) {
   if (
-    !independent(attempt) &&
-    !(
-      attempt.exercise === 'mental' &&
-      attempt.assessment === 'knew' &&
-      !attempt.readingAssisted &&
-      !attempt.audioAssisted
-    )
+    attempt.isolated ||
+    (!independent(attempt) &&
+      !(
+        attempt.exercise === 'mental' &&
+        attempt.assessment === 'knew' &&
+        !attempt.readingAssisted &&
+        !attempt.audioAssisted
+      ))
   )
     return;
   await recordPackUnlocks(packIds, attempt.vocabularyId);

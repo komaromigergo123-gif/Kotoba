@@ -1,6 +1,7 @@
 import {
   eligibleIndependent,
   independent,
+  progressionEvidence,
   type Attempt,
   type Config,
   type Example,
@@ -28,6 +29,7 @@ export function orderedMembers(words: Word[], packId: string, sourceOrder: strin
     );
 }
 export function encountered(word: Word, attempts: Attempt[], sharedIntroductions: Set<string>) {
+  attempts = attempts.filter(progressionEvidence);
   return (
     sharedIntroductions.has(word.id) ||
     word.familiarity === 'familiar' ||
@@ -108,18 +110,41 @@ export function planGuidedQuestions(
       !(history.get(w.id) ?? []).some(
         (a) =>
           independent(a) ||
-          (a.assessment === 'knew' && a.readingAssisted === false && !a.audioAssisted && !a.hint),
+          (progressionEvidence(a) &&
+            a.assessment === 'knew' &&
+            a.readingAssisted === false &&
+            !a.audioAssisted &&
+            !a.hint),
       ),
   );
-  const extraPractice = recallOnly
-    ? []
-    : unfamiliar.slice(0, Math.ceil(current.length * GUIDED_POLICY.extraPracticeFraction));
+  // Final visible exercises already scheduled per word: one initial exercise per word and
+  // exercise in a session, with every Mental recall direction counted as Mental recall.
+  const scheduled = new Map<string, Set<ExerciseId>>();
+  const recognition = ['ja-en-choice', 'en-ja-choice'] as const;
+  const recallFor = () =>
+    preferences.objective === 'production'
+      ? (['word-building'] as const)
+      : preferences.objective === 'comprehension'
+        ? (['ja-en-type', 'reading'] as const)
+        : (['ja-en-type', 'word-building', 'reading'] as const);
+  const candidatesFor = (word: Word, recallOnly: boolean, pool: Word[]) => {
+    const done = scheduled.get(word.id);
+    const mentalOnly = preferences.retrieval === 'mental';
+    const candidates: ExerciseId[] =
+      recallOnly || mentalOnly ? [...recallFor()] : [...recognition, ...recallFor()];
+    // With Mental recall as the only recall form, a used Mental recall leaves no recall exercise.
+    if (done && mentalOnly && done.has('mental')) return [];
+    return candidates.filter((id) => registry[id].eligible(word, pool) && !done?.has(id));
+  };
+  const extraPracticeLimit = recallOnly
+    ? 0
+    : Math.ceil(current.length * GUIDED_POLICY.extraPracticeFraction);
   const count =
     !recallOnly && preferences.includePrevious
       ? Math.min(
           previous.length,
           Math.round(
-            ((current.length + extraPractice.length) * GUIDED_POLICY.previousFraction) /
+            ((current.length + extraPracticeLimit) * GUIDED_POLICY.previousFraction) /
               (1 - GUIDED_POLICY.previousFraction),
           ),
         )
@@ -150,23 +175,14 @@ export function planGuidedQuestions(
   const poolExamples = examples.filter((e) => e.vocabularyIds.some((id) => poolIds.has(id)));
   const questions: Question[] = [];
   const lastExercise = new Map<string, ExerciseId>();
-  const add = (targets: Word[], recallOnly: boolean) => {
-    if (!targets.length) return;
+  const add = (words: Word[], recallOnly: boolean) => {
     const preferredExercises: NonNullable<Config['preferredExercises']> = {};
     const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
-    for (const word of targets) {
-      const recall =
-        preferences.objective === 'production'
-          ? (['word-building'] as const)
-          : preferences.objective === 'comprehension'
-            ? (['ja-en-type', 'reading'] as const)
-            : (['ja-en-type', 'word-building', 'reading'] as const);
-      const recognition = ['ja-en-choice', 'en-ja-choice'] as const;
-      const candidates =
-        recallOnly || preferences.retrieval === 'mental'
-          ? [...recall]
-          : [...recognition, ...recall];
-      const eligible = candidates.filter((id) => registry[id].eligible(word, pool));
+    const targets: Word[] = [];
+    for (const word of words) {
+      const eligible = candidatesFor(word, recallOnly, pool);
+      // A word's first question falls back to meaning recall; later ones need an unused exercise.
+      if (!eligible.length && scheduled.has(word.id)) continue;
       const ids = eligible.length ? eligible : (['ja-en-type'] as const);
       const last = lastExercise.get(word.id);
       const chosen = chooseAdaptive(
@@ -180,11 +196,14 @@ export function planGuidedQuestions(
       lastExercise.set(word.id, chosen);
       const mental =
         !recognition.some((id) => id === chosen) &&
+        !scheduled.get(word.id)?.has('mental') &&
         (preferences.retrieval === 'mental' || (preferences.retrieval === 'mixed' && rng() < 0.5));
       preferredExercises[word.id] = mental ? 'mental' : chosen;
       preferredRecallDirections[word.id] =
         chosen === 'word-building' ? 'production' : chosen === 'reading' ? 'reading' : 'meaning';
+      targets.push(word);
     }
+    if (!targets.length) return;
     const batch: Config = {
       ...config,
       exercises: [
@@ -199,19 +218,31 @@ export function planGuidedQuestions(
       preferredExercises,
       preferredRecallDirections,
     };
-    questions.push(
-      ...generateQuestions(pool, batch, seed + questions.length, undefined, {
-        attempts: poolAttempts,
-        examples: poolExamples,
-        answerWords: [...current, ...previous],
-        tileWords: [...current, ...previous],
-        targetIds: targets.map((w) => w.id),
-      }),
-    );
+    for (const question of generateQuestions(pool, batch, seed + questions.length, undefined, {
+      attempts: poolAttempts,
+      examples: poolExamples,
+      answerWords: [...current, ...previous],
+      tileWords: [...current, ...previous],
+      targetIds: targets.map((w) => w.id),
+    })) {
+      // Check the generated exercise, after any fallback, rather than the planned candidate.
+      const word = question.targets[0].id;
+      const done = scheduled.get(word) ?? new Set<ExerciseId>();
+      if (done.has(question.exercise)) continue;
+      done.add(question.exercise);
+      scheduled.set(word, done);
+      questions.push(question);
+    }
   };
   // Give every current word an initial question before returning to unfamiliar words.
   add(current, recallOnly);
-  add(extraPractice, false);
+  // Additional practice goes to unfamiliar words that still have an unused exercise.
+  add(
+    unfamiliar
+      .filter((word) => candidatesFor(word, false, pool).length)
+      .slice(0, extraPracticeLimit),
+    false,
+  );
   if (reviews.length) {
     const before = questions.length;
     add(reviews, true);

@@ -183,6 +183,8 @@ export const configSchema = z.object({
   mixedNew: z.enum(['less', 'balanced', 'more']).optional(),
   assessmentKind: z.enum(['objective', 'self-assessed']).optional(),
   guidedCheck: z.boolean().optional(),
+  /** Dedicated difficult-word practice (D10): its attempts are recorded but never progression evidence. */
+  isolated: z.literal(true).optional(),
 });
 export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
@@ -285,6 +287,8 @@ export const attemptSchema = z.object({
   known: z.boolean().optional(),
   equivalent: z.boolean().optional(),
   recallDirection: z.enum(recallDirections).optional(),
+  /** Recorded in isolated difficult-word practice (D10); excluded from every evidence calculation. */
+  isolated: z.literal(true).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
 export const manuallyAccepted = (a: Attempt) =>
@@ -390,8 +394,13 @@ export const japanese = (value: string, kana = false) => {
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };
+/** Whether an attempt may count as learning evidence: isolated practice never does (D10). */
+export const progressionEvidence = (a: Attempt) => !a.isolated;
 export const initialRetrieval = (a: Attempt) =>
-  !a.preparationSupport && (!a.phase || a.phase === 'initial') && a.exercise !== 'introduction';
+  progressionEvidence(a) &&
+  !a.preparationSupport &&
+  (!a.phase || a.phase === 'initial') &&
+  a.exercise !== 'introduction';
 export const eligibleIndependent = (a: Attempt) =>
   initialRetrieval(a) &&
   (a.result === 'correct' || a.result === 'incorrect') &&

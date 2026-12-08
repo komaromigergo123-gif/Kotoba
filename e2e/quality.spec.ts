@@ -932,6 +932,28 @@ test.describe('mobile exercise polish', () => {
 
   test('results center labels and icons, including wrapped labels', async ({ page }, info) => {
     await seed(page, 'ja-en-type');
+    // A manually marked word makes difficult-word practice available after the session.
+    await page.evaluate(
+      (id) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onsuccess = () => {
+            const database = open.result;
+            const tx = database.transaction('words', 'readwrite');
+            const store = tx.objectStore('words');
+            const request = store.get(id);
+            request.onsuccess = () => store.put({ ...request.result, manuallyDifficult: true });
+            tx.oncomplete = () => {
+              database.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+          open.onerror = () => reject(open.error);
+        }),
+      'synthetic-eat',
+    );
+    await page.reload();
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
     await confirmDialog(page);
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();

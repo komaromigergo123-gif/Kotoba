@@ -36,6 +36,7 @@ export function VocabularyFeedback({
   prompt,
   showSentence = true,
   showTranslation = true,
+  readOnly = false,
 }: {
   word: Word;
   example?: Example;
@@ -51,6 +52,8 @@ export function VocabularyFeedback({
   prompt?: string;
   showSentence?: boolean;
   showTranslation?: boolean;
+  /** Read-only views (Session history) omit the difficulty control. */
+  readOnly?: boolean;
 }) {
   const context = contextual && example ? contextualAnswers(word, example) : [];
   const meanings = context.length ? context : [...word.meanings, ...(otherMeanings ?? [])];
@@ -73,7 +76,7 @@ export function VocabularyFeedback({
         {readings.length > 0 && `${written ? ' · ' : ''}${readings.join(' / ')}`}
         <span className="learning-reading-actions">
           {wordAudio}
-          <DifficultyButton wordId={word.id} />
+          {!readOnly && <DifficultyButton wordId={word.id} />}
         </span>
       </p>
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}

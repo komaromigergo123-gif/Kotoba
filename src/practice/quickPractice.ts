@@ -12,6 +12,7 @@ export function quickPractice(config: Config): Config {
     introducedOnly: undefined,
     packActivity: undefined,
     guidedCheck: undefined,
+    isolated: undefined,
     mode: 'practice',
   };
 }

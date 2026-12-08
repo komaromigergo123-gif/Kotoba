@@ -49,7 +49,7 @@ import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacy
 import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
 import { planOfficialExam } from './officialExam';
-import { chooseAdaptive, permittedExercises, vocabularyWeight } from './policy';
+import { chooseAdaptive, permittedExercises, vocabularyWeight, weakSkillExercises } from './policy';
 import {
   contextualExercise,
   contextKey,
@@ -201,6 +201,8 @@ export function generateQuestions(
   const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
   const requested = [...new Set(permittedExercises(config))].filter(
     (id) =>
+      // Difficult words are practiced, never introduced again.
+      !(config.isolated && id === 'introduction') &&
       !(
         config.mode === 'exam' &&
         config.feedbackMode === 'deferred' &&
@@ -367,6 +369,7 @@ export function generateQuestions(
     const w = queue.shift()!;
     let ids = eligible.get(w.id)!;
     if (introduced.has(w.id)) ids = ids.filter((id) => id !== 'introduction');
+    if (config.isolated) ids = weakSkillExercises(w, ids, config, metrics.get(w.id));
     if (!practice && count - total === 1) ids = ids.filter((id) => id !== 'matching');
     if (!ids.length)
       throw new Error(
@@ -381,7 +384,7 @@ export function generateQuestions(
         : ids.includes(fallback)
           ? fallback
           : ids[0]
-      : adaptive
+      : adaptive || config.isolated
         ? chooseAdaptive(w, ids, config, groups.get(w.id) ?? [], rng, recent)
         : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
@@ -725,7 +728,12 @@ async function createSession(
       !config.weakSkill
     )
       await db.settings.update('user', {
-        config: { ...config, preferredExercises: undefined, preferredRecallDirections: undefined },
+        config: {
+          ...config,
+          preferredExercises: undefined,
+          preferredRecallDirections: undefined,
+          isolated: undefined,
+        },
       });
   });
   return session;
@@ -850,6 +858,7 @@ export async function submitAnswer(
       assessment: options.assessment,
       known: options.known,
       equivalent,
+      isolated: s.config.isolated,
       ...(q.choices.length && !correct && !options.result ? { distractorId: answer } : {}),
     };
     await checkpointAnswer(s, attempt.id);
@@ -1115,12 +1124,15 @@ async function advanceSaved(s: Session) {
             ? { ...s.config, mentalDirection: 'production' }
             : s.config,
         );
-        const ids = permittedExercises(adaptiveConfig).filter(
+        const permitted = permittedExercises(adaptiveConfig).filter(
           (id) =>
             id !== 'matching' &&
             id !== 'introduction' &&
             exerciseEligible(id, target, pool, adaptiveConfig, examples),
         );
+        const ids = s.config.isolated
+          ? weakSkillExercises(target, permitted, adaptiveConfig, wordMetrics(history))
+          : permitted;
         let chosen = ids.length
           ? chooseAdaptive(
               target,

@@ -1,6 +1,7 @@
 import {
   independent,
   initialRetrieval,
+  progressionEvidence,
   dimensions,
   type Attempt,
   type Skill,
@@ -264,9 +265,11 @@ function checkedRate(attempts: Attempt[]) {
     : null;
 }
 export function wordMetrics(attempts: Attempt[]) {
-  const sorted = attempts
+  const practiced = attempts
     .filter((a) => !a.preparationSupport)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  // Isolated difficult-word practice is recorded but is never evidence (D10).
+  const sorted = practiced.filter(progressionEvidence);
   const initial = sorted.filter(initialEvidence);
   const bySkill = Object.fromEntries(
     evidenceSkills.map((skill) => [skill, [] as Attempt[]]),
@@ -338,7 +341,7 @@ export function wordMetrics(attempts: Attempt[]) {
   return {
     status,
     accuracy,
-    count: sorted.length,
+    count: practiced.length,
     bySkill,
     errors,
     ...difficultyState(initial),
@@ -348,7 +351,7 @@ export function wordMetrics(attempts: Attempt[]) {
     independentObservations,
     profiles,
     objectives,
-    last: sorted.at(-1)?.timestamp,
+    last: practiced.at(-1)?.timestamp,
   };
 }
 export function summarize(attempts: Attempt[]) {

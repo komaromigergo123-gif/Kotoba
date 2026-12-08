@@ -1,0 +1,262 @@
+import { useState } from 'react';
+import { ChevronLeft, History } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/database';
+import type { Word } from '../domain/models';
+import { Button, Dialog, IconButton } from '../components/ui';
+import { speech } from '../pronunciation/speech';
+import { VocabularyFeedback } from './VocabularyFeedback';
+import {
+  attemptOutcome,
+  introductionHistory,
+  sessionHistory,
+  type HistoryEntry,
+  type HistoryOutcome,
+  type SessionHistoryEntry,
+} from './sessionHistory';
+
+export type HistorySource =
+  | { kind: 'session'; sessionId: string }
+  | { kind: 'introduction'; packId: string; groupId: string };
+
+/**
+ * Read-only Session history: completed exercises of the current ordinary activity, newest first.
+ * It reads saved records only and never writes; while it is open the session's shortcuts are
+ * blocked by the dialog, and closing it returns to the exercise exactly as it was.
+ */
+export function SessionHistory({
+  source,
+  disabled,
+  finalFocus,
+}: {
+  source: HistorySource;
+  disabled?: boolean;
+  finalFocus?: () => HTMLElement | null | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton
+        tooltip="Session history"
+        aria-label="Session history"
+        aria-haspopup="dialog"
+        disabled={disabled}
+        onClick={() => {
+          // History plays no audio; stop the exercise's playback rather than talk over the list.
+          speech.cancel();
+          setOpen(true);
+        }}
+      >
+        <History size={21} />
+      </IconButton>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Session history"
+        className="session-history-dialog"
+        finalFocus={finalFocus}
+      >
+        {open && <HistoryContent source={source} />}
+      </Dialog>
+    </>
+  );
+}
+
+function HistoryContent({ source }: { source: HistorySource }) {
+  const sessionId = source.kind === 'session' ? source.sessionId : '';
+  const packId = source.kind === 'introduction' ? source.packId : '';
+  const groupId = source.kind === 'introduction' ? source.groupId : '';
+  const entries = useLiveQuery(async (): Promise<HistoryEntry[]> => {
+    if (sessionId) {
+      const [session, attempts] = await Promise.all([
+        db.sessions.get(sessionId),
+        db.attempts.where('sessionId').equals(sessionId).toArray(),
+      ]);
+      return session ? sessionHistory(session, attempts) : [];
+    }
+    const learning = await db.packLearning.get(packId);
+    const ids = learning?.groups.find((group) => group.id === groupId)?.wordIds ?? [];
+    const words = (await db.words.bulkGet(ids)).filter((word) => word !== undefined);
+    return introductionHistory(learning, groupId, words);
+  }, [sessionId, packId, groupId]);
+  const [selected, setSelected] = useState<string>();
+  if (!entries) return <p role="status">Opening history…</p>;
+  const entry = entries.find((item) => item.key === selected);
+  if (entry) return <HistoryDetail entry={entry} onBack={() => setSelected(undefined)} />;
+  if (!entries.length)
+    return (
+      <p className="muted session-history-empty">
+        {source.kind === 'introduction' ? 'No words introduced yet' : 'No completed exercises yet'}
+      </p>
+    );
+  return (
+    <ol className="session-history-list" aria-label="Completed exercises, newest first">
+      {[...entries].reverse().map((item) => (
+        <li key={item.key} value={item.number}>
+          <button
+            type="button"
+            className="session-history-row"
+            onClick={() => setSelected(item.key)}
+          >
+            <span className="session-history-number">{item.number}.</span>
+            <span className="session-history-word" lang="ja">
+              {item.kind === 'introduction'
+                ? item.word.japanese
+                : item.words.map((word) => word.japanese).join('・')}
+            </span>
+            <span className="session-history-meta">
+              <span>{item.exercise}</span>
+              <Outcome outcome={item.outcome} />
+              {item.kind === 'exercise' && item.attemptType && (
+                <span className="session-history-tag">{item.attemptType}</span>
+              )}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Outcome({ outcome }: { outcome: HistoryOutcome }) {
+  return <span className={`session-history-outcome tone-${outcome.tone}`}>{outcome.label}</span>;
+}
+
+function HistoryDetail({ entry, onBack }: { entry: HistoryEntry; onBack: () => void }) {
+  return (
+    <div className="session-history-detail stack">
+      <Button variant="ghost" className="session-history-back" onClick={onBack} autoFocus>
+        <ChevronLeft size={17} aria-hidden="true" /> All exercises
+      </Button>
+      <div className="session-history-heading">
+        <h3>
+          {entry.number}. {entry.exercise}
+        </h3>
+        <Outcome outcome={entry.outcome} />
+        {entry.kind === 'exercise' && entry.attemptType && (
+          <span className="session-history-tag">{entry.attemptType}</span>
+        )}
+      </div>
+      {entry.kind === 'introduction' ? (
+        <IntroductionDetail word={entry.word} />
+      ) : entry.pairs ? (
+        <MatchingDetail entry={entry} />
+      ) : (
+        <ExerciseDetail entry={entry} />
+      )}
+    </div>
+  );
+}
+
+function IntroductionDetail({ word }: { word: Word }) {
+  const example = useLiveQuery(
+    () => db.examples.where('vocabularyIds').equals(word.id).first(),
+    [word.id],
+  );
+  return (
+    <div className="session-history-feedback">
+      <p className="session-history-prompt" lang="ja">
+        {word.japanese}
+      </p>
+      <VocabularyFeedback word={word} example={example} prompt={word.japanese} readOnly />
+    </div>
+  );
+}
+
+const englishAnswer = ['ja-en-type', 'ja-en-choice', 'context-meaning', 'matching'];
+
+function ExerciseDetail({ entry }: { entry: SessionHistoryEntry }) {
+  const { question } = entry;
+  const attempt = entry.attempts[0];
+  const word =
+    question.targets.find((target) => target.id === attempt.vocabularyId) ?? entry.words[0];
+  const contextual = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
+    question.exercise,
+  );
+  const english =
+    question.exercise === 'word-building' ||
+    question.exercise.startsWith('en-') ||
+    (question.exercise === 'mental' && question.recallDirection === 'production');
+  const answered =
+    attempt.result !== 'revealed' &&
+    attempt.result !== 'skipped' &&
+    !attempt.assessment &&
+    attempt.known === undefined;
+  const translation =
+    contextual && question.contextualVariant !== 'japanese-only'
+      ? question.example?.translation
+      : undefined;
+  return (
+    <>
+      <dl className="session-history-facts">
+        <div>
+          <dt>Question</dt>
+          <dd>
+            <span className="session-history-prompt" lang={english ? 'en' : 'ja'}>
+              {question.prompt}
+            </span>
+            {translation && <span className="muted">{translation}</span>}
+          </dd>
+        </div>
+        {answered && (
+          <div>
+            <dt>Your answer</dt>
+            <dd lang={englishAnswer.includes(question.exercise) ? 'en' : 'ja'}>
+              {attempt.answer || '—'}
+            </dd>
+          </div>
+        )}
+        {attempt.assessment && (
+          <div>
+            <dt>Your rating</dt>
+            <dd>{attemptOutcome(attempt).label}</dd>
+          </div>
+        )}
+        {attempt.known === undefined && attempt.exercise !== 'introduction' && (
+          <div>
+            <dt>Expected answer</dt>
+            <dd>{attempt.expected.join(' / ')}</dd>
+          </div>
+        )}
+      </dl>
+      <div
+        className={`feedback session-history-feedback feedback-${attempt.assessment ? 'self-assessed' : attempt.result}`}
+      >
+        <strong>{entry.outcome.label}</strong>
+        <VocabularyFeedback
+          word={word}
+          example={question.example}
+          otherMeanings={question.otherMeanings}
+          contextual={contextual}
+          prompt={question.prompt}
+          expected={attempt.expected}
+          readOnly
+        />
+      </div>
+    </>
+  );
+}
+
+function MatchingDetail({ entry }: { entry: SessionHistoryEntry }) {
+  return (
+    <ul className="session-history-pairs">
+      {entry.pairs!.map(({ word, first, support }) => (
+        <li key={word.id}>
+          <span lang="ja">{word.japanese}</span>
+          <span>{word.meanings.join(' / ')}</span>
+          {support ? (
+            <span className="muted">Not scored</span>
+          ) : first ? (
+            <span className={`session-history-outcome tone-${attemptOutcome(first).tone}`}>
+              {first.result === 'incorrect'
+                ? `Incorrect: ${first.answer}`
+                : attemptOutcome(first).label}
+            </span>
+          ) : (
+            <span className="muted">Not answered</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}

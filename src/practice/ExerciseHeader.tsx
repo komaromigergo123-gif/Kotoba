@@ -13,6 +13,7 @@ export function ExerciseHeader({
   details,
   step,
   busy,
+  history,
   onExit,
   onFinish,
 }: {
@@ -20,6 +21,8 @@ export function ExerciseHeader({
   details?: ExerciseDetails;
   step?: 'introduction' | 'practice';
   busy: boolean;
+  /** Session history, opposite the exit control; absent in protected assessments. */
+  history?: ReactNode;
   onExit: () => void;
   onFinish: () => void;
 }) {
@@ -55,50 +58,53 @@ export function ExerciseHeader({
           <X size={21} />
         </IconButton>
         <h1>{activity}</h1>
-        <div className="exercise-overflow" ref={options}>
-          <IconButton
-            tooltip="Session options"
-            ref={trigger}
-            aria-label="Session options"
-            aria-expanded={open}
-            aria-controls={open ? panelId : undefined}
-            disabled={busy}
-            onClick={() => setOpen(!open)}
-          >
-            <MoreHorizontal size={22} />
-          </IconButton>
-          {open && (
-            <div className="exercise-menu" id={panelId}>
-              {details && (
-                <div className="exercise-menu-details">
-                  <strong>{details.packName}</strong>
-                  {details.coverage && (
-                    <span>
-                      {details.coverage.introduced} / {details.coverage.total} introduced in pack
-                    </span>
-                  )}
-                  {details.group && (
-                    <span>
-                      Group {details.group.number} · {details.group.introduced} /{' '}
-                      {details.group.total} introduced
-                    </span>
-                  )}
-                </div>
-              )}
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setOpen(false);
-                  trigger.current?.focus();
-                  onFinish();
-                }}
-              >
-                Finish session
-              </Button>
-            </div>
-          )}
+        <div className="exercise-header-end">
+          {history}
+          <div className="exercise-overflow" ref={options}>
+            <IconButton
+              tooltip="Session options"
+              ref={trigger}
+              aria-label="Session options"
+              aria-expanded={open}
+              aria-controls={open ? panelId : undefined}
+              disabled={busy}
+              onClick={() => setOpen(!open)}
+            >
+              <MoreHorizontal size={22} />
+            </IconButton>
+            {open && (
+              <div className="exercise-menu" id={panelId}>
+                {details && (
+                  <div className="exercise-menu-details">
+                    <strong>{details.packName}</strong>
+                    {details.coverage && (
+                      <span>
+                        {details.coverage.introduced} / {details.coverage.total} introduced in pack
+                      </span>
+                    )}
+                    {details.group && (
+                      <span>
+                        Group {details.group.number} · {details.group.introduced} /{' '}
+                        {details.group.total} introduced
+                      </span>
+                    )}
+                  </div>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setOpen(false);
+                    trigger.current?.focus();
+                    onFinish();
+                  }}
+                >
+                  Finish session
+                </Button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
       {step && (

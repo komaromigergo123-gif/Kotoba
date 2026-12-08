@@ -191,6 +191,18 @@ export function packPracticeConfig(base: Config, packId: string, difficult: bool
     maxRetries: 0,
   };
 }
+/**
+ * Pack difficult-word practice (D10): isolated from progression and limited to the vocabulary
+ * introduced through the learner's current group, so no future word appears in any role.
+ */
+export function packDifficultConfig(base: Config, packId: string, groupId?: string): Config {
+  return {
+    ...packPracticeConfig(base, packId, true),
+    introducedOnly: true,
+    preparationGroupId: groupId,
+    isolated: true,
+  };
+}
 const wordContents = (words: Word[]) =>
   [...words]
     .sort((a, b) => a.id.localeCompare(b.id))

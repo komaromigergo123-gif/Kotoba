@@ -901,3 +901,72 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('pack-overview-mobile.png'), fullPage: true });
 });
+
+test('difficult-word practice before full introduction stays within introduced vocabulary and leaves progress unchanged', async ({
+  page,
+}) => {
+  test.setTimeout(120000);
+  const f = await seed(page, 50, false);
+  const card = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Synthetic 50-word pack', exact: true }) });
+  await card.getByRole('button', { name: 'Start learning', exact: true }).click();
+  await discover(page);
+  // One introduced word and one future word are marked difficult.
+  const introducedId = (await journey(page)).groups[0].wordIds[0];
+  const futureId = f.words[45].id;
+  for (const id of [introducedId, futureId])
+    await put(page, 'words', {
+      ...(await rows<Word>(page, 'words')).find((w) => w.id === id)!,
+      manuallyDifficult: true,
+    });
+  await page.reload();
+  await phase(page, 'practice');
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  expect((await journey(page)).groups).toHaveLength(1);
+  // Ordinary pack practice while later groups are still pending (previously no difficult practice).
+  await page.getByRole('button', { name: 'Practice', exact: true }).click();
+  await expect(page.locator('.question-area').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  const before = { journey: await journey(page), words: await rows<Word>(page, 'words') };
+  const difficult = page.getByRole('button', { name: 'Practice difficult words', exact: true });
+  await expect(difficult).toBeEnabled();
+  await difficult.click();
+  await expect(page.locator('.question-area').first()).toBeVisible();
+  const review = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
+  expect(review.config).toMatchObject({
+    isolated: true,
+    introducedOnly: true,
+    packIds: ['guided-pack'],
+  });
+  const introduced = new Set(Object.keys(before.journey.groups[0].introduced));
+  for (const q of review.questions) {
+    expect(q.targets.every((w) => introduced.has(w.id))).toBe(true);
+    expect(q.choices.every((c) => introduced.has(c.id))).toBe(true);
+  }
+  expect(
+    review.questions.some(
+      (q) =>
+        q.targets.some((w) => w.id === introducedId) &&
+        !q.matchingSupportIds?.includes(introducedId),
+    ),
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Session options', exact: true }).click();
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
+  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  const metrics = page.locator('.results-metrics');
+  await expect(metrics).toContainText('Accuracy');
+  await expect(metrics).toContainText('Words practiced');
+  await expect(metrics).toContainText('Study time');
+  await expect(metrics).not.toContainText('Exam preparation');
+  await expect(page.locator('.word-progress-row')).toHaveCount(0);
+  await expect(page.locator('.next-group-unlock')).toHaveCount(0);
+  await expect(page.getByText('Difficult-word practice does not change progress')).toBeVisible();
+  expect(await journey(page)).toEqual(before.journey);
+  await page.getByRole('link', { name: 'Return to pack', exact: true }).click();
+  await expect(page).toHaveURL(/\/packs\/guided-pack$/);
+});

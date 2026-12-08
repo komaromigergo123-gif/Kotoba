@@ -6,13 +6,13 @@ import { effectiveDifficulty } from '../analytics/metrics';
 import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
-import { introducedIds, orderedMembers } from '../guided/policy';
+import { orderedMembers } from '../guided/policy';
 import { startOfficialExam } from '../guided/continuePack';
 import { startSession } from '../practice/engine';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
-import { packPracticeConfig } from '../progression/policy';
+import { packDifficultConfig } from '../progression/policy';
 import {
-  introducedThrough,
+  difficultScope,
   packProgression,
   preparationPercent,
   startsOrdinaryPackSession,
@@ -73,16 +73,15 @@ export function PackCard({
   );
   const [dialog, setDialog] = useState<'actions' | 'preparation' | 'history'>();
   const { preparation, exams } = stage;
-  const practiceGroup = journey?.groups.find((group) => group.id === stage.group?.id);
-  const introduced =
-    journey && practiceGroup ? introducedThrough(journey, practiceGroup) : introducedIds(journey);
+  const scope = difficultScope(journey, stage.group?.id);
+  const ordinaryActive = sessions.some((session) => session.status === 'active' && !session.guided);
   const difficult =
     !stage.active &&
-    stage.practiceWords.some(
-      (word) => introduced.has(word.id) && effectiveDifficulty(word, metrics.get(word.id)),
+    !ordinaryActive &&
+    members.some(
+      (word) => scope.introduced.has(word.id) && effectiveDifficulty(word, metrics.get(word.id)),
     );
-  const canRetake =
-    stage.canRetake && !sessions.some((session) => session.status === 'active' && !session.guided);
+  const canRetake = stage.canRetake && !ordinaryActive;
   const learningActions: Action[] = [];
   if (members.length)
     learningActions.push({ label: 'Word preparation', run: () => setDialog('preparation') });
@@ -211,11 +210,7 @@ export function PackCard({
                 disabled={busy}
                 onClick={() =>
                   launch(() =>
-                    startSession({
-                      ...packPracticeConfig(settings.config, pack.id, true),
-                      introducedOnly: true,
-                      preparationGroupId: practiceGroup?.id,
-                    }),
+                    startSession(packDifficultConfig(settings.config, pack.id, scope.groupId)),
                   )
                 }
               >

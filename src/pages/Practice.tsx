@@ -1,5 +1,5 @@
 import { continuePack } from '../guided/continuePack';
-import { packProgression, preparationPercent } from '../guided/progression';
+import { difficultScope, packProgression, preparationPercent } from '../guided/progression';
 import { ActivityCard } from '../components/LearningSummary';
 import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
 import { quickPractice } from '../practice/quickPractice';
@@ -7,7 +7,7 @@ import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { useShortcuts } from '../practice/shortcuts';
-import { packPreparation } from '../progression/policy';
+import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState } from 'react';
@@ -97,22 +97,32 @@ export function PracticePage() {
       return <ExamResults key={session.id} session={session} blocked={!!interrupted} pack={pack} />;
 
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
+    const isolated = !!session.config.isolated;
     const packPractice =
-      members.length && (!session.config.mode || session.config.mode === 'practice');
+      members.length && !isolated && (!session.config.mode || session.config.mode === 'practice');
     const preparation = packPractice
       ? packPreparation(members, attempts, examples, session.id)
       : undefined;
     const stage = pack && packProgression(pack.id, members, journey, sessions, attempts, examples);
-    const difficultConfig: Config = {
-      ...quickPractice(settings.config),
-      packIds: pack ? [pack.id] : session.config.packIds,
-      wordIds: pack ? undefined : session.config.wordIds,
-      packActivity: pack ? 'difficult' : undefined,
-      introducedOnly: !!pack || undefined,
-      mode: 'practice',
-      selection: 'weak',
-      unlimited: false,
-    };
+    // Pack difficult-word practice is limited to introduced vocabulary at every stage (D10).
+    const scope = pack ? difficultScope(journey, stage?.group?.id) : undefined;
+    const difficultConfig: Config = pack
+      ? packDifficultConfig(settings.config, pack.id, scope?.groupId)
+      : {
+          ...quickPractice(settings.config),
+          packIds: session.config.packIds,
+          wordIds: session.config.wordIds,
+          mode: 'practice',
+          selection: 'weak',
+          unlimited: false,
+          isolated: true,
+        };
+    const difficultPool = selectPool(
+      scope ? members.filter((word) => scope.introduced.has(word.id)) : words,
+      attempts,
+      difficultConfig,
+      metrics,
+    );
     const back = pack ? `/packs/${pack.id}` : packId ? '/packs' : '/practice';
     async function restart() {
       if (pack) navigate(await continuePack(pack.id));
@@ -124,7 +134,7 @@ export function PracticePage() {
         session={session}
         attempts={attemptsBySession.get(session.id) ?? []}
         preparation={preparation}
-        unlock={session.config.preparation ? stage?.nextGroupUnlock : undefined}
+        unlock={session.config.preparation && !isolated ? stage?.nextGroupUnlock : undefined}
         back={back}
         canRestart={
           !interrupted &&
@@ -138,10 +148,9 @@ export function PracticePage() {
         }
         continuation={stage?.action}
         onNew={() => run(restart)}
+        difficultWords={!packId || pack ? difficultPool.length : 0}
         onDifficult={
-          !interrupted &&
-          (!packId || (pack && !stage?.pending.length)) &&
-          selectPool(words, attempts, difficultConfig, metrics).length
+          !interrupted && (!packId || pack) && difficultPool.length
             ? () => run(async () => navigate(sessionHref(await startSession(difficultConfig))))
             : undefined
         }
@@ -248,6 +257,7 @@ function Results({
   back,
   canRestart,
   continuation,
+  difficultWords,
   onNew,
   onDifficult,
 }: {
@@ -258,10 +268,13 @@ function Results({
   back: string;
   canRestart: boolean;
   continuation?: string;
+  difficultWords: number;
   onNew: () => Promise<unknown>;
   onDifficult?: () => Promise<unknown>;
 }) {
-  const m = summarize(attempts);
+  const isolated = !!session.config.isolated;
+  // Isolated attempts are this session's own accuracy, never progression evidence (D10).
+  const m = summarize(isolated ? attempts.map(({ isolated: _, ...a }) => a) : attempts);
   const sessionGain = preparation?.sessionGain ?? 0;
   const time = useLiveQuery(
     () => db.studyTime.where('sessionId').equals(session.id).toArray(),
@@ -305,6 +318,9 @@ function Results({
         <ResultMetric label="Study time" value={studyTime} />
       </div>
       {unlock && <NextGroupUnlock {...unlock} />}
+      {isolated && (
+        <p className="muted results-note">Difficult-word practice does not change progress</p>
+      )}
       <div className="results-actions">
         <Button
           data-practice-primary
@@ -315,13 +331,17 @@ function Results({
           {continuation ?? 'New session'}{' '}
           <ShortcutKey action={primaryShortcut} active={canRestart && !busy} />
         </Button>
-        <Button
-          variant="secondary"
-          disabled={!onDifficult || busy}
-          onClick={() => onDifficult && void start(onDifficult)}
-        >
-          Practice difficult words
-        </Button>
+        {difficultWords > 0 ? (
+          <Button
+            variant="secondary"
+            disabled={!onDifficult || busy}
+            onClick={() => onDifficult && void start(onDifficult)}
+          >
+            Practice difficult words
+          </Button>
+        ) : (
+          <p className="muted results-note">No difficult words to practice</p>
+        )}
         <ButtonLink variant="ghost" to={back}>
           {back.startsWith('/packs') ? 'Return to pack' : 'Return to Practice'}
         </ButtonLink>

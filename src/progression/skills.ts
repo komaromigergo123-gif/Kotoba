@@ -72,6 +72,7 @@ export function skillProgress(attempts: Attempt[]) {
   const completed = new Set<ExerciseId>();
   for (const a of [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
     if (
+      a.isolated ||
       a.phase === 'corrective' ||
       a.phase === 'followup' ||
       a.phase === 'introduction' ||

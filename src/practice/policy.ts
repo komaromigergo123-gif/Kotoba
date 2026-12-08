@@ -164,6 +164,28 @@ export function chooseAdaptive(
   let draw = rng() * total;
   return weighted.find((item) => (draw -= item.weight) < 0)?.id ?? ids[0];
 }
+/**
+ * Isolated difficult-word practice (D10) concentrates on the skills that made a word difficult.
+ * A word without a weak skill (for example one marked difficult by hand) keeps every exercise.
+ */
+export function weakSkillExercises(
+  w: Word,
+  ids: ExerciseId[],
+  config: Config,
+  metrics?: Pick<ReturnType<typeof wordMetrics>, 'weakSkills'>,
+) {
+  const weak = metrics?.weakSkills;
+  if (!weak) return ids;
+  const matched = ids.filter(
+    (id) =>
+      weak[
+        id === 'mental'
+          ? (config.preferredRecallDirections?.[w.id] ?? config.mentalDirection ?? 'meaning')
+          : registry[id].skill
+      ],
+  );
+  return matched.length ? matched : ids;
+}
 export function vocabularyWeight(
   w: Word,
   m: ReturnType<typeof wordMetrics> | undefined,

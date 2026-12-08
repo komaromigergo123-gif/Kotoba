@@ -80,6 +80,7 @@ export function Dialog({
   trigger,
   busy = false,
   initialFocus,
+  finalFocus,
   describedBy,
 }: {
   open: boolean;
@@ -91,6 +92,8 @@ export function Dialog({
   /** While an action runs the dialog cannot be closed (Escape, outside, Close). */
   busy?: boolean;
   initialFocus?: RefObject<HTMLElement | null>;
+  /** Where focus returns on close, when not the opener (an active exercise's answer field). */
+  finalFocus?: () => HTMLElement | null | undefined;
   describedBy?: string;
 }) {
   const opener = useRef<HTMLElement | null>(null);
@@ -119,6 +122,12 @@ export function Dialog({
             }
           }}
           onCloseAutoFocus={(event) => {
+            const target = finalFocus?.();
+            if (target?.isConnected) {
+              event.preventDefault();
+              target.focus({ preventScroll: true });
+              return;
+            }
             if (!trigger && opener.current?.isConnected && opener.current !== document.body) {
               event.preventDefault();
               opener.current.focus();

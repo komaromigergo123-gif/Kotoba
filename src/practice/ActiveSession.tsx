@@ -41,6 +41,7 @@ import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
 import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
+import { SessionHistory } from './SessionHistory';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
@@ -546,6 +547,18 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         details={details}
         step={initialGroup ? 'practice' : undefined}
         busy={busy || editing}
+        history={
+          // Protected assessments and exams never offer history.
+          !exam && !assessment && !deferred ? (
+            <SessionHistory
+              source={{ kind: 'session', sessionId: s.id }}
+              disabled={busy || editing}
+              finalFocus={() =>
+                !feedback && !matchMedia('(pointer: coarse)').matches ? input.current : undefined
+              }
+            />
+          ) : undefined
+        }
         onExit={() => leave()}
         onFinish={() => leave(true)}
       />
