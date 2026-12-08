@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import Dexie from 'dexie';
 import { db } from '../db/database';
 import { guidedFixture } from '../guided/fixture';
 import { introducedInPacks, packProgression } from '../guided/progression';
@@ -414,3 +415,82 @@ function asOlderClient(backup: Backup) {
   for (const session of copy.sessions) delete session.config.isolated;
   return copy;
 }
+
+describe('format 14 writer barrier (D11)', () => {
+  const stores = () =>
+    Object.fromEntries(
+      db.tables.map((table) => [
+        table.name,
+        [table.schema.primKey.src, ...table.schema.indexes.map((index) => index.src)].join(','),
+      ]),
+    );
+
+  it('cannot stop an older build on the same device: Dexie opens a newer database (A51)', async () => {
+    // Recorded behavior, not a requirement: Dexie 4 answers a VersionError by opening the installed
+    // version, and closes and reopens older connections around an upgrade. A local schema version
+    // is therefore no writer barrier; format 14 protects the server copy only (D11).
+    const name = `barrier-${crypto.randomUUID()}`;
+    const older = new Dexie(name);
+    older.version(14).stores(stores());
+    await older.open();
+    const newer = new Dexie(name);
+    newer.version(15).stores(stores());
+    try {
+      await newer.open();
+      const earned = { packId: 'p', groups: [{ id: 'g', nextGroupUnlocked: true }] };
+      await older.table('packLearning').put(earned);
+      expect(await newer.table('packLearning').get('p')).toEqual(earned);
+      const later = new Dexie(name);
+      later.version(14).stores(stores());
+      await later.open();
+      expect(later.isOpen()).toBe(true);
+      expect(await later.table('packLearning').count()).toBe(1);
+      later.close();
+    } finally {
+      older.close();
+      newer.close();
+      await Dexie.delete(name);
+    }
+  });
+
+  it('writes format 14 and restores format-13 backups without changing earned unlocks or history', async () => {
+    const f = await seed(15);
+    const group = await introduceFirstGroup();
+    await db.packLearning.update(packId, (learning) => {
+      learning.groups = learning.groups.map((g) =>
+        g.id === group.id ? { ...g, nextGroupUnlocked: true } : g,
+      );
+    });
+    await db.words.update(f.words[0].id, { manuallyDifficult: true });
+    const ordinary = await startSession({
+      ...quickPractice(f.settings.config),
+      packIds: [packId],
+      count: 3,
+    });
+    await answerAll(ordinary.id);
+    const before = await createBackup();
+    expect(before.version).toBe(14);
+    // A backup written by v0.14.1 differs only in its format number.
+    const legacy = JSON.parse(JSON.stringify({ ...before, version: 13 }));
+    await db.packLearning.clear();
+    await restoreBackup(legacy);
+    const after = await createBackup();
+    expect(after.version).toBe(14);
+    for (const table of ['packLearning', 'sessions', 'attempts', 'words', 'studyTime'] as const)
+      expect(after[table]).toEqual(before[table]);
+    expect(
+      after.packLearning.find((l) => l.packId === packId)?.groups.find((g) => g.id === group.id)
+        ?.nextGroupUnlocked,
+    ).toBe(true);
+    expect(after.attempts.every(progressionEvidence)).toBe(true);
+  });
+
+  it('refuses a library from a newer format without changing local data', async () => {
+    await seed(15);
+    const before = await createBackup();
+    await expect(restoreBackup({ ...before, version: 15 })).rejects.toThrow(
+      'Update Kotoba to open data saved by a newer version. Local data is preserved.',
+    );
+    expect({ ...(await createBackup()), exportedAt: '' }).toEqual({ ...before, exportedAt: '' });
+  });
+});

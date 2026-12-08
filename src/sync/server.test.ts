@@ -6,33 +6,40 @@ import { validateBackup } from '../backup/snapshot';
 let pg: PGlite;
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
-async function asUser(id: string, role = 'authenticated', anonymous = false) {
-  await pg.exec(
-    `reset role; set request.jwt.claim.sub = '${id}'; set request.jwt.claim.anonymous = '${anonymous}'; set role ${role};`,
-  );
-}
-beforeAll(async () => {
-  pg = new PGlite();
-  await pg.exec(`create role anon; create role authenticated; create schema auth;
+const migrations = [
+  '202611290001_mobile_sync.sql',
+  '202611290002_learning_v060.sql',
+  '202611300001_progression_v070.sql',
+  '202612020001_skills_v080.sql',
+  '202612020002_packs_v090.sql',
+  '202612020003_word_building_v0100.sql',
+  '20261203172101_study_time_v0110.sql',
+  '20261203185000_progressive_learning_v0120.sql',
+  '20261208120000_study_time_generations_v0140.sql',
+];
+const format14 = '20261208200000_isolated_practice_v0142.sql';
+const migration = (name: string) => readFileSync(`supabase/migrations/${name}`, 'utf8');
+/** A database with the Supabase roles and auth helpers the migrations expect. */
+async function supabaseLike(users: string[]) {
+  const db = new PGlite();
+  await db.exec(`create role anon; create role authenticated; create schema auth;
     create table auth.users(id uuid primary key);
-    insert into auth.users values('${owner}'),('${other}');
+    ${users.map((id) => `insert into auth.users values('${id}');`).join('\n')}
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('is_anonymous',current_setting('request.jwt.claim.anonymous',true)::boolean) $$;
     grant usage on schema auth, public to authenticated, anon;
     grant execute on function auth.uid(), auth.jwt() to authenticated, anon;`);
-  await pg.exec(readFileSync('supabase/migrations/202611290001_mobile_sync.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/202611290002_learning_v060.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/202611300001_progression_v070.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/202612020001_skills_v080.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/202612020002_packs_v090.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/202612020003_word_building_v0100.sql', 'utf8'));
-  await pg.exec(readFileSync('supabase/migrations/20261203172101_study_time_v0110.sql', 'utf8'));
-  await pg.exec(
-    readFileSync('supabase/migrations/20261203185000_progressive_learning_v0120.sql', 'utf8'),
+  for (const name of migrations) await db.exec(migration(name));
+  return db;
+}
+async function asUser(id: string, role = 'authenticated', anonymous = false, db = pg) {
+  await db.exec(
+    `reset role; set request.jwt.claim.sub = '${id}'; set request.jwt.claim.anonymous = '${anonymous}'; set role ${role};`,
   );
-  await pg.exec(
-    readFileSync('supabase/migrations/20261208120000_study_time_generations_v0140.sql', 'utf8'),
-  );
+}
+beforeAll(async () => {
+  pg = await supabaseLike([owner, other]);
+  await pg.exec(migration(format14));
 }, 30000);
 afterAll(async () => {
   await pg.close();
@@ -777,5 +784,221 @@ describe('upload receipts (A39)', () => {
     await expect(pg.exec('select * from public.learning_snapshot_receipts')).rejects.toThrow(
       'permission denied',
     );
+  });
+});
+
+describe('format 14: isolated practice and the writer barrier (D11)', () => {
+  const learner = '33333333-3333-4333-8333-333333333333',
+    newcomer = '44444444-4444-4444-8444-444444444444';
+  let cloud: PGlite;
+  const text = (payload: unknown) => JSON.stringify(payload);
+  const hash = (payload: unknown) => createHash('sha256').update(text(payload)).digest('hex');
+  const save = (version: number, revision: number, payload: unknown, operation?: string) =>
+    cloud.query<{ revision: number }>(
+      `select public.save_learning_snapshot_v${version}($1,$2,null,false,$3,$4) as revision`,
+      [revision, text(payload), operation ?? null, operation ? hash(payload) : null],
+    );
+  const head = async () => {
+    const result = await cloud.query<{ revision: number; snapshot: Record<string, unknown> }>(
+      'select revision, snapshot from public.learning_snapshots',
+    );
+    return { revision: Number(result.rows[0]?.revision ?? 0), snapshot: result.rows[0]?.snapshot };
+  };
+  const session = (id: string) => ({ id, status: 'completed', startedAt: '2026-12-08T10:00:00Z' });
+  const attempt = (id: string, sessionId: string) => ({
+    id,
+    sessionId,
+    vocabularyId: 'w',
+    correct: true,
+  });
+  const full = (version: number, extra: Record<string, unknown> = {}) => ({
+    format: 'kotoba',
+    version,
+    exportedAt: '',
+    words: [{ id: 'w' }],
+    packs: [],
+    examples: [],
+    sessions: [session('ordinary')],
+    attempts: [attempt('a1', 'ordinary')],
+    settings: [],
+    metadata: [],
+    packLearning: [{ packId: 'p', groups: [{ id: 'g', nextGroupUnlocked: true }] }],
+    studyTime: [],
+    ...extra,
+  });
+  const delta = (tables: Record<string, unknown>) => ({ format: 'kotoba-delta', tables });
+  const isolated = {
+    sessions: [session('isolated-practice'), session('ordinary')],
+    attempts: [attempt('a1', 'ordinary'), attempt('a2', 'isolated-practice')],
+  };
+  let beforeMigration: Awaited<ReturnType<typeof head>>;
+  const pending = crypto.randomUUID();
+
+  beforeAll(async () => {
+    // A production-like database at v0.14.0 holding a format-13 library written by v0.14.1.
+    cloud = await supabaseLike([learner, newcomer]);
+    await asUser(learner, 'authenticated', false, cloud);
+    await save(13, 0, full(13));
+    await save(13, 1, delta({ words: { upsert: [{ id: 'w2' }], remove: [] } }), pending);
+    beforeMigration = await head();
+    await cloud.exec('reset role');
+    await cloud.exec(migration(format14));
+  }, 30000);
+  afterAll(async () => {
+    await cloud.close();
+  });
+
+  it('applies to existing data without rewriting it and keeps format-13 accounts synchronizing', async () => {
+    await asUser(learner, 'authenticated', false, cloud);
+    expect(await head()).toEqual(beforeMigration);
+    const receipts = await cloud.query(
+      'select operation_id from public.learning_snapshot_receipts',
+    );
+    expect(receipts.rows).toEqual([{ operation_id: pending }]);
+    // A v0.14.1 device keeps working until the account adopts format 14.
+    await save(13, 2, delta({ words: { upsert: [{ id: 'w3' }], remove: [] } }));
+    await save(13, 3, full(13, { words: [{ id: 'w' }, { id: 'w2' }, { id: 'w3' }] }));
+    expect((await head()).snapshot).toMatchObject({ version: 13 });
+  });
+
+  it('adopts format 14 only by full snapshot and then refuses every older writer', async () => {
+    await asUser(learner, 'authenticated', false, cloud);
+    const { revision } = await head();
+    await expect(save(14, revision, delta({}))).rejects.toThrow(
+      'Initial version 14 snapshot required',
+    );
+    await expect(save(14, revision, full(13))).rejects.toThrow('Version 14 snapshot required');
+    await expect(save(14, revision, full(15))).rejects.toThrow('Version 14 snapshot required');
+    await save(14, revision, full(14, isolated));
+    const adopted = await head();
+    expect(adopted).toMatchObject({
+      revision: revision + 1,
+      snapshot: { version: 14, ...isolated },
+    });
+    // Every format-13 write path names the update, whatever it sends, and nothing changes.
+    for (const payload of [
+      full(13),
+      delta({}),
+      delta({ attempts: { upsert: [attempt('a3', 'ordinary')], remove: [] } }),
+      full(14, isolated),
+    ])
+      await expect(save(13, adopted.revision, payload)).rejects.toThrow(
+        'Update Kotoba to v0.14.2 before synchronizing',
+      );
+    await expect(save(13, adopted.revision - 1, full(13))).rejects.toThrow(
+      'Update Kotoba to v0.14.2',
+    );
+    for (const version of [12, 11, 10, 9])
+      await expect(
+        cloud.query(`select public.save_learning_snapshot_v${version}($1,$2::jsonb)`, [
+          adopted.revision,
+          text({ ...full(version), version }),
+        ]),
+      ).rejects.toThrow('Update Kotoba');
+    const error = await save(13, adopted.revision, full(13)).catch((e: { code?: string }) => e);
+    expect(error).toMatchObject({ code: '0A000' });
+    expect(await head()).toEqual(adopted);
+    // The format-13 receipt of an operation committed before adoption still acknowledges it.
+    const replay = await save(
+      13,
+      1,
+      delta({ words: { upsert: [{ id: 'w2' }], remove: [] } }),
+      pending,
+    );
+    expect(Number(replay.rows[0].revision)).toBe(2);
+    expect(await head()).toEqual(adopted);
+    // Format-14 deltas keep the isolated sessions verbatim.
+    await save(
+      14,
+      adopted.revision,
+      delta({ attempts: { upsert: [attempt('a3', 'isolated-practice')], remove: [] } }),
+    );
+    const after = await head();
+    expect(after.snapshot).toMatchObject({ version: 14, sessions: isolated.sessions });
+    expect((after.snapshot.attempts as { id: string }[]).map((a) => a.id)).toEqual([
+      'a1',
+      'a2',
+      'a3',
+    ]);
+    // A restored backup or study-time reset is still a full format-14 snapshot.
+    await save(14, after.revision, full(14));
+    expect((await head()).snapshot).toMatchObject({ version: 14, sessions: [session('ordinary')] });
+  });
+
+  it('starts a new account directly in format 14 and keeps it owner-scoped', async () => {
+    await asUser(newcomer, 'authenticated', false, cloud);
+    expect(await head()).toEqual({ revision: 0, snapshot: undefined });
+    await expect(save(13, 0, full(14))).rejects.toThrow('Version 13 snapshot required');
+    await save(14, 0, full(14, isolated));
+    await expect(save(13, 1, full(13))).rejects.toThrow('Update Kotoba to v0.14.2');
+    expect(await head()).toMatchObject({ revision: 1, snapshot: { version: 14 } });
+    await asUser(newcomer, 'authenticated', true, cloud);
+    await expect(save(14, 1, full(14))).rejects.toThrow('Account required');
+    await asUser('', 'anon', false, cloud);
+    await expect(save(14, 1, full(14))).rejects.toThrow('permission denied');
+    await expect(
+      cloud.query(
+        'select kotoba_private.save_learning_snapshot_format(14, 1, $1, null, false, null, null)',
+        [text(full(14))],
+      ),
+    ).rejects.toThrow('permission denied');
+  });
+});
+
+describe('reverting the format-14 migration before adoption (recovery)', () => {
+  const learner = '55555555-5555-4555-8555-555555555555';
+  const revert = readFileSync('supabase/recovery/revert_isolated_practice_v0142.sql', 'utf8');
+  const full = (version: number) =>
+    JSON.stringify({
+      format: 'kotoba',
+      version,
+      exportedAt: '',
+      words: [{ id: 'w' }],
+      packs: [],
+      examples: [],
+      sessions: [],
+      attempts: [],
+      settings: [],
+      metadata: [],
+    });
+  const snapshot = async (db: PGlite) =>
+    (await db.query('select revision, snapshot from public.learning_snapshots')).rows;
+
+  it('restores the v0.14.0 contract without touching stored libraries', async () => {
+    const db = await supabaseLike([learner]);
+    try {
+      await db.exec(migration(format14));
+      await asUser(learner, 'authenticated', false, db);
+      await db.query('select public.save_learning_snapshot_v13(0, $1)', [full(13)]);
+      const before = await snapshot(db);
+      await db.exec('reset role');
+      await db.exec(revert);
+      await asUser(learner, 'authenticated', false, db);
+      expect(await snapshot(db)).toEqual(before);
+      await db.query('select public.save_learning_snapshot_v13(1, $1)', [full(13)]);
+      await expect(
+        db.query('select public.save_learning_snapshot_v14(2, $1)', [full(14)]),
+      ).rejects.toThrow('does not exist');
+      await expect(
+        db.query('select public.save_learning_snapshot_v13(2, $1)', [full(14)]),
+      ).rejects.toThrow('Version 13 snapshot required');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('refuses to revert once an account uses format 14', async () => {
+    const db = await supabaseLike([learner]);
+    try {
+      await db.exec(migration(format14));
+      await asUser(learner, 'authenticated', false, db);
+      await db.query('select public.save_learning_snapshot_v14(0, $1)', [full(14)]);
+      await db.exec('reset role');
+      await expect(db.exec(revert)).rejects.toThrow('do not revert');
+      await asUser(learner, 'authenticated', false, db);
+      await db.query('select public.save_learning_snapshot_v14(1, $1)', [full(14)]);
+    } finally {
+      await db.close();
+    }
   });
 });

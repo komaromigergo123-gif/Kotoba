@@ -28,6 +28,9 @@ async function checkOwner(expectedOwner: string) {
 }
 function remoteError(error: { code?: string }, status: number, operation: string) {
   const code = error.code && /^[A-Z0-9_]{1,20}$/.test(error.code) ? error.code : 'unknown';
+  // The server's writer barriers refuse an older format with this code (A37, D11).
+  if (code === '0A000')
+    return new Error('Update Kotoba before synchronizing. Local data is preserved.');
   if (code === '40001')
     return new RetryableSyncError(
       'Another device changed the server. Synchronizing again.',
@@ -108,7 +111,7 @@ export const createTransport = (expectedOwner: string): Transport => ({
     const hash = await sha256(text);
     await operation?.record(hash);
     const { data, error, status } = await cloud
-      .rpc('save_learning_snapshot_v13', {
+      .rpc('save_learning_snapshot_v14', {
         expected_revision: revision,
         payload_text: text,
         expected_generation: generation,
@@ -119,7 +122,7 @@ export const createTransport = (expectedOwner: string): Transport => ({
       .setHeader('Authorization', authorization);
     if (error?.code === 'PGRST202' || error?.code === '42883')
       throw new Error(
-        'Apply the Kotoba v0.14.0 Supabase migration before syncing. Local data is preserved.',
+        'Apply the Kotoba v0.14.2 Supabase migration before syncing. Local data is preserved.',
       );
     if (error) throw remoteError(error, status, 'upload');
     pulled = { revision: Number(data), snapshot };

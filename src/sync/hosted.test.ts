@@ -1,5 +1,5 @@
 /**
- * Opt-in hosted verification of the format-13 protocol (Phase 5C). Runs the real transport and
+ * Opt-in hosted verification of the format-14 protocol (Phase 5C, D11). Runs the real transport and
  * engine against a NON-PRODUCTION Supabase project that has every migration applied, with
  * separate synthetic test accounts. Never point it at the production project or a real account.
  *
@@ -8,7 +8,7 @@
  *   KOTOBA_HOSTED_ACCOUNTS=<file with {"a":{email,password},"b":{…},"c":{…}}> \
  *   npx vitest run src/sync/hosted.test.ts
  *
- * Account a and b must be empty. Account c must hold a format-12 library written by v0.13.5
+ * Account a and b must be empty. Account c must hold a format-13 library written by v0.14.0 or v0.14.1
  * (TESTING.md). KOTOBA_HOSTED_LARGE=<words> (1 = 5,000) adds a full-upload request-limit run on b with
  * ten attempts per word. On the Free compute size with the default 8 s statement timeout the
  * upload fails above roughly 1,000–2,000 words (A45); a 5,000-word upload can restart the database.
@@ -65,8 +65,8 @@ async function rest(path: string, init: RequestInit = {}, auth = true) {
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
-/** A direct format-13 write, as another device or a modified client would send it. */
-const save13 = (
+/** A direct write in format 14 (or 13 with `version`), as another device or client would send it. */
+const save = (
   expected_revision: number,
   payload_text: string,
   options: {
@@ -74,9 +74,10 @@ const save13 = (
     replace?: boolean;
     id?: string | null;
     hash?: string | null;
+    version?: 13 | 14;
   } = {},
 ) =>
-  rest('rpc/save_learning_snapshot_v13', {
+  rest(`rpc/save_learning_snapshot_v${options.version ?? 14}`, {
     method: 'POST',
     body: JSON.stringify({
       expected_revision,
@@ -111,7 +112,7 @@ function observed(transport: Transport, hashes: string[]): Transport {
   };
 }
 
-describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-production)', () => {
+describe.skipIf(!enabled).sequential('hosted format-14 synchronization (non-production)', () => {
   beforeAll(async () => {
     expect(cloudConfig.url).not.toMatch(/ddfgdgldzannrpppetly/); // never the production project
     await freshDevice();
@@ -125,7 +126,7 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
       true,
     );
     const anonWrite = await rest(
-      'rpc/save_learning_snapshot_v13',
+      'rpc/save_learning_snapshot_v14',
       { method: 'POST', body: JSON.stringify({ expected_revision: 0, payload_text: '{}' }) },
       false,
     );
@@ -148,13 +149,13 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
 
   const hashes: string[] = [];
   let engine: SyncEngine;
-  it('connects with a format-13 full upload confirmed by readback', async () => {
+  it('connects with a format-14 full upload confirmed by readback', async () => {
     await db.words.bulkPut(words().slice(0, 6));
     engine = new SyncEngine(observed(createTransport(owner), hashes), owner);
     await engine.connect(true);
     const remote = (await stored())!;
     expect(remote.revision).toBe(1);
-    expect(remote.snapshot.version).toBe(13);
+    expect(remote.snapshot.version).toBe(14);
     // The confirmed initial upload is verified by readback, not by an operation receipt.
     expect(hashes).toEqual([]);
     expect((await rest('learning_snapshot_receipts?select=revision')).body).toEqual([]);
@@ -177,9 +178,9 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
     changed.words[1].notes = 'Other device';
     const text = JSON.stringify(snapshotDelta(remote.snapshot, changed));
     const id = crypto.randomUUID();
-    expect((await save13(2, text, { id })).body).toBe(3);
+    expect((await save(2, text, { id })).body).toBe(3);
     // A repeated dispatch with identical bytes returns the committed revision and writes nothing.
-    expect((await save13(2, text, { id })).body).toBe(3);
+    expect((await save(2, text, { id })).body).toBe(3);
     const altered = text.replace('Other device', 'Altered device');
     const refusals = [
       [altered, { id }, 'Operation ID reused'],
@@ -189,7 +190,7 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
       [altered, { id: crypto.randomUUID(), hash: null }, 'Invalid operation receipt'],
     ] as const;
     for (const [payload, options, message] of refusals) {
-      const result = await save13(3, payload, options);
+      const result = await save(3, payload, options);
       expect(result.status).toBeGreaterThanOrEqual(400);
       expect(result.body.message).toContain(message);
     }
@@ -226,7 +227,7 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
     const remote = (await stored())!;
     const other = structuredClone(remote.snapshot);
     other.words[2].notes = 'Remote edit';
-    expect((await save13(remote.revision, JSON.stringify(other))).body).toBe(remote.revision + 1);
+    expect((await save(remote.revision, JSON.stringify(other))).body).toBe(remote.revision + 1);
     await db.words.update(other.words[2].id, { notes: 'Local edit' });
     await expect(engine.sync()).rejects.toThrow('Conflicting offline changes');
     expect((await recoveryCopies(owner)).length).toBeGreaterThan(0);
@@ -257,10 +258,10 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
       studyTime: [],
     };
     const delta = JSON.stringify(snapshotDelta(before.snapshot, replaced));
-    expect((await save13(before.revision, delta)).body.message).toContain(
+    expect((await save(before.revision, delta)).body.message).toContain(
       'study-time generation change requires a full snapshot',
     );
-    expect((await save13(before.revision, JSON.stringify(replaced))).body.message).toContain(
+    expect((await save(before.revision, JSON.stringify(replaced))).body.message).toContain(
       'without an explicit replacement',
     );
     // This device resets its ledger (Settings uses the same transaction).
@@ -275,15 +276,27 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
     expect(generationOf(after.snapshot)).not.toBe(generation);
     // A stale device cannot write the old ledger back over the replacement.
     const stale = JSON.stringify({ ...before.snapshot, exportedAt: new Date().toISOString() });
-    expect((await save13(after.revision, stale, { generation })).body.message).toContain(
+    expect((await save(after.revision, stale, { generation })).body.message).toContain(
       'without an explicit replacement',
     );
     expect((await stored())!.revision).toBe(after.revision);
   });
 
-  it('refuses every older writer once the account uses format 13', async () => {
+  it('refuses every older writer once the account uses format 14', async () => {
     const before = (await stored())!;
     const legacy = { ...before.snapshot, version: 12 };
+    // A v0.14.1 device: its format-13 RPC names the update for a full snapshot and a delta (D11).
+    for (const payload of [
+      { ...before.snapshot, version: 13 },
+      { format: 'kotoba-delta', tables: {} },
+    ]) {
+      const result = await save(before.revision, JSON.stringify(payload), { version: 13 });
+      expect(result.status).toBeGreaterThanOrEqual(400);
+      expect(result.body).toMatchObject({
+        code: '0A000',
+        message: 'Update Kotoba to v0.14.2 before synchronizing',
+      });
+    }
     for (const rpc of [
       'save_learning_snapshot',
       'save_learning_snapshot_v6',
@@ -314,21 +327,38 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
     expect((await rest(`learning_snapshot_receipts?operation_id=eq.${id}`)).body).toEqual([]);
   });
 
-  it('adopts format 13 on a format-12 account written by v0.13.5', async () => {
-    await freshDevice();
-    await signIn('c');
-    const before = (await stored())!;
-    expect(before.snapshot.version).toBe(12);
-    const adopter = new SyncEngine(createTransport(owner), owner);
-    await adopter.connect();
-    expect(await db.words.count()).toBe(before.snapshot.words.length);
-    const word = (await db.words.toCollection().first())!;
-    await db.words.put({ ...word, notes: 'v0.14.0 adoption' });
-    await adopter.sync();
-    const after = (await stored())!;
-    expect(after.revision).toBe(before.revision + 1);
-    expect(after.snapshot.version).toBe(13);
-  });
+  it(
+    'adopts format 14 on a format-13 account written by v0.14.0 or v0.14.1, keeping isolated practice',
+    { timeout: 120_000 },
+    async () => {
+      await freshDevice();
+      await signIn('c');
+      const before = (await stored())!;
+      expect(before.snapshot.version).toBe(13);
+      const adopter = new SyncEngine(createTransport(owner), owner);
+      await adopter.connect();
+      expect(await db.words.count()).toBe(before.snapshot.words.length);
+      const learning = await db.packLearning.toArray();
+      const word = (await db.words.toCollection().first())!;
+      await db.words.put({ ...word, notes: 'v0.14.2 adoption', manuallyDifficult: true });
+      const isolated = await startSession({
+        ...defaultConfig,
+        selection: 'weak',
+        isolated: true,
+        exercises: ['ja-en-choice'],
+        count: 1,
+      });
+      await adopter.sync();
+      const after = (await stored())!;
+      expect(after.revision).toBe(before.revision + 1);
+      expect(after.snapshot.version).toBe(14);
+      expect(after.snapshot.sessions.map((s) => s.id)).toContain(isolated.id);
+      expect(after.snapshot.packLearning).toEqual(learning);
+      const refused = await save(after.revision, JSON.stringify(before.snapshot), { version: 13 });
+      expect(refused.body.message).toBe('Update Kotoba to v0.14.2 before synchronizing');
+      expect((await stored())!.revision).toBe(after.revision);
+    },
+  );
 
   it.skipIf(!process.env.KOTOBA_HOSTED_LARGE)(
     'measures the actual full-upload request limit (default 5,000 words / 50,000 attempts)',
@@ -385,7 +415,7 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
         payloadBytes: Buffer.byteLength(text),
       };
       let started = performance.now();
-      const upload = await save13(0, text, { id: crypto.randomUUID() });
+      const upload = await save(0, text, { id: crypto.randomUUID() });
       report.upload = { status: upload.status, ms: Math.round(performance.now() - started) };
       report.uploadError = upload.status >= 400 ? upload.body : undefined;
       if (upload.status < 400) {
@@ -399,7 +429,7 @@ describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-prod
         changed.words[0].notes = 'large delta';
         const delta = JSON.stringify(snapshotDelta(base, changed));
         started = performance.now();
-        const small = await save13(1, delta, { id: crypto.randomUUID() });
+        const small = await save(1, delta, { id: crypto.randomUUID() });
         report.delta = {
           bytes: delta.length,
           status: small.status,

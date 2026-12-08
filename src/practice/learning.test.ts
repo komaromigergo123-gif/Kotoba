@@ -378,10 +378,12 @@ describe('authored context, transfer, migration and assessments', () => {
       await db.packs.put({ id: `starter-${tag}`, name: tag, description: '', starter: true });
     await installContextExamples();
     const b = await createBackup();
-    expect(b.version).toBe(13);
+    expect(b.version).toBe(14);
     expect(validateBackup({ ...b, version: 2 }).words).toHaveLength(b.words.length);
     expect(validateBackup({ ...b, version: 1 }).words).toHaveLength(b.words.length);
-    await expect(restoreBackup({ ...b, version: 14 })).rejects.toThrow();
+    await expect(restoreBackup({ ...b, version: 15 })).rejects.toThrow(
+      'Update Kotoba to open data saved by a newer version',
+    );
     expect(await db.words.count()).toBe(63);
   });
   it('upgrades an existing v1 database without losing IDs or changing attempt snapshots', async () => {

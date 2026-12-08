@@ -550,7 +550,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
     return { entries, backup: JSON.parse(await (await file.getFile()).text()) };
   });
   expect(files.entries).toHaveLength(1);
-  expect(files.backup.version).toBe(13); // current backup format
+  expect(files.backup.version).toBe(14); // current backup format
   expect(files.backup).not.toHaveProperty('deviceState');
 });
 test('unsupported folder backups retain manual downloads', async ({ page }) => {

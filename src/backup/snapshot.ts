@@ -36,6 +36,7 @@ const backupSchema = z.object({
     z.literal(11),
     z.literal(12),
     z.literal(13),
+    z.literal(14),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -56,7 +57,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 13 as const,
+      version: 14 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -82,7 +83,18 @@ export async function createBackup(): Promise<Backup> {
     })),
   );
 }
+/** The newest portable format this build reads and writes. */
+export const BACKUP_VERSION = 14;
 export function validateBackup(input: unknown) {
+  const version = (input as { format?: unknown; version?: unknown } | null)?.version;
+  if (
+    typeof version === 'number' &&
+    version > BACKUP_VERSION &&
+    (input as { format?: unknown }).format === 'kotoba'
+  )
+    throw new Error(
+      'Update Kotoba to open data saved by a newer version. Local data is preserved.',
+    );
   const b = backupSchema.parse(input);
   if (b.version < 12 && b.undoCheckpoints.length) {
     const old = input as Backup;

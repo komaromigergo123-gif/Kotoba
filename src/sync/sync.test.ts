@@ -433,9 +433,11 @@ describe('study-time generations (A37)', () => {
     await db.words.put(starterWords()[0]);
     await db.studyTime.put(row(1000));
     const b = await createBackup();
-    expect(b.version).toBe(13);
+    expect(b.version).toBe(14);
     expect(generationOf(b)).toBeNull();
     expect(content(b)).toBe(content({ ...b, version: 12 }));
+    // Adopting format 14 (D11) alone never invents pending edits or an offline conflict.
+    expect(content(b)).toBe(content({ ...b, version: 13 }));
     expect(content(b)).not.toContain(GENERATION_KEY);
   });
 
