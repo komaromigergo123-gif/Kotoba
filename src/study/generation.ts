@@ -15,6 +15,15 @@ export type Generation = string | null;
 export const generationOf = (b: { metadata: { key: string; value: string }[] }): Generation =>
   b.metadata.find((row) => row.key === GENERATION_KEY)?.value ?? null;
 
+/**
+ * Generation of an acknowledged canonical content string (sync base). Canonical JSON writes the
+ * marker row exactly like this, and a quote inside any string value is escaped, so only a real
+ * metadata row can match.
+ */
+export function generationOfContent(content: string): Generation {
+  return /\{"key":"study-time-generation","value":"([^"\\]*)"\}/.exec(content)?.[1] ?? null;
+}
+
 export const freshGeneration = () => ({ key: GENERATION_KEY, value: crypto.randomUUID() });
 
 /** Reads the current generation; call inside a transaction that includes `metadata`. */

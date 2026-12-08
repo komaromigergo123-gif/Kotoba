@@ -65,7 +65,7 @@ Official references: [Supabase RLS](https://supabase.com/docs/guides/database/po
 
 ## Migration order for existing installations
 
-Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. No hosted migration follows format 12 for v0.13.5.
+Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. v0.14.0 adds `20261208120000_study_time_generations_v0140.sql` (format 13); it is not applied to any hosted project by development work.
 
 | SQL file under `supabase/migrations/` | Contract introduced |
 | --- | --- |
@@ -77,7 +77,10 @@ Apply only unapplied files, in filename order, in the existing project. Keep the
 | `202612020003_word_building_v0100.sql` | Format 10 and saved tile boards |
 | `20261203172101_study_time_v0110.sql` | Format 11 and portable study time |
 | `20261203185000_progressive_learning_v0120.sql` | Format 12 and progressive groups |
+| `20261208120000_study_time_generations_v0140.sql` | Format 13, study-time ledger generations, server-side envelope/row validation and the format-13 writer barrier |
 
-Verify authenticated access to `public.save_learning_snapshot_v12(bigint,jsonb)`, RLS and denied anonymous/direct table writes before a production rollout. The first format-12 write uses a full snapshot and protects it against older writers. PGRST202/42883 on upload can indicate a missing migration. Preserve pending local edits, apply the missing migration, update all devices in place and retry Sync now. Local databases upgrade to Dexie 14 on open; an older installed build cannot then open the database and must update. Earlier backups remain restorable.
+Verify authenticated access to `public.save_learning_snapshot_v13(bigint,jsonb,text,boolean)`, RLS and denied anonymous/direct table writes before a production rollout. The first format-13 write uses a full snapshot; from then on every older RPC fails on the server (`Update Kotoba to v0.14.0`, or an explicit version error for older deltas) and v0.13.x clients also stop at download validation. A study-time reset or restore is uploaded as a full snapshot that names the generation it replaces; deltas cannot change it.
+
+Format-13 rollout checklist: (1) download a full backup on every device; (2) apply the migration (server first) and verify the new RPC, grants and that a v0.13.5 client still synchronizes a format-12 account; (3) update every installed device in place; (4) the first v0.14.0 sync adopts format 13 and older builds are then refused. After adoption keep the barrier: if a defect appears, ship a compatible fix rather than rolling the client back, because an older build cannot open Dexie 14 or write format 13. PGRST202/42883 on upload can indicate a missing migration. Preserve pending local edits, apply the missing migration, update all devices in place and retry Sync now. Local databases upgrade to Dexie 14 on open; an older installed build cannot then open the database and must update. Earlier backups remain restorable.
 
 If the installed app opens to a blank screen, use the same origin and browser profile to open `recover.html` and choose **Update application files**. Reopen the existing app and check Settings → Application. The recovery path refreshes app files while preserving local learning data. Historical upgrade evidence is available at Git revision `3c66075:VERIFICATION.md`.

@@ -17,8 +17,11 @@ let remote: { revision: number; snapshot: Backup | null };
 let beforePush: (() => Promise<void>) | undefined;
 const transport: Transport = {
   pull: async () => structuredClone(remote),
-  push: async (revision, snapshot) => {
+  push: async (revision, snapshot, generation) => {
     if (revision !== remote.revision) throw new Error('Revision conflict');
+    // Mirrors the format-13 server rule: the engine names the generation it replaces (A37).
+    if (remote.snapshot && generation !== generationOf(remote.snapshot))
+      throw new Error('Unexpected study-time generation');
     await beforePush?.();
     remote = { revision: revision + 1, snapshot: structuredClone(snapshot) };
     return remote.revision;

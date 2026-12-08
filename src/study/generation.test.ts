@@ -1,7 +1,13 @@
 import { beforeEach, expect, it } from 'vitest';
 import { db, initialize } from '../db/database';
 import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
-import { freshGeneration, generationOf, GENERATION_KEY, withFreshGeneration } from './generation';
+import {
+  freshGeneration,
+  generationOf,
+  generationOfContent,
+  GENERATION_KEY,
+  withFreshGeneration,
+} from './generation';
 
 beforeEach(async () => {
   await db.delete();
@@ -9,7 +15,12 @@ beforeEach(async () => {
   await initialize();
 });
 
-const row = { id: crypto.randomUUID(), exercise: 'reading', day: '2026-12-03', durationMs: 1000 };
+const row = {
+  id: crypto.randomUUID(),
+  exercise: 'reading' as const,
+  day: '2026-12-03',
+  durationMs: 1000,
+};
 
 it('writes format 13 and reads unmarked older ledgers as the initial generation', async () => {
   await db.studyTime.put(row);
@@ -45,4 +56,17 @@ it('restore keeps the file’s ledger, including older checkpoints, under a fres
   expect(generationOf(after)).not.toBe(generationOf(file));
   expect(generationOf(after)).not.toBe(before);
   expect(generationOf(after)).not.toBeNull();
+});
+
+it('reads the acknowledged generation from canonical sync content', async () => {
+  const { content } = await import('../sync/snapshot');
+  const { starterWords } = await import('../domain/starter');
+  const b = await createBackup();
+  // Text that looks like the marker inside a string value is escaped and never matches.
+  b.words = [
+    { ...starterWords()[0], packIds: [], notes: '{"key":"study-time-generation","value":"x"}' },
+  ];
+  expect(generationOfContent(content(b))).toBeNull();
+  const marked = withFreshGeneration(b);
+  expect(generationOfContent(content(marked))).toBe(generationOf(marked));
 });

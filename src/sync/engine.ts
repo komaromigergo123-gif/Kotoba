@@ -3,12 +3,21 @@ import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
 import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
 import { mergeStudyTime } from '../study/ledger';
-import { generationOf, withFreshGeneration } from '../study/generation';
+import {
+  generationOf,
+  generationOfContent,
+  withFreshGeneration,
+  type Generation,
+} from '../study/generation';
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
   pull(fresh?: boolean, knownRevision?: number): Promise<Remote>;
-  push(revision: number, snapshot: Backup): Promise<number>;
+  /**
+   * `generation` is the study-time generation of the acknowledged revision being replaced; a
+   * snapshot carrying another one is sent as an explicit, full replacement (A37).
+   */
+  push(revision: number, snapshot: Backup, generation: Generation): Promise<number>;
 }
 export interface SyncState {
   owner: string;
@@ -139,7 +148,7 @@ export class SyncEngine {
       this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);
       this.stage('Uploading initial library');
-      const revision = await this.transport.push(remote.revision, snapshot);
+      const revision = await this.transport.push(remote.revision, snapshot, null);
       this.stage('Verifying remote readback');
       const verified = await this.transport.pull(true);
       if (
@@ -210,7 +219,11 @@ export class SyncEngine {
     }
     if (localContent !== state.base) {
       this.stage('Validating and uploading changes');
-      const revision = await this.transport.push(state.revision, checkedSnapshot(local));
+      const revision = await this.transport.push(
+        state.revision,
+        checkedSnapshot(local),
+        generationOfContent(state.base),
+      );
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await writeState({
         ...state,
@@ -263,7 +276,7 @@ export class SyncEngine {
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
-      const revision = await this.transport.push(remote.revision, checkedSnapshot(local));
+      const revision = await this.transport.push(remote.revision, checkedSnapshot(local), null);
       await writeState({
         owner: this.owner,
         revision,

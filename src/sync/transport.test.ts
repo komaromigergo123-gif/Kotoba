@@ -49,7 +49,7 @@ it('scopes cached revisions to their authenticated account', async () => {
 it('rejects an account change before uploading local data', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('other'));
-  await expect(createTransport('original').push(0, snapshot('original'))).rejects.toThrow(
+  await expect(createTransport('original').push(0, snapshot('original'), null)).rejects.toThrow(
     'Account changed',
   );
   expect(mocks.rpc).not.toHaveBeenCalled();
@@ -79,13 +79,72 @@ it('does not use another account acknowledgement to skip a download', async () =
   await expect(createTransport('owner').pull(false, 7)).rejects.toThrow('Account changed');
   expect(mocks.read).not.toHaveBeenCalled();
 });
-it('explains a missing v0.12.0 RPC without echoing response content', async () => {
+it('explains a missing v0.14.0 RPC without echoing response content', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
   mocks.rpc.mockResolvedValue({
     error: { code: 'PGRST202', message: 'private content', details: 'token' },
   });
-  await expect(createTransport('owner').push(0, snapshot('owner'))).rejects.toThrow(
-    /^Apply the Kotoba v0.12.0 Supabase migration before syncing. Local data is preserved.$/,
+  await expect(createTransport('owner').push(0, snapshot('owner'), null)).rejects.toThrow(
+    /^Apply the Kotoba v0.14.0 Supabase migration before syncing. Local data is preserved.$/,
+  );
+});
+it('sends deltas only within the acknowledged generation and replacements as full snapshots (A37)', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  const stored = { ...snapshot('owner'), version: 13 } as Backup;
+  mocks.read
+    .mockResolvedValueOnce({ data: { revision: 3 } })
+    .mockResolvedValueOnce({ data: { revision: 3, snapshot: stored } });
+  mocks.rpc.mockResolvedValue({ data: 4, error: null });
+  const transport = createTransport('owner');
+  await transport.pull();
+  const edited = { ...stored, words: [{ ...stored.words[0], notes: 'edited' }] };
+  await transport.push(3, edited, null);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('save_learning_snapshot_v13', {
+    expected_revision: 3,
+    payload: expect.objectContaining({ format: 'kotoba-delta' }),
+    expected_generation: null,
+    replace_generation: false,
+  });
+  const replaced = {
+    ...edited,
+    metadata: [{ key: 'study-time-generation', value: 'fresh' }],
+  };
+  mocks.rpc.mockResolvedValue({ data: 5, error: null });
+  await transport.push(4, replaced, null);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('save_learning_snapshot_v13', {
+    expected_revision: 4,
+    payload: replaced,
+    expected_generation: null,
+    replace_generation: true,
+  });
+  // Later ordinary edits are deltas against the replacement, naming its generation.
+  mocks.rpc.mockResolvedValue({ data: 6, error: null });
+  await transport.push(5, { ...replaced, packs: [] }, 'fresh');
+  expect(mocks.rpc).toHaveBeenLastCalledWith(
+    'save_learning_snapshot_v13',
+    expect.objectContaining({
+      payload: expect.objectContaining({ format: 'kotoba-delta' }),
+      expected_generation: 'fresh',
+      replace_generation: false,
+    }),
+  );
+});
+it('adopts format 13 with a full snapshot when the stored library is older', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  const stored = { ...snapshot('owner'), version: 12 } as Backup;
+  mocks.read
+    .mockResolvedValueOnce({ data: { revision: 2 } })
+    .mockResolvedValueOnce({ data: { revision: 2, snapshot: stored } });
+  mocks.rpc.mockResolvedValue({ data: 3, error: null });
+  const transport = createTransport('owner');
+  await transport.pull();
+  const local = { ...stored, version: 13 } as Backup;
+  await transport.push(2, local, null);
+  expect(mocks.rpc).toHaveBeenLastCalledWith(
+    'save_learning_snapshot_v13',
+    expect.objectContaining({ payload: local, replace_generation: false }),
   );
 });

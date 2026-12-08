@@ -1,6 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
-import { beforeAll, afterAll, expect, it } from 'vitest';
+import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 let pg: PGlite;
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
@@ -27,6 +27,9 @@ beforeAll(async () => {
   await pg.exec(readFileSync('supabase/migrations/20261203172101_study_time_v0110.sql', 'utf8'));
   await pg.exec(
     readFileSync('supabase/migrations/20261203185000_progressive_learning_v0120.sql', 'utf8'),
+  );
+  await pg.exec(
+    readFileSync('supabase/migrations/20261208120000_study_time_generations_v0140.sql', 'utf8'),
   );
 }, 30000);
 afterAll(async () => {
@@ -390,4 +393,180 @@ it('requires a clean format-12 upgrade and protects group unlocks and the tag ca
   ).toHaveLength(0);
   await asUser(owner, 'authenticated', true);
   await expect(writer(12, revision + 2, delta)).rejects.toThrow('Account required');
+});
+
+describe('format 13: study-time generations and the server writer barrier (A37)', () => {
+  const generation = (value: string) => ({ key: 'study-time-generation', value });
+  const time = (durationMs: number, id: string = crypto.randomUUID()) => ({
+    id,
+    day: '2026-12-08',
+    exercise: 'reading',
+    durationMs,
+  });
+  const head = async () => {
+    const result = await pg.query<{ revision: number; snapshot: Record<string, unknown> }>(
+      'select revision, snapshot from public.learning_snapshots',
+    );
+    return { revision: Number(result.rows[0]?.revision ?? 0), snapshot: result.rows[0]?.snapshot };
+  };
+  const v13 = (
+    revision: number,
+    payload: unknown,
+    expected: string | null = null,
+    replace = false,
+  ) =>
+    pg.query('select public.save_learning_snapshot_v13($1,$2::jsonb,$3,$4)', [
+      revision,
+      JSON.stringify(payload),
+      expected,
+      replace,
+    ]);
+  const legacy = (version: number, revision: number, payload: unknown) =>
+    pg.query(`select public.save_learning_snapshot_v${version}($1,$2::jsonb)`, [
+      revision,
+      JSON.stringify(payload),
+    ]);
+  const full = (extra: Record<string, unknown> = {}) => ({
+    format: 'kotoba',
+    version: 13,
+    exportedAt: '',
+    words: [{ id: 'w' }],
+    metadata: [],
+    studyTime: [],
+    ...extra,
+  });
+  const delta = (tables: Record<string, unknown>) => ({ format: 'kotoba-delta', tables });
+
+  it('adopts format 13 only by full snapshot and then refuses every older writer', async () => {
+    await asUser(owner);
+    const { revision, snapshot } = await head();
+    expect(snapshot.version).toBe(12);
+    const legacyRow = time(4000);
+    // Older clients keep synchronizing the format-12 account before adoption.
+    await legacy(12, revision, {
+      format: 'kotoba-delta',
+      tables: { studyTime: { upsert: [legacyRow], remove: [] } },
+    });
+    await expect(v13(revision + 1, delta({}))).rejects.toThrow(
+      'Initial version 13 snapshot required',
+    );
+    await expect(v13(revision + 1, { ...full(), version: 12 })).rejects.toThrow(
+      'Version 13 snapshot required',
+    );
+    await v13(revision + 1, full({ studyTime: [legacyRow] }));
+    const adopted = await head();
+    expect(adopted.revision).toBe(revision + 2);
+    for (const version of [12, 11, 10, 9])
+      await expect(
+        legacy(version, adopted.revision, { ...adopted.snapshot, version }),
+      ).rejects.toThrow('Update Kotoba to v0.14.0');
+    for (const version of [12, 11, 10])
+      await expect(legacy(version, adopted.revision, delta({}))).rejects.toThrow();
+    for (const name of ['', '_v6', '_v7', '_v8'])
+      await expect(
+        pg.query(`select public.save_learning_snapshot${name}($1,$2::jsonb)`, [
+          adopted.revision,
+          JSON.stringify({ format: 'kotoba', version: 5, words: [] }),
+        ]),
+      ).rejects.toThrow();
+    // Every rejection rolled back: the last good revision is intact.
+    expect(await head()).toEqual(adopted);
+    await v13(adopted.revision, delta({ words: { upsert: [{ id: 'x' }], remove: [] } }));
+    expect((await head()).snapshot).toMatchObject({ version: 13, studyTime: [legacyRow] });
+  });
+
+  it('changes the generation only by explicit full replacement of the expected generation', async () => {
+    await asUser(owner);
+    let { revision } = await head();
+    const first = crypto.randomUUID();
+    const row = time(1000);
+    const replaced = full({ metadata: [generation(first)], studyTime: [row] });
+    await expect(v13(revision, replaced)).rejects.toThrow('without an explicit replacement');
+    await expect(v13(revision, replaced, 'other', true)).rejects.toThrow(
+      'without an explicit replacement',
+    );
+    await expect(
+      v13(revision, delta({ metadata: { upsert: [generation(first)], remove: [] } })),
+    ).rejects.toThrow('requires a full snapshot');
+    await v13(revision, replaced, null, true);
+    revision++;
+    expect(await head()).toMatchObject({ revision, snapshot: { studyTime: [row] } });
+    // Ordinary saves keep the generation; a replacement must carry a new one.
+    await expect(v13(revision, replaced, first, true)).rejects.toThrow(
+      'must carry a new generation',
+    );
+    await expect(v13(revision, full({ studyTime: [row] }))).rejects.toThrow(
+      'without an explicit replacement',
+    );
+    await expect(
+      v13(revision, delta({ metadata: { upsert: [], remove: ['study-time-generation'] } })),
+    ).rejects.toThrow('requires a full snapshot');
+    const later = { ...row, durationMs: 2000 };
+    await v13(revision, delta({ studyTime: { upsert: [later], remove: [] } }));
+    revision++;
+    const second = crypto.randomUUID();
+    // A concurrent replacement based on an older revision loses on the revision precondition.
+    await expect(
+      v13(revision - 1, full({ metadata: [generation(second)] }), first, true),
+    ).rejects.toThrow('Revision conflict');
+    await v13(revision, full({ metadata: [generation(second)], studyTime: [] }), first, true);
+    expect((await head()).snapshot).toMatchObject({
+      metadata: [generation(second)],
+      studyTime: [],
+    });
+  });
+
+  it('validates envelopes, deltas, identifiers and study-time rows before replacing the row', async () => {
+    await asUser(owner);
+    const before = await head();
+    const { revision } = before;
+    const current = before.snapshot.metadata as { key: string; value: string }[];
+    const keep = (extra: Record<string, unknown>) => full({ metadata: current, ...extra });
+    const invalid: [unknown, string][] = [
+      [[], 'Invalid or oversized snapshot'],
+      [{ format: 'other', version: 13 }, 'Invalid or oversized snapshot'],
+      [keep({ extra: true }), 'Unknown snapshot field'],
+      [keep({ words: {} }), 'Invalid words rows'],
+      [keep({ words: [{ id: '' }] }), 'Invalid words row identifier'],
+      [keep({ words: [{ id: 1 }] }), 'Invalid words row identifier'],
+      [keep({ words: [{ id: 'a' }, { id: 'a' }] }), 'Duplicate words row identifier'],
+      [keep({ metadata: [...current, { key: 'k', value: 1 }] }), 'Invalid metadata value'],
+      [keep({ metadata: [generation('a'), generation('b')] }), 'Duplicate metadata row identifier'],
+      [keep({ studyTime: [time(0)] }), 'Invalid study time row'],
+      [keep({ studyTime: [time(1.5)] }), 'Invalid study time row'],
+      [keep({ studyTime: [{ ...time(1), durationMs: '1' }] }), 'Invalid study time row'],
+      [keep({ studyTime: [time(1, 'not-a-uuid')] }), 'Invalid study time row'],
+      [keep({ studyTime: [{ ...time(1), day: '8.12.2026' }] }), 'Invalid study time row'],
+      [keep({ studyTime: [{ ...time(1), exercise: '' }] }), 'Invalid study time row'],
+      [keep({ studyTime: [{ ...time(1), packId: '' }] }), 'Invalid study time row'],
+      [{ ...delta({}), extra: 1 }, 'Invalid delta'],
+      [{ format: 'kotoba-delta', tables: [] }, 'Invalid delta'],
+      [delta({ unknown: { upsert: [], remove: [] } }), 'Unknown table'],
+      [delta({ words: { upsert: {}, remove: [] } }), 'Invalid words rows'],
+      [delta({ words: { upsert: [], remove: [1] } }), 'Invalid words row identifier'],
+      [delta({ words: { upsert: [], remove: [], other: [] } }), 'Invalid delta'],
+      [delta({ words: { upsert: [{ id: 'a' }, { id: 'a' }], remove: [] } }), 'Duplicate'],
+      [delta({ studyTime: { upsert: [time(-5)], remove: [] } }), 'Invalid study time row'],
+    ];
+    for (const [payload, message] of invalid)
+      await expect(v13(revision, payload)).rejects.toThrow(message);
+    await expect(
+      v13(revision, keep({ metadata: [generation('')] }), current[0]?.value ?? null, true),
+    ).rejects.toThrow('Invalid study-time generation');
+    expect(await head()).toEqual(before);
+  });
+
+  it('keeps format-13 writes owner-scoped and refuses anonymous callers', async () => {
+    await asUser(other);
+    const { revision, snapshot } = await head();
+    expect(snapshot.version).toBe(10);
+    await v13(revision, full({ words: [{ id: 'theirs' }] }));
+    expect((await head()).snapshot).toMatchObject({ words: [{ id: 'theirs' }] });
+    await asUser(owner);
+    expect((await head()).snapshot.words).not.toEqual([{ id: 'theirs' }]);
+    await asUser(owner, 'authenticated', true);
+    await expect(v13(0, full())).rejects.toThrow('Account required');
+    await asUser(owner, 'anon');
+    await expect(v13(0, full())).rejects.toThrow('permission denied');
+  });
 });

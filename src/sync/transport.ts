@@ -2,6 +2,7 @@ import { cloud } from './client';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
 import type { Backup } from '../transfer/files';
 import type { Transport } from './engine';
+import { generationOf } from '../study/generation';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
 let owner: string | undefined;
@@ -45,20 +46,28 @@ export const createTransport = (expectedOwner: string): Transport => ({
     pulled = { revision: Number(data.revision), snapshot: checkedSnapshot(data.snapshot) };
     return pulled;
   },
-  async push(revision, snapshot) {
+  async push(revision, snapshot, generation) {
     if (!cloud) throw new Error('Supabase is not configured.');
     await checkOwner(expectedOwner);
+    // A study-time replacement is always a full snapshot that names the generation it replaces;
+    // protocol adoption (an older stored format) is a full snapshot too.
+    const replace = generationOf(snapshot) !== generation;
     const payload =
-      pulled?.revision === revision && pulled.snapshot?.version === snapshot.version
+      !replace &&
+      pulled?.revision === revision &&
+      pulled.snapshot.version === snapshot.version &&
+      generationOf(pulled.snapshot) === generation
         ? snapshotDelta(pulled.snapshot, snapshot)
         : snapshot;
-    const { data, error } = await cloud.rpc('save_learning_snapshot_v12', {
+    const { data, error } = await cloud.rpc('save_learning_snapshot_v13', {
       expected_revision: revision,
       payload,
+      expected_generation: generation,
+      replace_generation: replace,
     });
     if (error?.code === 'PGRST202' || error?.code === '42883')
       throw new Error(
-        'Apply the Kotoba v0.12.0 Supabase migration before syncing. Local data is preserved.',
+        'Apply the Kotoba v0.14.0 Supabase migration before syncing. Local data is preserved.',
       );
     if (error) throw remoteError(error, 'upload');
     pulled = { revision: Number(data), snapshot };

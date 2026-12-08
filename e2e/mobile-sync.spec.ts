@@ -137,6 +137,47 @@ async function mutate(page: Page, notes: string, seed = false) {
     { word, notes, seed, settings: defaultSettings },
   );
 }
+type LedgerRow = { id: string; day: string; exercise: string; durationMs: number };
+/** Raw ledger edit; with `generation` it mirrors the reset/restore transaction (A37). */
+async function writeLedger(page: Page, rows: LedgerRow[], generation?: string) {
+  await page.evaluate(
+    ({ rows, generation }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const tx = open.result.transaction(['studyTime', 'metadata'], 'readwrite');
+          if (generation) {
+            tx.objectStore('studyTime').clear();
+            tx.objectStore('metadata').put({ key: 'study-time-generation', value: generation });
+          }
+          for (const row of rows) tx.objectStore('studyTime').put(row);
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { rows, generation },
+  );
+}
+async function readLedger(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const read = open.result.transaction('studyTime').objectStore('studyTime').getAll();
+          read.onsuccess = () => {
+            open.result.close();
+            resolve((read.result as LedgerRow[]).map((row) => row.id).sort());
+          };
+        };
+      }),
+  );
+}
+const markerOf = (snapshot?: Backup) =>
+  snapshot?.metadata.find((row) => row.key === 'study-time-generation')?.value ?? null;
 async function notes(page: Page) {
   return page.evaluate(
     () =>
@@ -164,6 +205,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     }),
   ];
   let remote = null as { revision: number; snapshot: Backup } | null;
+  const uploads: { rpc: string; full: boolean; expected: unknown; replace: unknown }[] = [];
   for (const context of contexts) {
     await authenticate(context);
     await context.route(`${cloudUrl}/**`, async (route) => {
@@ -189,7 +231,28 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
           ),
         });
       if (request.url().includes('/rpc/save_learning_snapshot')) {
-        const { expected_revision, payload } = request.postDataJSON();
+        const { expected_revision, payload, expected_generation, replace_generation } =
+          request.postDataJSON();
+        uploads.push({
+          rpc: new URL(request.url()).pathname.split('/').pop()!,
+          full: payload.format === 'kotoba',
+          expected: expected_generation,
+          replace: replace_generation,
+        });
+        // Mirrors the format-13 server rule for generation changes (A37).
+        const changed =
+          remote && payload.format === 'kotoba' && markerOf(payload) !== markerOf(remote.snapshot);
+        if (
+          (changed &&
+            (!replace_generation || expected_generation !== markerOf(remote!.snapshot))) ||
+          (payload.format === 'kotoba-delta' &&
+            JSON.stringify(payload.tables.metadata ?? '').includes('study-time-generation'))
+        )
+          return route.fulfill({
+            status: 400,
+            headers,
+            body: JSON.stringify({ code: 'P0001', message: 'Generation' }),
+          });
         if (expected_revision !== (remote?.revision ?? 0))
           return route.fulfill({
             status: 409,
@@ -290,6 +353,39 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => notes(pc)).toBe('offline phone');
+    expect(new Set(uploads.map((upload) => upload.rpc))).toEqual(
+      new Set(['save_learning_snapshot_v13']),
+    );
+
+    // A37: a reset on one device is not undone by another device's older study time.
+    const row = (id: string): LedgerRow => ({
+      id,
+      day: '2026-12-08',
+      exercise: 'reading',
+      durationMs: 4000,
+    });
+    const oldPhone = '0c8f1d4e-6f2a-4b8e-9a51-3d2f6c7b8a90';
+    await writeLedger(phone, [row(oldPhone)]);
+    await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => remote?.snapshot.studyTime.map((r) => r.id)).toEqual([oldPhone]);
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => readLedger(pc)).toEqual([oldPhone]);
+    await contexts[1].setOffline(true);
+    const offlinePhone = '1d9e2f5a-7a3b-4c9f-8b62-4e3a7d8c9ba1';
+    await writeLedger(phone, [{ ...row(oldPhone), durationMs: 9000 }, row(offlinePhone)]);
+    const reset = 'b7a1c2d3-e4f5-4a6b-8c7d-9e0f1a2b3c4d';
+    await writeLedger(pc, [], reset);
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => markerOf(remote?.snapshot)).toBe(reset);
+    expect(remote?.snapshot.studyTime).toEqual([]);
+    expect(uploads.at(-1)).toMatchObject({ full: true, expected: null, replace: true });
+    await contexts[1].setOffline(false);
+    await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => readLedger(phone)).toEqual([]);
+    await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect(phone.getByText('Sync: synced').first()).toBeVisible();
+    expect(remote?.snapshot.studyTime).toEqual([]);
+    expect(markerOf(remote?.snapshot)).toBe(reset);
     // Neural transport is mocked with a silent WAV, not an audible quality test.
     let generations = 0;
     const requestedVoices: string[] = [];
