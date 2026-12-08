@@ -31,7 +31,7 @@ export function WordExamples({ wordId }: { wordId: string }) {
             {e.meaningId && e.targetVocabularyId === wordId && (
               <p className="muted">
                 {meanings.find((sense) => sense.id === e.meaningId)?.meaning ??
-                  'Assign this example to a current meaning'}
+                  'Linked meaning removed. Edit the sentence to relink it.'}
               </p>
             )}
             <div className="inline">

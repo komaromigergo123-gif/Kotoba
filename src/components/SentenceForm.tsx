@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
 import { exampleSchema, uid, defaultConfig, type Example } from '../domain/models';
-import { meaningsOf } from '../domain/meanings';
+import { meaningsOf, unresolvedSense } from '../domain/meanings';
 import { db } from '../db/database';
 import { registry, seeded } from '../practice/exercises';
 const lines = (s: string) =>
@@ -41,7 +41,9 @@ export function SentenceForm({
     if (!get('translation').trim() || (!advanced && !get('japanese').trim()))
       throw new Error('Japanese text and English translation are required.');
     const assigned =
-      target && meaningsOf(target).some((sense) => sense.id === meaningId) ? meaningId : undefined;
+      target && (unresolved || meaningsOf(target).some((sense) => sense.id === meaningId))
+        ? meaningId
+        : undefined;
     if (!advanced)
       return exampleSchema.parse({
         ...example,
@@ -82,6 +84,13 @@ export function SentenceForm({
     });
   }
   const target = words.find((w) => w.id === targetId);
+  // A legacy link to a removed meaning stays unresolved until the author chooses again (A33).
+  const unresolved =
+    !!example?.meaningId &&
+    meaningId === example.meaningId &&
+    targetId === example.targetVocabularyId &&
+    !!target &&
+    unresolvedSense(target, example);
   const preview =
     draft && target
       ? (['sentence-completion', 'sentence-choice'] as const)
@@ -163,9 +172,16 @@ export function SentenceForm({
       <Field label="English translation">
         <textarea name="translation" required defaultValue={example?.translation} />
       </Field>
-      {target?.meaningDetails?.length ? (
+      {unresolved && (
+        <p className="error">
+          The meaning linked to this sentence no longer exists. Contextual exercises skip it until
+          you choose a meaning or General example.
+        </p>
+      )}
+      {target?.meaningDetails?.length || unresolved ? (
         <Field label="Meaning shown by this sentence">
           <select value={meaningId} onChange={(event) => setMeaningId(event.target.value)}>
+            {unresolved && <option value={meaningId}>Removed meaning (choose again)</option>}
             <option value="">General example</option>
             {meaningsOf(target)
               .filter((sense) => sense.id)

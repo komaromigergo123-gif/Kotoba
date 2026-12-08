@@ -1,5 +1,5 @@
 import { english, type Attempt, type Example, type ExerciseId, type Word } from '../domain/models';
-import { contextualAnswers } from '../domain/meanings';
+import { contextualAnswers, unresolvedSense } from '../domain/meanings';
 
 export const contextualExercise = (id: ExerciseId) =>
   id === 'context-meaning' || id === 'sentence-completion' || id === 'sentence-choice';
@@ -32,6 +32,7 @@ export function nextContextExamples(
   const eligible = examples.filter(
     (example) =>
       example.targetVocabularyId === word.id &&
+      !unresolvedSense(word, example) &&
       (id === 'context-meaning'
         ? contextualAnswers(word, example).length > 0 &&
           !!(example.targetSurface || example.meaningId)

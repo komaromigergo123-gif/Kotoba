@@ -14,6 +14,7 @@ import {
   meaningAnswers,
   meaningsOf,
   translationReviewKey,
+  unresolvedSense,
 } from '../domain/meanings';
 import { shuffle, type Random } from './random';
 import { canBuild } from '../domain/characters';
@@ -409,6 +410,7 @@ const contextualExercises = (
     examples.filter(
       (e) =>
         e.targetVocabularyId === w.id &&
+        !unresolvedSense(w, e) &&
         (id === 'context-meaning'
           ? contextualAnswers(w, e).length && (e.targetSurface || e.meaningId)
           : e.targetSurface &&

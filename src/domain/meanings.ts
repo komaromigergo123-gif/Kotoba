@@ -13,6 +13,18 @@ export function meaningAnswers(word: Word) {
   ];
 }
 
+/**
+ * A sense-specific example whose meaning no longer exists on its target (A33). It keeps its
+ * authored fields and reference, is flagged for relinking and is skipped by contextual exercises.
+ */
+export function unresolvedSense(word: Word, example: Example) {
+  return (
+    !!example.meaningId &&
+    example.targetVocabularyId === word.id &&
+    !meaningsOf(word).some((sense) => sense.id === example.meaningId)
+  );
+}
+
 export function contextualAnswers(word: Word, example: Example) {
   if (!example.meaningId) return example.contextMeanings ?? [];
   const sense = meaningsOf(word).find((item) => item.id === example.meaningId);

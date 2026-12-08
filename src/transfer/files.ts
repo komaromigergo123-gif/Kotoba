@@ -1,3 +1,4 @@
+import { unresolvedSense } from '../domain/meanings';
 import { uniqueTags } from '../domain/tags';
 import { cleanCheckpoint, cleanCorrection, cleanSession } from '../domain/legacyVocabulary';
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
@@ -279,7 +280,26 @@ export async function readImport(file: File): Promise<Preview> {
   for (const e of examples)
     if (e.vocabularyIds.some((id) => !validIds.has(id)))
       preview.errors.push(`Sentence ${e.id} references unknown vocabulary.`);
+  for (const e of examples) {
+    if (!e.meaningId || !e.targetVocabularyId) continue;
+    const row = preview.rows.find(
+      (r) => r.word?.id === e.targetVocabularyId && r.action !== 'skip',
+    );
+    const target = row?.word ?? (await db.words.get(e.targetVocabularyId));
+    if (target && (await newDanglingSense(target, e)))
+      preview.errors.push(danglingSenseError(e.id));
+  }
   return preview;
+}
+const danglingSenseError = (id: string) =>
+  `Sentence ${id} links to a meaning its target does not have. Use a current meaning_id or leave it empty.`;
+/** Imports never create a link to a missing sense; an existing unresolved link may be kept as is (A33). */
+async function newDanglingSense(target: Word, example: Example) {
+  if (!unresolvedSense(target, example)) return false;
+  const live = await db.examples.get(example.id);
+  return !(
+    live?.meaningId === example.meaningId && live?.targetVocabularyId === example.targetVocabularyId
+  );
 }
 export async function commitImport(preview: Preview) {
   if (preview.errors.length || preview.rows.some((r) => r.kind === 'invalid'))
@@ -368,6 +388,11 @@ export async function commitImport(preview: Preview) {
       sentenceIds.add(example.id);
       if (example.vocabularyIds.some((id) => !existingIds.has(id)))
         throw new Error('A sentence references a skipped vocabulary entry.');
+      const target = example.targetVocabularyId
+        ? await db.words.get(example.targetVocabularyId)
+        : undefined;
+      if (target && (await newDanglingSense(target, example)))
+        throw new Error(danglingSenseError(example.id));
       await db.examples.put(example);
     }
   });
@@ -551,6 +576,27 @@ export function validateBackup(input: unknown) {
       if (checkpoint.guard === previous) checkpoint.guard = current;
   }
   b.sessions = reconcileHistoricalReviews(b.sessions, b.packLearning);
+  checkBackup(b);
+  return b;
+}
+
+/** Field-order-insensitive equality of JSON records; absent and undefined fields are equal. */
+function sameRecord(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const left = a as Record<string, unknown>,
+    right = b as Record<string, unknown>;
+  const keys = (r: Record<string, unknown>) => Object.keys(r).filter((k) => r[k] !== undefined);
+  const ka = keys(left);
+  return ka.length === keys(right).length && ka.every((k) => sameRecord(left[k], right[k]));
+}
+
+/**
+ * Semantic checks on an already parsed backup (A33). Lookups are indexed once per pass;
+ * prospective Undo states reuse these checks without parsing the whole backup again.
+ */
+function checkBackup(b: Backup) {
   for (const key of [
     'words',
     'packs',
@@ -580,6 +626,9 @@ export function validateBackup(input: unknown) {
     new Set(b.corrections.map((c) => c.id)).size !== b.corrections.length
   )
     throw new Error('Duplicate correction records.');
+  const attemptsById = new Map(b.attempts.map((a) => [a.id, a]));
+  const sessions = new Map(b.sessions.map((s) => [s.id, s]));
+  const learningByPack = new Map(b.packLearning.map((p) => [p.packId, p]));
   for (const c of b.undoCheckpoints) {
     if (
       (!c.session && !(c.learning && c.word)) ||
@@ -593,10 +642,9 @@ export function validateBackup(input: unknown) {
     )
       throw new Error('Invalid undo checkpoint.');
     if (
-      (c.attemptId &&
-        !b.attempts.some((a) => a.id === c.attemptId && a.sessionId === c.session?.id)) ||
-      (c.session && !b.sessions.some((s) => s.id === c.session?.id)) ||
-      (c.learning && !b.packLearning.some((p) => p.packId === c.learning?.packId))
+      (c.attemptId && attemptsById.get(c.attemptId)?.sessionId !== c.session?.id) ||
+      (c.session && !sessions.has(c.session.id)) ||
+      (c.learning && !learningByPack.has(c.learning.packId))
     )
       throw new Error('Invalid undo reference.');
     if (
@@ -613,27 +661,33 @@ export function validateBackup(input: unknown) {
           s.guided.packId !== c.learning?.packId ||
           previousIds.has(s.id) ||
           s.id === c.session?.id ||
-          !b.sessions.some((existing) => existing.id === s.id),
+          !sessions.has(s.id),
       )
     )
       throw new Error('Invalid undo transition.');
     // Validate the prospective restored state too; untrusted checkpoints cannot revive invalid references.
-    validateBackup({
+    const created = new Set(c.createdSessions.map((s) => s.id));
+    const packLearning = b.packLearning.map((p) =>
+      p.packId === c.learning?.packId ? c.learning : p,
+    );
+    checkBackup({
       ...b,
       undoCheckpoints: [],
       words: b.words.map((w) => (w.id === c.word?.id ? c.word : w)),
-      sessions: b.sessions
-        .filter((s) => !c.createdSessions.some((created) => created.id === s.id))
-        .map((s) => (s.id === c.session?.id ? c.session : s)),
+      sessions: reconcileHistoricalReviews(
+        b.sessions
+          .filter((s) => !created.has(s.id))
+          .map((s) => (s.id === c.session?.id ? c.session : s)),
+        packLearning,
+      ),
       attempts: b.attempts.filter((a) => a.id !== c.attemptId),
-      packLearning: b.packLearning.map((p) => (p.packId === c.learning?.packId ? c.learning : p)),
+      packLearning,
     });
   }
-  if (b.corrections.some((c) => c.id !== c.attempt.id || b.attempts.some((a) => a.id === c.id)))
+  if (b.corrections.some((c) => c.id !== c.attempt.id || attemptsById.has(c.id)))
     throw new Error('Invalid correction audit.');
   const words = new Set(b.words.map((w) => w.id));
   const packs = new Set(b.packs.map((p) => p.id));
-  const sessions = new Map(b.sessions.map((s) => [s.id, s]));
   if (b.sessions.filter((s) => s.status === 'active' && !s.guided).length > 1)
     throw new Error('Backup contains multiple active sessions.');
   const activeGuided = b.sessions.filter((s) => s.status === 'active' && s.guided);
@@ -722,21 +776,36 @@ export function validateBackup(input: unknown) {
     if (s.resolved.some((id) => !s.questions[s.index].targets.some((w) => w.id === id)))
       throw new Error('Invalid resolved target.');
   }
+  const questions = new Map(
+    b.sessions.map((s) => [s.id, new Map(s.questions.map((q) => [q.id, q]))]),
+  );
   for (const a of b.attempts) {
     const s = sessions.get(a.sessionId);
     if (
       (!words.has(a.vocabularyId) &&
         !(b.version >= 3 && s?.deletedVocabularyIds?.includes(a.vocabularyId))) ||
-      !s?.questions.some(
-        (q) => q.id === a.questionId && q.targets.some((w) => w.id === a.vocabularyId),
-      )
+      !questions
+        .get(a.sessionId)
+        ?.get(a.questionId)
+        ?.targets.some((w) => w.id === a.vocabularyId)
     )
       throw new Error('Invalid attempt reference.');
   }
-  for (const s of b.sessions)
-    if (s.feedback && !b.attempts.some((a) => a.id === s.feedback?.id))
-      throw new Error('Missing feedback attempt.');
-  return b;
+  for (const s of b.sessions) {
+    if (!s.feedback) continue;
+    const saved = attemptsById.get(s.feedback.id);
+    if (!saved) throw new Error('Missing feedback attempt.');
+    // Active feedback is rendered and advanced from; it must be this question's saved attempt.
+    if (s.status !== 'active') continue;
+    const question = s.questions[s.index];
+    if (
+      saved.sessionId !== s.id ||
+      saved.questionId !== question.id ||
+      !question.targets.some((w) => w.id === saved.vocabularyId) ||
+      !sameRecord(saved, s.feedback)
+    )
+      throw new Error('Session feedback does not match its saved attempt.');
+  }
 }
 export async function restoreBackup(input: unknown) {
   const b = validateBackup(input);
