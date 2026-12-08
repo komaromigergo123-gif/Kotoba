@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.1 — Exercise UX consistency (not yet published)
+## v0.14.1 — Exercise UX consistency (published 2026-12-08, `1d8c131`)
 
 No migration, schema or synchronization change; saved sessions, backups and progress remain compatible.
 
@@ -27,6 +27,7 @@ Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
 
 | Commit | Published change |
 | --- | --- |
+| `1d8c131` | v0.14.1 — Exercise UX consistency |
 | `fae6392` | v0.14.0 — Stabilize learning, data integrity and synchronization |
 | `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |
 | `14567db` | v0.13.4 — Simplify exercise interface and improve Android kana input |
