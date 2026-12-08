@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
 
-test('readings default to introductions only, reveal per question and save reading assistance', async ({
+test('readings default to introductions only, reveal per question and keep meaning credit (A26)', async ({
   page,
 }) => {
   await page.goto('/');
@@ -70,12 +70,14 @@ test('readings default to introductions only, reveal per question and save readi
   await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
   await page.getByLabel('Your answer').press('Enter');
   await expect(page.locator('.feedback')).toBeVisible();
+  // The reading adds only the pronunciation of the visible prompt, not the tested meaning.
+  await expect(page.locator('.feedback')).not.toContainText('reading assistance');
   await bodyFocus(page);
   await page.keyboard.press('Space');
   await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Show reading/ })).toBeVisible();
-  expect((await rows<Attempt>(page, 'attempts'))[0].readingAssisted).toBe(true);
+  expect((await rows<Attempt>(page, 'attempts'))[0].readingAssisted).toBe(false);
 });
 
 test('Japanese input handles live typing, pending n, cursor edits, selection, paste, native IME and remembered toggle', async ({

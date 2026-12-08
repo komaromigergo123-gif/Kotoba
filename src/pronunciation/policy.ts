@@ -1,5 +1,5 @@
 import type { Question, Session, Word } from '../domain/models';
-import { protectedAnswers } from '../practice/readings';
+import { protectedAnswers, testsMeaningOnly } from '../practice/readings';
 
 export type AudioKind = 'word' | 'sentence' | 'option';
 export const vocabularySpeech = (word: Pick<Word, 'reading' | 'japanese'>) =>
@@ -24,13 +24,6 @@ export function audioEligibility(s: Session, q: Question, targetId: string, kind
     (q.exercise === 'mental' && q.recallDirection === 'meaning')
   );
 }
-/**
- * Whether the exercise asks only for a meaning. Pre-answer audio speaks Japanese, so for these
- * exercises it reveals the reading of the visible Japanese prompt but not the tested answer.
- */
-const testsMeaningOnly = (q: Question) =>
-  ['matching', 'ja-en-choice', 'ja-en-type', 'context-meaning'].includes(q.exercise) ||
-  (q.exercise === 'mental' && q.recallDirection === 'meaning');
 
 /**
  * Classify pre-answer playback by the tested skill (F02). Playback is assistance only when the

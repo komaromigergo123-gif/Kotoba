@@ -65,7 +65,13 @@ import {
   seeded,
   shuffle,
 } from './exercises';
-import { automaticReading, canShowReading, readingKey, protectedAnswers } from './readings';
+import {
+  automaticReading,
+  canShowReading,
+  readingIsAssistance,
+  readingKey,
+  protectedAnswers,
+} from './readings';
 import { audioEligibility, audioIsAssistance } from '../pronunciation/policy';
 import {
   checkpointAnswer,
@@ -847,8 +853,9 @@ export async function submitAnswer(
       return;
     if (options.known && q.exercise !== 'introduction') return;
     const self = q.exercise === 'mental' || q.exercise === 'introduction';
+    // Classified by the tested skill like audio (A26); interrupted sessions use the current rule.
     const readingAssisted =
-      q.exercise !== 'introduction' &&
+      readingIsAssistance(q) &&
       canShowReading(q, s.config) &&
       (automaticReading(q, s.config) ||
         !!s.readingRevealedKeys?.includes(readingKey(q.id, targetId)));

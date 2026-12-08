@@ -209,7 +209,7 @@ describe('directional recall and evidence integrity', () => {
     expect(channels.readingAssisted.total).toBe(1);
     expect(channels.otherAssisted.total).toBe(1);
   });
-  it('preserves successful reading-assisted meaning as assistance, with written-recognition difficulty', async () => {
+  it('a reading reveal during meaning-direction Mental recall keeps independent meaning credit (A26)', async () => {
     const s = await startSession({ ...manual, exercises: ['mental'], wordIds: [words[0].id] });
     const q = { ...s.questions[0], recallDirection: 'meaning' as const };
     await db.sessions.update(s.id, { questions: [q] });
@@ -217,12 +217,15 @@ describe('directional recall and evidence integrity', () => {
     await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
     const a = (await submitAnswer(s.id, words[0].id, '', { ...options, assessment: 'knew' }))!;
     expect(a.result).toBe('self-assessed');
-    expect(a.readingAssisted).toBe(true);
-    const m = wordMetrics([a, { ...a, id: 'second', sessionId: 'second' }]);
+    expect(a.readingAssisted).toBe(false);
+    const twice = [a, { ...a, id: 'second', sessionId: 'second' }];
+    const m = wordMetrics(twice);
     expect(m.self.known).toBe(2);
-    expect(m.weakSkills.recognition).toBe(true);
-    expect(m.weakSkills.meaning).toBe(false);
-    expect(m.profiles.meaning.label).toBe('Not assessed');
+    expect(m.weakSkills.recognition).toBe(false);
+    // Historical attempts keep the assistance they recorded.
+    const historical = wordMetrics(twice.map((x) => ({ ...x, readingAssisted: true })));
+    expect(historical.weakSkills.recognition).toBe(true);
+    expect(historical.profiles.meaning.label).toBe('Not assessed');
   });
   it('can show strong comprehension with untested Japanese production', () => {
     const history = Array.from({ length: 6 }, (_, i) =>

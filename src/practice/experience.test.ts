@@ -1,12 +1,25 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { db, KotobaDB } from '../db/database';
-import { defaultConfig, defaultSettings, independent, type Config } from '../domain/models';
+import {
+  defaultConfig,
+  defaultSettings,
+  exerciseIds,
+  independent,
+  recallDirections,
+  type Config,
+} from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { attempt } from '../test-fixtures';
 import { summarize, rate, wordMetrics, outcomeLabel } from '../analytics/metrics';
 import { convertKana, finalizeKana } from '../components/JapaneseInput';
-import { automaticReading, canShowReading, readingKey } from './readings';
+import {
+  automaticReading,
+  canShowReading,
+  readingIsAssistance,
+  readingKey,
+  testsMeaningOnly,
+} from './readings';
 import {
   startSession,
   submitAnswer,
@@ -140,7 +153,7 @@ describe('readings, conversion, preferences and context', () => {
       automaticReading({ ...q, exercise: 'matching' }, { ...manual, readingDisplay: 'always' }),
     ).toBe(false);
   });
-  it('persists current-question reading assistance and resets for the next question', async () => {
+  it('persists a current-question reading reveal, which a meaning prompt does not count as assistance (A26)', async () => {
     const s = await startSession({ ...manual, count: 2 });
     const q = s.questions[0];
     await revealReading(s.id, q.id, q.targets[0].id);
@@ -149,9 +162,11 @@ describe('readings, conversion, preferences and context', () => {
     expect((await db.sessions.get(s.id))?.readingRevealedKeys).toContain(
       readingKey(q.id, q.targets[0].id),
     );
+    // Classified at submission by the current rule, also for a session interrupted earlier.
     const a = await submitAnswer(s.id, q.targets[0].id, q.expected[0], options);
-    expect(a?.readingAssisted).toBe(true);
-    expect(independent(a!)).toBe(false);
+    expect(q.exercise).toBe('ja-en-type');
+    expect(a?.readingAssisted).toBe(false);
+    expect(independent(a!)).toBe(true);
     await advance(s.id);
     const next = s.questions[1];
     expect((await db.sessions.get(s.id))?.readingRevealedKeys).not.toContain(
@@ -159,6 +174,35 @@ describe('readings, conversion, preferences and context', () => {
     );
     const b = await submitAnswer(s.id, next.targets[0].id, next.expected[0], options);
     expect(b?.readingAssisted).toBe(false);
+  });
+  it('classifies shown readings by the tested skill, sharing the audio predicate (A26, F02)', async () => {
+    // Matching targets and automatic display (`always`) follow the same rule.
+    const matching = await startSession({
+      ...manual,
+      exercises: ['matching'],
+      count: 4,
+      readingDisplay: 'always',
+    });
+    const board = matching.questions[0];
+    for (const exercise of exerciseIds)
+      for (const recallDirection of [undefined, ...recallDirections]) {
+        const variant = { ...board, exercise, recallDirection };
+        // Readings can be shown only where they reveal pronunciation alone, so no current
+        // exercise counts a shown reading as assistance; protected sessions show none.
+        if (canShowReading(variant, manual)) expect(readingIsAssistance(variant)).toBe(false);
+        expect(readingIsAssistance(variant)).toBe(
+          exercise !== 'introduction' && !testsMeaningOnly(variant),
+        );
+      }
+    const target = board.targets[0];
+    await revealReading(matching.id, board.id, target.id);
+    expect((await db.sessions.get(matching.id))?.readingRevealedKeys).toContain(
+      readingKey(board.id, target.id),
+    );
+    const pair = board.choices.find((c) => c.id === target.id)!;
+    const a = await submitAnswer(matching.id, target.id, pair.id, options);
+    expect(a?.result).toBe('correct');
+    expect(a?.readingAssisted).toBe(false);
   });
   it('rejects persisted reading reveals in protected reading assessments', async () => {
     const s = await startSession({

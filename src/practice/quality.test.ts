@@ -44,9 +44,10 @@ beforeEach(async () => {
 
 describe('single-step transactional correction', () => {
   it.each(['reading', 'audio'] as const)(
-    'disables the previous undo after next-question %s assistance without erasing evidence',
+    'disables the previous undo after a next-question %s interaction without erasing evidence',
     async (kind) => {
-      // F02: option audio for English → Japanese choice is assistance; reading reveal is too.
+      // F02: option audio for English → Japanese choice is assistance. A reading reveal on a
+      // meaning prompt is not (A26) but, as before, it changes the session and closes Undo.
       const exercise = kind === 'reading' ? 'ja-en-type' : 'en-ja-choice';
       const s = await startSession({ ...config, exercises: [exercise] });
       const first = s.questions[0];
@@ -61,7 +62,7 @@ describe('single-step transactional correction', () => {
       expect(await db.attempts.count()).toBe(1);
       const answer = await submitAnswer(s.id, next.targets[0].id, answerOf(next), options);
       expect(answer?.result).toBe('correct');
-      expect(eligibleIndependent(answer!)).toBe(false);
+      expect(eligibleIndependent(answer!)).toBe(kind === 'reading');
     },
   );
   it('keeps the previous undo after pronouncing a meaning recall prompt (F02)', async () => {

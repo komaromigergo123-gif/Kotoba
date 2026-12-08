@@ -29,4 +29,15 @@ export function automaticReading(q: Question, config: Config) {
       : policy === 'always' && q.exercise !== 'matching')
   );
 }
+/**
+ * Whether the exercise asks only for a meaning (F02, A26). Hearing or reading the pronunciation
+ * of its visible Japanese prompt reveals nothing it tests, so neither audio nor a shown reading
+ * is assistance there.
+ */
+export const testsMeaningOnly = (q: Question) =>
+  ['matching', 'ja-en-choice', 'ja-en-type', 'context-meaning'].includes(q.exercise) ||
+  (q.exercise === 'mental' && q.recallDirection === 'meaning');
+/** A shown reading (automatic or revealed) is assistance only where it can reveal what is tested. */
+export const readingIsAssistance = (q: Question) =>
+  q.exercise !== 'introduction' && !testsMeaningOnly(q);
 export const readingKey = (questionId: string, wordId: string) => `${questionId}:${wordId}`;
