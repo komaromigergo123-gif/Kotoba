@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.2 — Practice improvements and session history (not yet published)
+## v0.14.2 — Practice improvements and session history (published 2026-12-08, `1d18544`)
 
 Requires the Supabase migration `20261208200000_isolated_practice_v0142.sql` **before** any v0.14.2 device synchronizes, and every installed device must be updated in place. After the first v0.14.2 sync the account uses format 14 (D11). From then on, v0.14.0 and v0.14.1 devices can no longer upload or download it; their local data is kept until they are updated. Backups are written as format 14; formats 1–14 remain restorable. Follow the [format-14 rollout](SETUP.md#format-14-rollout-and-recovery-v0142).
 
@@ -37,6 +37,7 @@ Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
 
 | Commit | Published change |
 | --- | --- |
+| `1d18544` | v0.14.2 — Practice improvements and session history (format 14) |
 | `1d8c131` | v0.14.1 — Exercise UX consistency |
 | `fae6392` | v0.14.0 — Stabilize learning, data integrity and synchronization |
 | `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |

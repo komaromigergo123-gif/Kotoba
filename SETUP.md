@@ -65,7 +65,7 @@ Official references: [Supabase RLS](https://supabase.com/docs/guides/database/po
 
 ## Migration order for existing installations
 
-Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. v0.14.0 adds `20261208120000_study_time_generations_v0140.sql` (format 13); it was applied to the production project on 2026-12-08 before the release was promoted. v0.14.2 adds `20261208200000_isolated_practice_v0142.sql` (format 14); follow the [format-14 rollout](#format-14-rollout-and-recovery-v0142).
+Apply only unapplied files, in filename order, in the existing project. Keep the migration history consistent with the chosen SQL Editor or linked CLI workflow. Check each newer writer barrier before promoting a client that writes the new format. v0.14.0 adds `20261208120000_study_time_generations_v0140.sql` (format 13); it was applied to the production project on 2026-12-08 before the release was promoted. v0.14.2 adds `20261208200000_isolated_practice_v0142.sql` (format 14); it was applied to the production project on 2026-12-08 (history `20261208193048`) before v0.14.2 was promoted. Follow the [format-14 rollout](#format-14-rollout-and-recovery-v0142).
 
 | SQL file under `supabase/migrations/` | Contract introduced |
 | --- | --- |
