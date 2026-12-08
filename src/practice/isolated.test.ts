@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { guidedFixture } from '../guided/fixture';
-import { packProgression } from '../guided/progression';
+import { introducedInPacks, packProgression } from '../guided/progression';
 import { rateIntroduction, revealIntroduction, startLearning } from '../guided/service';
 import { continuePack } from '../guided/continuePack';
 import { metricsByWord, summarize, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
@@ -10,11 +10,20 @@ import { skillProgress } from '../progression/skills';
 import { encountered } from '../guided/policy';
 import { attempt } from '../test-fixtures';
 import { advance, startSession, submitAnswer } from './engine';
-import { quickPractice } from './quickPractice';
+import { difficultPracticeConfig, quickPractice } from './quickPractice';
 import { weakSkillExercises } from './policy';
+import { refreshFutureQuestions } from './editing';
 import { registry } from './exercises';
-import { createBackup, validateBackup } from '../backup/snapshot';
-import { attemptSchema, type Attempt, type Session, type Word } from '../domain/models';
+import { createBackup, restoreBackup, validateBackup, type Backup } from '../backup/snapshot';
+import {
+  attemptSchema,
+  isolatedSessionId,
+  ownSessionView,
+  progressionEvidence,
+  type Attempt,
+  type Session,
+  type Word,
+} from '../domain/models';
 
 const packId = 'guided-pack';
 const options = { hint: false, durationMs: 100 };
@@ -99,7 +108,7 @@ async function evidence(words: Word[]) {
     db.examples.toArray(),
     db.packLearning.get(packId),
   ]);
-  const ordinary = attempts.filter((a) => !a.isolated);
+  const ordinary = attempts.filter(progressionEvidence);
   const stage = packProgression(packId, words, learning, sessions, attempts, examples);
   return {
     attempts,
@@ -169,9 +178,9 @@ describe('isolated difficult-word practice (D10)', () => {
     const after = await evidence(members);
     const isolated = after.attempts.filter((a) => sessionIds.includes(a.sessionId));
     expect(isolated.length).toBeGreaterThan(5);
-    expect(isolated.every((a) => a.isolated === true)).toBe(true);
+    expect(isolated.every((a) => isolatedSessionId(a.sessionId))).toBe(true);
     // The session itself still has an accuracy for its results.
-    const own = summarize(isolated.map(({ isolated: _, ...a }) => a));
+    const own = summarize(isolated.map(ownSessionView));
     expect(own.accuracy).toBe(1);
 
     expect(after.preparation.percent).toBe(before.preparation.percent);
@@ -209,9 +218,9 @@ describe('isolated difficult-word practice (D10)', () => {
     await answerAll(ordinaryId);
     const later = await evidence(members);
     expect(later.preparation.percent).toBeGreaterThan(before.preparation.percent);
-    expect(later.attempts.filter((a) => a.sessionId === ordinaryId).every((a) => !a.isolated)).toBe(
-      true,
-    );
+    expect(
+      later.attempts.filter((a) => a.sessionId === ordinaryId).every(progressionEvidence),
+    ).toBe(true);
   });
 
   it('demonstrates automatic recovery only through ordinary practice', () => {
@@ -219,7 +228,7 @@ describe('isolated difficult-word practice (D10)', () => {
       attempt(i, { result: 'incorrect', automaticResult: 'incorrect', phase: 'initial' }),
     );
     const isolatedSuccesses = [2, 3, 4, 5].map((i) =>
-      attempt(i, { phase: 'initial', isolated: true, sessionId: `isolated-${i}` }),
+      attempt(i, { phase: 'initial', sessionId: `isolated-${i}` }),
     );
     expect(wordMetrics([...failures, ...isolatedSuccesses]).weak).toBe(true);
     // Isolated attempts never displace earlier valid evidence from the recent window.
@@ -256,25 +265,152 @@ describe('isolated difficult-word practice (D10)', () => {
     expect(registry.reading.skill).toBe('reading');
   });
 
-  it('keeps the marker through backups, and earlier sessions and attempts remain ordinary', async () => {
+  it('keeps the classification through backups; earlier sessions and attempts remain ordinary', async () => {
     const f = await seed(15);
     const group = await introduceFirstGroup();
     await db.words.update(f.words[0].id, { manuallyDifficult: true });
     const session = await startSession(packDifficultConfig(f.settings.config, packId, group.id));
+    expect(isolatedSessionId(session.id)).toBe(true);
     await answerAll(session.id);
-    const backup = await createBackup();
-    const restored = validateBackup(JSON.parse(JSON.stringify(backup)));
-    expect(restored.attempts.filter((a) => a.isolated).length).toBeGreaterThan(0);
-    expect(restored.sessions.find((s) => s.id === session.id)?.config.isolated).toBe(true);
-    // An attempt saved before v0.14.2 has no marker and keeps counting as evidence.
+    const restored = validateBackup(JSON.parse(JSON.stringify(await createBackup())));
+    const own = restored.attempts.filter((a) => a.sessionId === session.id);
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.some(progressionEvidence)).toBe(false);
+    // An attempt saved before v0.14.2 has an ordinary session ID and keeps counting as evidence.
     const legacy = attemptSchema.parse(
       attempt(1, { phase: 'initial', progressionPolicy: 'skills-v1' }),
     );
-    expect(legacy.isolated).toBeUndefined();
+    expect(progressionEvidence(legacy)).toBe(true);
     expect(skillProgress([legacy]).has('ja-en-type')).toBe(true);
+  });
+
+  it('survives a v0.14.1 device restoring or synchronizing the library (mixed versions)', async () => {
+    const f = await seed(15);
+    const group = await introduceFirstGroup();
+    const difficult = f.words.slice(0, 3);
+    // Manual marks: synthetic failure histories have no sessions and would not pass validation.
+    for (const word of difficult) await db.words.update(word.id, { manuallyDifficult: true });
+    const members = (await db.words.bulkGet(f.words.map((w) => w.id))).filter(
+      (word): word is Word => !!word,
+    );
+    const before = await evidence(members);
+    const finished = await startSession(packDifficultConfig(f.settings.config, packId, group.id));
+    await answerAll(finished.id);
+    // A session still in progress when the old device takes over.
+    const open = await startSession(packDifficultConfig(f.settings.config, packId, group.id));
+
+    // A v0.14.1 device parses the library with schemas that drop every field it does not know.
+    // It keeps IDs verbatim, and its full upload or restored backup is what this device receives.
+    await restoreBackup(asOlderClient(await createBackup()));
+    const reopened = (await db.sessions.get(open.id))!;
+    expect(reopened.config.isolated).toBeUndefined();
+    expect(isolatedSessionId(reopened.id)).toBe(true);
+    await answerAll(open.id);
+
+    const after = await evidence(members);
+    const practiced = after.attempts.filter((a) => [finished.id, open.id].includes(a.sessionId));
+    expect(practiced.length).toBeGreaterThan(5);
+    expect(practiced.some(progressionEvidence)).toBe(false);
+    expect(after.preparation.percent).toBe(before.preparation.percent);
+    expect(after.stage.nextGroupUnlock?.percent).toBe(before.stage.nextGroupUnlock?.percent);
+    expect(after.learning).toEqual(before.learning);
+    expect(after.accuracy).toBe(before.accuracy);
+    const none = wordMetrics([]);
+    for (const word of members) {
+      const [a, b] = [after.metrics.get(word.id) ?? none, before.metrics.get(word.id) ?? none];
+      expect(a.status).toBe(b.status);
+      expect(a.weakSkills).toEqual(b.weakSkills);
+      expect(a.objectives.balanced.label).toBe(b.objectives.balanced.label);
+    }
+  });
+});
+
+describe('difficult-word launch paths respect pack introductions (D10)', () => {
+  async function scenario() {
+    const f = await seed(15);
+    const group = await introduceFirstGroup();
+    const introduced = new Set(Object.keys(group.introduced));
+    const future = f.words.find((word) => !introduced.has(word.id))!;
+    await makeDifficult(f.words[0]);
+    await makeDifficult(future);
+    // A second pack without a learning journey imposes no introduction order.
+    const other = { ...f.packs[1], id: 'other-pack', name: 'Other pack' };
+    const loose = { ...f.words[14], id: 'loose-word', packIds: [other.id] };
+    await db.packs.put(other);
+    await db.words.put(loose);
+    await makeDifficult(loose);
+    return { f, future, other, loose };
+  }
+  const targets = (s: Session) => new Set(s.questions.flatMap((q) => scoredIds(q)));
+  const shown = (s: Session) =>
+    new Set(s.questions.flatMap((q) => [...q.targets, ...q.choices].map((item) => item.id)));
+
+  it('Practice setup with selected packs never shows words a selected pack has not introduced', async () => {
+    const { f, future, other, loose } = await scenario();
+    const session = await startSession(
+      difficultPracticeConfig(f.settings.config, [packId, other.id]),
+    );
+    expect(isolatedSessionId(session.id)).toBe(true);
+    expect(session.config.introducedOnly).toBe(true);
+    expect(targets(session)).toEqual(new Set([f.words[0].id, loose.id]));
+    expect(shown(session).has(future.id)).toBe(false);
+  });
+
+  it('the engine enforces the limit for any isolated launch over packs', async () => {
+    const { f, future } = await scenario();
+    // A launcher that forgets the restriction still cannot reach future vocabulary.
+    const session = await startSession({
+      ...quickPractice(f.settings.config),
+      packIds: [packId],
+      selection: 'weak',
+      unlimited: false,
+      isolated: true,
+    });
+    expect(targets(session)).toEqual(new Set([f.words[0].id]));
+    expect(shown(session).has(future.id)).toBe(false);
+  });
+
+  it('library-wide difficult practice stays unrestricted', async () => {
+    const { f, future, loose } = await scenario();
+    const session = await startSession(difficultPracticeConfig(f.settings.config, []));
+    expect(session.config.introducedOnly).toBeUndefined();
+    expect(targets(session)).toEqual(new Set([f.words[0].id, future.id, loose.id]));
+  });
+
+  it('an edit during multi-pack practice keeps the questions of every selected pack', async () => {
+    const { f, other, loose } = await scenario();
+    const session = await startSession({
+      ...difficultPracticeConfig(f.settings.config, [packId, other.id]),
+      count: 6,
+    });
+    const before = session.questions.slice(1).flatMap((q) => scoredIds(q));
+    expect(before).toContain(loose.id);
+    await refreshFutureQuestions();
+    const after = (await db.sessions.get(session.id))!.questions.slice(1).flatMap(scoredIds);
+    expect(after).toEqual(before);
+  });
+
+  it('availability uses the same rule', async () => {
+    const { f, future, other, loose } = await scenario();
+    const learning = await db.packLearning.get(packId);
+    const allowed = introducedInPacks(
+      await db.words.toArray(),
+      [learning, undefined],
+      [packId, other.id],
+    );
+    expect(allowed.has(f.words[0].id)).toBe(true);
+    expect(allowed.has(loose.id)).toBe(true);
+    expect(allowed.has(future.id)).toBe(false);
   });
 });
 
 function scoredIds(q: Session['questions'][number]) {
   return q.targets.filter((t) => !q.matchingSupportIds?.includes(t.id)).map((t) => t.id);
+}
+
+/** The library as a v0.14.1 client writes it: v0.14.2's only new field, `config.isolated`, is gone. */
+function asOlderClient(backup: Backup) {
+  const copy = JSON.parse(JSON.stringify(backup)) as Backup;
+  for (const session of copy.sessions) delete session.config.isolated;
+  return copy;
 }

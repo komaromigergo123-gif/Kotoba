@@ -1,4 +1,5 @@
-import { availablePackExamples, recordPackUnlocks } from '../guided/progression';
+import { availablePackExamples, introducedInPacks, recordPackUnlocks } from '../guided/progression';
+import { isPackPractice } from '../progression/skills';
 import { introducedIds } from '../guided/policy';
 import { db } from '../db/database';
 import { japanese, now, plannedCount, type Question, type Word } from '../domain/models';
@@ -25,10 +26,20 @@ export async function refreshFutureQuestions() {
     );
     for (const s of sessions) {
       if (protectedAnswers(s.config) || s.officialExam || s.config.mode === 'exam') continue;
+      // Difficult-word practice over selected packs keeps their shared scope (D10).
+      const selected = !s.guided && s.config.introducedOnly && !isPackPractice(s.config);
       const packId =
-        s.guided?.packId ?? (s.config.introducedOnly ? s.config.packIds[0] : undefined);
-      const members = packId ? words.filter((word) => word.packIds.includes(packId)) : words;
-      const introduced = packId ? introducedIds(await db.packLearning.get(packId)) : undefined;
+        s.guided?.packId ??
+        (s.config.introducedOnly && !selected ? s.config.packIds[0] : undefined);
+      const scope = selected ? s.config.packIds : packId ? [packId] : [];
+      const members = scope.length
+        ? words.filter((word) => word.packIds.some((id) => scope.includes(id)))
+        : words;
+      const introduced = selected
+        ? introducedInPacks(words, await db.packLearning.bulkGet(scope), scope)
+        : packId
+          ? introducedIds(await db.packLearning.get(packId))
+          : undefined;
       const pool = s.guided
         ? words.filter((w) =>
             s.questions.some(
@@ -38,8 +49,8 @@ export async function refreshFutureQuestions() {
         : introduced
           ? members.filter((word) => introduced.has(word.id))
           : words;
-      const available = packId ? availablePackExamples(examples, members, pool) : examples;
-      const tileWords = packId ? pool : eligibleTileWords(pool, practiced);
+      const available = scope.length ? availablePackExamples(examples, members, pool) : examples;
+      const tileWords = scope.length ? pool : eligibleTileWords(pool, practiced);
       const questions = s.questions.flatMap((q, i) => {
         if (
           i < s.index ||

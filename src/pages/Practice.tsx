@@ -1,8 +1,13 @@
 import { continuePack } from '../guided/continuePack';
-import { difficultScope, packProgression, preparationPercent } from '../guided/progression';
+import {
+  difficultScope,
+  introducedInPacks,
+  packProgression,
+  preparationPercent,
+} from '../guided/progression';
 import { ActivityCard } from '../components/LearningSummary';
 import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
-import { quickPractice } from '../practice/quickPractice';
+import { difficultPracticeConfig, quickPractice } from '../practice/quickPractice';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
@@ -15,7 +20,13 @@ import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-route
 import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
-import { type Config, type Session, type Attempt } from '../domain/models';
+import {
+  isolatedSessionId,
+  ownSessionView,
+  type Config,
+  type Session,
+  type Attempt,
+} from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
@@ -64,6 +75,12 @@ export function PracticePage() {
     () => (sessionPackId ? db.packLearning.get(sessionPackId) : undefined),
     [sessionPackId],
   );
+  // Difficult-word practice after a session over selected packs keeps to their introductions (D10).
+  const selectedPacks = session && !sessionPackId ? session.config.packIds : [];
+  const selectedLearning = useLiveQuery(
+    () => db.packLearning.bulkGet(selectedPacks),
+    [selectedPacks.join()],
+  );
   const activeId = session?.status === 'active' && !session.guided ? session.id : undefined;
   useEffect(() => {
     if (!activeId) return;
@@ -97,7 +114,7 @@ export function PracticePage() {
       return <ExamResults key={session.id} session={session} blocked={!!interrupted} pack={pack} />;
 
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
-    const isolated = !!session.config.isolated;
+    const isolated = isolatedSessionId(session.id);
     const packPractice =
       members.length && !isolated && (!session.config.mode || session.config.mode === 'practice');
     const preparation = packPractice
@@ -108,17 +125,14 @@ export function PracticePage() {
     const scope = pack ? difficultScope(journey, stage?.group?.id) : undefined;
     const difficultConfig: Config = pack
       ? packDifficultConfig(settings.config, pack.id, scope?.groupId)
-      : {
-          ...quickPractice(settings.config),
-          packIds: session.config.packIds,
-          wordIds: session.config.wordIds,
-          mode: 'practice',
-          selection: 'weak',
-          unlimited: false,
-          isolated: true,
-        };
+      : difficultPracticeConfig(settings.config, session.config.packIds, session.config.wordIds);
+    const allowed = scope
+      ? scope.introduced
+      : selectedPacks.length
+        ? introducedInPacks(words, selectedLearning ?? [], selectedPacks)
+        : undefined;
     const difficultPool = selectPool(
-      scope ? members.filter((word) => scope.introduced.has(word.id)) : words,
+      allowed ? words.filter((word) => allowed.has(word.id)) : words,
       attempts,
       difficultConfig,
       metrics,
@@ -272,9 +286,9 @@ function Results({
   onNew: () => Promise<unknown>;
   onDifficult?: () => Promise<unknown>;
 }) {
-  const isolated = !!session.config.isolated;
+  const isolated = isolatedSessionId(session.id);
   // Isolated attempts are this session's own accuracy, never progression evidence (D10).
-  const m = summarize(isolated ? attempts.map(({ isolated: _, ...a }) => a) : attempts);
+  const m = summarize(isolated ? attempts.map(ownSessionView) : attempts);
   const sessionGain = preparation?.sessionGain ?? 0;
   const time = useLiveQuery(
     () => db.studyTime.where('sessionId').equals(session.id).toArray(),

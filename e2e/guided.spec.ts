@@ -969,4 +969,19 @@ test('difficult-word practice before full introduction stays within introduced v
   expect(await journey(page)).toEqual(before.journey);
   await page.getByRole('link', { name: 'Return to pack', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/guided-pack$/);
+
+  // The general Difficult words activity with this pack selected keeps the same limit.
+  await page.goto('/practice?activity=difficult');
+  const setup = page.getByRole('dialog', { name: 'Difficult words' });
+  await setup.getByLabel('Synthetic 50-word pack', { exact: true }).check();
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.locator('.question-area').first()).toBeVisible();
+  const general = (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
+  expect(general.id).toMatch(/^isolated-/);
+  expect(general.config).toMatchObject({ introducedOnly: true, packIds: ['guided-pack'] });
+  for (const q of general.questions) {
+    expect(q.targets.every((w) => introduced.has(w.id))).toBe(true);
+    expect(q.choices.every((c) => introduced.has(c.id))).toBe(true);
+  }
+  expect(general.questions.some((q) => q.targets.some((w) => w.id === futureId))).toBe(false);
 });

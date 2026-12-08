@@ -1,4 +1,11 @@
-import { independent, type Attempt, type Example, type Session, type Word } from '../domain/models';
+import {
+  independent,
+  progressionEvidence,
+  type Attempt,
+  type Example,
+  type Session,
+  type Word,
+} from '../domain/models';
 import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
 import type { LearningGroup, PackLearning } from './models';
 import { introducedIds } from './policy';
@@ -29,6 +36,27 @@ export function difficultScope(learning: PackLearning | undefined, groupId?: str
     groupId: group?.id,
     introduced: learning && group ? introducedThrough(learning, group) : introducedIds(learning),
   };
+}
+
+/**
+ * Words difficult-word practice over selected packs may show in any role (D10): a pack's
+ * introduced words, or all its words when the pack has no learning journey. Shared by the
+ * session engine and every launch surface, so availability matches what a session can use.
+ */
+export function introducedInPacks(
+  words: Word[],
+  learnings: (PackLearning | undefined)[],
+  packIds: string[],
+) {
+  const allowed = new Set<string>();
+  packIds.forEach((packId, index) => {
+    const learning = learnings[index];
+    const introduced = learning && introducedIds(learning);
+    for (const word of words)
+      if (word.packIds.includes(packId) && (!introduced || introduced.has(word.id)))
+        allowed.add(word.id);
+  });
+  return allowed;
 }
 
 export const preparationPercent = (percent: number) => `${Math.floor(percent)}%`;
@@ -347,7 +375,7 @@ export async function recordGroupUnlock(
 
 export async function recordUnlocksForAttempt(attempt: Attempt, packIds: string[]) {
   if (
-    attempt.isolated ||
+    !progressionEvidence(attempt) ||
     (!independent(attempt) &&
       !(
         attempt.exercise === 'mental' &&

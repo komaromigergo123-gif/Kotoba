@@ -1,5 +1,6 @@
 import {
   availablePackExamples,
+  introducedInPacks,
   introducedThrough,
   recordPackUnlocks,
   recordUnlocksForAttempt,
@@ -20,6 +21,8 @@ import {
 import { introducedIds } from '../guided/policy';
 import { db } from '../db/database';
 import {
+  ISOLATED_SESSION_PREFIX,
+  isolatedSessionId,
   now,
   uid,
   japanese,
@@ -567,8 +570,15 @@ export function generateQuestions(
   if (!questions.length) throw new Error('No eligible questions remain in this session.');
   return questions;
 }
-async function sessionIntroductions(config: Config) {
+/**
+ * Vocabulary a session may show in any role, or undefined when unrestricted. Pack activities use
+ * their pack's introductions. Difficult-word practice over selected packs (D10) allows a selected
+ * pack's introduced words, or all its words when it has no learning journey to respect.
+ */
+async function sessionIntroductions(config: Config, words: Word[] = []) {
   if (!config.introducedOnly) return undefined;
+  if (!isPackPractice(config))
+    return introducedInPacks(words, await db.packLearning.bulkGet(config.packIds), config.packIds);
   const learning = await db.packLearning.get(config.packIds[0]);
   const group =
     config.preparationGroupId &&
@@ -576,6 +586,18 @@ async function sessionIntroductions(config: Config) {
   if (config.preparationGroupId)
     return learning && group ? introducedThrough(learning, group) : new Set<string>();
   return introducedIds(learning);
+}
+
+/** The packs' vocabulary a session draws on: its pack, or every selected pack of scoped practice. */
+function scopedMembers(words: Word[], config: Config) {
+  const packIds = isPackPractice(config)
+    ? config.packIds.slice(0, 1)
+    : config.introducedOnly
+      ? config.packIds
+      : [];
+  return packIds.length
+    ? words.filter((w) => !w.archived && w.packIds.some((id) => packIds.includes(id)))
+    : undefined;
 }
 
 export async function startSession(
@@ -624,6 +646,8 @@ async function createSession(
   targetExercises?: GenerationEvidence['targetExercises'],
 ) {
   let config = currentExercises(configSchema.parse(input));
+  // Every launch path of difficult-word practice over packs respects their introductions (D10).
+  if (config.isolated && config.packIds.length) config = { ...config, introducedOnly: true };
   if (config.packActivity === 'exam' && !officialExam)
     throw new Error('Final exam metadata is required.');
   if (config.mode === 'assessment')
@@ -665,10 +689,8 @@ async function createSession(
       );
     config = finalExamConfig(config, officialExam.packId, members);
   }
-  const fullPack = isPackPractice(config)
-    ? words.filter((w) => !w.archived && w.packIds.includes(config.packIds[0]))
-    : undefined;
-  const introduced = await sessionIntroductions(config);
+  const fullPack = scopedMembers(words, config);
+  const introduced = await sessionIntroductions(config, words);
   const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
   const pool = selectPool(introduced ? (packWords ?? []) : words, attempts, config);
   const generationScope =
@@ -694,7 +716,8 @@ async function createSession(
     answerWords: introduced ? packWords : words.filter((w) => !w.archived),
   });
   const session: Session = {
-    id: uid(),
+    // Isolation is part of the identity, so no client or transfer can lose it (D10).
+    id: config.isolated ? `${ISOLATED_SESSION_PREFIX}${uid()}` : uid(),
     officialExam: officialExam && { packId: officialExam.packId, contents: officialExam.contents },
     config,
     seed,
@@ -858,7 +881,6 @@ export async function submitAnswer(
       assessment: options.assessment,
       known: options.known,
       equivalent,
-      isolated: s.config.isolated,
       ...(q.choices.length && !correct && !options.result ? { distractorId: answer } : {}),
     };
     await checkpointAnswer(s, attempt.id);
@@ -1130,7 +1152,7 @@ async function advanceSaved(s: Session) {
             id !== 'introduction' &&
             exerciseEligible(id, target, pool, adaptiveConfig, examples),
         );
-        const ids = s.config.isolated
+        const ids = isolatedSessionId(s.id)
           ? weakSkillExercises(target, permitted, adaptiveConfig, wordMetrics(history))
           : permitted;
         let chosen = ids.length
@@ -1207,10 +1229,8 @@ async function advanceSaved(s: Session) {
       db.attempts.toArray(),
       db.examples.toArray(),
     ]);
-    const fullPack = words.filter(
-      (word) => !word.archived && word.packIds.includes(s.config.packIds[0]),
-    );
-    const introduced = await sessionIntroductions(s.config);
+    const fullPack = scopedMembers(words, s.config) ?? [];
+    const introduced = await sessionIntroductions(s.config, words);
     const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
     const pool = selectPool(introduced ? packWords : words, attempts, s.config);
     if (!pool.length) {
@@ -1233,7 +1253,8 @@ async function advanceSaved(s: Session) {
     try {
       const next = generateQuestions(
         pool,
-        s.config,
+        // An older client may have dropped the request flag; the session ID keeps it (D10).
+        isolatedSessionId(s.id) ? { ...s.config, isolated: true } : s.config,
         s.seed + s.questions.length,
         q.targets.at(-1)?.id,
         {
@@ -1241,10 +1262,11 @@ async function advanceSaved(s: Session) {
           examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
           savedPackWordIds,
           covered: [...covered],
-          packWords: isPackPractice(s.config) ? packWords : undefined,
-          matchingScope: isPackPractice(s.config)
-            ? packWords
-            : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
+          packWords: introduced || isPackPractice(s.config) ? packWords : undefined,
+          matchingScope:
+            introduced || isPackPractice(s.config)
+              ? packWords
+              : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
           answerWords: introduced ? packWords : words.filter((w) => !w.archived),
         },
       );

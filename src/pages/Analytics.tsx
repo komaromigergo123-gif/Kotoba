@@ -15,13 +15,12 @@ import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
-import { quickPractice } from '../practice/quickPractice';
+import { difficultPracticeConfig } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
 import { exerciseIds, progressionEvidence } from '../domain/models';
-import { packDifficultConfig } from '../progression/policy';
-import { difficultScope } from '../guided/progression';
+import { introducedInPacks } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
@@ -76,26 +75,23 @@ export function StatisticsPage() {
   }, [filtered]);
   const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));
   const journey = useLiveQuery(() => (packId ? db.packLearning.get(packId) : undefined), [packId]);
-  // A pack's difficult-word practice never includes its words that are not introduced yet.
-  const scope = packId ? difficultScope(journey) : undefined;
-  const practicable = scope ? difficult.filter((word) => scope.introduced.has(word.id)) : difficult;
+  // A pack's difficult-word practice never includes its words that are not introduced yet (D10).
+  const allowed = packId ? introducedInPacks(difficult, [journey], [packId]) : undefined;
+  const practicable = allowed ? difficult.filter((word) => allowed.has(word.id)) : difficult;
   const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
   const periodTime = sumStudyTime(study?.filter((row) => row.day >= since) ?? []);
   const practice = () =>
     void run(async () =>
       navigate(
         sessionHref(
-          await startSession(
-            packId
-              ? packDifficultConfig(settings.config, packId)
-              : {
-                  ...quickPractice(settings.config),
-                  wordIds: difficult.map((word) => word.id),
-                  packIds: [],
-                  selection: 'weak',
-                  isolated: true,
-                },
-          ),
+          await startSession({
+            ...difficultPracticeConfig(
+              settings.config,
+              packId ? [packId] : [],
+              practicable.map((word) => word.id),
+            ),
+            unlimited: settings.config.unlimited,
+          }),
         ),
       ),
     );

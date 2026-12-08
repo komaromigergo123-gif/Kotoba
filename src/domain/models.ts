@@ -183,7 +183,10 @@ export const configSchema = z.object({
   mixedNew: z.enum(['less', 'balanced', 'more']).optional(),
   assessmentKind: z.enum(['objective', 'self-assessed']).optional(),
   guidedCheck: z.boolean().optional(),
-  /** Dedicated difficult-word practice (D10): its attempts are recorded but never progression evidence. */
+  /**
+   * Requests dedicated difficult-word practice (D10). The session it starts carries the
+   * classification in its ID (`isolatedSessionId`); read it from there, not from this field.
+   */
   isolated: z.literal(true).optional(),
 });
 export type Config = z.infer<typeof configSchema>;
@@ -287,8 +290,6 @@ export const attemptSchema = z.object({
   known: z.boolean().optional(),
   equivalent: z.boolean().optional(),
   recallDirection: z.enum(recallDirections).optional(),
-  /** Recorded in isolated difficult-word practice (D10); excluded from every evidence calculation. */
-  isolated: z.literal(true).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
 export const manuallyAccepted = (a: Attempt) =>
@@ -394,8 +395,22 @@ export const japanese = (value: string, kana = false) => {
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };
+/**
+ * Isolated difficult-word practice (D10) is identified by its session ID. IDs are kept verbatim by
+ * every client version, backup and synchronization, whereas a field unknown to an older client is
+ * dropped when it restores or uploads a library, which would silently turn the practice into
+ * ordinary evidence.
+ */
+export const ISOLATED_SESSION_PREFIX = 'isolated-';
+export const isolatedSessionId = (sessionId: string) =>
+  sessionId.startsWith(ISOLATED_SESSION_PREFIX);
 /** Whether an attempt may count as learning evidence: isolated practice never does (D10). */
-export const progressionEvidence = (a: Attempt) => !a.isolated;
+export const progressionEvidence = (a: Attempt) => !isolatedSessionId(a.sessionId);
+/** The session's own results report isolated attempts as ordinary checks (accuracy only). */
+export const ownSessionView = (a: Attempt): Attempt =>
+  isolatedSessionId(a.sessionId)
+    ? { ...a, sessionId: a.sessionId.slice(ISOLATED_SESSION_PREFIX.length) }
+    : a;
 export const initialRetrieval = (a: Attempt) =>
   progressionEvidence(a) &&
   !a.preparationSupport &&

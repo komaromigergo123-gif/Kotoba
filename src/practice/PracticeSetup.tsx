@@ -1,4 +1,7 @@
 import { useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../db/database';
+import { introducedInPacks } from '../guided/progression';
 import { Play } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
@@ -7,7 +10,7 @@ import { Familiarization } from './Familiarization';
 import { assessmentPreset } from './assessmentPolicy';
 import { exercises } from './exercises';
 import { selectPool } from './engine';
-import { quickPractice } from './quickPractice';
+import { difficultPracticeConfig, quickPractice } from './quickPractice';
 
 export const setupTitles = {
   custom: 'Custom practice',
@@ -47,16 +50,27 @@ export function PracticeSetup({
     const base = quickPractice(settings.config);
     const scoped = { ...base, packIds: initialPack ? [initialPack] : base.packIds };
     if (exam) return { ...assessmentPreset(scoped, 'balanced'), count: 20 };
-    if (difficult) return { ...scoped, selection: 'weak', unlimited: false, isolated: true };
+    if (difficult) return difficultPracticeConfig(settings.config, scoped.packIds);
     return scoped;
   });
   const [reviewWords, setReviewWords] = useState<Word[]>();
-  const pool = selectPool(
-    words,
-    attempts,
-    review ? { ...config, selection: 'random' } : config,
-    metrics,
-  );
+  // Difficult-word practice over selected packs shows only their introduced words (D10).
+  const scopedPacks = difficult ? config.packIds : [];
+  const learnings = useLiveQuery(() => db.packLearning.bulkGet(scopedPacks), [scopedPacks.join()]);
+  const loading = !!scopedPacks.length && !learnings;
+  const allowed =
+    scopedPacks.length && learnings ? introducedInPacks(words, learnings, scopedPacks) : undefined;
+  const launch = difficult
+    ? { ...config, introducedOnly: config.packIds.length ? true : undefined }
+    : config;
+  const pool = loading
+    ? []
+    : selectPool(
+        allowed ? words.filter((word) => allowed.has(word.id)) : words,
+        attempts,
+        review ? { ...config, selection: 'random' } : config,
+        metrics,
+      );
   if (reviewWords) return <Familiarization words={reviewWords} onClose={onClose} />;
   return (
     <Dialog open title={setupTitles[activity]} onOpenChange={onClose}>
@@ -66,7 +80,7 @@ export function PracticeSetup({
           event.preventDefault();
           if (review) setReviewWords(pool);
           else if (preferences) onSave(config);
-          else onLaunch(config);
+          else onLaunch(launch);
         }}
       >
         <fieldset className="stack">
@@ -200,6 +214,9 @@ export function PracticeSetup({
               )}
             </fieldset>
           </>
+        )}
+        {difficult && !loading && !pool.length && (
+          <p className="muted">No difficult words in this selection.</p>
         )}
         {error && <p role="alert">{error}</p>}
         <div className="dialog-actions">
