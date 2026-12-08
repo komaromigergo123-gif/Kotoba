@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import { cloud, cloudConfig } from '../sync/client';
+import { requestDeadline } from '../app/deadline';
 
 export const MAX_BYTES = 500 * 1024 * 1024;
 export const MAX_RECORDS = 10000;
@@ -138,28 +139,34 @@ export async function neuralAudio(
     return;
   }
   // Read binary directly: functions-js treats audio/mpeg as text in some releases.
-  const response = await fetch(`${cloudConfig.url}/functions/v1/japanese-audio`, {
-    method: 'POST',
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
-    headers: {
-      Authorization: `Bearer ${session.access_token}`,
-      apikey: cloudConfig.key!,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ text, voice }),
-  });
-  if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) {
-    report(
-      '',
-      response.status === 429
-        ? 'Neural generation quota reached.'
-        : response.status === 401 || response.status === 403
-          ? 'Neural authorization was rejected.'
-          : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
-    );
-    return;
+  const deadline = requestDeadline(20_000, signal);
+  let data: Blob;
+  try {
+    const response = await fetch(`${cloudConfig.url}/functions/v1/japanese-audio`, {
+      method: 'POST',
+      signal: deadline.signal,
+      headers: {
+        Authorization: `Bearer ${session.access_token}`,
+        apikey: cloudConfig.key!,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ text, voice }),
+    });
+    if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) {
+      report(
+        '',
+        response.status === 429
+          ? 'Neural generation quota reached.'
+          : response.status === 401 || response.status === 403
+            ? 'Neural authorization was rejected.'
+            : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
+      );
+      return;
+    }
+    data = await response.blob();
+  } finally {
+    deadline.dispose();
   }
-  const data = await response.blob();
   if (!data.size || data.size > 1024 * 1024) {
     report('', 'Neural recording has an invalid size.');
     return;

@@ -56,6 +56,79 @@ async function authenticate(context: BrowserContext) {
     { owner, storageKey },
   );
 }
+
+for (const missing of ['any', 'timeout'] as const) {
+  test(`mocked sync and neural audio work without AbortSignal.${missing}`, async ({
+    page,
+    context,
+  }) => {
+    await authenticate(context);
+    await page.addInitScript((name) => {
+      Object.defineProperty(AbortSignal, name, { value: undefined });
+    }, missing);
+    let remoteReads = 0;
+    let neuralCalls = 0;
+    await page.route(`${cloudUrl}/**`, async (route) => {
+      const request = route.request();
+      const headers = {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Headers': '*',
+        'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+      };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (request.url().includes('/rest/v1/learning_snapshots')) {
+        remoteReads++;
+        return route.fulfill({ headers, json: [] });
+      }
+      if (request.url().includes('/functions/v1/japanese-audio')) {
+        neuralCalls++;
+        return route.fulfill({ headers, contentType: 'audio/wav', body: Buffer.alloc(20) });
+      }
+      return route.fulfill({ headers, json: { id: owner, email: 'synthetic@example.test' } });
+    });
+    await page.goto('/settings?section=account');
+    await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+    test.skip(
+      await page.getByText('Cloud sync is not configured.', { exact: false }).isVisible(),
+      'Requires configured Supabase public build variables.',
+    );
+    await page.getByRole('button', { name: 'Connect device / download existing library' }).click();
+    await expect(page.getByText(/A recovery copy is saved on this device/)).toBeVisible();
+    expect(remoteReads).toBeGreaterThan(0);
+    await page.goto('/settings?section=audio');
+    await page.getByLabel('Neural Japanese voice').selectOption('ja-JP-KeitaNeural');
+    await page.getByRole('button', { name: 'Test voice', exact: true }).click();
+    await expect.poll(() => neuralCalls).toBe(1);
+  });
+}
+
+test('an authenticated account without Web Locks explains unavailable sync and sign-out clearing', async ({
+  page,
+  context,
+}) => {
+  await authenticate(context);
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  let requests = 0;
+  await page.route(`${cloudUrl}/**`, async (route) => {
+    requests++;
+    await route.abort();
+  });
+  await page.goto('/settings?section=account');
+  await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+  test.skip(
+    await page.getByText('Cloud sync is not configured.', { exact: false }).isVisible(),
+    'Requires configured Supabase public build variables.',
+  );
+  await expect(
+    page.getByText(/Synchronization and clearing this device on sign-out require Web Locks/),
+  ).toBeVisible();
+  await expect(page.getByText('synthetic@example.test', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Sign out & clear this device' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Download recovery copies' })).toBeEnabled();
+  expect(requests).toBe(0);
+});
+
 async function confirmAfterAccountSwitch(page: Page) {
   // Queue confirmation execution behind another tab's work, then replace the session before
   // releasing the lock. A guard that runs only before acquiring the lock will miss this change.

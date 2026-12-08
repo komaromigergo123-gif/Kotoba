@@ -35,6 +35,18 @@ Use versioned migrations for schema changes; never clear normal user data in tes
 - `src/components/JapaneseInput.tsx` manages composition, selection and WanaKana. Shared shortcut policy respects inputs, IME, dialogs and protected exercises. Pronunciation policy controls eligibility, playback start, assistance persistence and post-answer playback for buttons, autoplay and shortcuts.
 - `src/transfer` validates external content, maps identities transactionally, protects CSV formulas and rejects XLSX formulas. Spreadsheet previews record every destination they show (including expected absence and sentence-ID replacements); the write transaction rechecks them before any mutation and a changed library returns a refreshed preview for a new confirmation. Imports share budgets in `src/transfer/limits.ts`: spreadsheets, native pack files and pasted JSON at most 10 MiB (UTF-8, checked before parsing) and 10,000 entries (checked before review or library reads); XLSX archives at most 128 parts, 32 MiB per part and 64 MiB in total of actually inflated bytes, and normalized XML is bounded too, all before ExcelJS loads. Pack export stays indented while it fits the budget and is compact otherwise. Native pack import resolves duplicates against the entire library. Linking or extending an existing word maps imported senses by exact normalized answers (explicit choice when several match), merges missing accepted answers and adds only authored sentences not already present. A `pack-import:` metadata receipt lets an exact repeat into the same destination reuse its still-valid pack. `src/backup` validates folder writes and manages retention using its manifest and verified digests.
 
+## Browser support
+
+| Feature | Browser or capability requirement |
+| --- | --- |
+| Local practice, JSON export and restore | Chromium/Edge 111+, Firefox 113+, Safari 16.2+ including iOS/iPadOS. These minimums follow the bundle and CSS capabilities. Use the fixed localhost origin or HTTPS and enable IndexedDB. |
+| Offline app | Workbox shell and lazy routes use Service Worker and Cache Storage in a secure context. Install where the browser offers an app installation action. |
+| Study time and account synchronization | Requires Web Locks in the current context. Chromium/Edge 69+, Firefox 96+ and Safari/iOS 15.4+ provide the API, subject to the higher local app minimums. Existing study totals and manual backups stay available if the API is absent. Account synchronization and clearing the device on sign-out are disabled in that case. |
+| Automatic folder backups | Requires Web Locks and the directory picker. Use Chromium/Edge desktop at the app minimum or Chromium Android 132+ where the picker is available. Safari and Firefox use manual downloads and restores. |
+| Optional pronunciation | Local playback requires an available Japanese voice with `localService`. Uncached neural audio uses authentication and network access. Neural and sync requests use a shared cancellable deadline when `AbortSignal.any` or `.timeout` is unavailable. |
+
+The input and capability regressions run in Chromium. Real Android and iOS IME behavior and other browser engines still need device acceptance. [Browser compatibility data](https://github.com/mdn/browser-compat-data/tree/v8.1.12)
+
 ## Startup and optional services
 
 The static server binds the fixed localhost origin. Workbox precaches the app shell and static assets. Startup diagnostics and the standalone recovery page can refresh app files while preserving learning storage. Updates are prompted and applied on an explicit reload. Offline cache behavior, IndexedDB migration and authenticated sync require separate verification.

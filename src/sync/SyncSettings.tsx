@@ -1,5 +1,5 @@
 import Dexie from 'dexie';
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link } from 'react-router-dom';
 import { cloud } from './client';
 import { readSyncState } from './engine';
@@ -25,7 +25,7 @@ import {
 
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
-  return ['failed', 'conflict'].includes(state.phase) ? (
+  return navigator.locks && ['failed', 'conflict'].includes(state.phase) ? (
     <p role="alert" className="sync-attention">
       {state.phase === 'conflict'
         ? 'Synchronization needs a conflict decision.'
@@ -54,6 +54,25 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
+  const lockSupported = !!navigator.locks;
+  const [locklessEmail, setLocklessEmail] = useState<string>();
+  const signedInEmail = lockSupported ? state.email : locklessEmail;
+  useEffect(() => {
+    if (lockSupported || !cloud) return;
+    let active = true;
+    const {
+      data: { subscription },
+    } = cloud.auth.onAuthStateChange((_event, session) => {
+      if (active) setLocklessEmail(session?.user.email);
+    });
+    void cloud.auth.getSession().then(({ data }) => {
+      if (active) setLocklessEmail(data.session?.user.email);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [lockSupported]);
   async function auth(signUp: boolean) {
     if (!cloud) return;
     if (!email.trim() || password.length < 8)
@@ -82,9 +101,11 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
     setMessage(
       signUp && !session
         ? 'Confirm your email, then sign in here.'
-        : 'Signed in. Connect this device below.',
+        : lockSupported
+          ? 'Signed in. Connect this device below.'
+          : 'Signed in.',
     );
-    await syncNow('retry');
+    if (lockSupported) await syncNow('retry');
   }
   async function confirmSync(action: 'upload' | 'local' | 'remote') {
     const owner = state.owner;
@@ -201,19 +222,30 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         </p>
       ) : (
         <>
-          <span role="status">Sync: {state.phase}</span>
+          {lockSupported ? (
+            <span role="status">Sync: {state.phase}</span>
+          ) : (
+            <p role="status">
+              Synchronization and clearing this device on sign-out require Web Locks. Open Kotoba in
+              a browser with Web Locks support to use these actions.
+            </p>
+          )}
           {state.lastSuccess && (
             <p className="muted">
               Last synchronized: {new Date(state.lastSuccess).toLocaleString()}
             </p>
           )}
-          {state.email && !locked ? (
+          {signedInEmail && !locked ? (
             <>
-              <p>{state.email}</p>
-              <Button variant="secondary" onClick={() => void syncNow('retry')}>
+              <p>{signedInEmail}</p>
+              <Button
+                variant="secondary"
+                disabled={!lockSupported}
+                onClick={() => void syncNow('retry')}
+              >
                 Sync now
               </Button>
-              {['migration', 'failed'].includes(state.phase) && (
+              {lockSupported && ['migration', 'failed'].includes(state.phase) && (
                 <>
                   <Button onClick={() => void syncNow('connect')}>
                     Connect device / download existing library
@@ -223,7 +255,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   </Button>
                 </>
               )}
-              {state.phase === 'conflict' && (
+              {lockSupported && state.phase === 'conflict' && (
                 <>
                   <p>
                     Both versions are preserved. Download both before selecting the complete library
@@ -279,7 +311,11 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   Remove older recovery copies
                 </Button>
               )}
-              <Button variant="secondary" onClick={() => void run(signOut)}>
+              <Button
+                variant="secondary"
+                disabled={!lockSupported}
+                onClick={() => void run(signOut)}
+              >
                 Sign out & clear this device
               </Button>
             </>
@@ -316,7 +352,9 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
               </Button>
             </form>
           )}
-          {(state.message || message) && <p role="status">{state.message || message}</p>}
+          {((lockSupported && state.message) || message) && (
+            <p role="status">{(lockSupported && state.message) || message}</p>
+          )}
           {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
           <p className="muted">
             Sync runs while Kotoba is open. Offline changes upload after reconnection.

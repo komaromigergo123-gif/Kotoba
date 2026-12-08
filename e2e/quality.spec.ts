@@ -557,6 +557,31 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
   ).toBeEnabled();
 });
 
+test('missing Web Locks leaves practice and manual backup round trips available', async ({
+  page,
+}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
+  const session = await seed(page, 'ja-en-type');
+  await page.getByLabel('Your answer').fill(session.questions[0].expected[0]);
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  expect(await rows(page, 'attempts')).toHaveLength(1);
+  expect(await rows(page, 'studyTime')).toHaveLength(0);
+  await page.goto('/statistics');
+  await expect(
+    page.getByText('This browser needs Web Locks support to record study time.'),
+  ).toBeVisible();
+  await page.goto('/settings?section=data');
+  await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByLabel('Restore backup file').setInputFiles((await (await download).path())!);
+  await confirmDialog(page, 'Replace data & restore');
+  await page.goto('/practice?session=quality-session');
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  expect(await rows(page, 'attempts')).toHaveLength(1);
+});
+
 test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protected exams', async ({
   page,
 }) => {

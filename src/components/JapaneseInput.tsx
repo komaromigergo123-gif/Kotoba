@@ -37,6 +37,43 @@ function convertedSelection(element: HTMLInputElement, raw: string, converted: s
 const romajiComposition = /^[a-zA-Z'-]+$/;
 const nativeComposition = /[^\u0000-\u007f]/;
 
+function insertConvertedText(element: HTMLInputElement, event: InputEvent) {
+  const {
+    value,
+    selectionStart: start,
+    selectionEnd: end,
+    selectionDirection: direction,
+  } = element;
+  if (start === null || end === null || !event.data) return;
+  const raw = value.slice(0, start) + event.data + value.slice(end);
+  const converted = convertKana(raw);
+  if (converted === raw) return;
+
+  // Use one native replacement for the changed portion when available. Assigning .value
+  // after the edit discards Blink's text undo history, even for an unrelated part of the input.
+  let head = 0;
+  while (head < start && value[head] === converted[head]) head++;
+  let tail = 0;
+  while (
+    tail < value.length - end &&
+    tail < converted.length - head &&
+    value[value.length - 1 - tail] === converted[converted.length - 1 - tail]
+  )
+    tail++;
+  element.setSelectionRange(head, value.length - tail);
+  try {
+    if (document.execCommand('insertText', false, converted.slice(head, converted.length - tail))) {
+      event.preventDefault();
+      const caret = kanaOffset(raw, converted, start + event.data.length);
+      element.setSelectionRange(caret, caret);
+      return;
+    }
+  } catch {
+    // Let the browser apply the original edit if it declines the replacement command.
+  }
+  element.setSelectionRange(start, end, direction ?? undefined);
+}
+
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange' | 'value'> & {
   value: string;
   onValueChange: (value: string) => void;
@@ -66,6 +103,29 @@ export function JapaneseInput({
   const [preview, setPreview] = useState<ReturnType<typeof convertedSelection>>();
   const previewScroller = useRef<HTMLDivElement>(null);
   const previewCaret = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = inputRef.current;
+    if (!element || !enabled || !document.queryCommandSupported?.('insertText')) return;
+    let replacing = false;
+    const beforeInput = (event: InputEvent) => {
+      if (
+        replacing ||
+        composing.current ||
+        event.isComposing ||
+        !event.cancelable ||
+        (event.inputType !== 'insertText' && event.inputType !== 'insertFromPaste')
+      )
+        return;
+      replacing = true;
+      try {
+        insertConvertedText(element, event);
+      } finally {
+        replacing = false;
+      }
+    };
+    element.addEventListener('beforeinput', beforeInput);
+    return () => element.removeEventListener('beforeinput', beforeInput);
+  }, [enabled, inputRef]);
   useLayoutEffect(() => {
     const scroller = previewScroller.current;
     const caret = previewCaret.current;
@@ -110,6 +170,11 @@ export function JapaneseInput({
         onChange={(e) => {
           const element = e.currentTarget;
           const event = e.nativeEvent as InputEvent;
+          if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
+            setPreview(undefined);
+            onValueChange(element.value);
+            return;
+          }
           const compositionEdit = event.inputType === 'insertCompositionText';
           if (!composing.current && !event.isComposing && !compositionEdit) {
             updateValue(element);

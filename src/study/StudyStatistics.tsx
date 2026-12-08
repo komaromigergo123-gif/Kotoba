@@ -82,11 +82,15 @@ export function StudyStatistics({
   const day = localDay(Date.now());
   const today = +new Date(day + 'T12:00:00');
   const summary = useMemo(() => rows && summarizeStudyTime(rows, today), [rows, today]);
+  const unavailable = !navigator.locks && (
+    <p className="muted">This browser needs Web Locks support to record study time.</p>
+  );
   if (!summary) return null;
   if (!summary.total)
     return (
       <section className="panel stack study-statistics">
         <h2>Study time</h2>
+        {unavailable}
         <p className="muted">No study time recorded{packId ? ' for this pack' : ' yet'}.</p>
       </section>
     );
@@ -112,6 +116,7 @@ export function StudyStatistics({
   return (
     <section className="panel stack study-statistics">
       <h2>Study time</h2>
+      {unavailable}
       <dl className="study-metrics">
         {(
           [

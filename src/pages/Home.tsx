@@ -16,7 +16,7 @@ import { usePackLaunch } from '../guided/PackLaunch';
 import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
 
 function TodayStudyTime({ duration }: { duration?: number }) {
-  if (duration === undefined) return '—';
+  if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
   const { hours, minutes, seconds } = studyTimeParts(duration);
   if (!hours && !minutes) return <small>{formatStudyTime(duration)}</small>;
   return (

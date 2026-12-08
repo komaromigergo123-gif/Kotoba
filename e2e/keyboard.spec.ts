@@ -112,6 +112,23 @@ async function seed(
 test.describe('desktop answer shortcuts', () => {
   test.use({ hasTouch: false });
 
+  test('AltGr leaves a matching Ctrl+Alt shortcut available for ordinary input', async ({
+    page,
+  }) => {
+    await seed(page, 'ja-en-type', false, undefined, { reveal: ['Ctrl+Alt+KeyR'] });
+    const input = page.getByLabel('Your answer');
+    await input.dispatchEvent('keydown', {
+      key: 'r',
+      code: 'KeyR',
+      altKey: true,
+      ctrlKey: true,
+      modifierAltGraph: true,
+    });
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await input.press('Control+Alt+r');
+    await expect(page.locator('.feedback-revealed')).toBeVisible();
+  });
+
   test('custom Undo uses the enabled button and leaves native text undo intact', async ({
     page,
   }) => {
@@ -530,6 +547,21 @@ test('kana aliases convert while typing and when inserting pasted romaji at the 
   expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
   await input.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
+});
+
+test('kana conversion keeps native text undo and redo at the caret', async ({ page }) => {
+  await seed(page, 'reading');
+  const input = page.getByLabel('Your answer');
+  await input.fill('かく');
+  await input.evaluate((element: HTMLInputElement) => element.setSelectionRange(1, 1));
+  await input.pressSequentially('ki');
+  await expect(input).toHaveValue('かきく');
+  expect(await input.evaluate((element: HTMLInputElement) => element.selectionStart)).toBe(2);
+  await input.press('Control+z');
+  await expect(input).toHaveValue('かkく');
+  await input.press('Control+Shift+z');
+  await expect(input).toHaveValue('かきく');
+  await expect(page.locator('.feedback')).toHaveCount(0);
 });
 
 test('Latin composition displays live kana and commits without replaying characters', async ({

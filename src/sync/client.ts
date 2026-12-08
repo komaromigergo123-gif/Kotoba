@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { requestDeadline } from '../app/deadline';
 import { parseRetryAfter } from './errors';
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -19,14 +20,20 @@ export const cloud =
     ? createClient(url, key, {
         global: {
           fetch: async (input, init) => {
-            const response = await fetch(input, {
-              ...init,
-              signal: init?.signal
-                ? AbortSignal.any([init.signal, AbortSignal.timeout(90000)])
-                : AbortSignal.timeout(90000),
-            });
-            retryAfter = parseRetryAfter(response.headers.get('Retry-After'));
-            return response;
+            const caller =
+              init?.signal === undefined && input instanceof Request ? input.signal : init?.signal;
+            const deadline = requestDeadline(90_000, caller ?? undefined);
+            try {
+              const response = await fetch(input, { ...init, signal: deadline.signal });
+              retryAfter = parseRetryAfter(response.headers.get('Retry-After'));
+              // Supabase consumes response bodies after this wrapper returns. Retain the deadline
+              // through that read. The fallback removes its listener on abort or timeout.
+              if (!response.body) deadline.dispose();
+              return response;
+            } catch (error) {
+              deadline.dispose();
+              throw error;
+            }
           },
         },
         // One bounded, owner-scoped retry schedule lives in the sync service (A38); the client's
