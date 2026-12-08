@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 import { ActionDialog } from '../components/ui';
-import { db } from '../db/database';
 import type { Pack } from '../domain/models';
 import { registry } from '../practice/exercises';
-import { formatStudyTime, localDay, studyPeriods, summarizeStudyTime } from './ledger';
+import {
+  formatStudyTime,
+  localDay,
+  studyPeriods,
+  summarizeStudyTime,
+  type StudyTime,
+} from './ledger';
 
 type Period = 'day' | 'week' | 'month';
 
@@ -65,12 +69,16 @@ function TimeList({ title, entries }: { title: string; entries: [string, number]
   );
 }
 
-export function StudyStatistics({ packs, packId }: { packs: Pack[]; packId: string }) {
+export function StudyStatistics({
+  packs,
+  packId,
+  rows,
+}: {
+  packs: Pack[];
+  packId: string;
+  rows: StudyTime[] | undefined;
+}) {
   const [period, setPeriod] = useState<Period>('day');
-  const rows = useLiveQuery(
-    () => (packId ? db.studyTime.where('packId').equals(packId).toArray() : db.studyTime.toArray()),
-    [packId],
-  );
   const day = localDay(Date.now());
   const today = +new Date(day + 'T12:00:00');
   const summary = useMemo(() => rows && summarizeStudyTime(rows, today), [rows, today]);

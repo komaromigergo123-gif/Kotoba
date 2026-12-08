@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ActionDialog } from './ui';
 import type { Objective } from '../domain/models';
 import { startSession } from '../practice/engine';
 
 export function KnowledgeOverview() {
-  const { words, metrics, settings, run } = useApp();
+  const { words, settings, run } = useApp();
+  const { metrics } = useAttemptHistory();
   const [objective, setObjective] = useState<Objective>('comprehension');
   const navigate = useNavigate();
   const active = words.filter((w) => !w.archived);

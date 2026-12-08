@@ -13,7 +13,7 @@ import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import { type Config, type Session, type Attempt } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
@@ -27,7 +27,7 @@ import { ExamResults } from '../practice/ExamResults';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 export function PracticePage() {
-  const { sessions, settings, packs, attempts, words, examples, run } = useApp();
+  const { sessions, settings, packs, words, examples, run } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -57,6 +57,7 @@ export function PracticePage() {
     (!requestedId && !params.has('paused') && interrupted && !packSessionId(interrupted)
       ? interrupted
       : undefined);
+  const { attempts, attemptsBySession, metrics } = useAttemptHistory(session?.status !== 'active');
   const [error, setError] = useState('');
   const sessionPackId = session && packSessionId(session);
   const journey = useLiveQuery(
@@ -121,7 +122,7 @@ export function PracticePage() {
       <Results
         key={session.id}
         session={session}
-        attempts={attempts.filter((a) => a.sessionId === session.id)}
+        attempts={attemptsBySession.get(session.id) ?? []}
         preparation={preparation}
         unlock={session.config.preparation ? stage?.nextGroupUnlock : undefined}
         back={back}
@@ -131,7 +132,7 @@ export function PracticePage() {
           stage?.next !== 'empty' &&
           (pack ||
             session.config.selection !== 'weak' ||
-            selectPool(words, attempts, session.config).length > 0)
+            selectPool(words, attempts, session.config, metrics).length > 0)
             ? true
             : false
         }
@@ -140,7 +141,7 @@ export function PracticePage() {
         onDifficult={
           !interrupted &&
           (!packId || (pack && !stage?.pending.length)) &&
-          selectPool(words, attempts, difficultConfig).length
+          selectPool(words, attempts, difficultConfig, metrics).length
             ? () => run(async () => navigate(sessionHref(await startSession(difficultConfig))))
             : undefined
         }
@@ -182,7 +183,7 @@ export function PracticePage() {
             </ButtonLink>
           ) : (
             <Button
-              disabled={busy || !selectPool(words, attempts, quick).length}
+              disabled={busy || !selectPool(words, attempts, quick, metrics).length}
               onClick={() => void launch(quick)}
             >
               <Play size={17} /> Start practice

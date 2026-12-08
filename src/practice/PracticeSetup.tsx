@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Play } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
 import type { Config, Word } from '../domain/models';
 import { Familiarization } from './Familiarization';
@@ -37,7 +37,8 @@ export function PracticeSetup({
   onLaunch: (config: Config) => void;
   onSave: (config: Config) => void;
 }) {
-  const { packs, settings, words, attempts } = useApp();
+  const { packs, settings, words } = useApp();
+  const { attempts, metrics } = useAttemptHistory();
   const preferences = activity === 'preferences';
   const review = activity === 'review';
   const exam = activity === 'exam';
@@ -50,7 +51,12 @@ export function PracticeSetup({
     return scoped;
   });
   const [reviewWords, setReviewWords] = useState<Word[]>();
-  const pool = selectPool(words, attempts, review ? { ...config, selection: 'random' } : config);
+  const pool = selectPool(
+    words,
+    attempts,
+    review ? { ...config, selection: 'random' } : config,
+    metrics,
+  );
   if (reviewWords) return <Familiarization words={reviewWords} onClose={onClose} />;
   return (
     <Dialog open title={setupTitles[activity]} onOpenChange={onClose}>

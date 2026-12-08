@@ -99,7 +99,9 @@ async function populate(words: number, sessionsCount: number) {
       ),
     ),
   );
+  const start = performance.now();
   await restoreBackup(base);
+  return Math.round(performance.now() - start);
 }
 
 /** One background cycle as the service runs it: reconcile, then report pending changes. */
@@ -124,13 +126,16 @@ const memory = () =>
   );
 
 export async function runSyncBenchmark(words = 5000, sessions = 500, repeats = 3) {
-  await populate(words, sessions);
+  const restoreMs = await populate(words, sessions);
   server.revision = 0;
   server.snapshot = null;
   let engine = new SyncEngine(transport(), 'owner');
   let start = performance.now();
   await engine.connect(true);
-  const results: Record<string, unknown> = { connectMs: Math.round(performance.now() - start) };
+  const results: Record<string, unknown> = {
+    restoreMs,
+    connectMs: Math.round(performance.now() - start),
+  };
   const series = async (name: string, prepare: (i: number) => Promise<void>, fresh = false) => {
     const runs = [];
     for (let i = 0; i < repeats; i++) {

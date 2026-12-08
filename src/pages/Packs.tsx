@@ -10,7 +10,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Pencil, Trash2, Download, FolderPlus, Folder, ChevronRight } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { db, deletePack } from '../db/database';
@@ -20,11 +20,12 @@ import { FolderOptions } from '../components/FolderOptions';
 import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
-  const { packs, words, attempts, sessions, run, notify } = useApp();
+  const { packs, words, sessions, run, notify } = useApp();
   const [confirm, confirmation] = useConfirm();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const { busy, launchPack, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
+  const { attempts } = useAttemptHistory(insideFolder && !packId);
   const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const folderRows = useLiveQuery(() => db.folders.toArray(), []);

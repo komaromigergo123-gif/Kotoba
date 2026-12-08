@@ -1,7 +1,7 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
 import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { effectiveDifficulty } from '../analytics/metrics';
 import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
@@ -48,8 +48,8 @@ export function PackCard({
   download: () => void;
   remove: () => void;
 }) {
-  const { words, examples, sessions, attemptsByWord, attemptsBySession, metrics, settings } =
-    useApp();
+  const { words, examples, sessions, settings } = useApp();
+  const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const members = useMemo(
     () => orderedMembers(words, pack.id, pack.wordOrder),
     [words, pack.id, pack.wordOrder],

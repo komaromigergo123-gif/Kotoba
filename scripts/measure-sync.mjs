@@ -16,7 +16,11 @@ await build({
   logLevel: 'warn',
   build: { outDir, emptyOutDir: true, rollupOptions: { input: 'artifacts/sync-bench/index.html' } },
 });
-const server = await preview({ configFile: false, build: { outDir }, preview: { port: 4179 } });
+const server = await preview({
+  configFile: false,
+  build: { outDir },
+  preview: { host: '127.0.0.1', port: 4179, strictPort: true },
+});
 const browser = await chromium.launch(
   process.env.KOTOBA_TEST_CHROMIUM ? { executablePath: process.env.KOTOBA_TEST_CHROMIUM } : {},
 );

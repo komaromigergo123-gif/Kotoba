@@ -10,10 +10,6 @@ import { useApp } from './context';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
 import { HomePage } from '../pages/Home';
-import { PracticePage } from '../pages/Practice';
-import { PacksPage } from '../pages/Packs';
-import { GuidedLearningPage } from '../guided/GuidedLearning';
-import { LearningOverviewPage } from '../guided/LearningOverview';
 // Capture beforeinstallprompt even when Settings has not been opened yet.
 import '../pwa/AppSettings';
 import { useAppUpdateStatus } from '../pwa/updates';
@@ -25,6 +21,16 @@ const SettingsPage = lazy(() =>
 );
 const StatisticsPage = lazy(() =>
   import('../pages/Analytics').then((m) => ({ default: m.StatisticsPage })),
+);
+const PracticePage = lazy(() =>
+  import('../pages/Practice').then((m) => ({ default: m.PracticePage })),
+);
+const PacksPage = lazy(() => import('../pages/Packs').then((m) => ({ default: m.PacksPage })));
+const GuidedLearningPage = lazy(() =>
+  import('../guided/GuidedLearning').then((m) => ({ default: m.GuidedLearningPage })),
+);
+const LearningOverviewPage = lazy(() =>
+  import('../guided/LearningOverview').then((m) => ({ default: m.LearningOverviewPage })),
 );
 const links = [
   ['/', 'Home', Home],

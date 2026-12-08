@@ -18,7 +18,7 @@ import {
   SlidersHorizontal,
   Tags,
 } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { IconButton, Button, Dialog, Empty } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { meaningsOf } from '../domain/meanings';
@@ -37,7 +37,8 @@ import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
-  const { words, packs, attemptsByWord, metrics: savedMetrics, settings, run, notify } = useApp();
+  const { words, packs, settings, run, notify } = useApp();
+  const { attemptsByWord, metrics: savedMetrics } = useAttemptHistory();
   const navigate = useNavigate();
   const [confirm, confirmation] = useConfirm();
   const [importing, setImporting] = useState(false);

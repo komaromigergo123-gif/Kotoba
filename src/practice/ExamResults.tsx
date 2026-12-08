@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, CircleCheck, RotateCcw, Target } from 'lucide-react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import {
   groupAttempts,
   objectiveEvidence,
@@ -46,7 +46,8 @@ export function ExamResults({
   blocked: boolean;
   pack?: Pack;
 }) {
-  const { attempts, attemptsBySession, examples, run, sessions, settings, words } = useApp();
+  const { examples, run, sessions, settings, words } = useApp();
+  const { attempts, attemptsBySession } = useAttemptHistory();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const launching = useRef(false);

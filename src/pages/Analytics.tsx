@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
 import {
   groupAttempts,
@@ -23,7 +23,8 @@ import { exerciseIds } from '../domain/models';
 import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
-  const { words, packs, attempts, metrics, sessions, settings, run } = useApp();
+  const { words, packs, sessions, settings, run } = useApp();
+  const { attempts, attemptsByWord, metrics } = useAttemptHistory();
   const [packId, setPackId] = useState('');
   const [range, setRange] = useState('all');
   const navigate = useNavigate();
@@ -39,15 +40,15 @@ export function StatisticsPage() {
     [packId],
   );
   const filtered = useMemo(() => {
-    const ids = packId
-      ? new Set(words.filter((word) => word.packIds.includes(packId)).map((word) => word.id))
-      : undefined;
-    return attempts.filter(
-      (attempt) =>
-        (!ids || ids.has(attempt.vocabularyId)) &&
-        (!since || localDay(Date.parse(attempt.timestamp)) >= since),
-    );
-  }, [attempts, words, packId, since]);
+    const scoped = packId
+      ? words.flatMap((word) =>
+          word.packIds.includes(packId) ? (attemptsByWord.get(word.id) ?? []) : [],
+        )
+      : attempts;
+    return since
+      ? scoped.filter((attempt) => localDay(Date.parse(attempt.timestamp)) >= since)
+      : scoped;
+  }, [attempts, attemptsByWord, words, packId, since]);
   const evidence = useMemo(() => {
     const qualified = filtered.filter(
       (attempt) => attempt.exercise !== 'introduction' && !attempt.preparationSupport,
@@ -128,7 +129,7 @@ export function StatisticsPage() {
           detail="Current vocabulary"
         />
       </div>
-      <StudyStatistics packs={packs} packId={packId} />
+      <StudyStatistics packs={packs} packId={packId} rows={study} />
       <section className="panel stack exercise-statistics">
         <div>
           <h2>Accuracy by exercise</h2>

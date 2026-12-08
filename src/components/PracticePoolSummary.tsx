@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import type { Config, Example } from '../domain/models';
 import { exerciseEligible, selectPool } from '../practice/engine';
 import { permittedExercises } from '../practice/policy';
 
 export function PracticePoolSummary({ config }: { config: Config }) {
-  const { words, attempts, metrics, examples } = useApp();
+  const { words, examples } = useApp();
+  const { attempts, metrics } = useAttemptHistory();
   const pool = useMemo(
     () => selectPool(words, attempts, config, metrics),
     [

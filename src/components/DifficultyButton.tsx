@@ -1,17 +1,18 @@
 import { Flag } from 'lucide-react';
 import { useState } from 'react';
-import { useApp } from '../app/context';
+import { useApp, useWordMetrics } from '../app/context';
 import { db } from '../db/database';
 import { now } from '../domain/models';
 import { manualDifficulty } from '../analytics/metrics';
 import { Button, Dialog, IconButton } from './ui';
 
 export function DifficultyButton({ wordId }: { wordId: string }) {
-  const { words, metrics, run } = useApp();
+  const { words, run } = useApp();
+  const metrics = useWordMetrics(wordId);
   const [choosing, setChoosing] = useState(false);
   const word = words.find((w) => w.id === wordId);
   if (!word) return null;
-  const marked = manualDifficulty(word, metrics.get(wordId));
+  const marked = manualDifficulty(word, metrics);
   const update = (enabled?: boolean) => {
     setChoosing(false);
     void run(async () => {

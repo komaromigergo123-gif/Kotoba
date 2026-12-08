@@ -3,7 +3,7 @@ import { formatScore } from '../progression/policy';
 import { ChevronRight, Play } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
@@ -18,7 +18,8 @@ import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, attemptsBySession, attemptsByWord } = useApp();
+  const { packs, words, examples, sessions } = useApp();
+  const { attemptsBySession, attemptsByWord } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
   const folder = useLiveQuery(async () => {

@@ -8,10 +8,10 @@ import { UndoButton } from '../practice/UndoButton';
 import { PracticeEditor } from '../practice/PracticeEditor';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Empty } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { db } from '../db/database';
@@ -39,33 +39,34 @@ import {
 
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
-  const { packs, ready, run } = useApp();
+  const { packs, sessions, ready, run } = useApp();
+  const { attemptsByWord, attemptsBySession } = useAttemptHistory();
   const navigate = useNavigate();
   const data = useLiveQuery(
     () =>
-      db.transaction(
-        'r',
-        [db.packLearning, db.words, db.sessions, db.attempts, db.examples],
-        async () => {
-          const [saved, words, sessions, attempts, examples] = await Promise.all([
-            db.packLearning.get(packId),
-            db.words.where('packIds').equals(packId).toArray(),
-            db.sessions.toArray(),
-            db.attempts.toArray(),
-            db.examples.toArray(),
-          ]);
-          return { packId, saved, words, sessions, attempts, examples };
-        },
-      ),
+      db.transaction('r', [db.packLearning, db.words, db.examples], async () => {
+        const [saved, words, examples] = await Promise.all([
+          db.packLearning.get(packId),
+          db.words.where('packIds').equals(packId).toArray(),
+          db.examples.toArray(),
+        ]);
+        return { packId, saved, words, examples };
+      }),
     [packId],
   );
   const pack = packs.find((p) => p.id === packId);
   const loaded = data?.packId === packId;
-  const members = orderedMembers(loaded ? data.words : [], packId, pack?.wordOrder);
+  const members = useMemo(
+    () => orderedMembers(loaded ? data.words : [], packId, pack?.wordOrder),
+    [loaded, data, packId, pack?.wordOrder],
+  );
   const examples = loaded ? data.examples : [];
-  const attempts = loaded ? data.attempts : [];
+  const attempts = useMemo(
+    () => members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
+    [members, attemptsByWord],
+  );
   const stage = loaded
-    ? packProgression(packId, members, data.saved, data.sessions, attempts, examples)
+    ? packProgression(packId, members, data.saved, sessions, attempts, examples, attemptsBySession)
     : undefined;
   const group = stage?.group;
   const current = group?.wordIds.flatMap((id) => members.find((w) => w.id === id) ?? []) ?? [];
@@ -122,7 +123,7 @@ export function GuidedLearningPage() {
   }
   const groupState = group && `${group.id}:${group.phase}:${!!discovery}`;
   const memberState = members.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|');
-  const phaseState = data?.sessions
+  const phaseState = sessions
     .filter((session) => session.guided?.packId === packId)
     .map((session) => `${session.id}:${session.status}`)
     .join('|');
@@ -181,7 +182,7 @@ export function GuidedLearningPage() {
       navigate(`/packs/${packId}`);
     });
   if (group && stage && resultGroup) {
-    const introductionSessions = data.sessions.filter(
+    const introductionSessions = sessions.filter(
       (session) =>
         session.guided?.packId === packId &&
         session.guided.groupId === group.id &&
@@ -190,12 +191,9 @@ export function GuidedLearningPage() {
     const introductionIds = new Set(introductionSessions.map(({ id }) => id));
     const practice = introductionSessions.filter((session) => session.guided?.phase === 'practice');
     const practiceIds = new Set(practice.map(({ id }) => id));
-    const evidence = attempts.filter(
-      (attempt) =>
-        practiceIds.has(attempt.sessionId) &&
-        !attempt.preparationSupport &&
-        attempt.exercise !== 'introduction',
-    );
+    const evidence = practice
+      .flatMap(({ id }) => attemptsBySession.get(id) ?? [])
+      .filter((attempt) => !attempt.preparationSupport && attempt.exercise !== 'introduction');
     const practiced = new Set(evidence.map(({ vocabularyId }) => vocabularyId));
     const through = practice
       .flatMap(({ endedAt }) => endedAt ?? [])

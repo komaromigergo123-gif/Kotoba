@@ -1,7 +1,7 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useApp } from '../app/context';
+import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import { ActivityCard, ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { db } from '../db/database';
@@ -28,17 +28,8 @@ function TodayStudyTime({ duration }: { duration?: number }) {
 }
 
 export function HomePage() {
-  const {
-    words,
-    packs,
-    examples,
-    attempts,
-    attemptsByWord,
-    attemptsBySession,
-    sessions,
-    settings,
-    run,
-  } = useApp();
+  const { words, packs, examples, sessions, settings, run } = useApp();
+  const { attempts, attemptsByWord, attemptsBySession } = useAttemptHistory();
   const { busy, launch, launchPack, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
