@@ -86,6 +86,23 @@ revoke all on function kotoba_private.snapshot_id_key(text) from public, anon;
 revoke all on function kotoba_private.check_snapshot_rows(text, jsonb) from public, anon;
 revoke all on function kotoba_private.study_time_generation(jsonb) from public, anon;
 
+-- Upload receipts (A39): one row per committed operation, bound to the owner, the client's
+-- operation ID and the SHA-256 of the canonical content it sent. Only the latest 64 per account
+-- are kept. Owners can read their own receipts to recover a lost acknowledgement.
+create table public.learning_snapshot_receipts (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  operation_id uuid not null,
+  revision bigint not null,
+  content_hash text not null check (content_hash ~ '^[0-9a-f]{64}$'),
+  created_at timestamptz not null default now(),
+  primary key (user_id, operation_id)
+);
+alter table public.learning_snapshot_receipts enable row level security;
+create policy own_receipts on public.learning_snapshot_receipts for select to authenticated
+  using (user_id = auth.uid() and coalesce(auth.jwt()->>'is_anonymous', 'false') = 'false');
+revoke all on public.learning_snapshot_receipts from anon, authenticated;
+grant select on public.learning_snapshot_receipts to authenticated;
+
 -- Protocol adoption and every generation change require a full snapshot. A full snapshot that
 -- changes the generation must say so (replace_generation) and name the generation it replaces;
 -- ordinary saves and deltas keep the stored generation.
@@ -93,7 +110,9 @@ create or replace function kotoba_private.save_learning_snapshot_v13(
   expected_revision bigint,
   payload jsonb,
   expected_generation text default null,
-  replace_generation boolean default false
+  replace_generation boolean default false,
+  operation_id uuid default null,
+  content_hash text default null
 )
 returns bigint language plpgsql security definer set search_path = '' as $$
 declare
@@ -108,6 +127,7 @@ declare
   delta jsonb;
   stored_generation text;
   next_generation text;
+  receipt public.learning_snapshot_receipts;
 begin
   if uid is null or coalesce(auth.jwt()->>'is_anonymous', 'false') <> 'false' then
     raise exception 'Account required' using errcode = '42501';
@@ -115,6 +135,21 @@ begin
   -- Lock also covers initial inserts: two revision-zero requests cannot both succeed.
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
   select revision, snapshot into current_revision, stored from public.learning_snapshots where user_id = uid for update;
+  if operation_id is not null then
+    if content_hash is null or content_hash !~ '^[0-9a-f]{64}$' then
+      raise exception 'Invalid operation receipt';
+    end if;
+    select * into receipt from public.learning_snapshot_receipts r
+      where r.user_id = uid and r.operation_id = save_learning_snapshot_v13.operation_id;
+    if found then
+      -- A duplicate dispatch of a committed operation is acknowledged, never applied twice;
+      -- the same ID with other content is never acknowledged.
+      if receipt.content_hash <> content_hash then
+        raise exception 'Operation ID reused with different content' using errcode = '22023';
+      end if;
+      return receipt.revision;
+    end if;
+  end if;
   if coalesce(current_revision, 0) <> expected_revision then
     raise exception 'Revision conflict' using errcode = '40001';
   end if;
@@ -183,20 +218,30 @@ begin
   end if;
   insert into public.learning_snapshots(user_id, revision, snapshot) values(uid, expected_revision + 1, result)
   on conflict(user_id) do update set revision = excluded.revision, snapshot = excluded.snapshot, updated_at = now();
+  if operation_id is not null then
+    insert into public.learning_snapshot_receipts(user_id, operation_id, revision, content_hash)
+      values(uid, operation_id, expected_revision + 1, content_hash);
+    delete from public.learning_snapshot_receipts r where r.user_id = uid and r.operation_id not in (
+      select k.operation_id from public.learning_snapshot_receipts k where k.user_id = uid
+      order by k.revision desc limit 64);
+  end if;
   return expected_revision + 1;
 end $$;
 
-revoke all on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean) from public, anon;
-grant execute on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean) to authenticated;
+revoke all on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) from public, anon;
+grant execute on function kotoba_private.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) to authenticated;
 
 create or replace function public.save_learning_snapshot_v13(
   expected_revision bigint,
   payload jsonb,
   expected_generation text default null,
-  replace_generation boolean default false
+  replace_generation boolean default false,
+  operation_id uuid default null,
+  content_hash text default null
 )
 returns bigint language sql security invoker set search_path = '' as $$
-  select kotoba_private.save_learning_snapshot_v13(expected_revision, payload, expected_generation, replace_generation);
+  select kotoba_private.save_learning_snapshot_v13(expected_revision, payload, expected_generation,
+    replace_generation, operation_id, content_hash);
 $$;
-revoke all on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean) from public, anon;
-grant execute on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean) to authenticated;
+revoke all on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) from public, anon;
+grant execute on function public.save_learning_snapshot_v13(bigint, jsonb, text, boolean, uuid, text) to authenticated;

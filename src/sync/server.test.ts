@@ -570,3 +570,98 @@ describe('format 13: study-time generations and the server writer barrier (A37)'
     await expect(v13(0, full())).rejects.toThrow('permission denied');
   });
 });
+
+describe('upload receipts (A39)', () => {
+  const hash = (seed: string) => seed.repeat(64).slice(0, 64);
+  const save = (revision: number, payload: unknown, operation: string, contentHash: string) =>
+    pg.query<{ revision: number }>(
+      'select public.save_learning_snapshot_v13($1,$2::jsonb,null,false,$3,$4) as revision',
+      [revision, JSON.stringify(payload), operation, contentHash],
+    );
+  const head = async () => {
+    const result = await pg.query<{ revision: number; snapshot: unknown }>(
+      'select revision, snapshot from public.learning_snapshots',
+    );
+    return { revision: Number(result.rows[0].revision), snapshot: result.rows[0].snapshot };
+  };
+  const words = (id: string) => ({
+    format: 'kotoba-delta',
+    tables: { words: { upsert: [{ id }], remove: [] } },
+  });
+
+  it('acknowledges a duplicate dispatch from its receipt without applying it twice', async () => {
+    await asUser(other);
+    const before = await head();
+    const operation = crypto.randomUUID();
+    const first = await save(before.revision, words('receipt-a'), operation, hash('a'));
+    expect(Number(first.rows[0].revision)).toBe(before.revision + 1);
+    const committed = await head();
+    // The acknowledgement was lost; the same operation is sent again, even against a stale
+    // revision, and returns the committed revision without a second write.
+    const again = await save(before.revision, words('receipt-a'), operation, hash('a'));
+    expect(Number(again.rows[0].revision)).toBe(before.revision + 1);
+    expect(await head()).toEqual(committed);
+    const receipts = await pg.query<{ revision: number; content_hash: string }>(
+      'select revision, content_hash from public.learning_snapshot_receipts where operation_id = $1',
+      [operation],
+    );
+    expect(receipts.rows).toHaveLength(1);
+    expect(receipts.rows[0].content_hash).toBe(hash('a'));
+    expect(Number(receipts.rows[0].revision)).toBe(before.revision + 1);
+  });
+
+  it('never acknowledges or applies a reused operation ID with other content', async () => {
+    await asUser(other);
+    const before = await head();
+    const operation = crypto.randomUUID();
+    await save(before.revision, words('receipt-b'), operation, hash('b'));
+    const committed = await head();
+    await expect(
+      save(committed.revision, words('receipt-c'), operation, hash('c')),
+    ).rejects.toThrow('Operation ID reused with different content');
+    await expect(
+      save(committed.revision, words('x'), crypto.randomUUID(), 'short'),
+    ).rejects.toThrow('Invalid operation receipt');
+    expect(await head()).toEqual(committed);
+  });
+
+  it('keeps receipts owner-private, read-only and limited to the latest 64', async () => {
+    await asUser(other);
+    let { revision } = await head();
+    const operations: string[] = [];
+    for (let i = 0; i < 66; i++) {
+      const operation = crypto.randomUUID();
+      operations.push(operation);
+      await save(revision, words(`bulk-${i % 3}`), operation, hash(String(i % 10)));
+      revision++;
+    }
+    const kept = await pg.query<{ operation_id: string }>(
+      'select operation_id from public.learning_snapshot_receipts order by revision',
+    );
+    expect(kept.rows.map((r) => r.operation_id)).toEqual(operations.slice(-64));
+    await expect(pg.exec(`delete from public.learning_snapshot_receipts`)).rejects.toThrow(
+      'permission denied',
+    );
+    await expect(
+      pg.query(
+        `insert into public.learning_snapshot_receipts(user_id, operation_id, revision, content_hash) values ('${other}', '${crypto.randomUUID()}', 1, '${hash('f')}')`,
+      ),
+    ).rejects.toThrow('permission denied');
+    await asUser(owner);
+    expect(
+      (
+        await pg.query('select * from public.learning_snapshot_receipts where operation_id = $1', [
+          operations[65],
+        ])
+      ).rows,
+    ).toHaveLength(0);
+    await asUser(other, 'authenticated', true);
+    expect((await pg.query('select * from public.learning_snapshot_receipts')).rows).toHaveLength(
+      0,
+    );
+    await asUser('', 'anon');
+    await expect(pg.exec('select * from public.learning_snapshot_receipts')).rejects.toThrow(
+      'permission denied',
+    );
+  });
+});

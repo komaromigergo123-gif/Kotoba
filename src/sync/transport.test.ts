@@ -15,6 +15,7 @@ vi.mock('./client', () => ({
     from: () => ({
       select: () => {
         const query = {
+          eq: () => query,
           setHeader: (name: string, value: string) => {
             mocks.header(name, value);
             return query;
@@ -132,6 +133,8 @@ it('sends deltas only within the acknowledged generation and replacements as ful
     payload: expect.objectContaining({ format: 'kotoba-delta' }),
     expected_generation: null,
     replace_generation: false,
+    operation_id: null,
+    content_hash: null,
   });
   const replaced = {
     ...edited,
@@ -144,6 +147,8 @@ it('sends deltas only within the acknowledged generation and replacements as ful
     payload: replaced,
     expected_generation: null,
     replace_generation: true,
+    operation_id: null,
+    content_hash: null,
   });
   // Later ordinary edits are deltas against the replacement, naming its generation.
   mocks.rpc.mockResolvedValue({ data: 6, error: null });
@@ -215,4 +220,16 @@ it('classifies transient, contention and terminal failures (A38)', async () => {
     expect(error).not.toBeInstanceOf(RetryableSyncError);
     expect(String(error)).not.toContain('secret');
   }
+});
+it('reads an operation receipt with the pinned credential (A39)', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValue(session('owner', 'pinned'));
+  mocks.read.mockResolvedValueOnce({ data: { revision: 4, content_hash: 'a'.repeat(64) } });
+  expect(await createTransport('owner').receipt!('op')).toEqual({
+    revision: 4,
+    hash: 'a'.repeat(64),
+  });
+  expect(mocks.header).toHaveBeenLastCalledWith('Authorization', 'Bearer pinned');
+  mocks.read.mockResolvedValueOnce({ data: null, error: null });
+  expect(await createTransport('owner').receipt!('missing')).toBeNull();
 });

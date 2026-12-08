@@ -207,6 +207,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
   let remote = null as { revision: number; snapshot: Backup } | null;
   const uploads: { rpc: string; full: boolean; expected: unknown; replace: unknown }[] = [];
   let outage = 0; // Pending synthetic 503 responses for the next uploads (A38).
+  const receipts = new Map<string, { revision: number; content_hash: string }>();
   for (const context of contexts) {
     await authenticate(context);
     await context.route(`${cloudUrl}/**`, async (route) => {
@@ -218,6 +219,11 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         'Content-Type': 'application/json',
       };
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (request.url().includes('/rest/v1/learning_snapshot_receipts')) {
+        const id = new URL(request.url()).searchParams.get('operation_id')?.replace('eq.', '');
+        const receipt = id ? receipts.get(id) : undefined;
+        return route.fulfill({ headers, body: JSON.stringify(receipt ? [receipt] : []) });
+      }
       if (request.url().includes('/rest/v1/learning_snapshots'))
         return route.fulfill({
           headers,
@@ -232,8 +238,14 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
           ),
         });
       if (request.url().includes('/rpc/save_learning_snapshot')) {
-        const { expected_revision, payload, expected_generation, replace_generation } =
-          request.postDataJSON();
+        const {
+          expected_revision,
+          payload,
+          expected_generation,
+          replace_generation,
+          operation_id,
+          content_hash,
+        } = request.postDataJSON();
         uploads.push({
           rpc: new URL(request.url()).pathname.split('/').pop()!,
           full: payload.format === 'kotoba',
@@ -284,6 +296,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
           }
         }
         remote = { revision: expected_revision + 1, snapshot };
+        if (operation_id) receipts.set(operation_id, { revision: remote.revision, content_hash });
         return route.fulfill({ headers, body: JSON.stringify(remote.revision) });
       }
       return route.fulfill({

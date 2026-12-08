@@ -18,7 +18,14 @@ export interface Transport {
    * `generation` is the study-time generation of the acknowledged revision being replaced; a
    * snapshot carrying another one is sent as an explicit, full replacement (A37).
    */
-  push(revision: number, snapshot: Backup, generation: Generation): Promise<number>;
+  push(
+    revision: number,
+    snapshot: Backup,
+    generation: Generation,
+    operation?: Operation,
+  ): Promise<number>;
+  /** The server's receipt for a committed operation, or null if unknown or expired (A39). */
+  receipt?(operationId: string): Promise<{ revision: number; hash: string } | null>;
   /** Rechecks the authenticated owner before local apply, acknowledgement or recovery (A39). */
   verify?(): Promise<void>;
 }
@@ -30,6 +37,25 @@ export interface SyncState {
   conflict?: Remote;
 }
 const stateKey = 'sync-state';
+/** Upload identity: the server records a receipt bound to owner, ID and content hash (A39). */
+export type Operation = { id: string; hash: string };
+/** An upload that may have committed without its acknowledgement arriving. */
+type PendingWrite = Operation & { owner: string; revision: number; content: string };
+const pendingKey = 'sync-pending-write';
+const readPending = async (owner: string) => {
+  const pending = (await db.deviceState.get(pendingKey))?.value as PendingWrite | undefined;
+  return pending?.owner === owner ? pending : undefined;
+};
+async function sha256(text: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+/** Records an acknowledgement and retires the pending write in one transaction. */
+const acknowledge = (state: SyncState) =>
+  db.transaction('rw', db.deviceState, async () => {
+    await writeState(state);
+    await db.deviceState.delete(pendingKey);
+  });
 export const readSyncState = async () =>
   (await db.deviceState.get(stateKey))?.value as SyncState | undefined;
 const writeState = async (state: SyncState) => {
@@ -106,6 +132,48 @@ export class SyncEngine {
     private owner: string,
     private stage: (stage: string) => void = () => {},
   ) {}
+  /**
+   * Uploads `content` as one identified operation: the pending write is persisted before
+   * dispatch, so a lost acknowledgement can be recovered from the server's receipt (A39).
+   */
+  private async upload(
+    revision: number,
+    snapshot: Backup,
+    content: string,
+    generation: Generation,
+  ) {
+    const operation = { id: crypto.randomUUID(), hash: await sha256(content) };
+    await db.deviceState.put({
+      key: pendingKey,
+      value: { ...operation, owner: this.owner, revision, content } satisfies PendingWrite,
+    });
+    const committed = await this.transport.push(revision, snapshot, generation, operation);
+    await this.verified();
+    return committed;
+  }
+  /**
+   * Resolves a pending write before reconciling. A matching receipt acknowledges exactly the sent
+   * content, even if newer local or remote edits followed. Without a receipt (never committed or
+   * expired) the decision waits for the remote read: an unchanged revision means it never
+   * committed; otherwise only exact readback equality acknowledges it, and any other state is
+   * left to the ordinary three-way comparison, which preserves both versions if they diverge.
+   */
+  private async recoverPending(state: SyncState) {
+    const pending = await readPending(this.owner);
+    if (!pending || pending.revision !== state.revision) {
+      if (pending) await db.deviceState.delete(pendingKey);
+      return { state };
+    }
+    this.stage('Checking an unacknowledged upload');
+    const receipt = (await this.transport.receipt?.(pending.id)) ?? null;
+    await this.verified();
+    if (receipt?.hash === pending.hash) {
+      const acknowledged = { ...state, revision: receipt.revision, base: pending.content };
+      await acknowledge(acknowledged);
+      return { state: acknowledged };
+    }
+    return { state, pending };
+  }
   /** Identity is rechecked after every remote operation and before local writes (A39). */
   private async verified() {
     await this.transport.verify?.();
@@ -179,12 +247,13 @@ export class SyncEngine {
       });
     }
   }
-  async sync() {
+  async sync(): Promise<void> {
     this.stage('Checking account binding');
-    const state = await this.state();
-    if (!state) return;
-    if (state.conflict)
+    const current = await this.state();
+    if (!current) return;
+    if (current.conflict)
       throw new Error('Conflicting changes are preserved. Resolve them in Settings.');
+    const { state, pending } = await this.recoverPending(current);
     this.stage('Reading local library');
     const local = await createBackup();
     const localContent = content(local);
@@ -192,6 +261,14 @@ export class SyncEngine {
     const remote = await this.transport.pull(false, state.revision);
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
     await this.verified();
+    if (pending) {
+      if (remote.snapshot && content(remote.snapshot) === pending.content) {
+        // The receipt expired, but the server holds exactly what was sent.
+        await acknowledge({ ...state, revision: remote.revision, base: pending.content });
+        return this.sync();
+      }
+      await db.deviceState.delete(pendingKey);
+    }
     if (
       remote.revision < state.revision ||
       (remote.revision !== state.revision && remote.revision > 0 && !remote.snapshot)
@@ -232,14 +309,14 @@ export class SyncEngine {
     }
     if (localContent !== state.base) {
       this.stage('Validating and uploading changes');
-      const revision = await this.transport.push(
+      const revision = await this.upload(
         state.revision,
         checkedSnapshot(local),
+        localContent,
         generationOfContent(state.base),
       );
-      await this.verified();
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
-      await writeState({
+      await acknowledge({
         ...state,
         revision,
         base: localContent,
@@ -291,9 +368,13 @@ export class SyncEngine {
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
-      const revision = await this.transport.push(remote.revision, checkedSnapshot(local), null);
-      await this.verified();
-      await writeState({
+      const revision = await this.upload(
+        remote.revision,
+        checkedSnapshot(local),
+        content(local),
+        null,
+      );
+      await acknowledge({
         owner: this.owner,
         revision,
         base: content(local),

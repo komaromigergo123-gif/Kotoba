@@ -74,7 +74,18 @@ export const createTransport = (expectedOwner: string): Transport => ({
     pulled = { revision: Number(data.revision), snapshot: checkedSnapshot(data.snapshot) };
     return pulled;
   },
-  async push(revision, snapshot, generation) {
+  async receipt(operationId) {
+    if (!cloud) throw new Error('Supabase is not configured.');
+    const { data, error, status } = await cloud
+      .from('learning_snapshot_receipts')
+      .select('revision,content_hash')
+      .eq('operation_id', operationId)
+      .setHeader('Authorization', await checkOwner(expectedOwner))
+      .maybeSingle();
+    if (error) throw remoteError(error, status, 'receipt read');
+    return data ? { revision: Number(data.revision), hash: String(data.content_hash) } : null;
+  },
+  async push(revision, snapshot, generation, operation) {
     if (!cloud) throw new Error('Supabase is not configured.');
     const authorization = await checkOwner(expectedOwner);
     // A study-time replacement is always a full snapshot that names the generation it replaces;
@@ -93,6 +104,8 @@ export const createTransport = (expectedOwner: string): Transport => ({
         payload,
         expected_generation: generation,
         replace_generation: replace,
+        operation_id: operation?.id ?? null,
+        content_hash: operation?.hash ?? null,
       })
       .setHeader('Authorization', authorization);
     if (error?.code === 'PGRST202' || error?.code === '42883')

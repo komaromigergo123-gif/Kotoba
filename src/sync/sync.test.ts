@@ -17,19 +17,33 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 let remote: { revision: number; snapshot: Backup | null };
 let beforePush: (() => Promise<void>) | undefined;
 let afterPull: (() => Promise<void>) | undefined;
+/** Server receipts by operation ID, and a switch that drops the next acknowledgement (A39). */
+let receipts: Map<string, { revision: number; hash: string }>;
+let loseAcknowledgement = false;
 const transport: Transport = {
+  receipt: async (id) => receipts.get(id) ?? null,
   pull: async () => {
     const result = structuredClone(remote);
     await afterPull?.();
     return result;
   },
-  push: async (revision, snapshot, generation) => {
+  push: async (revision, snapshot, generation, operation) => {
+    const receipt = operation && receipts.get(operation.id);
+    if (receipt) {
+      if (receipt.hash !== operation.hash) throw new Error('Operation ID reused');
+      return receipt.revision;
+    }
     if (revision !== remote.revision) throw new Error('Revision conflict');
     // Mirrors the format-13 server rule: the engine names the generation it replaces (A37).
     if (remote.snapshot && generation !== generationOf(remote.snapshot))
       throw new Error('Unexpected study-time generation');
     await beforePush?.();
     remote = { revision: revision + 1, snapshot: structuredClone(snapshot) };
+    if (operation) receipts.set(operation.id, { revision: remote.revision, hash: operation.hash });
+    if (loseAcknowledgement) {
+      loseAcknowledgement = false;
+      throw new Error('Network lost after commit');
+    }
     return remote.revision;
   },
 };
@@ -77,6 +91,8 @@ beforeEach(async () => {
   remote = { revision: 0, snapshot: null };
   beforePush = undefined;
   afterPull = undefined;
+  receipts = new Map();
+  loseAcknowledgement = false;
 });
 it('requires explicit initial upload, retains migration backup and verifies remote storage', async () => {
   await db.words.put(starterWords()[0]);
@@ -544,4 +560,126 @@ it('rechecks the account after a remote read and before any local write (A39)', 
   await expect(switched.sync()).rejects.toThrow('Account changed');
   expect(await readSyncState()).toEqual(before);
   expect((await db.words.toArray())[0].notes).not.toBe('remote');
+});
+
+describe('lost acknowledgements (A39)', () => {
+  const editNotes = (notes: string) => db.words.update(starterWords()[0].id, { notes });
+  const connected = async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+  };
+  const recoveryCount = () =>
+    db.deviceState.filter((r) => r.key.startsWith('sync-recovery-')).count();
+
+  it('acknowledges exactly the sent content from the receipt, then uploads later edits', async () => {
+    await connected();
+    await editNotes('sent');
+    loseAcknowledgement = true;
+    await expect(engine().sync()).rejects.toThrow('Network lost after commit');
+    expect(remote.snapshot!.words[0].notes).toBe('sent');
+    // A later local edit before the retry (as after a reload) must not be acknowledged.
+    await editNotes('later');
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('later');
+    expect(remote.revision).toBe(3);
+    const state = await readSyncState();
+    expect(state?.conflict).toBeUndefined();
+    expect(state?.base).toBe(content(await createBackup()));
+  });
+
+  it('uses the receipt even after another device changed the server', async () => {
+    await connected();
+    await editNotes('sent');
+    loseAcknowledgement = true;
+    await expect(engine().sync()).rejects.toThrow();
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    const copies = await recoveryCount();
+    await engine().sync();
+    // Without the receipt this was a false offline conflict; now the phone edit simply applies.
+    expect((await readSyncState())?.conflict).toBeUndefined();
+    expect((await db.words.toArray())[0].notes).toBe('phone');
+    expect(await recoveryCount()).toBe(copies);
+  });
+
+  it('falls back to exact readback equality when the receipt expired', async () => {
+    await connected();
+    await editNotes('sent');
+    loseAcknowledgement = true;
+    await expect(engine().sync()).rejects.toThrow();
+    receipts.clear();
+    await editNotes('later');
+    await engine().sync();
+    expect((await readSyncState())?.conflict).toBeUndefined();
+    expect(remote.snapshot!.words[0].notes).toBe('later');
+    expect(remote.revision).toBe(3);
+  });
+
+  it('preserves an ambiguous expired upload as a conflict with both copies', async () => {
+    await connected();
+    await editNotes('sent');
+    loseAcknowledgement = true;
+    await expect(engine().sync()).rejects.toThrow();
+    receipts.clear();
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+    const state = await readSyncState();
+    expect(state?.conflict?.snapshot?.words[0].notes).toBe('phone');
+    expect((await db.words.toArray())[0].notes).toBe('sent');
+  });
+
+  it('re-sends an upload that never committed under a new operation', async () => {
+    await connected();
+    await editNotes('sent');
+    beforePush = async () => {
+      beforePush = undefined;
+      throw new Error('Network lost before commit');
+    };
+    await expect(engine().sync()).rejects.toThrow('before commit');
+    expect(remote.revision).toBe(1);
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('sent');
+    expect(receipts.size).toBe(1);
+    expect(await db.deviceState.get('sync-pending-write')).toBeUndefined();
+  });
+
+  it('keeps a committed upload pending across an account switch and recovers it later', async () => {
+    await connected();
+    await editNotes('sent');
+    let switched = false;
+    const guarded = new SyncEngine(
+      {
+        ...transport,
+        push: async (...args) => {
+          const revision = await transport.push(...args);
+          switched = true; // Another account signs in while the response is in flight.
+          return revision;
+        },
+        verify: async () => {
+          if (switched) throw new Error('Account changed during synchronization.');
+        },
+      },
+      'owner',
+    );
+    await expect(guarded.sync()).rejects.toThrow('Account changed');
+    expect((await readSyncState())?.revision).toBe(1);
+    expect(await db.deviceState.get('sync-pending-write')).toBeDefined();
+    await engine().sync();
+    expect((await readSyncState())?.revision).toBe(2);
+    expect(await db.deviceState.get('sync-pending-write')).toBeUndefined();
+    expect(remote.revision).toBe(2);
+  });
+
+  it('never applies another account’s pending write', async () => {
+    await connected();
+    await editNotes('mine');
+    await db.deviceState.put({
+      key: 'sync-pending-write',
+      value: { owner: 'someone-else', id: 'x', hash: 'y', revision: 1, content: 'forged' },
+    });
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('mine');
+    expect((await readSyncState())?.base).toBe(content(await createBackup()));
+  });
 });

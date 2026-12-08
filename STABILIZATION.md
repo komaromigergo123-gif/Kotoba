@@ -16,7 +16,7 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 **Phase 4 (in progress, owner-authorized 2026-12-08):** the approved plan, safeguards, finding IDs A32–A41 (A41 added during 4B.3) and the checkpoint register are persisted in [docs/phase-4-plan.md](docs/phase-4-plan.md). Working branch `claude/kotoba-v0.14.0-phase-4-zarlot`, created from `d01e4ca`; return to `stabilization/v0.14.0` by fast-forward only with owner approval. The audit commit `4cf9221` ([docs/phase-4-preparation.md](docs/phase-4-preparation.md)) is included. Owner decisions A16 (retention defaults), A25, A26 and the capacity limits are decided by that plan; A27 browser support is documented in 4E.
 
-**Next action:** 4A and 4B.1–4B.3 are complete. Continue with 4B.4 and isolate A41 there in the [Phase 4 checkpoint register](docs/phase-4-plan.md#checkpoint-register). Do not start Phase 5, merge to `main`, deploy, apply migrations to production or release.
+**Next action:** 4A and 4B.1–4B.4 are complete. Record the A41 measurement on the 4B.4 build, then continue with 4B.5 in the [Phase 4 checkpoint register](docs/phase-4-plan.md#checkpoint-register). Do not start Phase 5, merge to `main`, deploy, apply migrations to production or release.
 
 ### Phase 3 independent review corrections
 
@@ -110,7 +110,7 @@ Severity: **H** user-visible defect or data risk, **M** inconsistency, maintaina
 | A36 | M | Native pack file/paste and XLSX inflation have no byte, entry or expansion budgets before parsing. | 10 MiB / 10,000 entries; XLSX 128 entries, 64 MiB total, 32 MiB per entry (4A.5). | 4 | Done (4A.5): `src/transfer/limits.ts`; [register](docs/phase-4-plan.md#checkpoint-register) |
 | A37 | H | A study-time reset or replacement is undone when another device unions its old rows back; the live tracker can write pre-replacement checkpoints. | Ledger generations, format 13, Dexie 14, server writer barrier (4B.1–4B.2): client fence and reconciliation, format-13 RPC with validation and generation-replacement rules, older writers refused after adoption; verified with PGlite, mocked transport and a two-device browser journey. Migration not applied to production. | 4 | Done |
 | A38 | M | Transient failures and local-edit races leave sync in a sticky `failed` phase until manual retry. | Typed outcomes, bounded jittered retries (4B.3). Done in 4B.3. | 4 | Done |
-| A39 | M | Remote operations are not pinned to the dispatching credential; a lost acknowledgement leaves an ambiguous pending state. | Credential pinning and owner-bound operation receipts (4B.3–4B.4). | 4 | Open |
+| A39 | M | Remote operations are not pinned to the dispatching credential; a lost acknowledgement leaves an ambiguous pending state. | Credential pinning and owner-bound operation receipts (4B.3–4B.4). | 4 | Done |
 | A40 | M | Recent per-word knowledge windows slice raw attempts before classification; corrective successes can displace checked failures and promote Strong. | Classify before windowing; shared across profiles, difficulty and selection (4C.2). | 4 | Open |
 | A41 | M | Two-device browser journey intermittently ends in a sync conflict at its final Sync now (2 of 12 runs on the 4B.2 build, pre-existing to 4B.3). | Isolate during 4B.4 (lost-acknowledgement candidate). | 4 | Open |
 
