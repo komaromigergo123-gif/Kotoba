@@ -24,9 +24,10 @@ async function deterministicTime(context: BrowserContext) {
     let visible = true;
     let focused = true;
     const checkpoints = new Set<number>();
-    const schedule = window.setTimeout.bind(window);
-    const cancel = window.clearTimeout.bind(window);
-    window.setTimeout = (handler, delay, ...args) => {
+    const timers: Window = window;
+    const schedule = timers.setTimeout.bind(timers);
+    const cancel = timers.clearTimeout.bind(timers);
+    timers.setTimeout = (handler, delay, ...args) => {
       if (delay !== checkpointDelay || typeof handler !== 'function')
         return schedule(handler, delay, ...args);
       const id = schedule(() => {
@@ -36,7 +37,7 @@ async function deterministicTime(context: BrowserContext) {
       checkpoints.add(id);
       return id;
     };
-    window.clearTimeout = (id) => {
+    timers.clearTimeout = (id) => {
       if (id !== undefined) checkpoints.delete(id);
       cancel(id);
     };
