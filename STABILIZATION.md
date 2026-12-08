@@ -16,7 +16,7 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 **Phase 4 (in progress, owner-authorized 2026-12-08):** the approved plan, safeguards, finding IDs A32–A40 and the checkpoint register are persisted in [docs/phase-4-plan.md](docs/phase-4-plan.md). Working branch `claude/kotoba-v0.14.0-phase-4-zarlot`, created from `d01e4ca`; return to `stabilization/v0.14.0` by fast-forward only with owner approval. The audit commit `4cf9221` ([docs/phase-4-preparation.md](docs/phase-4-preparation.md)) is included. Owner decisions A16 (retention defaults), A25, A26 and the capacity limits are decided by that plan; A27 browser support is documented in 4E.
 
-**Next action:** 4A, 4B.1 and 4B.2 are complete. Continue with the first checkpoint not marked Done (4B.3) in the [Phase 4 checkpoint register](docs/phase-4-plan.md#checkpoint-register). Do not start Phase 5, merge to `main`, deploy, apply migrations to production or release.
+**Next action:** 4A, 4B.1 and 4B.2 are complete; 4B.3 is implemented but open (see its register row: resolve the intermittent two-device conflict before marking it Done) in the [Phase 4 checkpoint register](docs/phase-4-plan.md#checkpoint-register). Do not start Phase 5, merge to `main`, deploy, apply migrations to production or release.
 
 ### Phase 3 independent review corrections
 

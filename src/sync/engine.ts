@@ -3,6 +3,7 @@ import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
 import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
 import { mergeStudyTime } from '../study/ledger';
+import { RetryableSyncError } from './errors';
 import {
   generationOf,
   generationOfContent,
@@ -18,6 +19,8 @@ export interface Transport {
    * snapshot carrying another one is sent as an explicit, full replacement (A37).
    */
   push(revision: number, snapshot: Backup, generation: Generation): Promise<number>;
+  /** Rechecks the authenticated owner before local apply, acknowledgement or recovery (A39). */
+  verify?(): Promise<void>;
 }
 export interface SyncState {
   owner: string;
@@ -53,7 +56,10 @@ async function apply(snapshot: Backup, expectedLibrary: string, state: SyncState
   await db.transaction('rw', db.tables, async () => {
     const local = await createBackup();
     if (content(local, false) !== expectedLibrary)
-      throw new Error('Local data changed during synchronization. Retrying safely.');
+      throw new RetryableSyncError(
+        'Local data changed during synchronization. Retrying safely.',
+        'local-edit',
+      );
     const localProgress = new Map(
       local.packLearning.map((learning) => [learning.packId, learning]),
     );
@@ -100,6 +106,10 @@ export class SyncEngine {
     private owner: string,
     private stage: (stage: string) => void = () => {},
   ) {}
+  /** Identity is rechecked after every remote operation and before local writes (A39). */
+  private async verified() {
+    await this.transport.verify?.();
+  }
   private async state() {
     const state = await readSyncState();
     if (state && state.owner !== this.owner)
@@ -123,6 +133,7 @@ export class SyncEngine {
     if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
       throw new Error('The local library changed. Review the upload again.');
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
+    await this.verified();
     this.stage('Saving local recovery copy');
     await rememberRecovery('migration', local, this.owner);
     if (remote.snapshot && isEmpty(local)) {
@@ -159,6 +170,7 @@ export class SyncEngine {
         throw new Error(
           'Remote verification failed. Local data is preserved; reconnect to recover.',
         );
+      await this.verified();
       await writeState({
         owner: this.owner,
         revision,
@@ -179,6 +191,7 @@ export class SyncEngine {
     this.stage('Reading remote library');
     const remote = await this.transport.pull(false, state.revision);
     if (remote.snapshot) checkedSnapshot(remote.snapshot);
+    await this.verified();
     if (
       remote.revision < state.revision ||
       (remote.revision !== state.revision && remote.revision > 0 && !remote.snapshot)
@@ -224,6 +237,7 @@ export class SyncEngine {
         checkedSnapshot(local),
         generationOfContent(state.base),
       );
+      await this.verified();
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await writeState({
         ...state,
@@ -245,6 +259,7 @@ export class SyncEngine {
       throw new Error('The synchronization conflict changed. Review the conflict again.');
     if (!state?.conflict) return;
     const remote = await this.transport.pull();
+    await this.verified();
     if (remote.revision !== state.conflict.revision) {
       if (remote.snapshot && remote.revision > state.conflict.revision) {
         validateBackup(remote.snapshot);
@@ -277,6 +292,7 @@ export class SyncEngine {
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
       const revision = await this.transport.push(remote.revision, checkedSnapshot(local), null);
+      await this.verified();
       await writeState({
         owner: this.owner,
         revision,

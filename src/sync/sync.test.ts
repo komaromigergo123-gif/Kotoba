@@ -5,6 +5,7 @@ import { db, initialize, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../transfer/files';
 import { SyncEngine, readSyncState, type Transport } from './engine';
+import { RetryableSyncError } from './errors';
 import { canonical, content, snapshotDelta, portable, MAX_SYNC_BYTES } from './snapshot';
 import { startSession, submitAnswer } from '../practice/engine';
 import { defaultConfig } from '../domain/models';
@@ -15,8 +16,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 
 let remote: { revision: number; snapshot: Backup | null };
 let beforePush: (() => Promise<void>) | undefined;
+let afterPull: (() => Promise<void>) | undefined;
 const transport: Transport = {
-  pull: async () => structuredClone(remote),
+  pull: async () => {
+    const result = structuredClone(remote);
+    await afterPull?.();
+    return result;
+  },
   push: async (revision, snapshot, generation) => {
     if (revision !== remote.revision) throw new Error('Revision conflict');
     // Mirrors the format-13 server rule: the engine names the generation it replaces (A37).
@@ -70,6 +76,7 @@ beforeEach(async () => {
   );
   remote = { revision: 0, snapshot: null };
   beforePush = undefined;
+  afterPull = undefined;
 });
 it('requires explicit initial upload, retains migration backup and verifies remote storage', async () => {
   await db.words.put(starterWords()[0]);
@@ -489,4 +496,52 @@ describe('study-time generations (A37)', () => {
     expect(await db.studyTime.toArray()).toEqual([phone]);
     expect(generationOf(await createBackup())).toBe(generationOf(remote.snapshot!));
   });
+});
+
+it('reports a local edit during reconciliation as retryable and converges on the retry (A38)', async () => {
+  const word = starterWords()[0];
+  await db.words.put(word);
+  await engine().connect(true);
+  remote.snapshot!.studyTime.push({
+    id: crypto.randomUUID(),
+    exercise: 'reading',
+    day: '2026-12-08',
+    durationMs: 1000,
+  });
+  remote.revision++;
+  await db.words.update(word.id, { notes: 'before pull' });
+  afterPull = async () => {
+    afterPull = undefined;
+    await db.words.update(word.id, { notes: 'during pull' });
+  };
+  const error = await engine()
+    .sync()
+    .catch((e: unknown) => e);
+  expect(error).toBeInstanceOf(RetryableSyncError);
+  expect(error).toMatchObject({ kind: 'local-edit' });
+  expect(await db.studyTime.count()).toBe(0);
+  await engine().sync();
+  await engine().sync();
+  expect(remote.snapshot!.words[0].notes).toBe('during pull');
+  expect(remote.snapshot!.studyTime).toHaveLength(1);
+});
+
+it('rechecks the account after a remote read and before any local write (A39)', async () => {
+  await db.words.put(starterWords()[0]);
+  await engine().connect(true);
+  const before = await readSyncState();
+  remote.snapshot!.words[0].notes = 'remote';
+  remote.revision++;
+  const switched = new SyncEngine(
+    {
+      ...transport,
+      verify: async () => {
+        throw new Error('Account changed during synchronization.');
+      },
+    },
+    'owner',
+  );
+  await expect(switched.sync()).rejects.toThrow('Account changed');
+  expect(await readSyncState()).toEqual(before);
+  expect((await db.words.toArray())[0].notes).not.toBe('remote');
 });

@@ -206,6 +206,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
   ];
   let remote = null as { revision: number; snapshot: Backup } | null;
   const uploads: { rpc: string; full: boolean; expected: unknown; replace: unknown }[] = [];
+  let outage = 0; // Pending synthetic 503 responses for the next uploads (A38).
   for (const context of contexts) {
     await authenticate(context);
     await context.route(`${cloudUrl}/**`, async (route) => {
@@ -239,6 +240,14 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
           expected: expected_generation,
           replace: replace_generation,
         });
+        if (outage > 0) {
+          outage--;
+          return route.fulfill({
+            status: 503,
+            headers: { ...headers, 'Retry-After': '1' },
+            body: JSON.stringify({ code: '', message: 'Service unavailable' }),
+          });
+        }
         // Mirrors the format-13 server rule for generation changes (A37).
         const changed =
           remote && payload.format === 'kotoba' && markerOf(payload) !== markerOf(remote.snapshot);
@@ -386,6 +395,28 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(phone.getByText('Sync: synced').first()).toBeVisible();
     expect(remote?.snapshot.studyTime).toEqual([]);
     expect(markerOf(remote?.snapshot)).toBe(reset);
+
+    // A38: a transient server outage is retried automatically while the browser stays online.
+    // One background check (as on reconnect) meets the outage; only the automatic retry, not a
+    // user action or the 30 s cadence, can deliver the edit within the poll window.
+    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    // Let debounced follow-up checks from earlier edits (2.5 s) run first.
+    await pc.waitForTimeout(3000);
+    outage = 1;
+    await mutate(pc, 'after outage');
+    await pc.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(pc.getByText('Sync: failed').first()).toBeVisible();
+    await expect
+      .poll(() => remote?.snapshot.words[0].notes, { timeout: 10000 })
+      .toBe('after outage');
+    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    expect(outage).toBe(0);
+    // Restore the note the later offline-reload checks expect on both devices.
+    await mutate(pc, 'offline phone');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
+    await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect.poll(() => notes(phone)).toBe('offline phone');
     // Neural transport is mocked with a silent WAV, not an audible quality test.
     let generations = 0;
     const requestedVoices: string[] = [];
@@ -606,8 +637,9 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await signOut.click();
     await confirmDialog(pc);
     await expect.poll(() => notes(pc)).toBeUndefined();
-    // The reloaded page may synchronize briefly; the lock is released, never held on.
-    await expect.poll(heldLocks).not.toContain('kotoba-sync');
+    // The reloaded page may synchronize briefly; the lock is released, never held on. A read
+    // during the reload itself proves nothing, so it counts as held and is read again.
+    await expect.poll(() => heldLocks().catch(() => ['kotoba-sync'])).not.toContain('kotoba-sync');
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
   }

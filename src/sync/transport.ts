@@ -1,4 +1,5 @@
-import { cloud } from './client';
+import { cloud, takeRetryAfter } from './client';
+import { RetryableSyncError, retryableStatuses } from './errors';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
 import type { Backup } from '../transfer/files';
 import type { Transport } from './engine';
@@ -6,6 +7,11 @@ import { generationOf } from '../study/generation';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
 let owner: string | undefined;
+/**
+ * Confirms the expected owner and returns the Authorization header for one remote operation
+ * (A39). Pinning the checked token means a session switch after this check cannot make the
+ * request run as another account: the client only adds its current token when none is set.
+ */
 async function checkOwner(expectedOwner: string) {
   const result = await cloud!.auth.getSession();
   if (result.error || !result.data.session || result.data.session.user.is_anonymous)
@@ -14,31 +20,53 @@ async function checkOwner(expectedOwner: string) {
     throw new Error('Account changed during synchronization. Retry with the original account.');
   if (owner !== result.data.session.user.id) pulled = undefined;
   owner = result.data.session.user.id;
+  return `Bearer ${result.data.session.access_token}`;
 }
-function remoteError(error: { code?: string }, operation: string) {
+function remoteError(error: { code?: string }, status: number, operation: string) {
   const code = error.code && /^[A-Z0-9_]{1,20}$/.test(error.code) ? error.code : 'unknown';
+  if (code === '40001')
+    return new RetryableSyncError(
+      'Another device changed the server. Synchronizing again.',
+      'contention',
+    );
+  if (status === 0)
+    return new RetryableSyncError(
+      `Remote ${operation} could not reach the server. Retrying; local data is preserved.`,
+      'network',
+    );
+  if (retryableStatuses.includes(status))
+    return new RetryableSyncError(
+      `Remote ${operation} failed (status ${status}). Retrying; local data is preserved.`,
+      'server',
+      takeRetryAfter(),
+    );
   return new Error(
-    code === '40001'
-      ? 'Another device changed the server. Sync again to recover both versions.'
-      : `Remote ${operation} failed (code ${code}). Check network and account access; local data is preserved.`,
+    `Remote ${operation} failed (code ${code}). Check network and account access; local data is preserved.`,
   );
 }
 export const createTransport = (expectedOwner: string): Transport => ({
+  async verify() {
+    await checkOwner(expectedOwner);
+  },
   async pull(fresh = false, knownRevision?: number) {
     if (!cloud) throw new Error('Supabase is not configured.');
-    await checkOwner(expectedOwner);
-    const head = await cloud.from('learning_snapshots').select('revision').maybeSingle();
-    if (head.error) throw remoteError(head.error, 'revision read');
+    const head = await cloud
+      .from('learning_snapshots')
+      .select('revision')
+      .setHeader('Authorization', await checkOwner(expectedOwner))
+      .maybeSingle();
+    if (head.error) throw remoteError(head.error, head.status, 'revision read');
     if (!fresh && head.data && pulled?.revision === Number(head.data.revision)) return pulled;
     // The durable, owner-checked acknowledgement survives reloads. A matching
     // server revision needs no snapshot; changed revisions still download/validate.
     if (!fresh && head.data && knownRevision === Number(head.data.revision))
       return { revision: knownRevision, snapshot: null };
-    const { data, error } = await cloud
+    const { data, error, status } = await cloud
       .from('learning_snapshots')
       .select('revision,snapshot')
+      .setHeader('Authorization', await checkOwner(expectedOwner))
       .maybeSingle();
-    if (error) throw remoteError(error, 'snapshot read');
+    if (error) throw remoteError(error, status, 'snapshot read');
     if (!data) {
       pulled = undefined;
       return { revision: 0, snapshot: null };
@@ -48,7 +76,7 @@ export const createTransport = (expectedOwner: string): Transport => ({
   },
   async push(revision, snapshot, generation) {
     if (!cloud) throw new Error('Supabase is not configured.');
-    await checkOwner(expectedOwner);
+    const authorization = await checkOwner(expectedOwner);
     // A study-time replacement is always a full snapshot that names the generation it replaces;
     // protocol adoption (an older stored format) is a full snapshot too.
     const replace = generationOf(snapshot) !== generation;
@@ -59,17 +87,19 @@ export const createTransport = (expectedOwner: string): Transport => ({
       generationOf(pulled.snapshot) === generation
         ? snapshotDelta(pulled.snapshot, snapshot)
         : snapshot;
-    const { data, error } = await cloud.rpc('save_learning_snapshot_v13', {
-      expected_revision: revision,
-      payload,
-      expected_generation: generation,
-      replace_generation: replace,
-    });
+    const { data, error, status } = await cloud
+      .rpc('save_learning_snapshot_v13', {
+        expected_revision: revision,
+        payload,
+        expected_generation: generation,
+        replace_generation: replace,
+      })
+      .setHeader('Authorization', authorization);
     if (error?.code === 'PGRST202' || error?.code === '42883')
       throw new Error(
         'Apply the Kotoba v0.14.0 Supabase migration before syncing. Local data is preserved.',
       );
-    if (error) throw remoteError(error, 'upload');
+    if (error) throw remoteError(error, status, 'upload');
     pulled = { revision: Number(data), snapshot };
     return Number(data);
   },

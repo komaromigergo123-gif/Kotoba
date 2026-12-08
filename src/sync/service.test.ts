@@ -1,4 +1,5 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RetryKind } from './errors';
 import { ZodError } from 'zod';
 
 const mocks = vi.hoisted(() => ({
@@ -108,4 +109,101 @@ it('does not echo validation values, dictionary keys or a secondary state-read f
   await syncNow('upload');
   expect(syncSnapshot().message).toContain('Backup validation failed');
   expect(syncSnapshot().message).not.toMatch(/private|secondary/);
+});
+
+describe('automatic retries (A38)', () => {
+  const connected = () => mocks.state.mockResolvedValue({ owner: 'owner', base: 'base' });
+  // Imported after resetModules so the class is the one the service module sees.
+  let transient: (kind?: RetryKind, retryAfterMs?: number) => Error;
+  beforeEach(async () => {
+    const { RetryableSyncError } = await import('./errors');
+    transient = (kind = 'network', retryAfterMs) =>
+      new RetryableSyncError(`transient ${kind}`, kind, retryAfterMs);
+  });
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0.5); // No jitter: exactly 1, 2 and 4 s.
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('retries a transient failure while keeping the diagnostic, then clears it on success', async () => {
+    connected();
+    mocks.sync.mockRejectedValueOnce(transient()).mockResolvedValue(undefined);
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', message: 'transient network' });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mocks.sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.sync).toHaveBeenCalledTimes(2);
+    expect(syncSnapshot()).toMatchObject({ phase: 'synced', message: '', retryable: false });
+  });
+
+  it('uses 1, 2 and 4 s, then the ordinary cadence; background checks are never blocked', async () => {
+    connected();
+    mocks.sync.mockRejectedValue(transient('local-edit'));
+    const { syncNow } = await import('./service');
+    await syncNow();
+    for (const [delay, calls] of [
+      [1000, 2],
+      [2000, 3],
+      [4000, 4],
+    ] as const) {
+      await vi.advanceTimersByTimeAsync(delay - 1);
+      expect(mocks.sync).toHaveBeenCalledTimes(calls - 1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(mocks.sync).toHaveBeenCalledTimes(calls);
+    }
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mocks.sync).toHaveBeenCalledTimes(4);
+    // The failure is not sticky: the next background check (cadence, online, focus) runs.
+    mocks.sync.mockResolvedValue(undefined);
+    await syncNow();
+    expect(mocks.sync).toHaveBeenCalledTimes(5);
+  });
+
+  it('honours Retry-After only up to the foreground cadence', async () => {
+    connected();
+    mocks.sync
+      .mockRejectedValueOnce(transient('server', 12000))
+      .mockRejectedValueOnce(transient('server', 3_600_000))
+      .mockResolvedValue(undefined);
+    const { syncNow } = await import('./service');
+    await syncNow();
+    await vi.advanceTimersByTimeAsync(11999);
+    expect(mocks.sync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mocks.sync).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(mocks.sync).toHaveBeenCalledTimes(3);
+  });
+
+  it('never repeats a confirmation action and keeps its failure for review', async () => {
+    mocks.connect.mockRejectedValue(transient('contention'));
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow('upload', { owner: 'owner', library: 'base' });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    await syncNow();
+    expect(mocks.sync).not.toHaveBeenCalled();
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: false });
+  });
+
+  it('drops one account’s schedule and diagnostic when another account signs in', async () => {
+    connected();
+    mocks.sync.mockRejectedValueOnce(transient()).mockResolvedValue(undefined);
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow();
+    const switched = authenticated();
+    switched.data.session.user.id = 'other';
+    mocks.getSession.mockResolvedValue(switched);
+    mocks.state.mockResolvedValue({ owner: 'other', base: 'base' });
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({ owner: 'other', phase: 'synced', message: '' });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mocks.sync).toHaveBeenCalledTimes(2);
+  });
 });

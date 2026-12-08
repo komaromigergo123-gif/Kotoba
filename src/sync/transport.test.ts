@@ -2,15 +2,41 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Backup } from '../transfer/files';
 
-const mocks = vi.hoisted(() => ({ getSession: vi.fn(), read: vi.fn(), rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  getSession: vi.fn(),
+  read: vi.fn(),
+  rpc: vi.fn(),
+  header: vi.fn(),
+  retryAfter: vi.fn(),
+}));
 vi.mock('./client', () => ({
   cloud: {
     auth: { getSession: mocks.getSession },
-    from: () => ({ select: () => ({ maybeSingle: mocks.read }) }),
-    rpc: mocks.rpc,
+    from: () => ({
+      select: () => {
+        const query = {
+          setHeader: (name: string, value: string) => {
+            mocks.header(name, value);
+            return query;
+          },
+          maybeSingle: mocks.read,
+        };
+        return query;
+      },
+    }),
+    rpc: (...args: unknown[]) => ({
+      setHeader: (name: string, value: string) => {
+        mocks.header(name, value);
+        return mocks.rpc(...args);
+      },
+    }),
   },
+  takeRetryAfter: mocks.retryAfter,
 }));
-const session = (id: string) => ({ data: { session: { user: { id } } }, error: null });
+const session = (id: string, token = `token-${id}`) => ({
+  data: { session: { user: { id }, access_token: token } },
+  error: null,
+});
 const snapshot = (id: string): Backup => ({
   format: 'kotoba',
   version: 5,
@@ -147,4 +173,46 @@ it('adopts format 13 with a full snapshot when the stored library is older', asy
     'save_learning_snapshot_v13',
     expect.objectContaining({ payload: local, replace_generation: false }),
   );
+});
+it('pins each request to the token of the checked session (A39)', async () => {
+  const { createTransport } = await import('./transport');
+  mocks.getSession.mockResolvedValueOnce(session('owner', 'first'));
+  mocks.getSession.mockResolvedValueOnce(session('owner', 'refreshed'));
+  mocks.read
+    .mockResolvedValueOnce({ data: { revision: 2 } })
+    .mockResolvedValueOnce({ data: { revision: 2, snapshot: snapshot('owner') } });
+  await createTransport('owner').pull();
+  // A same-owner token refresh between operations is used for the next request only.
+  expect(mocks.header.mock.calls).toEqual([
+    ['Authorization', 'Bearer first'],
+    ['Authorization', 'Bearer refreshed'],
+  ]);
+  mocks.getSession.mockResolvedValue(session('other'));
+  await expect(createTransport('owner').verify!()).rejects.toThrow('Account changed');
+});
+it('classifies transient, contention and terminal failures (A38)', async () => {
+  const { createTransport } = await import('./transport');
+  const { RetryableSyncError } = await import('./errors');
+  mocks.getSession.mockResolvedValue(session('owner'));
+  const failure = async (status: number, code = '') => {
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { code, message: 'secret' }, status });
+    return createTransport('owner')
+      .push(0, snapshot('owner'), null)
+      .catch((error: unknown) => error);
+  };
+  expect(await failure(0)).toMatchObject({ kind: 'network' });
+  expect(await failure(409, '40001')).toMatchObject({ kind: 'contention' });
+  mocks.retryAfter.mockReturnValueOnce(12000);
+  expect(await failure(503)).toMatchObject({ kind: 'server', retryAfterMs: 12000 });
+  for (const status of [408, 429, 500, 502, 504])
+    expect(await failure(status)).toBeInstanceOf(RetryableSyncError);
+  for (const [status, code] of [
+    [400, 'P0001'],
+    [401, 'PGRST301'],
+    [403, '42501'],
+  ] as const) {
+    const error = await failure(status, code);
+    expect(error).not.toBeInstanceOf(RetryableSyncError);
+    expect(String(error)).not.toContain('secret');
+  }
 });

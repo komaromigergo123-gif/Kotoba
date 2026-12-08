@@ -7,6 +7,7 @@ import { content } from './snapshot';
 import { createBackup } from '../transfer/files';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
+import { RetryableSyncError, retryDelay } from './errors';
 
 let status = {
   phase: 'disconnected',
@@ -15,6 +16,8 @@ let status = {
   email: '',
   lastSuccess: '',
   stage: '',
+  /** A transient failure: background synchronization continues and the diagnostic stays. */
+  retryable: false,
 };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
@@ -34,6 +37,23 @@ export function assertSyncAccount(actualOwner: string | undefined, expectedOwner
 
 type SyncConfirmation = { owner: string; library?: string; conflictRevision?: number };
 let running: Promise<void> | undefined;
+/** One owner-scoped automatic retry schedule (A38); confirmation actions never retry. */
+let retry: { owner: string; attempt: number; timer?: ReturnType<typeof setTimeout> } | undefined;
+function clearRetry() {
+  clearTimeout(retry?.timer);
+  retry = undefined;
+}
+function scheduleRetry(owner: string, retryAfterMs?: number) {
+  const attempt = retry?.owner === owner ? retry.attempt : 0;
+  clearTimeout(retry?.timer);
+  const delay = retryDelay(attempt, retryAfterMs);
+  retry = {
+    owner,
+    attempt: attempt + 1,
+    // After the schedule, the ordinary foreground cadence keeps trying.
+    timer: delay === undefined ? undefined : setTimeout(() => void syncNow(), delay),
+  };
+}
 export async function syncNow(
   action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' = 'sync',
   confirmation?: SyncConfirmation,
@@ -47,7 +67,8 @@ export async function syncNow(
     return syncNow(action, confirmation);
   }
   // Background checks must not erase an unresolved explicit-action failure.
-  if (action === 'sync' && status.phase === 'failed') return;
+  if (action === 'sync' && status.phase === 'failed' && !status.retryable) return;
+  let owner: string | undefined;
   running = (async () => {
     try {
       if (!navigator.onLine) {
@@ -67,16 +88,28 @@ export async function syncNow(
         if (authError) throw new Error('Unable to read authentication. Sign in again.');
         if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
         if (!session) {
-          update({ phase: 'disconnected', owner: '', email: '', message: '', stage: '' });
+          clearRetry();
+          update({
+            phase: 'disconnected',
+            owner: '',
+            email: '',
+            message: '',
+            stage: '',
+            retryable: false,
+          });
           return;
         }
+        // Retries and their diagnostic belong to one account.
+        if (retry && retry.owner !== session.user.id) clearRetry();
         if (session.user.is_anonymous || !session.user.email)
           throw new Error('Email/password authentication is required. Sign in with your email.');
+        owner = session.user.id;
         update({
           owner: session.user.id,
           email: session.user.email,
           phase: 'syncing',
-          message: '',
+          // A retry keeps the last diagnostic visible until it succeeds.
+          message: status.retryable && status.owner === session.user.id ? status.message : '',
         });
         const engine = new SyncEngine(createTransport(session.user.id), session.user.id, (stage) =>
           update({ stage }),
@@ -87,11 +120,13 @@ export async function syncNow(
           await engine.resolve(action, confirmation?.conflictRevision, confirmation?.library);
         else await timed('background-sync', () => engine.sync());
         const state = await readSyncState();
+        clearRetry();
         if (state?.owner !== session.user.id) {
           update({
             phase: 'migration',
             message: 'Connect this device to begin synchronization.',
             stage: '',
+            retryable: false,
           });
           return;
         }
@@ -100,13 +135,22 @@ export async function syncNow(
           phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
           lastSuccess: state.lastSuccess ?? '',
           stage: '',
+          message: '',
+          retryable: false,
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });
     } catch (error) {
       const state = await readSyncState().catch(() => undefined);
+      const transient =
+        error instanceof RetryableSyncError &&
+        (action === 'sync' || action === 'retry') &&
+        owner !== undefined;
+      if (transient) scheduleRetry(owner!, error.retryAfterMs);
       update({
         phase: state?.conflict ? 'conflict' : 'failed',
+        stage: '',
+        retryable: transient,
         message:
           error instanceof ZodError
             ? `Backup validation failed: ${error.issues
@@ -157,8 +201,17 @@ export function startSync() {
     if (!document.hidden) void syncNow();
   });
   cloud.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT')
-      update({ phase: 'disconnected', owner: '', email: '', message: '', stage: '' });
+    if (event === 'SIGNED_OUT') {
+      clearRetry();
+      update({
+        phase: 'disconnected',
+        owner: '',
+        email: '',
+        message: '',
+        stage: '',
+        retryable: false,
+      });
+    }
     setTimeout(() => void syncNow(), 0);
   });
   setInterval(() => {
