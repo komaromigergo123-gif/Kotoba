@@ -74,6 +74,26 @@ beforeEach(async () => {
 });
 
 describe('objective and interaction policies', () => {
+  it('uses the same adaptive weights when non-evidence follows initial checks (A40)', () => {
+    const ids = ['ja-en-choice', 'ja-en-type', 'reading'] as const;
+    const history = [
+      attempt(1, { exercise: 'reading', skill: 'reading', result: 'incorrect' }),
+      attempt(2, { exercise: 'reading', skill: 'reading', result: 'incorrect' }),
+    ];
+    const later = Array.from({ length: 22 }, (_, i) =>
+      attempt(i + 3, {
+        exercise: 'reading',
+        skill: 'reading',
+        ...(i < 10 ? { phase: 'corrective' } : { equivalent: true }),
+      }),
+    );
+    const choices = (attempts: Attempt[]) =>
+      Array.from({ length: 100 }, (_, i) =>
+        chooseAdaptive(words[0], [...ids], manual, attempts, () => i / 100),
+      );
+    expect(choices([...history, ...later])).toEqual(choices(history));
+  });
+
   it('gives materially different distributions for identical histories and random draws', () => {
     const ids = ['ja-en-choice', 'ja-en-type', 'en-ja-type', 'reading'] as const;
     const history = [self(1), self(2)];

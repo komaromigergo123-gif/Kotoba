@@ -390,7 +390,10 @@ export const japanese = (value: string, kana = false) => {
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };
+export const initialRetrieval = (a: Attempt) =>
+  !a.preparationSupport && (!a.phase || a.phase === 'initial') && a.exercise !== 'introduction';
 export const eligibleIndependent = (a: Attempt) =>
+  initialRetrieval(a) &&
   (a.result === 'correct' || a.result === 'incorrect') &&
   !a.hint &&
   !a.reveal &&
@@ -399,10 +402,5 @@ export const eligibleIndependent = (a: Attempt) =>
   !a.assessment &&
   a.known === undefined &&
   !a.equivalent &&
-  !a.preparationSupport &&
-  a.phase !== 'corrective' &&
-  a.phase !== 'followup' &&
-  a.phase !== 'introduction' &&
-  a.exercise !== 'mental' &&
-  a.exercise !== 'introduction';
+  a.exercise !== 'mental';
 export const independent = (a: Attempt) => eligibleIndependent(a) && a.result === 'correct';

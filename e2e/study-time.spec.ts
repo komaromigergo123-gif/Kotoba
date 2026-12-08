@@ -11,17 +11,35 @@ import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
 import { packContents } from '../src/progression/policy';
 import { localDay, type StudyTime } from '../src/study/ledger';
+import { checkpointMs } from '../src/study/tracker';
 
 type ClockWindow = Window & {
-  studyClock: { advance: (ms: number, event?: string) => void };
+  studyClock: { advance: (ms: number, event?: string) => void; counting: () => boolean };
 };
 
 async function deterministicTime(context: BrowserContext) {
-  await context.addInitScript(() => {
+  await context.addInitScript((checkpointDelay) => {
     const start = Date.now();
     let elapsed = 0;
     let visible = true;
     let focused = true;
+    const checkpoints = new Set<number>();
+    const schedule = window.setTimeout.bind(window);
+    const cancel = window.clearTimeout.bind(window);
+    window.setTimeout = (handler, delay, ...args) => {
+      if (delay !== checkpointDelay || typeof handler !== 'function')
+        return schedule(handler, delay, ...args);
+      const id = schedule(() => {
+        checkpoints.delete(id);
+        handler(...args);
+      }, delay);
+      checkpoints.add(id);
+      return id;
+    };
+    window.clearTimeout = (id) => {
+      if (id !== undefined) checkpoints.delete(id);
+      cancel(id);
+    };
     Date.now = () => start + elapsed;
     performance.now = () => elapsed;
     Object.defineProperty(document, 'visibilityState', {
@@ -29,6 +47,7 @@ async function deterministicTime(context: BrowserContext) {
     });
     document.hasFocus = () => focused;
     (window as unknown as ClockWindow).studyClock = {
+      counting: () => checkpoints.size > 0,
       advance(ms, event) {
         elapsed += ms;
         if (event === 'hidden' || event === 'visible') {
@@ -42,7 +61,7 @@ async function deterministicTime(context: BrowserContext) {
         }
       },
     };
-  });
+  }, checkpointMs);
 }
 
 async function tick(page: Page, ms: number, event?: string) {
@@ -61,6 +80,8 @@ async function clockHeld(page: Page) {
       page.evaluate(async () => {
         const locks = await navigator.locks.query();
         return (
+          // Lock acquisition precedes the asynchronous generation read that starts the timer.
+          (window as unknown as ClockWindow).studyClock.counting() &&
           locks.held?.some((lock) => lock.name === 'kotoba-study-time') &&
           !locks.pending?.some((lock) => lock.name === 'kotoba-study-time')
         );

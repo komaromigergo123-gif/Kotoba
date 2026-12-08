@@ -1,5 +1,13 @@
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
-import { difficulty, dimension, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
+import {
+  difficulty,
+  dimension,
+  wordMetrics,
+  effectiveDifficulty,
+  initialEvidence,
+  DIFFICULTY_WINDOW,
+  RULES,
+} from '../analytics/metrics';
 import { currentExercises, exercises, registry, seeded, type Random } from './exercises';
 import { skillProgress } from '../progression/skills';
 
@@ -63,7 +71,12 @@ const usefulObservation = (a: Attempt) =>
 const unassistedRating = (a: Attempt) =>
   a.exercise === 'mental' && a.readingAssisted === false && !a.audioAssisted && !a.hint;
 
-function familiarity(w: Word, history: Attempt[], metrics: ReturnType<typeof wordMetrics>) {
+function familiarity(
+  w: Word,
+  history: Attempt[],
+  evidence: Attempt[],
+  metrics: ReturnType<typeof wordMetrics>,
+) {
   const completed = [...skillProgress(history)];
   const recognized = completed.filter((id) => recognition.has(id)).length;
   const recalled = completed.length - recognized;
@@ -71,11 +84,11 @@ function familiarity(w: Word, history: Attempt[], metrics: ReturnType<typeof wor
     w.familiarity === 'familiar' || history.some((a) => a.known)
       ? 0.9
       : w.familiarity === 'partial' ||
-          history.some((a) => unassistedRating(a) && a.assessment === 'partial')
+          evidence.some((a) => unassistedRating(a) && a.assessment === 'partial')
         ? 0.45
         : 0.05;
   const demonstrated = recalled ? 0.7 + 0.1 * recalled : 0.05 + 0.16 * recognized;
-  const recent = history.slice(-5);
+  const recent = evidence.slice(-DIFFICULTY_WINDOW);
   const struggles = recent.filter(difficulty).length;
   return Math.max(
     0,
@@ -119,10 +132,11 @@ export function chooseAdaptive(
   const ordered = attempts
     .filter(usefulObservation)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  const known = familiarity(w, ordered, m);
+  const evidence = ordered.filter(initialEvidence);
+  const known = familiarity(w, ordered, evidence, m);
   const weighted = ids.map((id) => {
     const skill = skillOf(id);
-    const sample = ordered.filter((a) => dimension(a) === skill).slice(-20);
+    const sample = evidence.filter((a) => dimension(a) === skill).slice(-RULES.window);
     const profile = m.profiles[skill];
     const self = sample.filter((a) => a.assessment && unassistedRating(a));
     const selfRate = self.length
@@ -131,7 +145,7 @@ export function chooseAdaptive(
     const confidence =
       profile.checked >= 2 ? (profile.accuracy ?? 0) : self.length >= 2 ? selfRate * 0.7 : 0;
     const need = m.weakSkills[skill] ? 2 : 1 - confidence * 0.75;
-    const ownSample = sample.filter((a) => a.exercise === id).slice(-5);
+    const ownSample = sample.filter((a) => a.exercise === id).slice(-DIFFICULTY_WINDOW);
     const retryWeight = 1 + ownSample.filter(difficulty).length / Math.max(1, ownSample.length);
     // Ordinary practice shares objective weight across renderers of the same skill.
     const objective = config.preparation

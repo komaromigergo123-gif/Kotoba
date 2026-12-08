@@ -1,4 +1,10 @@
-import { independent, dimensions, type Attempt, type Skill } from '../domain/models';
+import {
+  independent,
+  initialRetrieval,
+  dimensions,
+  type Attempt,
+  type Skill,
+} from '../domain/models';
 import { eligibleIndependent, manuallyAccepted } from '../domain/models';
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
@@ -27,20 +33,19 @@ function difficultyState(sorted: Attempt[]) {
   const skills = new Map<Skill, { recent: boolean[]; successes: string[]; weak: boolean }>();
   let recoveryStartedAt: string | undefined;
   for (const attempt of sorted) {
-    if (
-      attempt.preparationSupport ||
-      attempt.phase === 'corrective' ||
-      attempt.phase === 'followup'
-    )
-      continue;
-    const failed = difficulty(attempt);
-    const success = independent(attempt);
-    if (!failed && !success) continue;
     const skill = dimension(attempt);
+    if (independent(attempt)) observe(skill, false, attempt.timestamp);
+    else if (difficulty(attempt)) {
+      observe(skill, true, attempt.timestamp);
+      if (skill !== 'recognition' && skillDifficulty(attempt, 'recognition'))
+        observe('recognition', true, attempt.timestamp);
+    }
+  }
+  function observe(skill: Skill, failed: boolean, timestamp: string) {
     const state = skills.get(skill) ?? { recent: [], successes: [], weak: false };
     state.recent = [...state.recent.slice(1 - DIFFICULTY_WINDOW), failed];
     if (failed) state.successes = [];
-    else state.successes.push(attempt.timestamp);
+    else state.successes.push(timestamp);
     if (state.successes.length >= DIFFICULTY_RECOVERY) {
       state.weak = false;
       state.recent = [];
@@ -54,8 +59,12 @@ function difficultyState(sorted: Attempt[]) {
     } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
     skills.set(skill, state);
   }
-  return { weak: [...skills.values()].some((state) => state.weak), recoveryStartedAt };
+  const weakSkills = Object.fromEntries(
+    evidenceSkills.map((skill) => [skill, skills.get(skill)?.weak ?? false]),
+  ) as Record<Skill, boolean>;
+  return { weak: Object.values(weakSkills).some(Boolean), recoveryStartedAt, weakSkills };
 }
+const evidenceSkills = [...dimensions, 'recall', 'context'] as const;
 export const RULES = {
   window: 20,
   minFamiliar: 5,
@@ -139,6 +148,9 @@ export function difficulty(a: Attempt) {
     a.result === 'incorrect' || a.result === 'skipped' || a.result === 'revealed' || assisted(a)
   );
 }
+/** Only observations used by a learning calculation can occupy its recent window. */
+export const initialEvidence = (a: Attempt) =>
+  initialRetrieval(a) && (eligibleIndependent(a) || !!a.assessment || difficulty(a));
 // A successful meaning retrieved only after seeing kana signals written recognition
 // difficulty; it is not an incorrect meaning response.
 export function skillDifficulty(a: Attempt, skill: Skill) {
@@ -255,44 +267,29 @@ export function wordMetrics(attempts: Attempt[]) {
   const sorted = attempts
     .filter((a) => !a.preparationSupport)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const initial = sorted.filter(initialEvidence);
   const bySkill = Object.fromEntries(
-    [...dimensions, 'recall', 'context'].map((skill) => [skill, [] as Attempt[]]),
+    evidenceSkills.map((skill) => [skill, [] as Attempt[]]),
   ) as Record<Skill, Attempt[]>;
-  for (const a of sorted)
-    if (!a.assessment && a.phase !== 'introduction' && a.exercise !== 'introduction')
-      bySkill[dimension(a)].push(a);
-  for (const skill of Object.keys(bySkill) as Skill[])
-    bySkill[skill] = bySkill[skill].slice(-RULES.window);
-  const recent = Object.values(bySkill).flat();
-  const evidence = recent.filter((a) => a.phase !== 'introduction');
+  const ratings: Partial<Record<Skill, Attempt[]>> = {};
+  for (const a of initial) {
+    const skill = dimension(a);
+    if (a.assessment) (ratings[skill] ??= []).push(a);
+    else bySkill[skill].push(a);
+  }
+  for (const skill of evidenceSkills) bySkill[skill] = bySkill[skill].slice(-RULES.window);
+  const evidence = Object.values(bySkill).flat();
   const accuracy = rate(evidence);
-  const selfRecent = dimensions.flatMap((skill) =>
-    sorted.filter((a) => a.assessment && dimension(a) === skill).slice(-RULES.window),
-  );
+  const selfRecent = evidenceSkills.flatMap((skill) => ratings[skill]?.slice(-RULES.window) ?? []);
   const self = selfAssessment(selfRecent);
   // Skips, reveals and assistance still prevent avoidance from promoting a word.
   const learning = [...evidence, ...selfRecent];
   const difficulties = learning.filter(difficulty).length;
-  const learningSample = learning.filter(
-    (a) => eligibleIndependent(a) || a.assessment || difficulty(a),
-  );
-  const difficultyRate = learningSample.length ? difficulties / learningSample.length : 0;
+  const difficultyRate = learning.length ? difficulties / learning.length : 0;
   const objectiveDifficultySample = learning.filter((a) => eligibleIndependent(a) || difficulty(a));
   const strongDifficultyRate = objectiveDifficultySample.length
     ? difficulties / objectiveDifficultySample.length
     : 0;
-  const weakSkills = Object.fromEntries(
-    Object.keys(bySkill).map((skill) => {
-      const sample = learning.filter(
-        (a) =>
-          (dimension(a) === skill ||
-            (skill === 'recognition' && (a.readingAssisted || a.audioAssisted))) &&
-          (eligibleIndependent(a) || a.assessment || difficulty(a)),
-      );
-      const errors = sample.filter((a) => skillDifficulty(a, skill as Skill)).length;
-      return [skill, errors >= 2 && errors / sample.length > 0.25];
-    }),
-  ) as Record<Skill, boolean>;
   const recall = [...bySkill.meaning, ...bySkill.production, ...bySkill.contextual];
   const successes = recall.filter(independent);
   const recallSessions = new Set(successes.map((a) => a.sessionId)).size;
@@ -301,7 +298,7 @@ export function wordMetrics(attempts: Attempt[]) {
   ).size;
   const errors = difficulties;
   const profiles = Object.fromEntries(
-    [...dimensions, 'recall', 'context'].map((skill) => [
+    evidenceSkills.map((skill) => [
       skill,
       knowledgeProfile(
         learning.filter(
@@ -344,8 +341,7 @@ export function wordMetrics(attempts: Attempt[]) {
     count: sorted.length,
     bySkill,
     errors,
-    ...difficultyState(sorted),
-    weakSkills,
+    ...difficultyState(initial),
     difficultyRate,
     self,
     recallSessions,
