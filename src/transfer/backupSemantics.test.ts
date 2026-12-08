@@ -5,14 +5,8 @@ import { starterWords } from '../domain/starter';
 import { unresolvedSense } from '../domain/meanings';
 import { acceptManually, startSession, submitAnswer } from '../practice/engine';
 import { registry } from '../practice/exercises';
-import {
-  commitImport,
-  createBackup,
-  previewRows,
-  restoreBackup,
-  validateBackup,
-  type Backup,
-} from './files';
+import { commitImport, previewRows } from './files';
+import { createBackup, restoreBackup, validateBackup, type Backup } from '../backup/snapshot';
 
 const config = { ...defaultConfig, adaptive: false, maxRetries: 0 };
 

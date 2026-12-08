@@ -27,7 +27,7 @@ import { effectiveDifficulty, manualDifficulty, wordMetrics } from '../analytics
 import { guidedFixture } from '../guided/fixture';
 import { packExercises, preparationWeights, skillProgress } from './skills';
 import { checkedSnapshot, content, snapshotDelta } from '../sync/snapshot';
-import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { db } from '../db/database';
 import { withoutGeneration } from '../test-fixtures';
 import { recentPacks, sessionHref } from '../guided/activity';

@@ -1,5 +1,5 @@
 import { ignoreLegacyWordFields } from '../domain/legacyVocabulary';
-import { validateBackup, type Backup } from '../transfer/files';
+import { validateBackup, type Backup } from '../backup/snapshot';
 import { timed } from '../app/startup';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 

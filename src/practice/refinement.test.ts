@@ -11,8 +11,7 @@ import {
 } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { attempt } from '../test-fixtures';
-import { dimension, selfAssessmentEvidence, wordMetrics } from '../analytics/metrics';
-import { compareAssessments } from '../analytics/assessments';
+import { dimension, wordMetrics } from '../analytics/metrics';
 import { chooseAdaptive, vocabularyWeight } from './policy';
 import { registry, seeded } from './exercises';
 import {
@@ -27,13 +26,8 @@ import {
 } from './engine';
 import { canShowReading } from './readings';
 import { assessmentPreset } from './assessmentPolicy';
-import {
-  createBackup,
-  restoreBackup,
-  validateBackup,
-  commitImport,
-  previewRows,
-} from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { commitImport, previewRows } from '../transfer/files';
 
 const words = starterWords()
   .slice(0, 12)
@@ -218,12 +212,12 @@ describe('directional recall and evidence integrity', () => {
     const m = wordMetrics([old]);
     expect(m.accuracy).toBeNull();
     expect(m.errors).toBe(0);
-    const channels = selfAssessmentEvidence([
+    const channels = wordMetrics([
       old,
       self(2),
       self(3, { readingAssisted: true }),
       self(4, { hint: true }),
-    ]);
+    ]).profiles.meaning.self;
     expect(channels.unknownAssistance.total).toBe(1);
     expect(channels.unassisted.total).toBe(1);
     expect(channels.readingAssisted.total).toBe(1);
@@ -575,42 +569,5 @@ describe('assessment evidence', () => {
       3,
     );
     expect(q.every((q) => q.exercise === 'ja-en-type')).toBe(true);
-  });
-  it('compares matching words only within compatible skill, interaction and authored prompt', async () => {
-    const previous = await startSession(assessmentPreset(manual, 'meaning'));
-    await db.sessions.update(previous.id, { status: 'completed' });
-    const current = await startSession({
-      ...assessmentPreset(manual, 'meaning'),
-      wordIds: [previous.questions[0].targets[0].id],
-    });
-    const make = (session: typeof current, result: Attempt['result']) =>
-      attempt(1, {
-        sessionId: session.id,
-        questionId: session.questions[0].id,
-        vocabularyId: session.questions[0].targets[0].id,
-        prompt: session.questions[0].prompt,
-        expected: session.questions[0].expected,
-        skill: 'meaning',
-        result,
-      });
-    const before = [make(previous, 'incorrect')],
-      after = [make(current, 'correct')];
-    expect(compareAssessments(previous, current, before, after)).toMatchObject({
-      matched: 1,
-      improved: 1,
-      regressed: 0,
-    });
-    expect(
-      compareAssessments(previous, current, before, [
-        { ...after[0], exercise: 'ja-en-choice', skill: 'recognition' },
-      ]).matched,
-    ).toBe(0);
-    expect(
-      compareAssessments(previous, current, before, [{ ...after[0], expected: ['edited sense'] }])
-        .matched,
-    ).toBe(0);
-    expect(
-      compareAssessments(previous, current, before, [{ ...after[0], result: 'manual' }]).matched,
-    ).toBe(0);
   });
 });

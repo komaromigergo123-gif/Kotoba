@@ -12,17 +12,13 @@ import {
 } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { installContextExamples } from '../domain/contextExamples';
-import { generateQuestions, startSession, submitAnswer, advance, adaptiveExercise } from './engine';
+import { generateQuestions, startSession, submitAnswer, advance } from './engine';
+import { chooseAdaptive } from './policy';
 import { registry, seeded } from './exercises';
 import { attempt } from '../test-fixtures';
-import { dimension, wordMetrics, confusions, metricsByWord } from '../analytics/metrics';
-import {
-  commitImport,
-  previewRows,
-  createBackup,
-  validateBackup,
-  restoreBackup,
-} from '../transfer/files';
+import { dimension, wordMetrics, metricsByWord } from '../analytics/metrics';
+import { commitImport, previewRows } from '../transfer/files';
+import { createBackup, validateBackup, restoreBackup } from '../backup/snapshot';
 const words = starterWords();
 const manual: Config = {
   ...defaultConfig,
@@ -171,13 +167,7 @@ describe('adaptive objectives and conservative evidence', () => {
     const known = [attempt(1, { phase: 'introduction', result: 'studied', known: true })];
     const draws = (history: Attempt[], objective: Config['objective']) =>
       Array.from({ length: 128 }, (_, seed) =>
-        adaptiveExercise(
-          words[0],
-          [...ids],
-          { ...defaultConfig, objective },
-          history,
-          seeded(seed),
-        ),
+        chooseAdaptive(words[0], [...ids], { ...defaultConfig, objective }, history, seeded(seed)),
       );
     const unfamiliar = draws(studied, 'balanced');
     const familiar = draws(known, 'balanced');
@@ -228,12 +218,6 @@ describe('adaptive objectives and conservative evidence', () => {
     );
     const grouped = metricsByWord(single);
     expect(grouped.get('w')?.count).toBe(30);
-    expect(
-      confusions([
-        attempt(1, { result: 'incorrect', distractorId: 'other' }),
-        attempt(2, { result: 'incorrect', distractorId: 'other' }),
-      ])[0].count,
-    ).toBe(2);
   });
   it('records mental recall separately and persists reveal state', async () => {
     const s = await startSession({ ...manual, count: 1, exercises: ['mental'] });

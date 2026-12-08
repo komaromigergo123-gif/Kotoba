@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { defaultSettings } from '../domain/models';
-import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from './snapshot';
 import { writeLocalBackup, type BackupDevice, type BackupDirectory } from './localBackups';
 
 beforeEach(async () => {

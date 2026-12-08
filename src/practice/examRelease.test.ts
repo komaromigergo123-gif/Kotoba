@@ -25,7 +25,7 @@ import { generationOf } from '../study/generation';
 import { registry, seeded } from './exercises';
 import { quickPractice } from './quickPractice';
 import { checkedSnapshot, content } from '../sync/snapshot';
-import { createBackup, restoreBackup } from '../transfer/files';
+import { createBackup, restoreBackup } from '../backup/snapshot';
 import { packLearningSchema } from '../guided/models';
 import { packProgression } from '../guided/progression';
 import { startOfficialExam } from '../guided/continuePack';

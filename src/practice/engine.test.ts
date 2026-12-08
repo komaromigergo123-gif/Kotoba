@@ -12,7 +12,7 @@ import {
 } from '../domain/models';
 import { undoAnswer } from './undo';
 import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
-import { createBackup, restoreBackup } from '../transfer/files';
+import { createBackup, restoreBackup } from '../backup/snapshot';
 import { summarize, wordMetrics } from '../analytics/metrics';
 import { starterWords } from '../domain/starter';
 import { attempt } from '../test-fixtures';

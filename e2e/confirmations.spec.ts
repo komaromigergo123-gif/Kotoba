@@ -1,7 +1,7 @@
 import { test, expect, addStarter, confirmDialog, readTable, type Page } from './fixtures';
 import type { Example, Pack, Session, Word } from '../src/domain/models';
 import { readFile } from 'node:fs/promises';
-import type { Backup } from '../src/transfer/files';
+import type { Backup } from '../src/backup/snapshot';
 
 /**
  * Themed confirmations (A10, D06, safeguard 4): cancellation, single activation, busy state,

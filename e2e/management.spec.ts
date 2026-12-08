@@ -2,7 +2,7 @@ import { expect, captureDialog, confirmDialog, test, type Page } from './fixture
 import Papa from 'papaparse';
 import { readFile } from 'node:fs/promises';
 import type { Word, Session, Attempt, Example } from '../src/domain/models';
-import type { Backup } from '../src/transfer/files';
+import type { Backup } from '../src/backup/snapshot';
 import { externalContextWorkbook, prefixedWorkbook } from '../src/transfer/workbook-fixtures';
 
 async function readTable<T>(page: Page, store: string): Promise<T[]> {

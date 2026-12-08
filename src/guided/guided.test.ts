@@ -1,27 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
-import type { Session } from '../domain/models';
+import { plannedCount, type Session, type Word } from '../domain/models';
 import { advance, startSession, submitAnswer } from '../practice/engine';
-import {
-  commitImport,
-  createBackup,
-  previewRows,
-  restoreBackup,
-  validateBackup,
-} from '../transfer/files';
+import { commitImport, previewRows } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { guidedFixture } from './fixture';
-import { guidedPreferencesSchema } from './models';
-import {
-  completedIds,
-  guidedConfig,
-  learningAction,
-  orderedMembers,
-  planGuidedQuestions,
-} from './policy';
+import { guidedPreferencesSchema, type PackLearning } from './models';
+import { packProgression } from './progression';
+import { completedIds, guidedConfig, orderedMembers, planGuidedQuestions } from './policy';
 import {
   finishGroup,
-  practiceDifficult,
   rateIntroduction,
   revealIntroduction,
   saveGuidedPreferences,
@@ -49,6 +38,42 @@ async function recordAlreadyUnlockedGroup() {
 }
 const active = async () =>
   (await db.sessions.toArray()).find((s) => s.status === 'active' && s.guided?.packId === packId);
+
+async function currentStage(words: Word[], saved?: PackLearning) {
+  const [sessions, attempts, examples] = await Promise.all([
+    db.sessions.toArray(),
+    db.attempts.toArray(),
+    db.examples.toArray(),
+  ]);
+  return packProgression(packId, words, saved, sessions, attempts, examples);
+}
+
+// Model a saved review from a release that could launch this guided phase.
+async function saveLegacyReview(wordId: string): Promise<Session> {
+  const learning = await state();
+  const group = learning.groups.at(-1)!;
+  const source = (await db.sessions.bulkGet(group.sessionIds)).find(
+    (session) => session?.guided?.phase === 'practice',
+  )!;
+  const question = source.questions.find((q) => q.targets.some((word) => word.id === wordId))!;
+  const review: Session = {
+    id: 'legacy-review-' + group.id,
+    config: { ...source.config, count: plannedCount([question]), maxRetries: 0 },
+    seed: source.seed,
+    startedAt: source.startedAt,
+    status: 'active',
+    questions: [question],
+    index: 0,
+    resolved: [],
+    hintedQuestionIds: [],
+    planned: plannedCount([question]),
+    guided: { packId, groupId: group.id, phase: 'difficult' },
+  };
+  await db.sessions.add(review);
+  group.sessionIds.push(review.id);
+  await db.packLearning.put(learning);
+  return review;
+}
 
 it('gives unfamiliar words recognition practice and familiar words recall in the same introduction', () => {
   const { words, examples } = guidedFixture(10, false);
@@ -117,8 +142,7 @@ describe('guided pack acquisition', () => {
     await discover();
     await answerSession((await active())!);
     await syncLearning(packId);
-    await practiceDifficult(packId, [f.words[0].id], []);
-    const review = (await active())!;
+    const review = await saveLegacyReview(f.words[0].id);
     expect(review.guided?.phase).toBe('difficult');
     await recordAlreadyUnlockedGroup();
     await startLearning(packId, true);
@@ -126,8 +150,7 @@ describe('guided pack acquisition', () => {
     await discover();
     await answerSession((await active())!);
     await syncLearning(packId);
-    await practiceDifficult(packId, [f.words[10].id], []);
-    const currentReview = (await active())!;
+    const currentReview = await saveLegacyReview(f.words[10].id);
     // Recreate the older-release state found in the read-only exported backup.
     await db.sessions.put(review);
     const original = await createBackup();
@@ -174,7 +197,7 @@ describe('guided pack acquisition', () => {
   });
   it('uses source order, shared evidence and durable hidden/revealed discovery without creating attempts', async () => {
     const f = await seed();
-    expect(learningAction(undefined, f.words)).toBe('Start learning');
+    expect((await currentStage(f.words)).action).toBe('Start learning');
     await Promise.all([startLearning(packId), startLearning(packId)]);
     let l = await state(),
       g = l.groups[0];
@@ -199,7 +222,7 @@ describe('guided pack acquisition', () => {
     expect(g.revealedWordId).toBeUndefined();
     expect(await db.attempts.count()).toBe(2);
     expect((await db.words.get(id))?.familiarity).toBe('partial');
-    expect(learningAction(l, f.words)).toBe('Resume learning');
+    expect((await currentStage(f.words, l)).action).toBe('Resume introduction');
   });
 
   it('transitions automatically, protects future words/equivalents and preserves Quick Practice and an ordinary session', async () => {
@@ -233,10 +256,8 @@ describe('guided pack acquisition', () => {
       validateBackup(await createBackup()).sessions.filter((s) => s.status === 'active'),
     ).toEqual([ordinary]);
     expect((await state()).groups[0].phase).toBe('complete');
-    expect(learningAction(await state(), f.words, await db.attempts.toArray())).toBe(
-      'Continue learning',
-    );
     await recordAlreadyUnlockedGroup();
+    expect((await currentStage(f.words, await state())).next).toBe('introduce');
     await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
     expect((await state()).groups).toHaveLength(2);
     await discover();
@@ -278,14 +299,14 @@ describe('guided pack acquisition', () => {
         Array.from({ length: Math.ceil(size / 10) }, (_, i) => Math.min(10, size - i * 10)),
       );
       expect(completedIds(l, await db.attempts.toArray()).size).toBe(size);
-      expect(learningAction(l, f.words, await db.attempts.toArray())).toBe('Practice this pack');
+      expect((await currentStage(f.words, l)).pending).toHaveLength(0);
       expect(l.completedCollection).toBe(true);
       const added = { ...guidedFixture(1, false).words[0], id: 'added-later' };
       await db.words.add(added);
-      expect(learningAction(l, [...f.words, added], await db.attempts.toArray())).toBe(
+      await recordAlreadyUnlockedGroup();
+      expect((await currentStage([...f.words, added], await state())).action).toBe(
         'Learn new words',
       );
-      await recordAlreadyUnlockedGroup();
       await startLearning(packId, true);
       expect((await state()).groups.at(-1)?.wordIds).toEqual([added.id]);
     }, 30000);
@@ -392,7 +413,7 @@ describe('guided pack acquisition', () => {
     await rateIntroduction(packId, g.id, f.words[0].id, 'unfamiliar');
     await finishGroup(packId);
     expect(completedIds(await state(), []).size).toBe(0);
-    expect(learningAction(await state(), f.words)).toBe('Resume learning');
+    expect((await currentStage(f.words, await state())).action).toBe('Resume introduction');
     await startLearning(packId, true);
     expect((await state()).groups).toHaveLength(1);
     expect((await state()).groups[0].introduced[f.words[0].id].source).toBe('discovered');
@@ -519,8 +540,7 @@ it('repairs explicitly finished guided sessions on existing v7 startup and synch
   expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
   expect((await db.sessions.get(s.id))?.questions).toEqual(interrupted.questions);
   expect(await db.attempts.toArray()).toEqual(evidence);
-  await practiceDifficult(packId, [f.words[0].id], []);
-  const review = (await active())!;
+  const review = await saveLegacyReview(f.words[0].id);
   await db.sessions.put(interrupted); // A later sync can introduce the same contradiction.
   await syncLearning(packId);
   expect((await db.sessions.get(s.id))?.status).toBe('abandoned');

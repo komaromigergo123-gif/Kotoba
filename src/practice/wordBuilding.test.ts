@@ -12,17 +12,11 @@ import { starterWords } from '../domain/starter';
 import { db } from '../db/database';
 import { attempt } from '../test-fixtures';
 import { content, checkedSnapshot } from '../sync/snapshot';
-import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { refreshFutureQuestions } from './editing';
 import { registry, seeded } from './exercises';
-import {
-  advance,
-  finishSession,
-  generateQuestions,
-  resumeLegacyPractice,
-  startSession,
-  submitAnswer,
-} from './engine';
+import { advance, finishSession, generateQuestions, startSession, submitAnswer } from './engine';
+import { resumeLegacyPractice } from './resumeLegacyPractice';
 import { checkpointAnswer, sealSession, undoAnswer } from './undo';
 import { bindings, canCaptureBinding, conflictingActions } from './shortcutPolicy';
 import { canShowReading } from './readings';

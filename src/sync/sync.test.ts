@@ -4,7 +4,7 @@ import type { StudyTime } from '../study/ledger';
 import { db, initialize, deleteWord, KotobaDB } from '../db/database';
 import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
-import { createBackup, restoreBackup, type Backup } from '../transfer/files';
+import { createBackup, restoreBackup, type Backup } from '../backup/snapshot';
 import { SyncEngine, hasPendingChanges, readSyncState, type Transport } from './engine';
 import { RetryableSyncError } from './errors';
 import {

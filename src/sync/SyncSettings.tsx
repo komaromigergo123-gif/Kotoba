@@ -7,7 +7,8 @@ import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './servi
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
-import { createBackup, download } from '../transfer/files';
+import { createBackup } from '../backup/snapshot';
+import { download } from '../transfer/download';
 import { prepareFullBackup, serializeBackup } from '../backup/capacity';
 import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';

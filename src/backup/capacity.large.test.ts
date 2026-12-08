@@ -4,7 +4,7 @@ import { defaultConfig, defaultSettings } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { startSession, submitAnswer } from '../practice/engine';
 import { attempt } from '../test-fixtures';
-import { createBackup, restoreBackup, type Backup } from '../transfer/files';
+import { createBackup, restoreBackup, type Backup } from './snapshot';
 import { withoutGeneration } from '../test-fixtures';
 import { MAX_LOCAL_BACKUP_BYTES, prepareFullBackup, readBackupFile, utf8Length } from './capacity';
 import { writeLocalBackup, type BackupDevice } from './localBackups';

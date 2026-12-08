@@ -1,5 +1,5 @@
 import { db } from '../db/database';
-import { createBackup, validateBackup } from '../transfer/files';
+import { createBackup, validateBackup } from './snapshot';
 import { prepareFullBackup } from './capacity';
 
 export interface BackupFile {

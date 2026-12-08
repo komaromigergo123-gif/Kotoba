@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { db } from '../db/database';
 import { meaningAnswers, meaningsOf, translationKey } from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
-import { download } from './files';
+import { download } from './download';
 import { MAX_IMPORT_BYTES, checkImportEntries, checkImportText } from './limits';
 import { utf8Length } from '../domain/utf8';
 

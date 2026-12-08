@@ -1,4 +1,4 @@
-import { createBackup, validateBackup, type Backup } from '../transfer/files';
+import { createBackup, validateBackup, type Backup } from './snapshot';
 import { utf8Length } from '../domain/utf8';
 
 export { utf8Length };

@@ -23,13 +23,7 @@ import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import {
-  manuallyAccepted,
-  plannedCount,
-  type Session,
-  type Attempt,
-  type InputCategory,
-} from '../domain/models';
+import { plannedCount, type Session, type Attempt, type InputCategory } from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
@@ -38,12 +32,11 @@ import {
   acceptManually,
   canAcceptManually,
   revealReading,
-  hasLegacyPracticeQuestions,
-  resumeLegacyPractice,
 } from './engine';
+import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacyPractice';
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { deferredExam } from './assessmentPolicy';
-import { assessmentLabels } from '../analytics/metrics';
+import { PracticeFeedback } from './PracticeFeedback';
 import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
 import { wordTileActions } from './shortcutPolicy';
@@ -835,63 +828,17 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           </p>
         )}
         {feedback && feedbackWord ? (
-          <div
-            className={`feedback feedback-${feedback.assessment ? 'self-assessed' : feedback.result}`}
-            role="status"
-          >
-            <div>
-              <strong>
-                {feedback.equivalent ? (
-                  <>
-                    Valid answer, but this question was testing{' '}
-                    <span className="feedback-target" lang="ja">
-                      {target.japanese}
-                    </span>
-                    . No progress added.
-                  </>
-                ) : feedback.assessment ? (
-                  assessmentLabels[feedback.assessment]
-                ) : feedback.known !== undefined ? (
-                  'Word studied'
-                ) : feedback.result === 'correct' ? (
-                  manuallyAccepted(feedback) ? (
-                    feedback.hint || feedback.readingAssisted || feedback.audioAssisted ? (
-                      'Accepted manually with assistance'
-                    ) : (
-                      'Accepted manually'
-                    )
-                  ) : feedback.readingAssisted ? (
-                    'Correct with reading assistance'
-                  ) : feedback.audioAssisted ? (
-                    'Correct with audio assistance'
-                  ) : (
-                    'Correct'
-                  )
-                ) : feedback.result === 'incorrect' ? (
-                  'Incorrect'
-                ) : feedback.result === 'manual' ? (
-                  'Accepted by you'
-                ) : feedback.result === 'skipped' ? (
-                  'Skipped'
-                ) : (
-                  'Answer revealed'
-                )}
-              </strong>
-              <VocabularyFeedback
-                word={feedbackWord}
-                example={q.example}
-                otherMeanings={q.otherMeanings}
-                contextual={['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
-                  q.exercise,
-                )}
-                submitted={feedback.result === 'incorrect' ? feedback.answer : undefined}
-                wordAudio={audio.button(vocabularySpeech(feedbackWord), feedbackWord.id)}
-                expected={feedback.expected}
-                sentenceAudio={
-                  q.example && audio.button(q.example.japanese, feedbackWord.id, 'sentence')
-                }
-              />
-              {canAcceptManually(s) && (
+          <PracticeFeedback
+            feedback={feedback}
+            question={q}
+            word={feedbackWord}
+            target={target}
+            wordAudio={audio.button(vocabularySpeech(feedbackWord), feedbackWord.id)}
+            sentenceAudio={
+              q.example && audio.button(q.example.japanese, feedbackWord.id, 'sentence')
+            }
+            acceptance={
+              canAcceptManually(s) && (
                 <div className="inline">
                   <Button variant="ghost" disabled={busy} onClick={() => void accept()}>
                     Accept manually
@@ -913,8 +860,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                       : 'Accept & save alternative'}
                   </Button>
                 </div>
-              )}
-            </div>
+              )
+            }
+          >
             {!deferred && !assessment && (
               <PracticeEditor
                 session={s}
@@ -926,7 +874,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             <Button data-practice-primary disabled={busy} onClick={() => next()}>
               Continue {shortcut('next', !busy && !editing)}
             </Button>
-          </div>
+          </PracticeFeedback>
         ) : null}
       </section>
       {canRevealOrSkip && (assessment || deferred) && (

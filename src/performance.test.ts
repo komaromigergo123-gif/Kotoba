@@ -4,8 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { starterWords } from './domain/starter';
 import { defaultConfig, type Attempt } from './domain/models';
 import { selectPool, generateQuestions } from './practice/engine';
-import { metricsByWord } from './analytics/metrics';
-import { learningDashboard } from './analytics/dashboard';
+import { metricsByWord, summarize } from './analytics/metrics';
 import { guidedPreferencesSchema } from './guided/models';
 import { guidedConfig, planGuidedQuestions } from './guided/policy';
 
@@ -45,9 +44,9 @@ it('measures 5,000 words and 50,000 attempts', () => {
   const result = {
     fixture: 'Synthetic, memory only; 5,000 words / 50,000 attempts',
     node: process.version,
-    selectionMs: measure(() => selectPool(words, attempts, defaultConfig)),
+    selectionMs: measure(() => selectPool(words, attempts, defaultConfig, metrics)),
     analyticsMs: measure(() => metricsByWord(attempts)),
-    dashboardMs: measure(() => learningDashboard(words, attempts, metrics, 'all')),
+    statisticsSummaryMs: measure(() => summarize(attempts)),
     generation12Ms: measure(() =>
       generateQuestions(
         words,

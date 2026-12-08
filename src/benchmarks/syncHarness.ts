@@ -8,7 +8,7 @@ import { db, initialize } from '../db/database';
 import { defaultConfig } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { startSession } from '../practice/engine';
-import { createBackup, restoreBackup, type Backup } from '../transfer/files';
+import { createBackup, restoreBackup, type Backup } from '../backup/snapshot';
 import { SyncEngine, hasPendingChanges, readSyncState, type Transport } from '../sync/engine';
 import { checkedSnapshot, snapshotDelta } from '../sync/snapshot';
 import { generationOf } from '../study/generation';

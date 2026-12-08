@@ -153,7 +153,7 @@ export const initialEvidence = (a: Attempt) =>
   initialRetrieval(a) && (eligibleIndependent(a) || !!a.assessment || difficulty(a));
 // A successful meaning retrieved only after seeing kana signals written recognition
 // difficulty; it is not an incorrect meaning response.
-export function skillDifficulty(a: Attempt, skill: Skill) {
+function skillDifficulty(a: Attempt, skill: Skill) {
   if (!difficulty(a)) return false;
   if (skill === 'recognition' && (a.readingAssisted || a.audioAssisted)) return true;
   return (
@@ -176,7 +176,7 @@ export function selfAssessment(attempts: Attempt[]) {
     unknownRate: assessed.length ? unknown / assessed.length : null,
   };
 }
-export function selfAssessmentEvidence(attempts: Attempt[]) {
+function selfAssessmentEvidence(attempts: Attempt[]) {
   const assessed = attempts.filter((a) => a.assessment);
   return {
     unassisted: selfAssessment(
@@ -407,19 +407,4 @@ export function summarize(attempts: Attempt[]) {
     initial: attempts.filter((a) => !a.phase || a.phase === 'initial').length,
     accuracy: rate(attempts),
   };
-}
-export function confusions(attempts: Attempt[]) {
-  const pairs = new Map<string, { vocabularyId: string; distractorId: string; count: number }>();
-  for (const a of attempts)
-    if (a.result === 'incorrect' && a.distractorId) {
-      const key = JSON.stringify([a.vocabularyId, a.distractorId]);
-      const pair = pairs.get(key) ?? {
-        vocabularyId: a.vocabularyId,
-        distractorId: a.distractorId,
-        count: 0,
-      };
-      pair.count++;
-      pairs.set(key, pair);
-    }
-  return [...pairs.values()].filter((p) => p.count >= 2).sort((a, b) => b.count - a.count);
 }

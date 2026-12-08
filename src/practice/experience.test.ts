@@ -27,9 +27,9 @@ import {
   revealReading,
   selectPool,
   missedPractice,
-  adaptiveExercise,
   finishSession,
 } from './engine';
+import { chooseAdaptive } from './policy';
 import { registry, seeded } from './exercises';
 import { installContextExamples } from '../domain/contextExamples';
 
@@ -476,7 +476,7 @@ describe('transactional pair and self-assessment progression', () => {
       words[0].id,
     ]);
     expect(
-      adaptiveExercise(
+      chooseAdaptive(
         words[0],
         ['ja-en-choice', 'en-ja-type'],
         { ...manual, objective: 'production' },

@@ -1,5 +1,5 @@
 import { db } from '../db/database';
-import type { Backup } from '../transfer/files';
+import type { Backup } from '../backup/snapshot';
 import { canonical } from './snapshot';
 
 /**

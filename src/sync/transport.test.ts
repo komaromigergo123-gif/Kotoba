@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
-import type { Backup } from '../transfer/files';
+import type { Backup } from '../backup/snapshot';
 
 const mocks = vi.hoisted(() => ({
   getSession: vi.fn(),

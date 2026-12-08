@@ -2,7 +2,8 @@ import { beforeEach, expect, it } from 'vitest';
 import { db, archiveWords, deleteWord, deleteWords } from '../db/database';
 import { defaultConfig, defaultSettings, type Example } from '../domain/models';
 import { startSession, submitAnswer, advance, selectPool } from '../practice/engine';
-import { commitImport, previewRows, createBackup, restoreBackup, validateBackup } from './files';
+import { commitImport, previewRows } from './files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { importSummary, resolveDuplicates } from './duplicates';
 
 const config = {

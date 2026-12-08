@@ -1,6 +1,6 @@
 import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
-import { createBackup, validateBackup, type Backup } from '../transfer/files';
+import { createBackup, validateBackup, type Backup } from '../backup/snapshot';
 import {
   assertSnapshot,
   canonical,

@@ -2,7 +2,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { defaultSettings } from '../domain/models';
 import { starterWords } from '../domain/starter';
-import { createBackup } from '../transfer/files';
+import { createBackup } from './snapshot';
 import {
   BackupCapacityError,
   MAX_LOCAL_BACKUP_BYTES,

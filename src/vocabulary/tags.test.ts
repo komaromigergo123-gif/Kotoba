@@ -2,7 +2,8 @@ import { beforeEach, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { makeNativePack, packEntrySchema } from '../transfer/packFormat';
-import { columns, createBackup, previewRows, validateBackup } from '../transfer/files';
+import { columns, previewRows } from '../transfer/files';
+import { createBackup, validateBackup } from '../backup/snapshot';
 import { changeTag, listTags, updateWordTags } from './tags';
 
 const [alpha, beta] = starterWords();

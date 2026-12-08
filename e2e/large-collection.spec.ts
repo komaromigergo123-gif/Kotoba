@@ -12,7 +12,7 @@ async function seedLargeCollection(page: Page) {
           const tx = database.transaction(['words', 'attempts'], 'readwrite');
           const words = tx.objectStore('words'),
             attempts = tx.objectStore('attempts');
-          const timestamp = '2026-01-01T00:00:00.000Z';
+          const timestamp = '2000-01-01T00:00:00.000Z';
           for (let i = 0; i < 5000; i++)
             words.add({
               id: 'benchmark-word-' + i,
@@ -75,6 +75,11 @@ test('5,000-word / 50,000-attempt fixture remains paginated and searchable', asy
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
   await expect(page.getByText(/^50000 checked answers/)).toBeVisible();
   await expect(page.locator('main').getByText('75%', { exact: true }).first()).toBeVisible();
+  const accuracy = page.locator('.summary-metric').filter({ hasText: 'Accuracy' });
+  await page.getByLabel('Date range').selectOption('7');
+  await expect(accuracy).toContainText('No checked answers');
+  await page.getByLabel('Date range').selectOption('all');
+  await expect(accuracy).toContainText('50000 checked answers');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await writeFile(
     testInfo.outputPath('large-collection-timing.json'),

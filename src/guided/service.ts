@@ -20,7 +20,6 @@ import {
   type Word,
 } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
-import { missedPractice, generateQuestions } from '../practice/engine';
 import {
   guidedPreferencesSchema,
   type GuidedPreferences,
@@ -434,77 +433,4 @@ export async function finishGroup(
     group.finishedEarly = true;
     await db.packLearning.put(learning);
   });
-}
-export async function practiceDifficult(packId: string, ids: string[], evidence: Attempt[]) {
-  await transaction(async () => {
-    const { learning, frontier, attempts } = await learningContext(packId);
-    const group = frontier?.group;
-    if (!learning || !group || group.phase !== 'complete') return;
-    if ((await db.sessions.bulkGet(group.sessionIds)).some((s) => s?.status === 'active')) return;
-    const allowed = frontier.allowed;
-    const targets = allowed.filter((w) => ids.includes(w.id));
-    if (!targets.length) return;
-    const base = guidedConfig(
-      learning.preferences,
-      packId,
-      targets.map((w) => w.id),
-    );
-    const failed = missedPractice(
-      evidence.filter((a) => ids.includes(a.vocabularyId)),
-      base,
-    );
-    // Untested words use objective-appropriate recall, never an unrelated saved preset.
-    const questions = planGuidedQuestions(
-      targets,
-      [],
-      attempts,
-      frontier.availableExamples,
-      learning.preferences,
-      { ...base, maxRetries: 0 },
-      73,
-      true,
-    );
-    for (let i = 0; i < questions.length; i++) {
-      const target = questions[i].targets[0];
-      if (failed.preferredExercises?.[target.id]) {
-        questions[i] = generateQuestions(
-          allowed,
-          {
-            ...failed,
-            packIds: [packId],
-            count: 1,
-            wordIds: targets.map((w) => w.id),
-            maxRetries: 0,
-          },
-          i + 13,
-          undefined,
-          { targetIds: [target.id], examples: frontier.availableExamples, answerWords: allowed },
-        )[0];
-      }
-    }
-    const session = makeSession(
-      learning,
-      group,
-      questions,
-      { ...base, maxRetries: 0 },
-      'difficult',
-    );
-    await db.sessions.add(session);
-    group.sessionIds.push(session.id);
-    await db.packLearning.put(learning);
-  });
-}
-export function learningProgress(
-  learning: PackLearning | undefined,
-  words: Word[],
-  attempts: Attempt[],
-  sessionAttempts?: Map<string, Attempt[]>,
-) {
-  const introduced = introducedIds(learning);
-  const practiced = completedIds(learning, attempts, sessionAttempts);
-  return {
-    introduced: words.filter((w) => introduced.has(w.id)).length,
-    completed: words.filter((w) => practiced.has(w.id)).length,
-    remaining: words.filter((w) => !introduced.has(w.id)).length,
-  };
 }

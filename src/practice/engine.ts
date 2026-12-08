@@ -45,6 +45,7 @@ import {
   effectiveDifficulty,
 } from '../analytics/metrics';
 import { deferredExam } from './assessmentPolicy';
+import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacyPractice';
 import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
 import { planOfficialExam } from './officialExam';
@@ -55,7 +56,7 @@ import {
   nextContextExamples,
   plannedContextKey,
 } from './contextRotation';
-import { eligibleTileWords, wordTiles } from './wordBuilding';
+import { eligibleTileWords } from './wordBuilding';
 import {
   currentExercises,
   MATCHING_PAIRS,
@@ -148,7 +149,6 @@ function sessionWordIds(questions: Question[]) {
   return new Set(questions.flatMap((question) => question.targets.map((word) => word.id)));
 }
 
-export const adaptiveExercise = chooseAdaptive;
 export { exerciseEligible } from './eligibility';
 export function generateQuestions(
   pool: Word[],
@@ -382,14 +382,14 @@ export function generateQuestions(
           ? fallback
           : ids[0]
       : adaptive
-        ? adaptiveExercise(w, ids, config, groups.get(w.id) ?? [], rng, recent)
+        ? chooseAdaptive(w, ids, config, groups.get(w.id) ?? [], rng, recent)
         : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
       const alternatives = ids.filter(
         (candidate) => candidate !== id && candidate !== 'introduction',
       );
       if (alternatives.length)
-        id = adaptiveExercise(w, alternatives, config, groups.get(w.id) ?? [], rng, recent);
+        id = chooseAdaptive(w, alternatives, config, groups.get(w.id) ?? [], rng, recent);
     }
     let questionConfig =
       id === 'mental' && config.preferredRecallDirections?.[w.id]
@@ -730,83 +730,6 @@ async function createSession(
   });
   return session;
 }
-function replaceLegacyQuestion(
-  q: Question,
-  rng: ReturnType<typeof seeded>,
-  tileWords: Word[],
-  writtenForms: ReadonlySet<string>,
-) {
-  const target = q.targets[0];
-  const authored = [target.japanese, ...target.acceptedJapanese].filter((answer) =>
-    japanese(answer),
-  );
-  const alternatives = q.equivalents?.filter(
-    (answer) => !q.acceptKana || writtenForms.has(japanese(answer)),
-  );
-  const expected = [...new Set([...authored, ...(alternatives ?? [])])];
-  return {
-    ...q,
-    exercise: 'word-building' as const,
-    skill: 'construction' as const,
-    expected,
-    equivalents: alternatives,
-    acceptKana: false,
-    tiles: wordTiles(expected, tileWords, rng),
-  };
-}
-
-const firstUnanswered = (s: Session) => s.index + Number(!!s.feedback || !!s.resolved.length);
-
-export function hasLegacyPracticeQuestions(s: Session) {
-  return (
-    s.status === 'active' &&
-    !s.officialExam &&
-    undoAllowed(s) &&
-    s.questions.some((q, index) => index >= firstUnanswered(s) && q.exercise === 'en-ja-type')
-  );
-}
-
-/** Repair local, restored and synchronized ordinary sessions at the same resume boundary. */
-export async function resumeLegacyPractice(id: string) {
-  await db.transaction('rw', db.tables, async () => {
-    const s = await db.sessions.get(id);
-    if (!s || !hasLegacyPracticeQuestions(s)) return;
-    const checkpoint = await db.undoCheckpoints.get(undoScope(s));
-    const preserveUndo = checkpoint?.session?.id === id && (await canUndo(checkpoint));
-    const pool = [...new Map(s.questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values()];
-    const practiced = new Set(
-      (
-        await db.attempts
-          .where('vocabularyId')
-          .anyOf(pool.map((w) => w.id))
-          .uniqueKeys()
-      ).map(String),
-    );
-    const tileWords = eligibleTileWords(pool, practiced);
-    const start = firstUnanswered(s);
-    const needsAuthoredForms = s.questions
-      .slice(start)
-      .some((q) => q.exercise === 'en-ja-type' && q.acceptKana && q.equivalents?.length);
-    const writtenForms = new Set(
-      needsAuthoredForms
-        ? (await db.words.toArray()).flatMap((word) =>
-            [word.japanese, ...word.acceptedJapanese].map((answer) => japanese(answer)),
-          )
-        : [],
-    );
-    await db.sessions.update(id, {
-      config: currentExercises(s.config),
-      questions: s.questions.map((q, index) =>
-        index >= start && q.exercise === 'en-ja-type'
-          ? replaceLegacyQuestion(q, seeded(s.seed + index), tileWords, writtenForms)
-          : q,
-      ),
-      revision: (s.revision ?? 0) + 1,
-    });
-    if (preserveUndo) await sealSession(s);
-  });
-}
-
 export async function submitAnswer(
   sessionId: string,
   targetId: string,
@@ -1195,7 +1118,7 @@ async function advanceSaved(s: Session) {
             exerciseEligible(id, target, pool, adaptiveConfig, examples),
         );
         let chosen = ids.length
-          ? adaptiveExercise(
+          ? chooseAdaptive(
               target,
               ids,
               adaptiveConfig,

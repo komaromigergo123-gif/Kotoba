@@ -14,14 +14,9 @@ import {
 import { starterWords } from '../domain/starter';
 import { registry, seeded } from '../practice/exercises';
 import { startSession, submitAnswer } from '../practice/engine';
-import {
-  difficulty,
-  selfAssessmentEvidence,
-  skillDifficulty,
-  summarize,
-} from '../analytics/metrics';
+import { difficulty, wordMetrics, summarize } from '../analytics/metrics';
 import { attempt } from '../test-fixtures';
-import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 
 const voice = (voiceURI: string, lang = 'ja-JP', localService = true) =>
   ({ voiceURI, name: voiceURI, lang, localService, default: false }) as SpeechSynthesisVoice;
@@ -290,7 +285,7 @@ describe('audio evidence and backups', () => {
     expect(a.result).toBe('correct');
     expect(a.audioAssisted).toBe(true);
     expect(eligibleIndependent(a)).toBe(false);
-    expect(skillDifficulty(a, 'recognition')).toBe(true);
+    expect(wordMetrics([a]).profiles.recognition.difficulties).toBe(1);
     expect(summarize([a]).assistedRate).toBe(1);
   });
   it('keeps independent meaning recall when the visible Japanese prompt is pronounced (F02)', async () => {
@@ -352,11 +347,12 @@ describe('audio evidence and backups', () => {
       readingAssisted: false,
       audioAssisted: true,
     });
-    expect(selfAssessmentEvidence([a]).otherAssisted.known).toBe(1);
-    expect(selfAssessmentEvidence([a]).unassisted.total).toBe(0);
+    const assessed = wordMetrics([a]).profiles.meaning.self;
+    expect(assessed.otherAssisted.known).toBe(1);
+    expect(assessed.unassisted.total).toBe(0);
     expect(difficulty(a)).toBe(true);
     const old = attempt(2, { exercise: 'mental', assessment: 'knew', result: 'self-assessed' });
-    expect(selfAssessmentEvidence([old]).unknownAssistance.total).toBe(1);
+    expect(wordMetrics([old]).profiles.meaning.self.unknownAssistance.total).toBe(1);
   });
   it('round trips optional preferences, interrupted assistance and historical data in full backups', async () => {
     const s = await startSession({ ...config, exercises: ['en-ja-choice'] });

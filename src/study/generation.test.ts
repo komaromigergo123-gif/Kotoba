@@ -1,6 +1,6 @@
 import { beforeEach, expect, it } from 'vitest';
 import { db, initialize } from '../db/database';
-import { createBackup, restoreBackup, validateBackup } from '../transfer/files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import {
   freshGeneration,
   generationOf,

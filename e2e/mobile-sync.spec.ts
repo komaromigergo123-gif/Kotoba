@@ -1,7 +1,7 @@
 import { test, confirmDialog, expect, readTable, type BrowserContext, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
-import type { Backup } from '../src/transfer/files';
+import type { Backup } from '../src/backup/snapshot';
 import { loadEnv } from 'vite';
 
 const cloudUrl =

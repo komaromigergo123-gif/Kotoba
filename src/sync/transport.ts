@@ -1,7 +1,7 @@
 import { cloud, takeRetryAfter } from './client';
 import { RetryableSyncError, retryableStatuses } from './errors';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
-import type { Backup } from '../transfer/files';
+import type { Backup } from '../backup/snapshot';
 import type { Transport } from './engine';
 import { generationOf } from '../study/generation';
 

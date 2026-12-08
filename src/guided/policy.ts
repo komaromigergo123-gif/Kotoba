@@ -1,4 +1,3 @@
-import { currentGroup } from './lifecycle';
 import {
   eligibleIndependent,
   independent,
@@ -64,20 +63,6 @@ export function completedIds(
           ids.add(a.vocabularyId);
   }
   return ids;
-}
-export function learningAction(
-  learning: PackLearning | undefined,
-  members: Word[],
-  attempts: Attempt[] = [],
-  sessionAttempts?: Map<string, Attempt[]>,
-) {
-  const group = currentGroup(learning);
-  if (group && group.phase !== 'complete') return 'Resume learning';
-  const completed = completedIds(learning, attempts, sessionAttempts);
-  const remaining = members.filter((w) => !completed.has(w.id));
-  if (!remaining.length && members.length) return 'Practice this pack';
-  if (!group) return 'Start learning';
-  return learning?.completedCollection ? 'Learn new words' : 'Continue learning';
 }
 export function guidedConfig(
   preferences: GuidedPreferences,

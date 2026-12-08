@@ -3,16 +3,8 @@ import { db, deletePack, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { defaultConfig as adaptiveDefaults, defaultSettings } from '../domain/models';
 import { startSession, submitAnswer } from '../practice/engine';
-import {
-  previewRows,
-  commitImport,
-  createBackup,
-  restoreBackup,
-  validateBackup,
-  readImport,
-  protectCsv,
-  unprotectCsv,
-} from './files';
+import { previewRows, commitImport, readImport, protectCsv, unprotectCsv } from './files';
+import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 beforeEach(async () => {
   await db.delete();
