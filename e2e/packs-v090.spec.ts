@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { readPackJSON } from '../src/transfer/packFormat';
-import { expect, confirmDialog, test } from './fixtures';
+import { expect, confirmDialog, readTable, test } from './fixtures';
 
 const text = readFileSync('examples/multiple-meanings.kotoba.json', 'utf8');
 
@@ -219,4 +219,33 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await unfiled.click();
   await expect(pack).toBeVisible();
   await expect(linked).toBeVisible();
+});
+
+test('A35: an exact repeat import keeps the existing pack and shows what linking adds', async ({
+  page,
+}) => {
+  await page.goto('/packs');
+  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Import pack' });
+  const importSample = async (link: boolean) => {
+    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+    await dialog.getByLabel('Pack import file').setInputFiles({
+      name: 'sample.kotoba.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(text),
+    });
+    if (link) {
+      await expect(dialog.getByText('1 Existing vocabulary', { exact: true })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Link all exact matches' }).click();
+      await expect(dialog.getByText('No content changes.', { exact: true })).toBeVisible();
+    }
+    await dialog.getByRole('button', { name: 'Confirm import' }).click();
+    await expect(dialog).toHaveCount(0);
+  };
+  await importSample(false);
+  await importSample(true);
+  await expect(
+    page.getByText('This file was already imported here. The existing pack was kept.'),
+  ).toBeVisible();
+  expect(await readTable(page, 'packs')).toHaveLength(1);
 });

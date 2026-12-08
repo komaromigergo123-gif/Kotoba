@@ -8,7 +8,9 @@ import { ImportDialog } from './ImportDialog';
 import {
   canAddMeaning,
   combineNewRows,
-  importPack,
+  describeAction,
+  importPackWithReceipt,
+  senseMatches,
   previewPackFile,
   previewPackJSON,
   reviewPack,
@@ -76,7 +78,8 @@ export function PackImportDialog({
     (row) =>
       !row.excluded &&
       (row.status === 'invalid' ||
-        (['link', 'add', 'add-and-link'].includes(row.action) && !row.targetId)),
+        (['link', 'add', 'add-and-link'].includes(row.action) &&
+          (!row.targetId || !!describeAction(row, preview)?.plan.ambiguous.length))),
   );
   return (
     <Dialog open onOpenChange={busy ? () => {} : onClose} title="Import pack">
@@ -117,7 +120,9 @@ export function PackImportDialog({
                 variant="secondary"
                 disabled={busy || !pasted.trim()}
                 onClick={() =>
-                  void process(async () => previewPackJSON(pasted, await db.words.toArray()))
+                  void process(async () =>
+                    previewPackJSON(pasted, await db.words.toArray(), await db.examples.toArray()),
+                  )
                 }
               >
                 Preview JSON
@@ -281,6 +286,52 @@ export function PackImportDialog({
                         </select>
                       </Field>
                     )}
+                    {!row.excluded &&
+                      (() => {
+                        const described = describeAction(row, preview);
+                        if (!described || !row.entry) return null;
+                        const { plan, word } = described;
+                        return (
+                          <>
+                            {row.entry.meanings.map((sense, senseIndex) => {
+                              const matches = senseMatches(word, sense);
+                              if (matches.length < 2) return null;
+                              return (
+                                <Field
+                                  key={senseIndex}
+                                  label={`Existing meaning for “${sense.meaning}”`}
+                                >
+                                  <select
+                                    value={row.senseMap?.[senseIndex] ?? ''}
+                                    onChange={(event) =>
+                                      change(i, {
+                                        senseMap: {
+                                          ...row.senseMap,
+                                          [senseIndex]: Number(event.target.value),
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <option value="" disabled>
+                                      Choose meaning
+                                    </option>
+                                    {matches.map((index) => (
+                                      <option key={index} value={index}>
+                                        {word.meanings[index]}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </Field>
+                              );
+                            })}
+                            <p className={plan.ambiguous.length ? 'error' : 'muted'}>
+                              {plan.ambiguous.length
+                                ? 'Choose the existing meaning for each imported meaning.'
+                                : described.text}
+                            </p>
+                          </>
+                        );
+                      })()}
                     <div className="inline">
                       <Button
                         variant="ghost"
@@ -322,6 +373,7 @@ export function PackImportDialog({
                                     ),
                                   },
                                   preview.library,
+                                  preview.examples,
                                 );
                                 setPreview({
                                   ...reviewed,
@@ -334,6 +386,7 @@ export function PackImportDialog({
                                           ...r,
                                           action: old.action,
                                           targetId: old.targetId,
+                                          senseMap: old.senseMap,
                                           excluded: old.excluded,
                                         }
                                       : r;
@@ -396,8 +449,12 @@ export function PackImportDialog({
                   setBusy(true);
                   setError('');
                   try {
-                    await importPack(preview, folderId || undefined);
-                    notify('Pack imported.');
+                    const { reused } = await importPackWithReceipt(preview, folderId || undefined);
+                    notify(
+                      reused
+                        ? 'This file was already imported here. The existing pack was kept.'
+                        : 'Pack imported.',
+                    );
                     onClose();
                   } catch (reason) {
                     setError(
