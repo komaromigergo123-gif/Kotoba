@@ -118,8 +118,8 @@ for (const objective of ['comprehension', 'production', 'balanced'])
           // Selecting a card adds letter shortcut badges to the meaning buttons.
           await meanings.getByText(label, { exact: true }).click();
         }
-        const next = page.getByRole('button', { name: 'Continue', exact: true });
-        if (await next.isVisible()) await next.click();
+        // An ordinary completed board always waits for Continue (D09); wait for it to render.
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
       } else if (q.exercise === 'introduction')
         await page.getByRole('button', { name: 'Study this word', exact: true }).click();
       else if (q.choices.length) {

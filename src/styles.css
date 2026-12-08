@@ -4070,6 +4070,14 @@ progress::-moz-progress-bar {
   .practice-active .question-area {
     --feedback-gap: 14px;
   }
+  /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
+     Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
+  .practice-active .question-area[data-renderer='matching'] {
+    --feedback-gap: 8px;
+  }
+  .practice-active .feedback.matching-complete {
+    --feedback-gap: 14px;
+  }
   .practice-active .exercise-actions {
     display: flex;
     width: 100%;
