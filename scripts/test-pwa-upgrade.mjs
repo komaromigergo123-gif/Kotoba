@@ -43,7 +43,7 @@ const roots = {
   '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
-// The stabilization candidate still reports the package version.
+// The candidate is labelled with the working tree's package version.
 const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), 'utf8')).version;
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');

@@ -2,6 +2,20 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The unreleased v0.14.0 project is tracked in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.0 — Stabilize learning, data integrity and synchronization (release candidate, not yet published)
+
+Requires the Supabase migration `20261208120000_study_time_generations_v0140.sql` **before** any v0.14.0 device synchronizes, and every installed device must be updated in place: after the first v0.14.0 sync the account uses format 13 and v0.13.x builds can no longer write or download it. The local database upgrades to Dexie 14, which earlier builds cannot open. Earlier backups (formats 1–13) remain restorable. Follow the rollout order in [SETUP.md](SETUP.md#migration-order-for-existing-installations).
+
+- **Learning:** official exams count explicit skips as incorrect and can pass at exactly 90%; every score surface rounds down so a below-threshold result never shows a passing percentage. Sentence completion content participates in exam validity without revoking earned access. Pronunciation playback and reading reveals on meaning-only exercises keep independent credit. Ordinary practice no longer counts matching filler toward the requested question count. Recent knowledge windows classify evidence before selecting attempts.
+- **Interface:** one themed confirmation dialog replaces all native confirmations; consistent tokens, 12 px minimum text, 44 px touch areas, whole-word Settings categories, unified familiarity and Mental recall labels, wrapped Statistics rows and reachable Vocabulary row actions. Keyboard submission works immediately after a pointer Undo, and native Undo works after kana conversion.
+- **Data:** compact full backups with a 128 MiB limit (indented files still restore); stricter backup validation; spreadsheet imports recheck the previewed library before writing; pack imports keep authored sentences for existing words and do not duplicate repeated imports; size and expansion limits for pack, CSV and XLSX imports; Unicode export file names.
+- **Synchronization:** study-time resets and restores replace the ledger instead of being merged back by another device (format 13). Uploads carry an operation receipt bound to the exact payload, so a lost acknowledgement is recovered without guessing; the server validates the complete library before committing. Transient failures retry with bounded backoff, requests are pinned to the signed-in credential, idle sync cycles no longer reread the whole library, and recovery copies are deduplicated and bounded (8 copies / 256 MiB) with reviewed removal.
+- **Performance and maintenance:** incremental attempt history after each answer or Undo, deferred route loading, removal of unreachable code, and browser capability fallbacks with explanations when Web Locks or deadline APIs are missing.
+
+Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
+
+## Published releases
+
 | Commit | Published change |
 | --- | --- |
 | `3c66075` | v0.13.5 — Restore thumb-reachable mobile exercise controls |

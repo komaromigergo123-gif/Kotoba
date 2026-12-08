@@ -1,0 +1,414 @@
+/**
+ * Opt-in hosted verification of the format-13 protocol (Phase 5C). Runs the real transport and
+ * engine against a NON-PRODUCTION Supabase project that has every migration applied, with
+ * separate synthetic test accounts. Never point it at the production project or a real account.
+ *
+ *   KOTOBA_HOSTED_SYNC=1 NODE_USE_ENV_PROXY=1 \
+ *   VITE_SUPABASE_URL=https://<test-ref>.supabase.co VITE_SUPABASE_PUBLISHABLE_KEY=<public key> \
+ *   KOTOBA_HOSTED_ACCOUNTS=<file with {"a":{email,password},"b":{…},"c":{…}}> \
+ *   npx vitest run src/sync/hosted.test.ts
+ *
+ * Account a and b must be empty. Account c must hold a format-12 library written by v0.13.5
+ * (TESTING.md). KOTOBA_HOSTED_LARGE=<words> (1 = 5,000) adds a full-upload request-limit run on b with
+ * ten attempts per word. On the Free compute size with the default 8 s statement timeout the
+ * upload fails above roughly 1,000–2,000 words (A45); a 5,000-word upload can restart the database.
+ */
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { db, initialize } from '../db/database';
+import { starterWords } from '../domain/starter';
+import { defaultConfig } from '../domain/models';
+import { startSession } from '../practice/engine';
+import { createBackup, type Backup } from '../backup/snapshot';
+import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
+import { attempt } from '../test-fixtures';
+import { cloud, cloudConfig } from './client';
+import { createTransport } from './transport';
+import { SyncEngine, readSyncState, type Transport } from './engine';
+import { recoveryCopies } from './recovery';
+import { snapshotDelta } from './snapshot';
+
+const enabled = !!process.env.KOTOBA_HOSTED_SYNC;
+type Account = { email: string; password: string };
+const accounts: Record<'a' | 'b' | 'c', Account> = enabled
+  ? JSON.parse(readFileSync(process.env.KOTOBA_HOSTED_ACCOUNTS!, 'utf8'))
+  : ({} as never);
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const words = () => starterWords().map((w) => ({ ...w, packIds: [] }));
+
+let owner = '';
+let token = '';
+async function signIn(name: keyof typeof accounts) {
+  const { data, error } = await cloud!.auth.signInWithPassword(accounts[name]);
+  if (error) throw error;
+  owner = data.user.id;
+  token = data.session.access_token;
+}
+async function freshDevice() {
+  db.close();
+  await db.delete();
+  await db.open();
+  await initialize();
+}
+/** Raw REST call as the anonymous client, or as the signed-in account with `auth`. */
+async function rest(path: string, init: RequestInit = {}, auth = true) {
+  const response = await fetch(`${cloudConfig.url}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: cloudConfig.key!,
+      'Content-Type': 'application/json',
+      ...(auth ? { Authorization: `Bearer ${token}` } : {}),
+      ...init.headers,
+    },
+  });
+  const text = await response.text();
+  return { status: response.status, body: text ? JSON.parse(text) : null };
+}
+/** A direct format-13 write, as another device or a modified client would send it. */
+const save13 = (
+  expected_revision: number,
+  payload_text: string,
+  options: {
+    generation?: string | null;
+    replace?: boolean;
+    id?: string | null;
+    hash?: string | null;
+  } = {},
+) =>
+  rest('rpc/save_learning_snapshot_v13', {
+    method: 'POST',
+    body: JSON.stringify({
+      expected_revision,
+      payload_text,
+      expected_generation: options.generation ?? null,
+      replace_generation: options.replace ?? false,
+      operation_id: options.id ?? null,
+      content_hash: options.hash === undefined ? sha256(payload_text) : options.hash,
+    }),
+  });
+async function stored() {
+  const { body } = await rest('learning_snapshots?select=revision,snapshot');
+  return body[0] as { revision: number; snapshot: Backup } | undefined;
+}
+/** Records every hash the transport binds to a dispatched payload. */
+function observed(transport: Transport, hashes: string[]): Transport {
+  return {
+    ...transport,
+    push: (revision, snapshot, generation, operation) =>
+      transport.push(
+        revision,
+        snapshot,
+        generation,
+        operation && {
+          id: operation.id,
+          record: async (hash) => {
+            hashes.push(hash);
+            await operation.record(hash);
+          },
+        },
+      ),
+  };
+}
+
+describe.skipIf(!enabled).sequential('hosted format-13 synchronization (non-production)', () => {
+  beforeAll(async () => {
+    expect(cloudConfig.url).not.toMatch(/ddfgdgldzannrpppetly/); // never the production project
+    await freshDevice();
+    await signIn('a');
+  });
+
+  it('denies anonymous access, direct table writes and other owners’ rows', async () => {
+    expect(await stored()).toBeUndefined();
+    const anonRead = await rest('learning_snapshots?select=revision', {}, false);
+    expect(anonRead.status === 401 || (anonRead.status === 200 && anonRead.body.length === 0)).toBe(
+      true,
+    );
+    const anonWrite = await rest(
+      'rpc/save_learning_snapshot_v13',
+      { method: 'POST', body: JSON.stringify({ expected_revision: 0, payload_text: '{}' }) },
+      false,
+    );
+    expect([401, 403, 404]).toContain(anonWrite.status);
+    const row = { user_id: owner, revision: 1, snapshot: {} };
+    for (const [table, body] of [
+      ['learning_snapshots', row],
+      ['learning_snapshot_receipts', { user_id: owner, operation_id: crypto.randomUUID() }],
+    ] as const) {
+      const insert = await rest(table, { method: 'POST', body: JSON.stringify(body) });
+      expect([401, 403]).toContain(insert.status);
+      expect(insert.body.code).toBe('42501');
+    }
+    const patch = await rest(`learning_snapshots?user_id=eq.${owner}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ revision: 99 }),
+    });
+    expect([401, 403]).toContain(patch.status);
+  });
+
+  const hashes: string[] = [];
+  let engine: SyncEngine;
+  it('connects with a format-13 full upload confirmed by readback', async () => {
+    await db.words.bulkPut(words().slice(0, 6));
+    engine = new SyncEngine(observed(createTransport(owner), hashes), owner);
+    await engine.connect(true);
+    const remote = (await stored())!;
+    expect(remote.revision).toBe(1);
+    expect(remote.snapshot.version).toBe(13);
+    // The confirmed initial upload is verified by readback, not by an operation receipt.
+    expect(hashes).toEqual([]);
+    expect((await rest('learning_snapshot_receipts?select=revision')).body).toEqual([]);
+    expect((await readSyncState())!.revision).toBe(1);
+    expect(await db.deviceState.get('sync-pending-write')).toBeUndefined();
+  });
+
+  it('binds a delta receipt to the sent bytes, acknowledges duplicates and refuses altered payloads', async () => {
+    const word = (await db.words.toCollection().first())!;
+    await db.words.put({ ...word, notes: 'Hosted delta' });
+    await engine.sync();
+    let remote = (await stored())!;
+    expect(remote.revision).toBe(2);
+    expect(remote.snapshot.words.find((w) => w.id === word.id)?.notes).toBe('Hosted delta');
+    expect(hashes).toHaveLength(1);
+    const receipts = await rest('learning_snapshot_receipts?select=revision,content_hash');
+    expect(receipts.body).toEqual([{ revision: 2, content_hash: hashes[0] }]);
+
+    const changed = structuredClone(remote.snapshot);
+    changed.words[1].notes = 'Other device';
+    const text = JSON.stringify(snapshotDelta(remote.snapshot, changed));
+    const id = crypto.randomUUID();
+    expect((await save13(2, text, { id })).body).toBe(3);
+    // A repeated dispatch with identical bytes returns the committed revision and writes nothing.
+    expect((await save13(2, text, { id })).body).toBe(3);
+    const altered = text.replace('Other device', 'Altered device');
+    const refusals = [
+      [altered, { id }, 'Operation ID reused'],
+      [text.replace('{', '{ '), { id }, 'Operation ID reused'],
+      [altered, { id: crypto.randomUUID(), hash: sha256(text) }, 'Content hash does not match'],
+      [altered, { id: crypto.randomUUID(), hash: 'not-a-hash' }, 'Invalid operation receipt'],
+      [altered, { id: crypto.randomUUID(), hash: null }, 'Invalid operation receipt'],
+    ] as const;
+    for (const [payload, options, message] of refusals) {
+      const result = await save13(3, payload, options);
+      expect(result.status).toBeGreaterThanOrEqual(400);
+      expect(result.body.message).toContain(message);
+    }
+    remote = (await stored())!;
+    expect(remote.revision).toBe(3);
+    expect(remote.snapshot.words[1].notes).toBe('Other device');
+    await engine.sync();
+    expect((await db.words.get(changed.words[1].id))?.notes).toBe('Other device');
+    expect((await readSyncState())!.revision).toBe(3);
+  });
+
+  it('recovers a lost acknowledgement from the server receipt', async () => {
+    const real = createTransport(owner);
+    const losing: Transport = {
+      ...real,
+      push: async (...args) => {
+        await real.push(...args);
+        throw new Error('Network lost after commit');
+      },
+    };
+    const word = (await db.words.toCollection().first())!;
+    await db.words.put({ ...word, notes: 'Acknowledgement lost' });
+    await expect(new SyncEngine(losing, owner).sync()).rejects.toThrow('Network lost');
+    expect((await stored())!.revision).toBe(4);
+    expect((await readSyncState())!.revision).toBe(3);
+    await engine.sync();
+    const state = (await readSyncState())!;
+    expect(state.revision).toBe(4);
+    expect(state.conflict).toBeUndefined();
+    expect(await db.deviceState.get('sync-pending-write')).toBeUndefined();
+  });
+
+  it('preserves a genuine conflict and keeps the chosen library', async () => {
+    const remote = (await stored())!;
+    const other = structuredClone(remote.snapshot);
+    other.words[2].notes = 'Remote edit';
+    expect((await save13(remote.revision, JSON.stringify(other))).body).toBe(remote.revision + 1);
+    await db.words.update(other.words[2].id, { notes: 'Local edit' });
+    await expect(engine.sync()).rejects.toThrow('Conflicting offline changes');
+    expect((await recoveryCopies(owner)).length).toBeGreaterThan(0);
+    await engine.resolve('local');
+    const after = (await stored())!;
+    expect(after.revision).toBe(remote.revision + 2);
+    expect(after.snapshot.words[2].notes).toBe('Local edit');
+  });
+
+  it('replaces the study-time ledger only through an explicit full snapshot', async () => {
+    const row = {
+      id: crypto.randomUUID(),
+      exercise: 'reading',
+      day: '2026-12-08',
+      durationMs: 4000,
+    };
+    await db.studyTime.put(row as never);
+    await engine.sync();
+    const before = (await stored())!;
+    expect(before.snapshot.studyTime).toEqual([row]);
+    const generation = generationOf(before.snapshot);
+    const replaced = {
+      ...before.snapshot,
+      metadata: [
+        ...before.snapshot.metadata.filter((r) => r.key !== GENERATION_KEY),
+        freshGeneration(),
+      ],
+      studyTime: [],
+    };
+    const delta = JSON.stringify(snapshotDelta(before.snapshot, replaced));
+    expect((await save13(before.revision, delta)).body.message).toContain(
+      'study-time generation change requires a full snapshot',
+    );
+    expect((await save13(before.revision, JSON.stringify(replaced))).body.message).toContain(
+      'without an explicit replacement',
+    );
+    // This device resets its ledger (Settings uses the same transaction).
+    await db.transaction('rw', db.studyTime, db.metadata, async () => {
+      await db.studyTime.clear();
+      await db.metadata.put(freshGeneration());
+    });
+    await engine.sync();
+    const after = (await stored())!;
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.snapshot.studyTime).toEqual([]);
+    expect(generationOf(after.snapshot)).not.toBe(generation);
+    // A stale device cannot write the old ledger back over the replacement.
+    const stale = JSON.stringify({ ...before.snapshot, exportedAt: new Date().toISOString() });
+    expect((await save13(after.revision, stale, { generation })).body.message).toContain(
+      'without an explicit replacement',
+    );
+    expect((await stored())!.revision).toBe(after.revision);
+  });
+
+  it('refuses every older writer once the account uses format 13', async () => {
+    const before = (await stored())!;
+    const legacy = { ...before.snapshot, version: 12 };
+    for (const rpc of [
+      'save_learning_snapshot',
+      'save_learning_snapshot_v6',
+      'save_learning_snapshot_v7',
+      'save_learning_snapshot_v8',
+      'save_learning_snapshot_v9',
+      'save_learning_snapshot_v10',
+      'save_learning_snapshot_v11',
+      'save_learning_snapshot_v12',
+    ]) {
+      const result = await rest(`rpc/${rpc}`, {
+        method: 'POST',
+        body: JSON.stringify({ expected_revision: before.revision, payload: legacy }),
+      });
+      expect(result.status, rpc).toBeGreaterThanOrEqual(400);
+      // v0.6.0 and later writers name the update; the original v0.5 RPC refuses by its version check.
+      expect(result.body.message, rpc).toMatch(
+        /Update Kotoba|Version \d+ snapshot required|Invalid or oversized snapshot/,
+      );
+    }
+    expect((await stored())!.revision).toBe(before.revision);
+  });
+
+  it('isolates accounts: another owner sees no snapshot or receipt', async () => {
+    const id = (await rest('learning_snapshot_receipts?select=operation_id')).body[0].operation_id;
+    await signIn('b');
+    expect(await stored()).toBeUndefined();
+    expect((await rest(`learning_snapshot_receipts?operation_id=eq.${id}`)).body).toEqual([]);
+  });
+
+  it('adopts format 13 on a format-12 account written by v0.13.5', async () => {
+    await freshDevice();
+    await signIn('c');
+    const before = (await stored())!;
+    expect(before.snapshot.version).toBe(12);
+    const adopter = new SyncEngine(createTransport(owner), owner);
+    await adopter.connect();
+    expect(await db.words.count()).toBe(before.snapshot.words.length);
+    const word = (await db.words.toCollection().first())!;
+    await db.words.put({ ...word, notes: 'v0.14.0 adoption' });
+    await adopter.sync();
+    const after = (await stored())!;
+    expect(after.revision).toBe(before.revision + 1);
+    expect(after.snapshot.version).toBe(13);
+  });
+
+  it.skipIf(!process.env.KOTOBA_HOSTED_LARGE)(
+    'measures the actual full-upload request limit (default 5,000 words / 50,000 attempts)',
+    { timeout: 600_000 },
+    async () => {
+      await freshDevice();
+      await signIn('b');
+      const count =
+        Number(process.env.KOTOBA_HOSTED_LARGE) > 1
+          ? Number(process.env.KOTOBA_HOSTED_LARGE)
+          : 5000;
+      const base = await createBackup();
+      const word = words()[0];
+      base.words = Array.from({ length: count }, (_, i) => ({ ...word, id: `synthetic-${i}` }));
+      await db.words.put(word);
+      const template = await startSession({
+        ...defaultConfig,
+        exercises: ['ja-en-type'],
+        count: 1,
+      });
+      await db.sessions.clear();
+      base.sessions = Array.from({ length: count / 10 }, (_, i) => ({
+        ...template,
+        id: `synthetic-session-${i}`,
+        status: 'completed' as const,
+        index: 99,
+        planned: 100,
+        questions: Array.from({ length: 100 }, (_, j) => {
+          const target = base.words[(i * 100 + j) % count];
+          return {
+            ...template.questions[0],
+            id: `synthetic-question-${i * 100 + j}`,
+            targets: [structuredClone(target)],
+            prompt: target.japanese,
+            expected: [...target.meanings],
+          };
+        }),
+      }));
+      base.attempts = base.sessions.flatMap((s) =>
+        s.questions.map((q, i) =>
+          attempt(Number(s.id.split('-').at(-1)) * 100 + i, {
+            sessionId: s.id,
+            questionId: q.id,
+            vocabularyId: q.targets[0].id,
+            prompt: q.prompt,
+            expected: q.expected,
+            answer: q.expected[0],
+          }),
+        ),
+      );
+      const text = JSON.stringify(base);
+      const report: Record<string, unknown> = {
+        words: count,
+        payloadBytes: Buffer.byteLength(text),
+      };
+      let started = performance.now();
+      const upload = await save13(0, text, { id: crypto.randomUUID() });
+      report.upload = { status: upload.status, ms: Math.round(performance.now() - started) };
+      report.uploadError = upload.status >= 400 ? upload.body : undefined;
+      if (upload.status < 400) {
+        started = performance.now();
+        const pulled = await createTransport(owner).pull(true);
+        report.download = {
+          revision: pulled.revision,
+          ms: Math.round(performance.now() - started),
+        };
+        const changed = structuredClone(base);
+        changed.words[0].notes = 'large delta';
+        const delta = JSON.stringify(snapshotDelta(base, changed));
+        started = performance.now();
+        const small = await save13(1, delta, { id: crypto.randomUUID() });
+        report.delta = {
+          bytes: delta.length,
+          status: small.status,
+          ms: Math.round(performance.now() - started),
+          error: small.status >= 400 ? small.body : undefined,
+        };
+      }
+      console.log('HOSTED-LARGE', JSON.stringify(report));
+      expect(upload.status).toBeLessThan(400);
+    },
+  );
+});
