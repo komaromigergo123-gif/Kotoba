@@ -1,12 +1,33 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
 import type { StudyTime } from '../study/ledger';
-import { db, initialize, deleteWord } from '../db/database';
+import { db, initialize, deleteWord, KotobaDB } from '../db/database';
+import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../transfer/files';
-import { SyncEngine, readSyncState, type Transport } from './engine';
+import { SyncEngine, hasPendingChanges, readSyncState, type Transport } from './engine';
 import { RetryableSyncError } from './errors';
-import { canonical, content, snapshotDelta, portable, MAX_SYNC_BYTES } from './snapshot';
+import {
+  conflictSnapshot,
+  MAX_RECOVERY_BYTES,
+  MAX_RECOVERY_COPIES,
+  pinnedRecovery,
+  RECOVERY_PREFIX,
+  RecoveryCapacityError,
+  recoveryCopies,
+  removableRecovery,
+  removeRecovery,
+  saveRecovery,
+} from './recovery';
+import {
+  assertSnapshot,
+  canonical,
+  checkedSnapshot,
+  content,
+  snapshotDelta,
+  portable,
+  MAX_SYNC_BYTES,
+} from './snapshot';
 import { startSession, submitAnswer } from '../practice/engine';
 import { defaultConfig } from '../domain/models';
 import { attempt } from '../test-fixtures';
@@ -171,7 +192,10 @@ it('preserves independent offline changes and requires explicit conflict recover
   remote.snapshot!.words[0].notes = 'phone';
   remote.revision++;
   await expect(engine().sync()).rejects.toThrow('Conflicting offline');
-  expect((await readSyncState())?.conflict?.snapshot?.words[0].notes).toBe('phone');
+  const conflict = (await readSyncState())!.conflict!;
+  // The conflict references its stored recovery copy instead of holding a second one (A16).
+  expect(conflict.snapshot).toBeNull();
+  expect((await conflictSnapshot(conflict))?.words[0].notes).toBe('phone');
   expect((await db.words.get(word.id))?.notes).toBe('local');
   await engine().resolve('remote');
   expect((await db.words.get(word.id))?.notes).toBe('phone');
@@ -625,7 +649,7 @@ describe('lost acknowledgements (A39)', () => {
     remote.revision++;
     await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
     const state = await readSyncState();
-    expect(state?.conflict?.snapshot?.words[0].notes).toBe('phone');
+    expect((await conflictSnapshot(state!.conflict!))?.words[0].notes).toBe('phone');
     expect((await db.words.toArray())[0].notes).toBe('sent');
   });
 
@@ -681,5 +705,233 @@ describe('lost acknowledgements (A39)', () => {
     await engine().sync();
     expect(remote.snapshot!.words[0].notes).toBe('mine');
     expect((await readSyncState())?.base).toBe(content(await createBackup()));
+  });
+});
+
+describe('idle synchronization (A15)', () => {
+  const createBackupWord = async () => (await createBackup()).words[0];
+  const connected = async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+    await engine().sync();
+  };
+  it('an idle cycle reads and serializes no local data, and detects every later edit', async () => {
+    await connected();
+    const reads = vi.spyOn(db.attempts, 'toArray');
+    await engine().sync();
+    expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
+    expect(reads).not.toHaveBeenCalled();
+    await db.words.update(starterWords()[0].id, { notes: 'edited' });
+    expect(await hasPendingChanges((await readSyncState())!)).toBe(true);
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('edited');
+    reads.mockRestore();
+  });
+  it('detects a change committed through another connection (another tab) and a reopened database', async () => {
+    await connected();
+    const other = new KotobaDB();
+    await other.words.update(starterWords()[0].id, { notes: 'other tab' });
+    other.close();
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('other tab');
+    const word = await createBackupWord();
+    db.close();
+    // Written without Dexie while this connection was closed, so no notification reached it.
+    const raw = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('kotoba');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = raw.transaction('words', 'readwrite');
+    tx.objectStore('words').put({ ...word, notes: 'while closed' });
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+    raw.close();
+    await db.open();
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).toBe('while closed');
+  });
+  it('an explicit Sync now, and any cycle after five minutes, reads the complete library', async () => {
+    await connected();
+    const word = await createBackupWord();
+    // A write no notification reports (only possible outside the application).
+    const unreported = async (notes: string) => {
+      const raw = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = raw.transaction('words', 'readwrite');
+      tx.objectStore('words').put({ ...word, notes });
+      await new Promise((resolve) => (tx.oncomplete = resolve));
+      raw.close();
+    };
+    await unreported('explicit');
+    await engine().sync();
+    expect(remote.snapshot!.words[0].notes).not.toBe('explicit');
+    await engine().sync(true);
+    expect(remote.snapshot!.words[0].notes).toBe('explicit');
+    await unreported('later');
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 5 * 60_000 + 1);
+    await engine().sync();
+    clock.mockRestore();
+    expect(remote.snapshot!.words[0].notes).toBe('later');
+  });
+  it('advances the marker when a write is requested, before it commits', async () => {
+    const before = localChangeMarker();
+    await db.transaction('rw', db.words, async () => {
+      await db.words.put(starterWords()[0]);
+      expect(localChangeMarker()).toBeGreaterThan(before);
+    });
+  });
+  it('still applies a remote change when the local library is idle', async () => {
+    await connected();
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    await engine().sync();
+    expect((await db.words.toArray())[0].notes).toBe('phone');
+  });
+  it('validates an unchecked snapshot every time and copies checked ones independently', async () => {
+    const checked = checkedSnapshot(await createBackup());
+    const copy = checkedSnapshot(checked);
+    copy.words.push(starterWords()[0]);
+    expect(checked.words).toHaveLength(0);
+    expect(() => assertSnapshot(checked)).not.toThrow();
+    const tampered = structuredClone(checked) as unknown as { words: unknown };
+    tampered.words = 'invalid';
+    expect(() => assertSnapshot(tampered as unknown as Backup)).toThrow();
+  });
+});
+
+describe('recovery retention (A16)', () => {
+  const copies = () => db.deviceState.filter((r) => r.key.startsWith(RECOVERY_PREFIX)).toArray();
+  const conflictOnce = async (local: string, phone: string) => {
+    await db.words.update(starterWords()[0].id, { notes: local });
+    remote.snapshot!.words[0].notes = phone;
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+  };
+  const library = (notes: string) => {
+    const b = structuredClone(remote.snapshot!);
+    b.words[0].notes = notes;
+    return b;
+  };
+  beforeEach(async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+  });
+
+  it('stores each distinct library once; a conflict references its stored copy', async () => {
+    await conflictOnce('desk', 'phone');
+    expect(await copies()).toHaveLength(3); // migration, desk, phone
+    const state = (await readSyncState())!;
+    expect(state.conflict!.snapshot).toBeNull();
+    expect((await conflictSnapshot(state.conflict!))!.words[0].notes).toBe('phone');
+    // Resolving re-saves the same pair: equivalent snapshots are not stored again.
+    await engine().resolve('remote');
+    expect(await copies()).toHaveLength(3);
+    await conflictOnce('desk', 'phone 2');
+    expect(await copies()).toHaveLength(4);
+  });
+
+  it('describes and deduplicates copies saved by older builds; keeps a legacy inline conflict readable', async () => {
+    const legacy = library('legacy');
+    for (const id of [
+      '00000000-0000-4000-8000-000000000001',
+      '00000000-0000-4000-8000-000000000002',
+    ])
+      await db.deviceState.put({
+        key: `${RECOVERY_PREFIX}local-conflict-${id}`,
+        value: { owner: 'owner', snapshot: { ...legacy, exportedAt: id } },
+      });
+    await db.deviceState.put({
+      key: `${RECOVERY_PREFIX}local-conflict-foreign`,
+      value: { owner: 'other', snapshot: legacy },
+    });
+    const described = await recoveryCopies('owner');
+    expect(described.filter((c) => c.label === 'local-conflict')).toHaveLength(2);
+    expect(described.every((c) => c.hash.length === 64 && c.bytes > 0)).toBe(true);
+    await conflictOnce('desk', 'phone');
+    const own = (await recoveryCopies('owner')).filter(
+      (c) => c.snapshot.words[0].notes === 'legacy',
+    );
+    expect(own).toHaveLength(1); // exact duplicate removed automatically
+    expect(await db.deviceState.get(`${RECOVERY_PREFIX}local-conflict-foreign`)).toBeDefined();
+    expect(await conflictSnapshot({ snapshot: legacy })).toBe(legacy);
+  });
+
+  it('pins the latest pair and the open conflict copy; removes only reviewed, unpinned copies', async () => {
+    await conflictOnce('desk 1', 'phone 1');
+    await engine().resolve('remote');
+    await conflictOnce('desk 2', 'phone 2');
+    const removable = await removableRecovery('owner');
+    // migration plus the first pair; the open conflict pair stays pinned.
+    expect(removable.map((c) => c.snapshot.words[0].notes ?? '').sort()).toEqual([
+      '',
+      'desk 1',
+      'phone 1',
+    ]);
+    const pinned = await pinnedRecovery('owner');
+    expect(pinned.size).toBe(2);
+    await removeRecovery('owner', [...removable.map((c) => c.key), ...pinned]);
+    const left = await recoveryCopies('owner');
+    expect(left.map((c) => c.snapshot.words[0].notes).sort()).toEqual(['desk 2', 'phone 2']);
+    await engine().resolve('local');
+    expect(remote.snapshot!.words[0].notes).toBe('desk 2');
+  });
+
+  it('pauses before a conflict or a destructive resolution when copies are full', async () => {
+    await db.deviceState.put({
+      key: `${RECOVERY_PREFIX}migration-large`,
+      value: {
+        owner: 'owner',
+        snapshot: library('large'),
+        hash: 'f'.repeat(64),
+        bytes: MAX_RECOVERY_BYTES - 1000,
+        savedAt: '2026-01-01T00:00:00.000Z',
+      },
+    });
+    const before = await copies();
+    const state = await readSyncState();
+    await db.words.update(starterWords()[0].id, { notes: 'desk' });
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow(RecoveryCapacityError);
+    expect(await copies()).toEqual(before);
+    expect(await readSyncState()).toEqual(state);
+    expect((await db.words.toArray())[0].notes).toBe('desk');
+    // After the learner removes the old copy, the conflict is preserved as usual.
+    await removeRecovery('owner', [`${RECOVERY_PREFIX}migration-large`]);
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
+  });
+
+  it('limits distinct copies to eight and keeps everything when storage fails', async () => {
+    for (let i = 0; i < MAX_RECOVERY_COPIES - 1; i++)
+      await saveRecovery('owner', [{ label: 'migration', snapshot: library(`old ${i}`) }]);
+    expect(await copies()).toHaveLength(MAX_RECOVERY_COPIES);
+    await expect(
+      saveRecovery('owner', [{ label: 'migration', snapshot: library('ninth') }]),
+    ).rejects.toThrow(RecoveryCapacityError);
+    // Saving an already stored library needs no space.
+    await saveRecovery('owner', [{ label: 'migration', snapshot: library('old 0') }]);
+    await removeRecovery('owner', [(await removableRecovery('owner'))[0].key]);
+    const before = await copies();
+    const pins = await db.deviceState.get('sync-pinned-recovery');
+    const original = db.deviceState.put.bind(db.deviceState);
+    const put = vi
+      .spyOn(db.deviceState, 'put')
+      .mockImplementation((row) =>
+        row.key.startsWith(RECOVERY_PREFIX)
+          ? (Promise.reject(new DOMException('Quota exceeded', 'QuotaExceededError')) as never)
+          : original(row),
+      );
+    await db.words.update(starterWords()[0].id, { notes: 'desk' });
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow('Quota exceeded');
+    put.mockRestore();
+    expect(await copies()).toEqual(before);
+    expect(await db.deviceState.get('sync-pinned-recovery')).toEqual(pins);
+    expect((await readSyncState())?.conflict).toBeUndefined();
   });
 });

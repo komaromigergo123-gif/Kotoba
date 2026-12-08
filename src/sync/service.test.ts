@@ -13,14 +13,14 @@ vi.mock('./client', () => ({ cloud: { auth: { getSession: mocks.getSession } } }
 vi.mock('./transport', () => ({ createTransport: () => ({}) }));
 vi.mock('./engine', () => ({
   readSyncState: mocks.state,
+  hasPendingChanges: async (state: { base: string }) => state.base !== 'base',
   SyncEngine: class {
     connect = mocks.connect;
     sync = mocks.sync;
     resolve = mocks.resolve;
   },
 }));
-vi.mock('./snapshot', () => ({ portableTables: [], content: () => 'base' }));
-vi.mock('../transfer/files', () => ({ createBackup: async () => ({}) }));
+vi.mock('./snapshot', () => ({ portableTables: [] }));
 const authenticated = () => ({
   data: { session: { user: { id: 'owner', email: 'test@example.test' } } },
   error: null,
@@ -206,4 +206,11 @@ describe('automatic retries (A38)', () => {
     await vi.advanceTimersByTimeAsync(60000);
     expect(mocks.sync).toHaveBeenCalledTimes(2);
   });
+});
+it('an explicit Sync now asks for a complete local read; background checks may skip it (A15)', async () => {
+  mocks.state.mockResolvedValue({ owner: 'owner', revision: 1, base: 'base' });
+  const { syncNow } = await import('./service');
+  await syncNow('retry');
+  await syncNow();
+  expect(mocks.sync.mock.calls).toEqual([[true], [false]]);
 });

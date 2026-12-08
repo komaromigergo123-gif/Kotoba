@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, type BrowserContext, type Page } from './fixtures';
+import { test, confirmDialog, expect, readTable, type BrowserContext, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/transfer/files';
@@ -375,6 +375,25 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => notes(pc)).toBe('offline phone');
+
+    // A16: each distinct library is kept once; the learner removes older copies after review,
+    // while the latest pair (this phone's library and the last remote one) stays protected.
+    const copyNotes = async () =>
+      (await readTable<{ key: string; value: { snapshot: Backup } }>(phone, 'deviceState'))
+        .filter((row) => row.key.startsWith('sync-recovery-'))
+        .map((row) => row.value.snapshot.words[0]?.notes ?? '')
+        .sort();
+    expect(await copyNotes()).toEqual(['', 'another desktop edit', 'new desktop', 'offline phone']);
+    await phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }).click();
+    const review = phone.locator('.confirm-dialog');
+    await expect(review).toContainText('Remove 2 older recovery copies?');
+    await expect(review).toContainText('migration copy from');
+    await expect(review).toContainText('remote conflict copy from');
+    await confirmDialog(phone, 'Remove copies');
+    await expect.poll(copyNotes).toEqual(['another desktop edit', 'offline phone']);
+    await expect(
+      phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }),
+    ).toHaveCount(0);
     expect(new Set(uploads.map((upload) => upload.rpc))).toEqual(
       new Set(['save_learning_snapshot_v13']),
     );
@@ -410,20 +429,31 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(markerOf(remote?.snapshot)).toBe(reset);
 
     // A38: a transient server outage is retried automatically while the browser stays online.
-    // One background check (as on reconnect) meets the outage; only the automatic retry, not a
-    // user action or the 30 s cadence, can deliver the edit within the poll window.
+    // The background check that follows an in-app edit meets the outage; only the automatic
+    // retry, not a user action or the 30 s cadence, can deliver the edit within the poll window.
+    // (The edit goes through the application, whose change marker lets idle checks skip reading
+    // the library, A15; the raw `mutate` helper bypasses it and is followed by Sync now.)
     await expect(pc.getByText('Sync: synced').first()).toBeVisible();
     // Let debounced follow-up checks from earlier edits (2.5 s) run first.
     await pc.waitForTimeout(3000);
+    await pc.goto('/vocabulary');
+    const marking = pc.getByRole('button', {
+      name: /^(Mark .* as difficult|Remove difficult marking for .*)$/,
+    });
+    await expect(marking).toHaveAttribute('aria-pressed', 'false');
     outage = 1;
-    await mutate(pc, 'after outage');
-    await pc.evaluate(() => window.dispatchEvent(new Event('online')));
-    await expect(pc.getByText('Sync: failed').first()).toBeVisible();
+    await marking.click();
+    await pc
+      .getByRole('dialog', { name: 'Remove automatically after a correct-answer streak?' })
+      .getByRole('button', { name: 'No', exact: true })
+      .click();
+    await expect(pc.getByRole('alert')).toContainText('Progress could not synchronize.');
     await expect
-      .poll(() => remote?.snapshot.words[0].notes, { timeout: 10000 })
-      .toBe('after outage');
-    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+      .poll(() => remote?.snapshot.words[0].manuallyDifficult, { timeout: 10000 })
+      .toBe(true);
+    await expect(pc.getByRole('alert')).toHaveCount(0);
     expect(outage).toBe(0);
+    await pc.goto('/settings?section=account');
     // Restore the note the later offline-reload checks expect on both devices.
     await mutate(pc, 'offline phone');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();

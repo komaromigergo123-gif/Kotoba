@@ -14,6 +14,13 @@ import { db, initialize } from '../db/database';
 import { audioCache } from '../pronunciation/neural';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { GENERATION_KEY, generationOf } from '../study/generation';
+import {
+  conflictSnapshot,
+  hasUnpinnedRecovery,
+  recoveryCopies,
+  removableRecovery,
+  removeRecovery,
+} from './recovery';
 
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
@@ -33,10 +40,16 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   // A37: when the two versions hold different study-time ledgers, a choice keeps one whole.
   const separateLedgers = useLiveQuery(async () => {
     if (state.phase !== 'conflict') return false;
-    const conflict = (await readSyncState())?.conflict?.snapshot;
+    const stored = (await readSyncState())?.conflict;
+    const conflict = stored && (await conflictSnapshot(stored));
     const local = (await db.metadata.get(GENERATION_KEY))?.value ?? null;
     return !!conflict && generationOf(conflict) !== local;
   }, [state.phase]);
+  // A16: copies the learner may remove after reviewing them (never the pinned pair).
+  const removable = useLiveQuery(
+    async () => !!state.owner && hasUnpinnedRecovery(state.owner),
+    [state.owner],
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -92,6 +105,34 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         : 'Both recovery copies remain on this device.',
       confirmLabel: upload ? 'Upload library' : `Use ${action} version`,
       action: () => syncNow(action, decision),
+    });
+  }
+  async function removeOlderCopies() {
+    const owner = state.owner;
+    const copies = await removableRecovery(owner);
+    if (!copies.length) throw new Error('No older recovery copies of this account to remove.');
+    const size = copies.reduce((sum, copy) => sum + copy.bytes, 0) / 2 ** 20;
+    await confirm({
+      title: `Remove ${copies.length} older recovery ${copies.length === 1 ? 'copy' : 'copies'}?`,
+      message: (
+        <>
+          {copies
+            .map(
+              (copy) =>
+                `${copy.label.replace('-', ' ')} copy${copy.savedAt ? ` from ${new Date(copy.savedAt).toLocaleString()}` : ''}`,
+            )
+            .join(', ')}{' '}
+          ({size.toFixed(1)} MB). The latest copies of both libraries and any copy an open conflict
+          needs are kept. Download recovery copies first if you may need these.
+        </>
+      ),
+      confirmLabel: 'Remove copies',
+      destructive: true,
+      action: () =>
+        removeRecovery(
+          owner,
+          copies.map((copy) => copy.key),
+        ),
     });
   }
   async function signOut() {
@@ -220,13 +261,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                     };
                     const current = (await prepareFullBackup()).backup;
                     offer(() => current, 'kotoba-backup-current.json');
-                    const records = await db.deviceState.toArray();
                     const owner = (await cloud?.auth.getSession())?.data.session?.user.id;
-                    for (const row of records.filter((r) => r.key.startsWith('sync-recovery-'))) {
-                      const recovery = row.value as { owner: string; snapshot: unknown };
-                      if (recovery.owner === owner)
-                        offer(() => recovery.snapshot, `kotoba-backup-${row.key}.json`);
-                    }
+                    for (const copy of owner ? await recoveryCopies(owner) : [])
+                      offer(() => copy.snapshot, `kotoba-backup-${copy.key}.json`);
+                    // Builds before v0.14.0 held the conflicting remote library in the state.
                     const conflict = (await readSyncState())?.conflict?.snapshot;
                     if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
                     if (failures.length) throw new Error(failures.join(' '));
@@ -235,6 +273,11 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
               >
                 Download recovery copies
               </Button>
+              {removable && (
+                <Button variant="secondary" onClick={() => void run(removeOlderCopies)}>
+                  Remove older recovery copies
+                </Button>
+              )}
               <Button variant="secondary" onClick={() => void run(signOut)}>
                 Sign out & clear this device
               </Button>

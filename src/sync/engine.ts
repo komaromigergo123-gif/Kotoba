@@ -1,9 +1,18 @@
 import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../transfer/files';
-import { canonical, checkedSnapshot, content, isEmpty, portableTables } from './snapshot';
+import {
+  assertSnapshot,
+  canonical,
+  checkedSnapshot,
+  content,
+  isEmpty,
+  portableTables,
+} from './snapshot';
+import { localChangeMarker } from '../db/changes';
 import { mergeStudyTime } from '../study/ledger';
 import { RetryableSyncError } from './errors';
+import { saveRecovery, type RecoveryLabel } from './recovery';
 import {
   generationOf,
   generationOfContent,
@@ -34,7 +43,8 @@ export interface SyncState {
   revision: number;
   base: string;
   lastSuccess?: string;
-  conflict?: Remote;
+  /** Since v0.14.0 the remote library is held once, in the recovery copy `copy` (A16). */
+  conflict?: Remote & { copy?: string };
 }
 const stateKey = 'sync-state';
 /** Upload identity: the server records a receipt bound to owner, ID and content hash (A39). */
@@ -58,15 +68,28 @@ const acknowledge = (state: SyncState) =>
   });
 export const readSyncState = async () =>
   (await db.deviceState.get(stateKey))?.value as SyncState | undefined;
+/** Local content read while the change marker held `marker` (A15). */
+let observed: { marker: number; content: string; at: number } | undefined;
+/** Bounds the effect of a change notification that never arrived. */
+const OBSERVATION_MS = 5 * 60_000;
+async function readLocal() {
+  const marker = localChangeMarker();
+  const local = await createBackup();
+  const value = content(local);
+  if (localChangeMarker() === marker) observed = { marker, content: value, at: Date.now() };
+  return { local, content: value };
+}
+/** No portable write was requested since the local content was recently read as `base`. */
+const unchangedSince = (base: string) =>
+  observed?.marker === localChangeMarker() &&
+  Date.now() - observed.at < OBSERVATION_MS &&
+  observed.content === base;
+/** Whether this device holds local changes that the acknowledged revision does not contain. */
+export const hasPendingChanges = async (state: SyncState) =>
+  !unchangedSince(state.base) && (await readLocal()).content !== state.base;
 const writeState = async (state: SyncState) => {
   await db.deviceState.put({ key: stateKey, value: state });
 };
-export async function rememberRecovery(label: string, snapshot: Backup, owner: string) {
-  await db.deviceState.put({
-    key: `sync-recovery-${label}-${crypto.randomUUID()}`,
-    value: { owner, snapshot },
-  });
-}
 /**
  * Recheck library edits under the write lock and retain newer time checkpoints. Study-time rows
  * merge by greatest checkpoint only within the generation `snapshot` carries (A37): the generation
@@ -174,6 +197,16 @@ export class SyncEngine {
     }
     return { state, pending };
   }
+  /** Records a conflict that references its stored remote copy, atomically with the copies. */
+  private preserveConflict(
+    state: SyncState,
+    revision: number,
+    copies: { label: RecoveryLabel; snapshot: Backup }[],
+  ) {
+    return saveRecovery(this.owner, copies, (keys) =>
+      writeState({ ...state, conflict: { revision, snapshot: null, copy: keys.at(-1) } }),
+    );
+  }
   /** Identity is rechecked after every remote operation and before local writes (A39). */
   private async verified() {
     await this.transport.verify?.();
@@ -200,11 +233,12 @@ export class SyncEngine {
       throw new Error('A remote library already exists. Review the connection options.');
     if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
       throw new Error('The local library changed. Review the upload again.');
-    if (remote.snapshot) checkedSnapshot(remote.snapshot);
+    if (remote.snapshot) assertSnapshot(remote.snapshot);
     await this.verified();
     this.stage('Saving local recovery copy');
-    await rememberRecovery('migration', local, this.owner);
+    const migration = { label: 'migration' as const, snapshot: local };
     if (remote.snapshot && isEmpty(local)) {
+      await saveRecovery(this.owner, [migration]);
       await apply(remote.snapshot, content(local, false), {
         owner: this.owner,
         revision: remote.revision,
@@ -212,14 +246,19 @@ export class SyncEngine {
         lastSuccess: new Date().toISOString(),
       });
     } else if (remote.snapshot) {
-      await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
-      await writeState({
-        owner: this.owner,
-        revision: remote.revision,
-        base: '',
-        conflict: remote,
-      });
+      await saveRecovery(
+        this.owner,
+        [migration, { label: 'remote-conflict', snapshot: remote.snapshot }],
+        ([, copy]) =>
+          writeState({
+            owner: this.owner,
+            revision: remote.revision,
+            base: '',
+            conflict: { revision: remote.revision, snapshot: null, copy },
+          }),
+      );
     } else {
+      await saveRecovery(this.owner, [migration]);
       if (!confirmUpload)
         throw new Error(
           'A recovery copy is saved on this device. Confirm initial upload to connect this library.',
@@ -247,22 +286,31 @@ export class SyncEngine {
       });
     }
   }
-  async sync(): Promise<void> {
+  /** `thorough` (an explicit Sync now) always reads the complete local library. */
+  async sync(thorough = false): Promise<void> {
     this.stage('Checking account binding');
     const current = await this.state();
     if (!current) return;
     if (current.conflict)
       throw new Error('Conflicting changes are preserved. Resolve them in Settings.');
     const { state, pending } = await this.recoverPending(current);
+    // An idle device skips reading and serializing its library (A15).
+    const idle = !thorough && !pending && unchangedSince(state.base);
     this.stage('Reading local library');
-    const local = await createBackup();
-    const localContent = content(local);
+    const read = idle ? undefined : await readLocal();
     this.stage('Reading remote library');
     const remote = await this.transport.pull(false, state.revision);
-    if (remote.snapshot) checkedSnapshot(remote.snapshot);
+    if (remote.snapshot) assertSnapshot(remote.snapshot);
     await this.verified();
+    if (idle && remote.revision === state.revision) {
+      await writeState({ ...state, lastSuccess: new Date().toISOString() });
+      return;
+    }
+    const { local, content: localContent } = read ?? (await readLocal());
+    // Serialized once per cycle (A15).
+    const remoteContent = remote.snapshot && content(remote.snapshot);
     if (pending) {
-      if (remote.snapshot && content(remote.snapshot) === pending.content) {
+      if (remoteContent === pending.content) {
         // The receipt expired, but the server holds exactly what was sent.
         await acknowledge({ ...state, revision: remote.revision, base: pending.content });
         return this.sync();
@@ -275,7 +323,7 @@ export class SyncEngine {
     )
       throw new Error('Unexpected server revision. Local data preserved.');
     if (remote.revision !== state.revision) {
-      if (remote.snapshot && content(remote.snapshot) === localContent) {
+      if (remote.snapshot && remoteContent === localContent) {
         await writeState({
           ...state,
           revision: remote.revision,
@@ -293,16 +341,17 @@ export class SyncEngine {
             {
               ...state,
               revision: remote.revision,
-              base: content(remote.snapshot),
+              base: remoteContent!,
               lastSuccess: new Date().toISOString(),
             },
             remote.snapshot,
           );
           return;
         }
-        await rememberRecovery('local-conflict', local, this.owner);
-        await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
-        await writeState({ ...state, conflict: remote });
+        await this.preserveConflict(state, remote.revision, [
+          { label: 'local-conflict', snapshot: local },
+          { label: 'remote-conflict', snapshot: remote.snapshot },
+        ]);
         throw new Error('Conflicting offline changes. Both versions are preserved in Settings.');
       }
       return;
@@ -340,19 +389,23 @@ export class SyncEngine {
     if (remote.revision !== state.conflict.revision) {
       if (remote.snapshot && remote.revision > state.conflict.revision) {
         validateBackup(remote.snapshot);
-        await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
-        await writeState({ ...state, conflict: remote });
+        await this.preserveConflict(state, remote.revision, [
+          { label: 'remote-conflict', snapshot: remote.snapshot },
+        ]);
       }
       throw new Error('The remote library changed. Review the conflict again.');
     }
     const local = await createBackup();
     if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
       throw new Error('The local library changed. Review the conflict again.');
-    await rememberRecovery('local-conflict', local, this.owner);
-    if (remote.snapshot) {
-      validateBackup(remote.snapshot);
-      await rememberRecovery('remote-conflict', remote.snapshot, this.owner);
-    }
+    if (remote.snapshot) validateBackup(remote.snapshot);
+    // The pair is stored (or found already stored) before the destructive apply (A16).
+    await saveRecovery(this.owner, [
+      { label: 'local-conflict', snapshot: local },
+      ...(remote.snapshot
+        ? [{ label: 'remote-conflict' as const, snapshot: remote.snapshot }]
+        : []),
+    ]);
     if (remote.snapshot) {
       const crossLedger = generationOf(local) !== generationOf(remote.snapshot);
       await apply(

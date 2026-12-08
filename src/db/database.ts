@@ -3,6 +3,7 @@ import { discardLegacyWordFields } from '../domain/legacyVocabulary';
 import { undoGuard } from '../practice/undo';
 import { upgradeSyncBase } from '../sync/snapshot';
 import Dexie, { type Table } from 'dexie';
+import { trackLocalChanges } from './changes';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import type { PackLearning } from '../guided/models';
 import type { UndoCheckpoint, Correction } from '../practice/undoModels';
@@ -131,6 +132,7 @@ export class KotobaDB extends Dexie {
   }
 }
 export const db = new KotobaDB();
+trackLocalChanges(db, Dexie);
 export async function initialize() {
   // Idempotent repair also applies to v7 installations, without a schema migration.
   await db.transaction('rw', [db.sessions, db.packLearning], async () => {

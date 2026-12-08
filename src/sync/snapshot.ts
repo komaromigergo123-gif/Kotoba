@@ -95,11 +95,27 @@ export const isEmpty = (b: Backup) =>
   !b.packLearning.length &&
   !b.settings.some((setting) => setting.vocabularyTags?.length);
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
+/** Snapshots this module produced; validation and the size check ran on them once (A15). */
+const checked = new WeakSet<object>();
+/**
+ * A validated, portable copy. A snapshot this function returned earlier (such as the transport's
+ * cached download or a sent upload) is copied without validating it again.
+ */
 export function checkedSnapshot(input: unknown) {
+  if (input && typeof input === 'object' && checked.has(input)) {
+    const copy = portable(input as Backup);
+    checked.add(copy);
+    return copy;
+  }
   const b = timed('snapshot-validation', () => portable(validateBackup(input)));
   if (new TextEncoder().encode(JSON.stringify(b)).length > MAX_SYNC_BYTES)
     throw new Error(
       'Synchronization snapshot exceeds 48 MiB. Local data and backups remain available.',
     );
+  checked.add(b);
   return b;
+}
+/** Validates a received snapshot unless this module already checked that exact object. */
+export function assertSnapshot(input: Backup) {
+  if (!checked.has(input)) checkedSnapshot(input);
 }

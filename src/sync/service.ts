@@ -1,10 +1,8 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
-import { SyncEngine, readSyncState } from './engine';
+import { SyncEngine, hasPendingChanges, readSyncState } from './engine';
 import { createTransport } from './transport';
 import { portableTables } from './snapshot';
-import { content } from './snapshot';
-import { createBackup } from '../transfer/files';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
 import { RetryableSyncError, retryDelay } from './errors';
@@ -118,7 +116,7 @@ export async function syncNow(
           await engine.connect(action === 'upload', confirmation?.library);
         else if (action === 'local' || action === 'remote')
           await engine.resolve(action, confirmation?.conflictRevision, confirmation?.library);
-        else await timed('background-sync', () => engine.sync());
+        else await timed('background-sync', () => engine.sync(action === 'retry'));
         const state = await readSyncState();
         clearRetry();
         if (state?.owner !== session.user.id) {
@@ -130,7 +128,7 @@ export async function syncNow(
           });
           return;
         }
-        const pending = content(await createBackup()) !== state.base;
+        const pending = await hasPendingChanges(state);
         update({
           phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
           lastSuccess: state.lastSuccess ?? '',

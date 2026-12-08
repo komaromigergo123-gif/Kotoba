@@ -24,7 +24,7 @@ npm run build
 npm run test:e2e
 ```
 
-For focused work use `npm test -- src/progression/policy.test.ts` or `npm run test:e2e -- e2e/keyboard.spec.ts`. For the representative in-memory and fake-IndexedDB workloads run `KOTOBA_BENCHMARK=phase1 npm test -- src/performance.test.ts src/practice/correction.performance.test.ts src/sync/sync.test.ts`. Timings depend on hardware, browser and competing processes. Artifacts under `artifacts/` identify the workload. A benchmark skipped or bypassed did not measure performance.
+For focused work use `npm test -- src/progression/policy.test.ts` or `npm run test:e2e -- e2e/keyboard.spec.ts`. For the representative in-memory and fake-IndexedDB workloads run `KOTOBA_BENCHMARK=phase1 npm test -- src/performance.test.ts src/practice/correction.performance.test.ts src/sync/sync.test.ts`. Timings depend on hardware, browser and competing processes. Artifacts under `artifacts/` identify the workload. For synchronization cycle cost in Chromium (A15: idle, time-only, warm and cold dirty, apply, conflict and resolve on a synthetic 5,000-word / 50,000-attempt library with an in-memory server mirroring the transport) run `node scripts/measure-sync.mjs <label>`; it builds `src/benchmarks/syncHarness.ts` into ignored `artifacts/` and writes `artifacts/sync-benchmark-<label>.json`. A benchmark skipped or bypassed did not measure performance.
 
 ## Coverage by behavior
 
