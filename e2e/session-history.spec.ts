@@ -53,7 +53,7 @@ const historyDialog = (page: Page) => page.getByRole('dialog', { name: 'Session 
 
 test('desktop: history is read-only, isolates shortcuts and returns to the exact answer', async ({
   page,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const q = await seed(page, 'ja-en-type');
   const button = historyButton(page);
@@ -70,6 +70,10 @@ test('desktop: history is read-only, isolates shortcuts and returns to the exact
   const dialog = historyDialog(page);
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('No completed exercises yet');
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-empty-desktop-dark.png'),
+  });
   // Session shortcuts never reach the exercise underneath the dialog.
   await dialog.evaluate((node: HTMLElement) => node.focus());
   for (const key of ['Enter', 'Alt+r', 'Alt+z', 'Space']) await page.keyboard.press(key);
@@ -92,8 +96,16 @@ test('desktop: history is read-only, isolates shortcuts and returns to the exact
   await expect(entry).toContainText('Meaning recall');
   await expect(entry).toContainText('Incorrect');
   await expect(dialog.locator('.tone-incorrect')).toHaveCount(1);
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-short-desktop-dark.png'),
+  });
   await entry.click();
   await expect(dialog.getByText('Your answer')).toBeVisible();
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-detail-desktop-dark.png'),
+  });
   await expect(dialog).toContainText('not this');
   await expect(dialog).toContainText(q.expected.join(' / '));
   // History never offers editing or difficulty marking.
@@ -117,7 +129,7 @@ test('desktop: history is read-only, isolates shortcuts and returns to the exact
 
 test('phone: the history icon sits opposite Save & exit without adding header height', async ({
   page,
-}) => {
+}, info) => {
   await setPhone(page);
   await seed(page, 'ja-en-choice', false, undefined, undefined, 'light');
   const exit = (await page.getByRole('button', { name: 'Save & exit' }).boundingBox())!;
@@ -164,8 +176,23 @@ test('phone: the history icon sits opposite Save & exit without adding header he
   await expect(items.last()).toContainText('1.');
   const box = (await dialog.boundingBox())!;
   expect(box.y + box.height).toBeLessThanOrEqual(phoneHeight);
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-long-phone-light.png'),
+  });
+  await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-long-phone-dark.png'),
+  });
   await items.last().scrollIntoViewIfNeeded();
   await expect(items.last()).toBeInViewport();
+  await items.last().click();
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('history-detail-phone-dark.png'),
+  });
+  await dialog.getByRole('button', { name: 'All exercises' }).click();
   for (const row of (await items.all()).slice(0, 5))
     expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await dialog.getByRole('button', { name: 'Close' }).click();
