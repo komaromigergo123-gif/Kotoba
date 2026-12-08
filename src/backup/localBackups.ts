@@ -1,5 +1,6 @@
 import { db } from '../db/database';
 import { createBackup, validateBackup } from '../transfer/files';
+import { prepareFullBackup } from './capacity';
 
 export interface BackupFile {
   getFile(): Promise<{ text(): Promise<string> }>;
@@ -74,7 +75,8 @@ export async function writeLocalBackup(
   try {
     if ((await directory.queryPermission({ mode: 'readwrite' })) !== 'granted')
       return status('Folder permission required. Use Grant folder access in Settings.');
-    const backup = validateBackup(await env.create());
+    // Validated and capacity-checked before anything is written (A32).
+    const { backup, text: serialized } = await prepareFullBackup(env.create);
     const fingerprint = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
     if (!manual && fingerprint === state.fingerprint)
       return status('Up to date. No changed data to back up.');
@@ -88,7 +90,6 @@ export async function writeLocalBackup(
       return status('Changes will be backed up at the next interval while Kotoba is open.');
     const timestamp = env.clock().toISOString();
     const name = `Kotoba-backup-${timestamp.replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')}-${crypto.randomUUID()}.json`;
-    const serialized = JSON.stringify(backup, null, 2);
     try {
       await directory.getFileHandle(name);
       throw new Error('A file already exists at the new backup name. Nothing was overwritten.');

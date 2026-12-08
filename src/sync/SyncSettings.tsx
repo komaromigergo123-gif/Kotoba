@@ -8,6 +8,7 @@ import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { createBackup, download } from '../transfer/files';
+import { prepareFullBackup, serializeBackup } from '../backup/capacity';
 import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';
 import { audioCache } from '../pronunciation/neural';
@@ -192,29 +193,28 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 variant="secondary"
                 onClick={() =>
                   void run(async () => {
-                    download(
-                      JSON.stringify(await createBackup()),
-                      'kotoba-backup-current.json',
-                      'application/json',
-                    );
+                    // Compact files under the shared local backup limit (A32); one oversized
+                    // copy is reported without preventing the others.
+                    const failures: string[] = [];
+                    const offer = (value: () => unknown, name: string) => {
+                      try {
+                        download(serializeBackup(value()), name, 'application/json');
+                      } catch (error) {
+                        failures.push(error instanceof Error ? error.message : String(error));
+                      }
+                    };
+                    const current = (await prepareFullBackup()).backup;
+                    offer(() => current, 'kotoba-backup-current.json');
                     const records = await db.deviceState.toArray();
                     const owner = (await cloud?.auth.getSession())?.data.session?.user.id;
                     for (const row of records.filter((r) => r.key.startsWith('sync-recovery-'))) {
                       const recovery = row.value as { owner: string; snapshot: unknown };
                       if (recovery.owner === owner)
-                        download(
-                          JSON.stringify(recovery.snapshot),
-                          `kotoba-backup-${row.key}.json`,
-                          'application/json',
-                        );
+                        offer(() => recovery.snapshot, `kotoba-backup-${row.key}.json`);
                     }
                     const conflict = (await readSyncState())?.conflict?.snapshot;
-                    if (conflict)
-                      download(
-                        JSON.stringify(conflict),
-                        'kotoba-backup-remote-conflict.json',
-                        'application/json',
-                      );
+                    if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
+                    if (failures.length) throw new Error(failures.join(' '));
                   })
                 }
               >

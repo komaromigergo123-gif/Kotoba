@@ -86,8 +86,8 @@ Full unit suite, `npm run check`, local-only and synthetic-cloud production buil
 
 | Checkpoint | Status | Commit | Evidence and notes |
 | --- | --- | --- | --- |
-| Intake | In progress | — | Audit commit cherry-picked; IDs A32–A40 assigned. |
-| 4A.1 | Open | | |
+| Intake | Done | `7cd96eb`, intake commit | Audit commit cherry-picked; IDs A32–A40 assigned; head `d01e4ca` rechecked. Browser performance baseline deferred to the start of 4C.3 (no performance-sensitive path changes before then). |
+| 4A.1 | Done | this commit | `src/backup/capacity.ts`: 128 MiB UTF-8 limit, compact `serializeBackup`, `prepareFullBackup` (validate then serialize) used by Download full backup, folder backup and Download recovery copies (oversized copies reported individually); `readBackupFile` checks size before reading and accepts indented files. Unit `capacity.test.ts` (UTF-8 counting incl. surrogates, exact/+1 boundary, indented = compact restore, oversized unread, malformed). Opt-in `KOTOBA_BENCHMARK=1 capacity.large.test.ts`: synthetic 5,000 words / 50,001 attempts / 501 sessions incl. an interrupted session with feedback measured **45,162,552 compact vs 77,214,445 indented bytes**; download and verified folder outputs restored into fresh fake-IndexedDB profiles equal the source (excluding `exportedAt`) with the exact paused feedback. Browser `management.spec.ts` (3 passed, Chrome for Testing 158 headless): downloaded file is compact; an indented copy restores identically. |
 | 4A.2 | Open | | |
 | 4A.3 | Open | | |
 | 4A.4 | Open | | |

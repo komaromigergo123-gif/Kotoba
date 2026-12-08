@@ -13,13 +13,8 @@ import { useApp } from '../app/context';
 import { Button, Field, ActionDialog } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
-import {
-  createBackup,
-  restoreBackup,
-  validateBackup,
-  download,
-  exportVocabulary,
-} from '../transfer/files';
+import { restoreBackup, download, exportVocabulary } from '../transfer/files';
+import { prepareFullBackup, readBackupFile } from '../backup/capacity';
 import { installStarter } from '../domain/starter';
 import { installContextExamples } from '../domain/contextExamples';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
@@ -214,7 +209,7 @@ export function SettingsPage() {
                     onClick={() =>
                       run(async () =>
                         download(
-                          JSON.stringify(await createBackup(), null, 2),
+                          (await prepareFullBackup()).text,
                           `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`,
                           'application/json',
                         ),
@@ -235,8 +230,7 @@ export function SettingsPage() {
                         const f = e.target.files?.[0];
                         if (f)
                           void run(async () => {
-                            if (f.size > 50 * 1024 * 1024) throw new Error('Backup exceeds 50 MB.');
-                            const backup = validateBackup(JSON.parse(await f.text()));
+                            const backup = await readBackupFile(f);
                             await confirmRestore({
                               title: 'Restore this backup?',
                               message: `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.`,

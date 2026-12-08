@@ -169,6 +169,17 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await expect(page.getByText('Backup restored.', { exact: true })).toBeVisible();
   expect(await readTable<Attempt>(page, 'attempts')).toEqual(history);
   expect((await readTable<Session>(page, 'sessions'))[0].questions).toEqual(session.questions);
+  // A32: downloads are compact; earlier indented backups still restore identically.
+  expect(backupBytes.includes(0x0a)).toBe(false);
+  await page.getByLabel('Restore backup file').setInputFiles({
+    name: 'synthetic-history-indented.json',
+    buffer: Buffer.from(JSON.stringify(JSON.parse(backupBytes.toString('utf8')), null, 2)),
+    mimeType: 'application/json',
+  });
+  await page.getByRole('button', { name: 'Replace data & restore', exact: true }).click();
+  await expect(page.getByText('Backup restored.', { exact: true })).toHaveCount(1);
+  expect(await readTable<Attempt>(page, 'attempts')).toEqual(history);
+  expect((await readTable<Session>(page, 'sessions'))[0].questions).toEqual(session.questions);
   expect(errors).toEqual([]);
 });
 
