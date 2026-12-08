@@ -14,15 +14,18 @@ const key = cloudUrl
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
+const v0135 = process.argv.includes('--v0135-only');
 const v0110 = process.argv.includes('--v0110-only');
 const v0101 = process.argv.includes('--v0101-only');
 const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120;
+const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
+  candidate: path.resolve('artifacts/upgrade/v0135'),
   '0.12.0': path.resolve('artifacts/upgrade/v0120'),
   '0.11.0': path.resolve(v0120 ? 'artifacts/upgrade/v0110-base/dist' : 'artifacts/upgrade/v0110'),
   '0.10.2': path.resolve('artifacts/upgrade/v0102-base/dist'),
@@ -40,8 +43,12 @@ const roots = {
   '0.6.1': path.resolve('artifacts/upgrade/v061'),
   '0.6.0': path.resolve(process.env.KOTOBA_UPGRADE_CURRENT || 'artifacts/upgrade/current'),
 };
+// The stabilization candidate still reports the package version.
+const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), 'utf8')).version;
+const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
+  [v0135, '0.13.5', 'candidate'],
   [v0120, '0.11.0', '0.12.0'],
   [v0110, '0.10.2', '0.11.0'],
   [v0101, '0.10.0', '0.10.1'],
@@ -246,7 +253,9 @@ try {
     );
     await page.reload();
   }
-  if (currentAudioCache)
+  // v0.13.5 Home names the quick-practice action "Start practice" under its Quick practice heading.
+  if (v0135) await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  else if (currentAudioCache)
     await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
   else
     await page
@@ -332,7 +341,8 @@ try {
   }
   await page.goto(url + '?synthetic=guided#/packs/starter-everyday/learn');
   await page.getByRole('button', { name: 'Start learning', exact: true }).click();
-  await page.getByRole('button', { name: /Reveal word/ }).click();
+  // v0.13.5 reveals the introduced word with Continue.
+  await page.getByRole('button', { name: v0135 ? 'Continue' : /Reveal word/ }).click();
   await page.getByRole('button', { name: /New to me/ }).click();
   await expect
     .poll(
@@ -565,9 +575,9 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
-    if (v0100 || v0101 || v0110 || v0120)
+    if (v0100 || v0101 || v0110 || v0120 || v0135)
       await page.getByRole('button', { name: 'Application', exact: true }).click();
-    await expect(page.getByText('Kotoba v' + fromRelease, { exact: true })).toBeVisible();
+    await expect(page.getByText('Kotoba v' + label(fromRelease), { exact: true })).toBeVisible();
     const upgraded = v0120
       ? {
           ...before,
@@ -590,7 +600,7 @@ try {
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
     if (applicationSettings)
       await page.getByRole('button', { name: 'Application', exact: true }).click();
-    await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
+    await expect(page.getByText('Kotoba v' + label(toRelease), { exact: true })).toBeVisible();
     const migrated = await snapshot(page);
     if (v0120) {
       assert.equal(migrated.undoCheckpoints.length, upgraded.undoCheckpoints.length);
@@ -608,13 +618,13 @@ try {
       await page.getByRole('button', { name: 'Application', exact: true }).click();
     await context.setOffline(true);
     await page.reload();
-    await expect(page.getByText('Kotoba v' + toRelease, { exact: true })).toBeVisible();
+    await expect(page.getByText('Kotoba v' + label(toRelease), { exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), upgraded);
     await context.setOffline(false);
     await checkpoint(
-      `Populated installed v${fromRelease} upgraded to v${toRelease} online/offline with credentials, pending sync, interrupted learning and cached audio intact`,
+      `Populated installed v${fromRelease} upgraded to v${label(toRelease)}${toRelease === 'candidate' ? ' candidate' : ''} online/offline with credentials, pending sync, interrupted learning and cached audio intact`,
     );
     // Failed asset loading remains recoverable after the new schema opens.
     await removeAsset(page, '/assets/index-');
@@ -628,7 +638,7 @@ try {
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), upgraded);
     await checkpoint(
-      `v${toRelease} missing-asset startup recovers without resetting upgraded data`,
+      `v${label(toRelease)} missing-asset startup recovers without resetting upgraded data`,
     );
   }
   if (v0100) {

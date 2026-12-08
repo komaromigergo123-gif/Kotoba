@@ -18,7 +18,7 @@ node scripts/inspect-browser.mjs
 
 The script runs the Playwright inventory in `e2e/inventory/` with fresh synthetic profiles, blocks every non-local request, mutes and mocks audio and writes `artifacts/ui-inventory/`. Screens, devices (phone 390×844 touch, short phone 360×640, desktop 1440×1000; dark and light; device scale 1) and the measured metrics are described in [docs/ui-audit.md](../ui-audit.md#capture-inventory). `KOTOBA_INVENTORY_ONLY=<regex>` recaptures only matching screens. Set `KOTOBA_TEST_CHROMIUM` to use another Chromium executable.
 
-This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Node 22.23.5, Linux, system fonts. Pixel output depends on browser version and installed fonts, so compare screenshots from the same environment where possible and treat metric differences as the primary signal.
+This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Node 22.23.5, Linux, system fonts. The Phase 4 closing capture in the same environment matched it without a refresh (V43 in STABILIZATION.md). Pixel output depends on browser version and installed fonts, so compare screenshots from the same environment where possible and treat metric differences as the primary signal.
 
 ## Compare
 

@@ -118,7 +118,12 @@ async function phase(
   await expect(page.getByText('Review words in this group', { exact: true })).toHaveCount(0);
   let count = 0;
   while ((await active(page))?.guided?.phase === expected) {
-    const s = (await active(page))!;
+    // Read the session only once the page shows it: keys pressed during a lazy route's
+    // loading fallback are lost, and a session invalidated by an out-of-band edit stays
+    // active in storage until the page reconciles it (it is never rendered).
+    await expect(page.locator('.question-area').first()).toBeVisible();
+    const s = await active(page);
+    if (s?.guided?.phase !== expected) break;
     const q = s.questions[s.index];
     const introduced = new Set(
       Object.keys(
@@ -130,6 +135,7 @@ async function phase(
     expect(q.exercise).not.toBe('matching');
     if (s.feedback) await page.getByRole('button', { name: 'Continue', exact: true }).click();
     else if (q.exercise === 'mental') {
+      await expect(page.getByRole('button', { name: /Check answer/ })).toBeVisible();
       await blur(page);
       await page.keyboard.press('Enter');
       await page.getByRole('button', { name: /Knew it/ }).waitFor();

@@ -5,6 +5,8 @@ import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
 const historicalBuilds = {
+  // Production v0.13.5 → the current stabilization candidate (same package version).
+  v0135: [['v0135-base', '3c66075']],
   v0110: [['v0102-base', '4947847']],
   v0101: [['v0100-base', '94dd6d6']],
   v0100: [['v092-base', '8845418']],
