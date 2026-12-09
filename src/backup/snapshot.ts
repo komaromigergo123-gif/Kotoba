@@ -37,6 +37,7 @@ const backupSchema = z.object({
     z.literal(12),
     z.literal(13),
     z.literal(14),
+    z.literal(15),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -57,7 +58,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 14 as const,
+      version: 15 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -84,7 +85,7 @@ export async function createBackup(): Promise<Backup> {
   );
 }
 /** The newest portable format this build reads and writes. */
-export const BACKUP_VERSION = 14;
+export const BACKUP_VERSION = 15;
 export function validateBackup(input: unknown) {
   const version = (input as { format?: unknown; version?: unknown } | null)?.version;
   if (
@@ -133,6 +134,19 @@ function checkBackup(b: Backup) {
     throw new Error('Duplicate metadata keys.');
   if (b.version < 7 && b.sessions.some((s) => s.officialExam))
     throw new Error('Official pack exams require backup version 7.');
+  for (const s of b.sessions) {
+    if (!s.exam) continue;
+    // Sectioned exams with editable responses exist only from format 15 (D15).
+    if (b.version < 15 || !s.officialExam)
+      throw new Error('Sectioned official exams require backup version 15.');
+    const ids = new Set(s.questions.map((q) => q.id));
+    if (
+      s.exam.sections.reduce((n, section) => n + section.count, 0) !== s.questions.length ||
+      Object.keys(s.exam.responses).some((id) => !ids.has(id)) ||
+      s.exam.entered.some((i) => i >= s.exam!.sections.length)
+    )
+      throw new Error('A sectioned exam does not match its questions.');
+  }
   if (b.version < 5 && (b.undoCheckpoints.length || b.corrections.length))
     throw new Error('Undo records require backup version 5.');
   if (b.version < 11 && b.studyTime.length)

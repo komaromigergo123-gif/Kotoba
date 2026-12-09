@@ -18,6 +18,7 @@ const migrations = [
   '20261208120000_study_time_generations_v0140.sql',
 ];
 const format14 = '20261208200000_isolated_practice_v0142.sql';
+const format15 = '20261209120000_exam_responses_v0144.sql';
 const migration = (name: string) => readFileSync(`supabase/migrations/${name}`, 'utf8');
 /** A database with the Supabase roles and auth helpers the migrations expect. */
 async function supabaseLike(users: string[]) {
@@ -997,6 +998,188 @@ describe('reverting the format-14 migration before adoption (recovery)', () => {
       await expect(db.exec(revert)).rejects.toThrow('do not revert');
       await asUser(learner, 'authenticated', false, db);
       await db.query('select public.save_learning_snapshot_v14(1, $1)', [full(14)]);
+    } finally {
+      await db.close();
+    }
+  });
+});
+
+describe('format 15: editable exam responses and the writer barrier (D15)', () => {
+  const learner = '66666666-6666-4666-8666-666666666666',
+    newcomer = '77777777-7777-4777-8777-777777777777';
+  let cloud: PGlite;
+  const text = (payload: unknown) => JSON.stringify(payload);
+  const hash = (payload: unknown) => createHash('sha256').update(text(payload)).digest('hex');
+  const save = (version: number, revision: number, payload: unknown, operation?: string) =>
+    cloud.query<{ revision: number }>(
+      `select public.save_learning_snapshot_v${version}($1,$2,null,false,$3,$4) as revision`,
+      [revision, text(payload), operation ?? null, operation ? hash(payload) : null],
+    );
+  const head = async () => {
+    const result = await cloud.query<{ revision: number; snapshot: Record<string, unknown> }>(
+      'select revision, snapshot from public.learning_snapshots',
+    );
+    return { revision: Number(result.rows[0]?.revision ?? 0), snapshot: result.rows[0]?.snapshot };
+  };
+  const exam = {
+    id: 'exam',
+    status: 'active',
+    startedAt: '2026-12-09T10:00:00Z',
+    exam: { policy: 'sections-v1', responses: { q1: { kind: 'answer', answer: 'water' } } },
+  };
+  const full = (version: number, extra: Record<string, unknown> = {}) => ({
+    format: 'kotoba',
+    version,
+    exportedAt: '',
+    words: [{ id: 'w' }],
+    packs: [],
+    examples: [],
+    sessions: [],
+    attempts: [],
+    settings: [],
+    metadata: [],
+    studyTime: [],
+    ...extra,
+  });
+  const delta = (tables: Record<string, unknown>) => ({ format: 'kotoba-delta', tables });
+  let beforeMigration: Awaited<ReturnType<typeof head>>;
+  const pending = crypto.randomUUID();
+
+  beforeAll(async () => {
+    // A production-like database at v0.14.2 holding a format-14 library written by v0.14.3.
+    cloud = await supabaseLike([learner, newcomer]);
+    await cloud.exec(migration(format14));
+    await asUser(learner, 'authenticated', false, cloud);
+    await save(14, 0, full(14));
+    await save(14, 1, delta({ words: { upsert: [{ id: 'w2' }], remove: [] } }), pending);
+    beforeMigration = await head();
+    await cloud.exec('reset role');
+    await cloud.exec(migration(format15));
+  }, 30000);
+  afterAll(async () => {
+    await cloud.close();
+  });
+
+  it('applies to existing data without rewriting it and keeps format-14 accounts synchronizing', async () => {
+    await asUser(learner, 'authenticated', false, cloud);
+    expect(await head()).toEqual(beforeMigration);
+    // A v0.14.3 device keeps working until the account adopts format 15.
+    await save(14, 2, delta({ words: { upsert: [{ id: 'w3' }], remove: [] } }));
+    await save(14, 3, full(14, { words: [{ id: 'w' }, { id: 'w2' }, { id: 'w3' }] }));
+    expect((await head()).snapshot).toMatchObject({ version: 14 });
+  });
+
+  it('adopts format 15 only by full snapshot and then refuses every older writer', async () => {
+    await asUser(learner, 'authenticated', false, cloud);
+    const { revision } = await head();
+    await expect(save(15, revision, delta({}))).rejects.toThrow(
+      'Initial version 15 snapshot required',
+    );
+    await expect(save(15, revision, full(14))).rejects.toThrow('Version 15 snapshot required');
+    await save(15, revision, full(15, { sessions: [exam] }));
+    const adopted = await head();
+    expect(adopted).toMatchObject({
+      revision: revision + 1,
+      snapshot: { version: 15, sessions: [exam] },
+    });
+    for (const version of [14, 13])
+      for (const payload of [full(version), delta({}), full(15)]) {
+        const error = await save(version, adopted.revision, payload).catch(
+          (e: { code?: string; message: string }) => e,
+        );
+        expect(error).toMatchObject({
+          code: '0A000',
+          message: 'Update Kotoba to v0.14.4 before synchronizing',
+        });
+      }
+    for (const version of [12, 11, 10, 9])
+      await expect(
+        cloud.query(`select public.save_learning_snapshot_v${version}($1,$2::jsonb)`, [
+          adopted.revision,
+          text({ ...full(version), version }),
+        ]),
+      ).rejects.toThrow('Update Kotoba');
+    expect(await head()).toEqual(adopted);
+    // The format-14 receipt of an operation committed before adoption still acknowledges it.
+    const replay = await save(
+      14,
+      1,
+      delta({ words: { upsert: [{ id: 'w2' }], remove: [] } }),
+      pending,
+    );
+    expect(Number(replay.rows[0].revision)).toBe(2);
+    expect(await head()).toEqual(adopted);
+    // Format-15 deltas keep the exam responses verbatim.
+    const answered = {
+      ...exam,
+      exam: { ...exam.exam, responses: { ...exam.exam.responses, q2: { kind: 'skip' } } },
+    };
+    await save(15, adopted.revision, delta({ sessions: { upsert: [answered], remove: [] } }));
+    expect((await head()).snapshot).toMatchObject({ version: 15, sessions: [answered] });
+  });
+
+  it('starts a new account directly in format 15 and keeps it owner-scoped', async () => {
+    await asUser(newcomer, 'authenticated', false, cloud);
+    await expect(save(14, 0, full(15))).rejects.toThrow('Version 14 snapshot required');
+    await save(15, 0, full(15));
+    await expect(save(14, 1, full(14))).rejects.toThrow('Update Kotoba to v0.14.4');
+    await asUser('', 'anon', false, cloud);
+    await expect(save(15, 1, full(15))).rejects.toThrow('permission denied');
+  });
+});
+
+describe('reverting the format-15 migration before adoption (recovery)', () => {
+  const learner = '88888888-8888-4888-8888-888888888888';
+  const revert = readFileSync('supabase/recovery/revert_exam_responses_v0144.sql', 'utf8');
+  const full = (version: number) =>
+    JSON.stringify({
+      format: 'kotoba',
+      version,
+      exportedAt: '',
+      words: [{ id: 'w' }],
+      packs: [],
+      examples: [],
+      sessions: [],
+      attempts: [],
+      settings: [],
+      metadata: [],
+    });
+  const snapshot = async (db: PGlite) =>
+    (await db.query('select revision, snapshot from public.learning_snapshots')).rows;
+
+  it('restores the v0.14.2 contract without touching stored libraries', async () => {
+    const db = await supabaseLike([learner]);
+    try {
+      await db.exec(migration(format14));
+      await db.exec(migration(format15));
+      await asUser(learner, 'authenticated', false, db);
+      await db.query('select public.save_learning_snapshot_v14(0, $1)', [full(14)]);
+      const before = await snapshot(db);
+      await db.exec('reset role');
+      await db.exec(revert);
+      await asUser(learner, 'authenticated', false, db);
+      expect(await snapshot(db)).toEqual(before);
+      await db.query('select public.save_learning_snapshot_v14(1, $1)', [full(14)]);
+      await expect(
+        db.query('select public.save_learning_snapshot_v15(2, $1)', [full(15)]),
+      ).rejects.toThrow('does not exist');
+      await expect(
+        db.query('select public.save_learning_snapshot_v14(2, $1)', [full(15)]),
+      ).rejects.toThrow('Version 14 snapshot required');
+    } finally {
+      await db.close();
+    }
+  });
+
+  it('refuses to revert once an account uses format 15', async () => {
+    const db = await supabaseLike([learner]);
+    try {
+      await db.exec(migration(format14));
+      await db.exec(migration(format15));
+      await asUser(learner, 'authenticated', false, db);
+      await db.query('select public.save_learning_snapshot_v15(0, $1)', [full(15)]);
+      await db.exec('reset role');
+      await expect(db.exec(revert)).rejects.toThrow('do not revert');
     } finally {
       await db.close();
     }

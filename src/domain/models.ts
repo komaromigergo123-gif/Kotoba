@@ -294,6 +294,33 @@ export const attemptSchema = z.object({
 export type Attempt = z.infer<typeof attemptSchema>;
 export const manuallyAccepted = (a: Attempt) =>
   a.result === 'correct' && a.automaticResult === 'incorrect';
+/**
+ * An official exam response saved before final submission (D14, format 15). Responses are drafts:
+ * they never count as attempts until the exam is submitted, when each is scored exactly once.
+ * `skip` is an explicit Skip; a question without a response is unanswered.
+ */
+export const examResponseSchema = z.object({
+  kind: z.enum(['answer', 'skip']),
+  answer: z.string(),
+  /** Word building: the selected tile positions, so the arrangement is restored exactly. */
+  tiles: z.array(z.number().int().nonnegative()).optional(),
+  durationMs: z.number().nonnegative(),
+  updatedAt: z.iso.datetime(),
+});
+export type ExamResponse = z.infer<typeof examResponseSchema>;
+/** The sectioned official exam plan and its editable responses (D14). Requires format 15. */
+export const examStateSchema = z.object({
+  policy: z.literal('sections-v1'),
+  /** Consecutive sections in question order. */
+  sections: z
+    .array(z.object({ exercise: z.enum(exerciseIds), count: z.number().int().positive() }))
+    .min(1),
+  /** Saved responses by question ID. */
+  responses: z.record(z.string(), examResponseSchema),
+  /** Section indexes whose transition screen the learner has passed. */
+  entered: z.array(z.number().int().nonnegative()),
+});
+export type ExamState = z.infer<typeof examStateSchema>;
 export const sessionSchema = z.object({
   id: z.string(),
   guided: z
@@ -310,6 +337,7 @@ export const sessionSchema = z.object({
       configuration: z.literal('word-building-v1').optional(),
     })
     .optional(),
+  exam: examStateSchema.optional(),
   config: configSchema,
   seed: z.number(),
   startedAt: z.iso.datetime(),
