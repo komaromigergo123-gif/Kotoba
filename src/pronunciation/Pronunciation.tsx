@@ -18,6 +18,7 @@ export function PronunciationButton({
   play,
   source,
   shortcut = false,
+  shortcutAction = 'audio',
   answerInput = false,
 }: {
   text: string;
@@ -28,6 +29,8 @@ export function PronunciationButton({
   play?: () => void;
   source?: AudioSource;
   shortcut?: boolean;
+  /** `sentenceAudio` buttons own their shortcut, so it exists exactly while they are shown. */
+  shortcutAction?: 'audio' | 'sentenceAudio';
   answerInput?: boolean;
 }) {
   const { settings } = useApp();
@@ -41,6 +44,10 @@ export function PronunciationButton({
   }, [audioKey, key]);
   if (!preferences.enabled || !allowed()) return null;
   const available = preferences.provider !== 'local' || (state.supported && !!state.voices.length);
+  const start = () => {
+    if (play) play();
+    else speech.play(text, key, preferences, allowed, onStart, undefined, source);
+  };
   return (
     <IconButton
       className="pronunciation-button"
@@ -51,14 +58,25 @@ export function PronunciationButton({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (play) play();
-        else speech.play(text, key, preferences, allowed, onStart, undefined, source);
+        start();
       }}
     >
       <Volume2 size={19} />
-      <ShortcutKey action="audio" active={shortcut && available} answerInput={answerInput} />
+      <ShortcutKey
+        action={shortcutAction}
+        active={shortcut && available}
+        answerInput={answerInput}
+      />
+      {shortcutAction === 'sentenceAudio' && shortcut && available && (
+        <SentenceShortcut play={start} />
+      )}
     </IconButton>
   );
+}
+
+function SentenceShortcut({ play }: { play: () => void }) {
+  useShortcuts({ sentenceAudio: play });
+  return null;
 }
 
 /** One primary shortcut per active question, with composition and navigation cleanup. */

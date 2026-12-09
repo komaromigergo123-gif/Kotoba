@@ -16,6 +16,7 @@ export const actionIds = [
   'alreadyKnown',
   'reading',
   'audio',
+  'sentenceAudio',
   'undo',
   'skip',
   ...numbered('choice', 4),
@@ -39,6 +40,7 @@ export const defaultShortcuts: Shortcuts = {
   alreadyKnown: ['Digit2'],
   reading: ['Alt+Shift+KeyF'],
   audio: ['Alt+KeyP'],
+  sentenceAudio: ['Alt+Shift+KeyP'],
   undo: ['Alt+KeyZ', 'Ctrl+KeyZ'],
   skip: [],
   removeTile: ['Backspace'],
@@ -63,6 +65,7 @@ export const actionLabel = (action: string) =>
     alreadyKnown: 'Introduction already known',
     reading: 'Show reading',
     audio: 'Play pronunciation',
+    sentenceAudio: 'Play sentence audio',
     undo: 'Undo last answer',
     skip: 'Skip question',
   })[action] ??
@@ -116,7 +119,7 @@ export function answerInputBinding(action: string, key: string) {
   const modified = /(?:^|\+)(?:Alt|Ctrl)\+/.test(key);
   return (
     (action === 'submit' && !key.endsWith('Space') && (key.endsWith('Enter') || modified)) ||
-    (modified && ['audio', 'reading', 'reveal', 'undo', 'skip'].includes(action))
+    (modified && ['audio', 'sentenceAudio', 'reading', 'reveal', 'undo', 'skip'].includes(action))
   );
 }
 
@@ -156,17 +159,26 @@ export function canCaptureBinding(key: string, action?: string) {
 }
 // Only simultaneous contexts conflict. Reveal, typing, ratings and feedback are exclusive.
 const contexts = [
-  ['reveal', 'skip', 'reading', 'audio', 'undo'],
+  ['reveal', 'skip', 'reading', 'audio', 'sentenceAudio', 'undo'],
   ['repeat', 'undo'],
-  ['submit', 'reveal', 'skip', 'reading', 'audio', 'undo'],
-  ['next', 'reading', 'audio', 'undo'],
+  ['submit', 'reveal', 'skip', 'reading', 'audio', 'sentenceAudio', 'undo'],
+  ['next', 'reading', 'audio', 'sentenceAudio', 'undo'],
   ['next', 'skip'],
   ['skip', 'unknown', 'partial', 'known'],
   [...wordTileActions, 'removeTile', 'submit', 'reveal', 'skip', 'undo'],
-  ['unknown', 'partial', 'known', 'audio', 'undo'],
-  ['study', 'alreadyKnown', 'reading', 'audio', 'undo'],
-  [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'undo'],
-  [...numbered('left', 6), ...numbered('right', 6), 'skip', 'reveal', 'reading', 'audio', 'undo'],
+  ['unknown', 'partial', 'known', 'audio', 'sentenceAudio', 'undo'],
+  ['study', 'alreadyKnown', 'reading', 'audio', 'sentenceAudio', 'undo'],
+  [...numbered('choice', 4), 'skip', 'reveal', 'reading', 'audio', 'sentenceAudio', 'undo'],
+  [
+    ...numbered('left', 6),
+    ...numbered('right', 6),
+    'skip',
+    'reveal',
+    'reading',
+    'audio',
+    'sentenceAudio',
+    'undo',
+  ],
 ];
 
 function sharedPrimary(a: string, b: string, key: string) {

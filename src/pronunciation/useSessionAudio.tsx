@@ -81,7 +81,8 @@ export function useSessionAudio(session: Session, selectedId: string) {
               ? 'Pronounce option'
               : 'Pronounce word'
         }
-        shortcut={kind === 'word' && id === primaryTarget?.id}
+        shortcut={kind === 'sentence' || (kind === 'word' && id === primaryTarget?.id)}
+        shortcutAction={kind === 'sentence' ? 'sentenceAudio' : 'audio'}
         answerInput={!session.feedback && registry[q.exercise].render === 'typing'}
         allowed={() => canPlay(id, kind)}
         play={() => play(text, id, kind, undefined, optionId)}

@@ -23,6 +23,7 @@ import {
 import { savePracticeWord } from './editing';
 import { captureCandidates, saveCapture } from '../capture/service';
 import {
+  answerInputBinding,
   bindings,
   conflictingActions,
   defaultShortcuts,
@@ -321,6 +322,21 @@ describe('content and preferences', () => {
     expect(conflictingActions({}, 'submit', 'Enter')).toEqual([]);
     expect(bindings({ reveal: [] }, 'reveal')).toEqual([]);
     expect(bindings({}, 'reading')).toEqual(['Alt+Shift+KeyF']);
+  });
+  it('keeps sentence audio a separate, conflict-checked binding usable while typing', () => {
+    expect(bindings({}, 'sentenceAudio')).toEqual(['Alt+Shift+KeyP']);
+    expect(bindings({}, 'audio')).toEqual(['Alt+KeyP']);
+    expect(conflictingActions({}, 'sentenceAudio', 'Alt+KeyP')).toEqual(['Play pronunciation']);
+    expect(conflictingActions({}, 'sentenceAudio', 'Alt+KeyZ')).toEqual(['Undo last answer']);
+    expect(bindings({ sentenceAudio: ['Alt+KeyP'] }, 'audio')).toEqual([]);
+    expect(shortcutConflicts({ audio: ['Alt+KeyP'], sentenceAudio: ['Alt+KeyP'] })).toContain(
+      'Play pronunciation / Play sentence audio',
+    );
+    // A learner who claimed the default key for another action keeps it there.
+    expect(bindings({ reading: ['Alt+Shift+KeyP'] }, 'sentenceAudio')).toEqual([]);
+    expect(bindings({ sentenceAudio: [] }, 'sentenceAudio')).toEqual([]);
+    expect(answerInputBinding('sentenceAudio', 'Alt+Shift+KeyP')).toBe(true);
+    expect(answerInputBinding('sentenceAudio', 'KeyS')).toBe(false);
   });
   it('suppresses exact redundant definitions while retaining useful authored explanations', () => {
     expect(

@@ -44,7 +44,8 @@ export function useIntroductionAudio(
   return (text: string, kind: 'word' | 'sentence') => (
     <PronunciationButton
       text={text}
-      shortcut={showShortcut && kind === 'word' && !!word}
+      shortcut={showShortcut && (kind === 'sentence' || !!word)}
+      shortcutAction={kind === 'sentence' ? 'sentenceAudio' : 'audio'}
       source={kind === 'word' && word ? { text: word.japanese, reading: word.reading } : undefined}
       audioKey={kind === 'word' ? word?.id : example?.id}
       label={kind === 'word' ? 'Pronounce word' : 'Pronounce sentence'}

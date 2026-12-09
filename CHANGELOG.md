@@ -2,6 +2,10 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.4 — Exam redesign and desktop refinement (in development, not released)
+
+- **Sentence audio shortcut:** a separate Play sentence audio binding (default Alt+Shift+P) in Settings → Keyboard plays the Japanese sentence of the current exercise, introduction or feedback wherever its speaker is shown, and the speaker shows the binding. It can be changed or removed and never plays in exams.
+
 ## v0.14.3 — Desktop exercise layout refinement (published 2026-12-09, `f1ceb36`)
 
 No migration, schema, synchronization or saved-session change.

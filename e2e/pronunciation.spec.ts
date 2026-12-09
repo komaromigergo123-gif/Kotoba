@@ -77,6 +77,7 @@ async function seed(
   change: Partial<Session['config']> = {},
   auto = false,
   form?: { japanese: string; reading: string },
+  shortcuts?: Record<string, string[]>,
 ) {
   const fixture = refinementFixture();
   fixture.sessions = [];
@@ -89,6 +90,7 @@ async function seed(
       autoWord: auto,
       autoSentence: auto,
     },
+    ...(shortcuts ? { shortcuts } : {}),
   } as typeof fixture.settings;
   const config = {
     ...defaultConfig,
@@ -457,4 +459,60 @@ test('vocabulary details highlights only its active speaker and stops playback w
   const before = (await audioState(page)).cancellations;
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await expect.poll(async () => (await audioState(page)).cancellations).toBe(before + 1);
+});
+
+test('the sentence audio shortcut plays the visible sentence only where its speaker is shown', async ({
+  page,
+}) => {
+  await mockSpeech(page);
+  // Introduction: the sentence speaker is available before any answer and shows its binding.
+  let s = await seed(page, 'introduction');
+  const sentenceButton = page.getByRole('button', { name: 'Pronounce sentence', exact: true });
+  await expect(sentenceButton.locator('.shortcut-key')).toHaveText('Alt+Shift+P');
+  await page.keyboard.press('Alt+Shift+P');
+  expect((await audioState(page)).spoken).toEqual([s.questions[0].example!.japanese]);
+  // Word pronunciation stays a separate action.
+  await page.keyboard.press('Alt+p');
+  expect((await audioState(page)).spoken).toEqual([
+    s.questions[0].example!.japanese,
+    s.questions[0].targets[0].reading,
+  ]);
+  await expect(sentenceButton).toHaveAttribute('aria-pressed', 'false');
+
+  // Completion hides the sentence until feedback; the shortcut follows the speaker.
+  s = await seed(page, 'sentence-completion', {}, false, undefined, {
+    sentenceAudio: ['Alt+KeyS'],
+  });
+  await expect(sentenceButton).toHaveCount(0);
+  await page.getByLabel('Your answer').focus();
+  await page.keyboard.press('Alt+s');
+  expect((await audioState(page)).spoken).toHaveLength(0);
+  await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  await expect(page.locator('.feedback')).toBeVisible();
+  await expect(sentenceButton.locator('.shortcut-key')).toHaveText('Alt+S');
+  await page.keyboard.press('Alt+s');
+  expect((await audioState(page)).spoken).toEqual([s.questions[0].example!.japanese]);
+  expect((await attempts(page)).at(-1)?.audioAssisted).toBe(false);
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
+
+  // A removed binding shows no label and plays nothing.
+  s = await seed(page, 'introduction', {}, false, undefined, { sentenceAudio: [] });
+  await expect(sentenceButton).toBeVisible();
+  await expect(sentenceButton.locator('.shortcut-key')).toHaveCount(0);
+  await page.keyboard.press('Alt+Shift+P');
+  expect((await audioState(page)).spoken).toHaveLength(0);
+});
+test('deferred exams expose no sentence through the sentence audio shortcut', async ({ page }) => {
+  await mockSpeech(page);
+  const s = await seed(page, 'sentence-completion', {
+    mode: 'assessment',
+    feedbackMode: 'deferred',
+  });
+  await expect(page.locator('.pronunciation-button')).toHaveCount(0);
+  await page.keyboard.press('Alt+Shift+P');
+  await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
+  await page.keyboard.press('Alt+Shift+P');
+  expect((await audioState(page)).spoken).toHaveLength(0);
 });
