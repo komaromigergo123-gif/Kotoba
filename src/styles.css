@@ -3691,8 +3691,11 @@ progress::-moz-progress-bar {
   .exam-result-actions > .btn-primary {
     width: 100%;
   }
-  .exam-result-actions > .btn-secondary {
+  .exam-result-actions > :is(.btn-secondary, .dialog-action) {
     flex: 1 1 auto;
+  }
+  .exam-result-actions > .dialog-action > .btn {
+    width: 100%;
   }
   .exam-answer-details {
     grid-template-columns: minmax(0, 1fr);

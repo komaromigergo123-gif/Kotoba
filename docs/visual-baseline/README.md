@@ -26,6 +26,8 @@ This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Nod
 
 **v0.14.3 refresh (D13; V81 in STABILIZATION.md):** recaptured at application version 0.14.3 in Chrome for Testing 158.0.8127.88 headless (456 screens). The two `session-options` screens no longer exist because the menu was removed. Phone and short `dialog-setup-difficult` add a 13 px size; v0.14.2 shows the same in this environment, so it comes from the environment, not this patch. All other metrics are unchanged. `desktop-dark-exercise-matching-question.png`, `desktop-dark-guided-next.png` and `desktop-dark-guided-final-introduction.png` now show Finish session in the header, the pack line under the title and the block centered below the header. Phone screens are unchanged apart from antialiasing and were kept.
 
+**v0.14.4 refresh (D14; V90 in STABILIZATION.md):** recaptured at application version 0.14.4 with Chromium 1243 headless (456 screens, the same 15 missing). Only font-size sets changed: the larger desktop sidebar (labels 16 px, brand 27 px) and exam results, whose mistakes moved into the Review mistakes dialog. All other metrics are unchanged. Refreshed: `desktop-dark-home`, `desktop-light-statistics`, `desktop-dark-dialog-confirm-delete-selected`, `desktop-dark-exercise-matching-question`, `desktop-dark-guided-next` and `desktop-dark-guided-final-introduction` (sidebar and exercise position), `phone-dark-exam-results` (grade, results by section, review actions), `phone-dark-dialog-overview-exam-history` (personal best) and `phone-dark-dialog-previous-exam-results`.
+
 ## Compare
 
 ```sh
