@@ -4443,18 +4443,27 @@ progress::-moz-progress-bar {
 .exam-progress {
   margin-top: 12px;
 }
+/* Question navigation below the answer (D14): one labelled row of numbered markers per section.
+   Only answered questions are filled; skipped (dashed) and unanswered (plain) stay unfilled. */
+.exam-markers {
+  width: 100%;
+  max-width: var(--answer-column, 640px);
+  margin: 18px auto 0;
+}
 .exam-markers-row {
-  display: flex;
-  gap: 10px;
+  display: grid;
+  gap: 6px;
 }
 .exam-marker-section {
   display: grid;
-  gap: 2px;
-  flex: 1 1 0;
+  grid-template-columns: minmax(0, 8.5rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 10px;
   min-width: 0;
 }
 .exam-marker-name {
   overflow: hidden;
+  padding-top: 6px;
   color: var(--muted);
   font-size: var(--text-xs);
   text-overflow: ellipsis;
@@ -4466,51 +4475,59 @@ progress::-moz-progress-bar {
 }
 .exam-marker-list {
   display: flex;
-  gap: 2px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 .exam-marker {
-  position: relative;
   display: grid;
   place-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-  height: 24px;
+  flex: none;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 0;
+  border: 1px solid var(--action-border);
   border-radius: var(--radius-sm);
   background: none;
   color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
-.exam-marker::before {
-  content: '';
-  position: absolute;
-  inset-inline: 1px;
-  top: 9px;
-  height: 6px;
-  border-radius: var(--radius-pill);
-  background: var(--border);
+.exam-marker[data-state='answered'] {
+  border-color: var(--accent-border);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
-.exam-marker[data-state='answered']::before {
-  background: var(--accent);
+.exam-marker[data-state='skipped'] {
+  border-style: dashed;
 }
-.exam-marker[data-state='skipped']::before {
-  background: repeating-linear-gradient(90deg, var(--action-border) 0 3px, transparent 3px 5px);
+.exam-marker[aria-current='step'] {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
+  color: var(--text);
+  font-weight: 700;
 }
-.exam-marker[aria-current='step']::before {
-  top: 5px;
-  height: 14px;
-  box-shadow: 0 0 0 2px var(--accent);
+.exam-marker[data-state='answered'][aria-current='step'] {
+  color: var(--on-accent);
 }
-.exam-marker:hover:not(:disabled)::before {
-  box-shadow: 0 0 0 2px var(--action-border);
+.exam-marker:hover:not(:disabled) {
+  border-color: var(--accent);
 }
 .exam-marker:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
-.exam-marker-number {
-  display: none;
+.exam-conflict {
+  width: 100%;
+  max-width: var(--answer-column, 640px);
+  margin: 12px auto 0;
+  padding: 10px 12px;
+  border: 1px solid var(--danger-panel-border);
+  border-radius: var(--radius-lg);
+  background: var(--danger-tint);
+  color: var(--text);
+  font-size: var(--text-md);
 }
 .practice-active .exam-navigation {
   display: flex;
@@ -4563,45 +4580,35 @@ progress::-moz-progress-bar {
     max-width: 640px;
   }
 }
-/* Phones scroll one row of numbered markers, each a full touch target. */
+/* Phones scroll one row of markers, each a full touch target, kept centered on the current one. */
 @media (max-width: 640px), (pointer: coarse) {
   .exam-markers-row {
+    display: flex;
+    gap: 12px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
-    padding-block-end: 2px;
+    padding: 4px 2px;
   }
   .exam-markers-row::-webkit-scrollbar {
     display: none;
   }
   .exam-marker-section {
+    display: grid;
+    grid-template-columns: none;
     flex: none;
+    gap: 2px;
+  }
+  .exam-marker-name {
+    max-width: 100%;
+    padding-top: 0;
+  }
+  .exam-marker-list {
+    flex-wrap: nowrap;
   }
   .exam-marker {
-    flex: none;
-    width: 36px;
+    width: 40px;
     height: var(--touch-min);
-    font-size: var(--text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-  .exam-marker::before {
-    top: auto;
-    bottom: 4px;
-    height: 4px;
-  }
-  .exam-marker[aria-current='step'] {
-    color: var(--accent);
-    font-weight: 700;
-  }
-  .exam-marker[aria-current='step']::before {
-    top: auto;
-    height: 6px;
-    box-shadow: none;
-    background: var(--accent);
-  }
-  .exam-marker-number {
-    display: block;
-    margin-block-end: 6px;
   }
 }
 @media (max-width: 640px) {
@@ -4738,4 +4745,28 @@ progress::-moz-progress-bar {
   font-size: var(--text-sm);
   font-weight: 650;
   white-space: nowrap;
+}
+/* Exam history (D14 review): correct of total, earlier achievements, recorded readings. */
+.exam-history-correct {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.exam-best[data-earlier],
+.pack-grade[data-earlier] {
+  background: var(--panel-hover);
+  color: var(--muted);
+}
+.exam-performance[data-compact] {
+  gap: 12px;
+  padding: 14px 16px;
+}
+.exam-performance[data-compact] h3 {
+  margin: 0;
+  font-size: var(--text-base);
+}
+.exam-answer-reading {
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--text-lg);
 }

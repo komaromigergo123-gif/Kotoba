@@ -6,7 +6,13 @@ import { officialExamStatus, type packExamHistory } from './examHistory';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../components/ui';
-import { AnswerCards, answerRows, mistakeRows } from '../practice/ExamAnswers';
+import {
+  AnswerCards,
+  ExamBreakdown,
+  answerRows,
+  examBreakdown,
+  mistakeRows,
+} from '../practice/ExamAnswers';
 
 export function WordPreparation({
   progress,
@@ -37,22 +43,25 @@ export function WordPreparation({
   );
 }
 
+type Bests = {
+  /** The personal best among exams comparable with the current pack and exam format. */
+  best?: string;
+  /** The best of the other (earlier-format or changed-vocabulary) exams. */
+  earlierBest?: string;
+};
+
 /**
- * Final exam history, newest first, with the personal best marked. Each exam opens a read-only
- * review of its recorded answers (D14): the question snapshots and saved attempts, never current
- * vocabulary.
+ * Final exam history, newest first, with the personal best and the earlier best marked. Each exam
+ * opens a read-only review (D14): its results by section or exercise and its recorded answers,
+ * from the question snapshots and saved attempts, never current vocabulary.
  */
 export function ExamHistory({
   history,
-  best,
-}: {
-  history: ReturnType<typeof packExamHistory>['history'];
-  /** The session that holds the personal best, from the whole history. */
-  best?: string;
-}) {
+  ...bests
+}: Bests & { history: ReturnType<typeof packExamHistory>['history'] }) {
   const [open, setOpen] = useState<string>();
   const entry = history.find(({ session }) => session.id === open);
-  if (entry) return <ExamReview entry={entry} best={best} onBack={() => setOpen(undefined)} />;
+  if (entry) return <ExamReview entry={entry} bests={bests} onBack={() => setOpen(undefined)} />;
   return (
     <ul className="exam-history">
       {history.map((item) => (
@@ -62,7 +71,7 @@ export function ExamHistory({
             className="exam-history-entry"
             onClick={() => setOpen(item.session.id)}
           >
-            <ExamEntrySummary entry={item} best={best} />
+            <ExamEntrySummary entry={item} bests={bests} />
           </button>
         </li>
       ))}
@@ -72,8 +81,9 @@ export function ExamHistory({
 
 type Entry = ReturnType<typeof packExamHistory>['history'][number];
 
-function ExamEntrySummary({ entry, best }: { entry: Entry; best?: string }) {
+function ExamEntrySummary({ entry, bests }: { entry: Entry; bests: Bests }) {
   const { session, result, currentContents, currentFormat } = entry;
+  const total = result.correct + result.incorrect + result.skipped + result.unanswered;
   return (
     <>
       <strong>
@@ -84,7 +94,15 @@ function ExamEntrySummary({ entry, best }: { entry: Entry; best?: string }) {
           <time dateTime={session.endedAt ?? session.startedAt}>
             {new Date(session.endedAt ?? session.startedAt).toLocaleDateString()}
           </time>
-          {best === session.id && <span className="exam-best">Personal best</span>}
+          <span className="exam-history-correct">
+            {result.correct} / {total} correct
+          </span>
+          {bests.best === session.id && <span className="exam-best">Personal best</span>}
+          {bests.earlierBest === session.id && (
+            <span className="exam-best" data-earlier>
+              Earlier best
+            </span>
+          )}
         </span>
         <small>
           {[
@@ -100,7 +118,7 @@ function ExamEntrySummary({ entry, best }: { entry: Entry; best?: string }) {
   );
 }
 
-function ExamReview({ entry, best, onBack }: { entry: Entry; best?: string; onBack: () => void }) {
+function ExamReview({ entry, bests, onBack }: { entry: Entry; bests: Bests; onBack: () => void }) {
   const rows = answerRows(entry.session, entry.attempts);
   const mistakes = mistakeRows(rows);
   const [view, setView] = useState<'mistakes' | 'all'>(mistakes.length ? 'mistakes' : 'all');
@@ -110,8 +128,14 @@ function ExamReview({ entry, best, onBack }: { entry: Entry; best?: string; onBa
         <ArrowLeft size={16} aria-hidden="true" /> All exams
       </Button>
       <div className="exam-history-summary">
-        <ExamEntrySummary entry={entry} best={best} />
+        <ExamEntrySummary entry={entry} bests={bests} />
       </div>
+      <ExamBreakdown
+        official
+        compact
+        rows={examBreakdown(entry.session, entry.attempts)}
+        title={entry.session.exam ? 'Results by section' : 'Results by exercise'}
+      />
       <div className="segmented" role="group" aria-label="Answers to review">
         <Button
           variant={view === 'mistakes' ? 'default' : 'secondary'}

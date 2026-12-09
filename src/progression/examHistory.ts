@@ -28,15 +28,22 @@ export function packExamHistory(
   const completed = history.filter((entry) => entry.currentContents && entry.result.complete);
   const learnedResult = completed.find((entry) => examPassed(entry.result));
   const learned = !!learnedResult;
-  // The personal best is the highest complete score, from any exam format or contents; the
-  // earliest such exam holds it, so a later equal score does not move it.
-  const best = history
-    .filter((entry) => entry.result.complete)
-    .reduce<(typeof history)[number] | undefined>(
-      (top, entry) => (!top || entry.result.score >= top.result.score ? entry : top),
-      undefined,
-    );
-  return { contents, history, completed, learned, learnedResult, best };
+  // Only exams over the current vocabulary in the current format are directly comparable: the
+  // personal best is the highest complete score among them. The highest complete score of the
+  // other exams stays visible as the earlier best. In each, the earliest exam holds a tie, so a
+  // later equal score does not move it.
+  const top = (entries: typeof history) =>
+    entries
+      .filter((entry) => entry.result.complete)
+      .reduce<(typeof history)[number] | undefined>(
+        (held, entry) => (!held || entry.result.score >= held.result.score ? entry : held),
+        undefined,
+      );
+  const comparable = (entry: (typeof history)[number]) =>
+    entry.currentContents && entry.currentFormat;
+  const best = top(history.filter(comparable));
+  const earlierBest = top(history.filter((entry) => !comparable(entry)));
+  return { contents, history, completed, learned, learnedResult, best, earlierBest };
 }
 
 export function officialExamStatus(result: ReturnType<typeof examResult>) {

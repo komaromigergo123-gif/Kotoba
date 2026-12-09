@@ -126,7 +126,13 @@ export function LearningOverviewPage() {
               </ActionDialog>
               {!!exams.history.length && (
                 <ActionDialog title="Final exam history">
-                  {() => <ExamHistory history={exams.history} best={exams.best?.session.id} />}
+                  {() => (
+                    <ExamHistory
+                      history={exams.history}
+                      best={exams.best?.session.id}
+                      earlierBest={exams.earlierBest?.session.id}
+                    />
+                  )}
                 </ActionDialog>
               )}
             </div>

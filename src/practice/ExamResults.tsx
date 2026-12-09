@@ -21,7 +21,7 @@ import {
 } from '../progression/policy';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { practiceExamMistakes, startSession } from './engine';
-import { AnswerCards, answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
+import { AnswerCards, ExamBreakdown, answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { examMistakePlan } from './examMistakes';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
@@ -71,6 +71,10 @@ export function ExamResults({
       : 'Exam unfinished';
   const passed = !!official && examPassed(status);
   const answers = useMemo(() => answerRows(session, savedAnswers), [session, savedAnswers]);
+  // Saved responses without an attempt: only an outdated client finishing the exam leaves these.
+  const unscored = Object.keys(session.exam?.responses ?? {}).filter(
+    (id) => session.status === 'completed' && !savedAnswers.some((a) => a.questionId === id),
+  ).length;
   const mistakes = mistakeRows(answers);
   const missed = examMistakePlan(session, savedAnswers, words, examples, settings.config, offset);
   const tested = new Set(answers.filter(({ attempt }) => attempt).map(({ word }) => word.id)).size;
@@ -147,6 +151,12 @@ export function ExamResults({
           )}
           {official && !currentOfficialExam(session) && (
             <p className="muted">Earlier exam format</p>
+          )}
+          {unscored > 0 && (
+            <p className="muted">
+              An earlier version of Kotoba finished this exam; {unscored} saved{' '}
+              {unscored === 1 ? 'answer was' : 'answers were'} not scored.
+            </p>
           )}
         </div>
         <dl className="exam-metrics">
@@ -245,7 +255,13 @@ export function ExamResults({
       )}
       {!!previous.length && (
         <ActionDialog title="Previous exam results">
-          {() => <ExamHistory history={previous} best={history?.best?.session.id} />}
+          {() => (
+            <ExamHistory
+              history={previous}
+              best={history?.best?.session.id}
+              earlierBest={history?.earlierBest?.session.id}
+            />
+          )}
         </ActionDialog>
       )}
     </div>
@@ -258,52 +274,5 @@ function Metric({ label, value, tone }: { label: string; value: string | number;
       <dt>{label}</dt>
       <dd className={tone ? `result-${tone}` : undefined}>{value}</dd>
     </div>
-  );
-}
-
-/** One bar per section (or exercise, for earlier exams): correct of total with its percentage. */
-export function ExamBreakdown({
-  rows,
-  title,
-  official,
-}: {
-  rows: ReturnType<typeof examBreakdown>;
-  title: string;
-  /** Custom exams leave a group with no checked answer unassessed, as their score does. */
-  official: boolean;
-}) {
-  return (
-    <section className="panel exam-performance stack">
-      <h2>{title}</h2>
-      {rows.map((row) => {
-        const assessed = official || row.correct + row.incorrect > 0;
-        return (
-          <div className="exam-performance-row" key={row.key}>
-            <div className="exam-performance-label">
-              <strong>{row.name}</strong>
-              <span className="exam-performance-metric">
-                {assessed && (
-                  <small>
-                    {row.correct}/{row.total} correct
-                  </small>
-                )}{' '}
-                <b>{assessed ? `${formatScore(row.score)}%` : 'Not assessed'}</b>
-              </span>
-            </div>
-            {assessed && <progress aria-label={row.name} value={row.correct} max={row.total} />}
-            {(row.skipped > 0 || row.unanswered > 0) && (
-              <small className="muted">
-                {[
-                  row.skipped > 0 && `${row.skipped} skipped`,
-                  row.unanswered > 0 && `${row.unanswered} unanswered`,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-            )}
-          </div>
-        );
-      })}
-    </section>
   );
 }

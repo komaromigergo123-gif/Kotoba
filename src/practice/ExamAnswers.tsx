@@ -3,7 +3,12 @@ import { outcomeLabel } from '../analytics/metrics';
 import { Button } from '../components/ui';
 import type { Attempt, Question, Session } from '../domain/models';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { examResult, examSectionNames, OFFICIAL_EXAM_MIX } from '../progression/policy';
+import {
+  examResult,
+  examSectionNames,
+  formatScore,
+  OFFICIAL_EXAM_MIX,
+} from '../progression/policy';
 import { examMistake } from './examMistakes';
 import { registry } from './exercises';
 
@@ -89,6 +94,8 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
           );
           const example = question.example;
           const outcome = attempt ? outcomeLabel(attempt) : 'Unanswered';
+          // The reading recorded with the answer, else the question's snapshot of the word.
+          const reading = attempt?.targetReading || word.reading;
           const expected =
             attempt?.expected ?? (type === 'matching' ? word.meanings : question.expected);
           return (
@@ -96,12 +103,14 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
               <div className="exam-answer-heading">
                 <div className="inline">
                   <strong lang="ja">{word.japanese}</strong>
+                  {reading && reading !== word.japanese && (
+                    <span className="exam-answer-reading" lang="ja">
+                      {reading}
+                    </span>
+                  )}
                   <PronunciationButton
-                    text={attempt?.targetReading || word.reading || word.japanese}
-                    source={{
-                      text: word.japanese,
-                      reading: attempt?.targetReading ?? word.reading,
-                    }}
+                    text={reading || word.japanese}
+                    source={{ text: word.japanese, reading }}
                   />
                 </div>
                 <div className="exam-answer-type">
@@ -161,5 +170,56 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
         </nav>
       )}
     </div>
+  );
+}
+
+/** One bar per section (or exercise, for earlier exams): correct of total with its percentage. */
+export function ExamBreakdown({
+  rows,
+  title,
+  official,
+  compact,
+}: {
+  rows: ReturnType<typeof examBreakdown>;
+  title: string;
+  /** Custom exams leave a group with no checked answer unassessed, as their score does. */
+  official: boolean;
+  /** Inside a dialog (exam history): a subsection heading. */
+  compact?: boolean;
+}) {
+  const Heading = compact ? 'h3' : 'h2';
+  return (
+    <section className="panel exam-performance stack" data-compact={compact || undefined}>
+      <Heading>{title}</Heading>
+      {rows.map((row) => {
+        const assessed = official || row.correct + row.incorrect > 0;
+        return (
+          <div className="exam-performance-row" key={row.key}>
+            <div className="exam-performance-label">
+              <strong>{row.name}</strong>
+              <span className="exam-performance-metric">
+                {assessed && (
+                  <small>
+                    {row.correct}/{row.total} correct
+                  </small>
+                )}{' '}
+                <b>{assessed ? `${formatScore(row.score)}%` : 'Not assessed'}</b>
+              </span>
+            </div>
+            {assessed && <progress aria-label={row.name} value={row.correct} max={row.total} />}
+            {(row.skipped > 0 || row.unanswered > 0) && (
+              <small className="muted">
+                {[
+                  row.skipped > 0 && `${row.skipped} skipped`,
+                  row.unanswered > 0 && `${row.unanswered} unanswered`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            )}
+          </div>
+        );
+      })}
+    </section>
   );
 }

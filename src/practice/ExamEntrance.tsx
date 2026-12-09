@@ -37,6 +37,9 @@ export function ExamEntrancePage() {
   const navigate = useNavigate();
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');
+  const [previewError, setPreviewError] = useState('');
+  // Each preview request; a failed Begin exam or Try again asks for a fresh plan.
+  const [request, setRequest] = useState(0);
   const [busy, setBusy] = useState(false);
   const starting = useRef(false);
   const pack = packs.find((p) => p.id === packId);
@@ -51,14 +54,16 @@ export function ExamEntrancePage() {
   useEffect(() => {
     if (!ready || !contents || plan?.contents === contents) return;
     let current = true;
+    setPreviewError('');
     previewOfficialExam(settings.config, packId, members, contents).then(
       (preview) => current && setPlan({ ...preview, contents }),
-      (e: unknown) => current && setError(e instanceof Error ? e.message : String(e)),
+      (e: unknown) =>
+        current && setPreviewError(e instanceof Error ? e.message : 'Could not prepare the exam'),
     );
     return () => {
       current = false;
     };
-  }, [ready, contents, packId]);
+  }, [ready, contents, packId, request]);
   const shown = plan?.contents === contents ? plan : undefined;
   const canBegin = !!shown && !busy && !paused;
   async function begin() {
@@ -79,6 +84,7 @@ export function ExamEntrancePage() {
       setError(e instanceof Error ? e.message : 'Could not begin the exam');
       // A changed library or plan needs a fresh preview before the learner begins.
       setPlan(undefined);
+      setRequest((n) => n + 1);
     } finally {
       starting.current = false;
       setBusy(false);
@@ -120,6 +126,8 @@ export function ExamEntrancePage() {
                   <strong>{total}</strong> {total === 1 ? 'question' : 'questions'} ·{' '}
                   {shown.sections.length} {shown.sections.length === 1 ? 'section' : 'sections'}
                 </>
+              ) : previewError ? (
+                'The exam could not be prepared.'
               ) : (
                 'Preparing the exam…'
               )}
@@ -159,6 +167,20 @@ export function ExamEntrancePage() {
             </p>
           )}
           {error && <p role="alert">{error}</p>}
+          {previewError && (
+            <p role="alert">
+              {previewError}{' '}
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setPreviewError('');
+                  setRequest((n) => n + 1);
+                }}
+              >
+                Try again
+              </Button>
+            </p>
+          )}
           <div className="exam-entrance-actions">
             <Button data-practice-primary disabled={!canBegin} onClick={() => void run(begin)}>
               Begin exam <ShortcutKey action="next" active={canBegin} />

@@ -161,7 +161,11 @@ export function PackCard({
           )}
           {dialog === 'preparation' && <WordPreparation progress={preparation} />}
           {dialog === 'history' && (
-            <ExamHistory history={exams.history} best={exams.best?.session.id} />
+            <ExamHistory
+              history={exams.history}
+              best={exams.best?.session.id}
+              earlierBest={exams.earlierBest?.session.id}
+            />
           )}
         </Dialog>
       </div>
@@ -178,11 +182,21 @@ export function PackCard({
               </span>
             </>
           )}
-          {/* The earned grade: the best complete final exam of this pack (D14). */}
-          {exams.best && (
+          {/* The earned grade: the best comparable final exam, or else the earlier best (D14). */}
+          {exams.best ? (
             <span className="pack-grade" title="Best final exam grade">
               Grade {exams.best.result.grade}
             </span>
+          ) : (
+            exams.earlierBest && (
+              <span
+                className="pack-grade"
+                data-earlier
+                title="Best grade of earlier exams, over different vocabulary or in the earlier format"
+              >
+                Earlier grade {exams.earlierBest.result.grade}
+              </span>
+            )
           )}
         </p>
       </div>

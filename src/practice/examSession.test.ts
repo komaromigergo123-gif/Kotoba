@@ -12,7 +12,15 @@ import { packLearningSchema } from '../guided/models';
 import { examResult, finalExamConfig, packContents } from '../progression/policy';
 import { createBackup, restoreBackup } from '../backup/snapshot';
 import { finishSession, previewOfficialExam, startSession, submitAnswer } from './engine';
-import { enterExamSection, examSectionAt, saveExamResponse, submitExam } from './examSession';
+import {
+  ExamChangedError,
+  enterExamSection,
+  examSectionAt,
+  responseContent,
+  saveExamResponse,
+  submitExam,
+} from './examSession';
+import { draftOutcome } from './examDrafts';
 import { answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { packExamHistory } from '../progression/examHistory';
 
@@ -197,6 +205,96 @@ describe('sectioned official exams', () => {
     ]);
   });
 
+  it('refuses a save that replaces a response changed elsewhere, and a stale submission', async () => {
+    const { s } = await begin();
+    const [q, other] = s.questions;
+    // Tab A saves first; tab B still edits from the empty response it read.
+    const a = await saveExamResponse(s.id, {
+      questionId: q.id,
+      expected: null,
+      response: response('from A'),
+    });
+    const fromA = a!.exam!.responses[q.id];
+    await expect(
+      saveExamResponse(s.id, { questionId: q.id, expected: null, response: response('from B') }, 1),
+    ).rejects.toBeInstanceOf(ExamChangedError);
+    // Nothing of the refused save was written, including its navigation.
+    const kept = (await db.sessions.get(s.id))!;
+    expect(kept.exam!.responses[q.id]).toMatchObject({ answer: 'from A' });
+    expect(kept.index).toBe(0);
+    expect(kept.revision).toBe(a!.revision);
+    // A change based on the current response succeeds; other questions are independent.
+    await saveExamResponse(s.id, { questionId: q.id, expected: fromA, response: response('A2') });
+    await saveExamResponse(s.id, { questionId: other.id, expected: null, response: response('x') });
+    // Timing alone is not a different answer; clearing and skipping name their base too.
+    const retimed = { ...fromA, durationMs: 99 };
+    expect(responseContent(retimed)).toBe(responseContent(fromA));
+    await expect(
+      saveExamResponse(s.id, { questionId: q.id, expected: fromA }),
+    ).rejects.toBeInstanceOf(ExamChangedError);
+    // The confirmation reviewed one revision; any later change refuses the submission.
+    const reviewed = (await db.sessions.get(s.id))!.revision!;
+    await saveExamResponse(s.id, { questionId: other.id, response: response('changed') });
+    expect(await submitExam(s.id, undefined, reviewed)).toBe(false);
+    expect((await db.sessions.get(s.id))!.status).toBe('active');
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(0);
+    const current = (await db.sessions.get(s.id))!.revision!;
+    expect(await submitExam(s.id, undefined, current)).toBe(true);
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(2);
+  });
+
+  it('keeps an answer an outdated client scored and still submits the rest once (D16)', async () => {
+    const { s } = await begin();
+    const [drafted, old, both] = s.questions;
+    await saveExamResponse(s.id, { questionId: drafted.id, response: response('not it') });
+    await saveExamResponse(s.id, { questionId: both.id, response: response(both.expected[0]) });
+    // v0.14.3 on the same device scores two questions the answer-at-a-time way.
+    const legacy = (q: (typeof s.questions)[number], answer: string) => ({
+      id: `legacy-${q.id}`,
+      sessionId: s.id,
+      vocabularyId: q.targets[0].id,
+      questionId: q.id,
+      exercise: q.exercise,
+      variant: q.exercise,
+      skill: q.skill,
+      prompt: q.prompt,
+      expected: q.expected,
+      answer,
+      result: 'incorrect' as const,
+      hint: false,
+      reveal: false,
+      durationMs: 1,
+      timestamp: s.startedAt,
+    });
+    await db.attempts.bulkAdd([legacy(old, 'legacy'), legacy(both, 'legacy')]);
+    expect(await submitExam(s.id)).toBe(true);
+    const evidence = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(evidence.map((a) => [a.questionId, a.answer]).sort()).toEqual(
+      [
+        [drafted.id, 'not it'],
+        [old.id, 'legacy'],
+        [both.id, 'legacy'],
+      ].sort(),
+    );
+    expect((await db.sessions.get(s.id))!.status).toBe('completed');
+  });
+
+  it('applies a device draft only while its saved response is unchanged', () => {
+    const stored = { ...response('saved'), updatedAt: '2026-01-01T00:00:00.000Z' };
+    const draft = (base: string, answer: string | null) => ({
+      sessionId: 's',
+      questionId: 'q',
+      base,
+      response: answer === null ? null : { kind: 'answer' as const, answer },
+      durationMs: 5,
+    });
+    expect(draftOutcome(draft(responseContent(stored), 'typed later'), stored)).toBe('apply');
+    expect(draftOutcome(draft(responseContent(stored), null), stored)).toBe('apply');
+    expect(draftOutcome(draft('', 'saved'), stored)).toBe('same');
+    expect(draftOutcome(draft('', 'typed later'), stored)).toBe('conflict');
+    expect(draftOutcome(draft('', 'typed later'), undefined)).toBe('apply');
+  });
+
   it('round-trips an interrupted exam with its drafts through a format-15 backup', async () => {
     const { s } = await begin();
     const [q] = s.questions;
@@ -264,5 +362,23 @@ describe('sectioned official exams', () => {
     );
     expect(history.history.map((entry) => entry.session.id)).toEqual(['later', 'first']);
     expect(history.best?.session.id).toBe('first');
+    // An earlier-format exam is not comparable: even a higher score stays the earlier best.
+    const earlier: Session = {
+      ...complete('earlier', '2025-12-01T00:00:00.000Z'),
+      exam: undefined,
+    };
+    const both = packExamHistory(
+      packId,
+      words,
+      examples,
+      [later, first, earlier],
+      new Map([
+        ['first', [{ ...scored('first')[0], result: 'incorrect' as const }]],
+        ['later', scored('later')],
+        ['earlier', scored('earlier')],
+      ]),
+    );
+    expect(both.best?.session.id).toBe('later');
+    expect(both.earlierBest?.session.id).toBe('earlier');
   });
 });

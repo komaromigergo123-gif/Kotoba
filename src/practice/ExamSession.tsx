@@ -1,4 +1,11 @@
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import {
+  forwardRef,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, SkipForward } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -12,8 +19,22 @@ import { examSectionNames } from '../progression/policy';
 import { useStudyTime } from '../study/useStudyTime';
 import { examSectionTasks } from './ExamEntrance';
 import {
+  clearExamDraft,
+  draftOutcome,
+  holdExamTab,
+  orphanedExamDrafts,
+  ownExamDraft,
+  readExamDrafts,
+  removeExamDraft,
+  sweepExamDrafts,
+  writeExamDraft,
+  type ExamDraft,
+} from './examDrafts';
+import {
+  ExamChangedError,
   enterExamSection,
   examSectionAt,
+  responseContent,
   saveExamResponse,
   submitExam,
   type ExamResponseChange,
@@ -28,14 +49,36 @@ import { WordBuilding } from './WordBuilding';
 
 type Sectioned = Session & { exam: NonNullable<Session['exam']> };
 type Handle = {
-  /** The change the current answer makes to the saved response, if any. */
-  change: () => ExamResponseChange | undefined;
+  /** The change the current answer makes to the saved response, if any; it is now in flight. */
+  take: () => ExamResponseChange | undefined;
+  /** A skip of the current question, replacing its saved response. */
+  skip: () => ExamResponseChange;
+  /** A save that included this question committed. */
+  committed: (session: Session) => void;
+  /** A save was refused because the response changed elsewhere; show the stored one. */
+  refused: (change: ExamResponseChange, stored: ExamResponse | undefined) => void;
 };
 const AUTOSAVE_MS = 700;
+
+/** How a change that could not be saved is reported, so the learner still has both versions. */
+export function lostAnswerNotice(response: ExamResponseChange['response'] | ExamDraft['response']) {
+  const what = !response
+    ? 'clearing your answer'
+    : response.kind === 'skip'
+      ? 'your skip'
+      : `“${response.answer}”`;
+  return `Not saved: ${what}. This answer changed in another tab or on another device; the saved answer is shown.`;
+}
 
 /**
  * A sectioned final exam (D14): four consecutive sections, each introduced once, with editable
  * draft responses until Submit exam. Nothing is checked or shown as correct before submission.
+ *
+ * Every write of this tab runs in one queue, and each response save names the response it
+ * replaces, so an autosave, navigation, a skip and Submit exam never overtake one another, and
+ * an outdated tab or editor is refused instead of overwriting a newer answer. Submit exam first
+ * saves the current answer, then confirms exactly the saved state it summarizes: the submission
+ * is refused if anything changed after the learner reviewed it.
  */
 export function ExamSession({ session: s }: { session: Sectioned }) {
   useImmersiveLearning();
@@ -47,13 +90,86 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const section = examSectionAt(s, s.index);
   const entered = s.exam.entered.includes(section.section);
   const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string>();
   const lock = useRef(false);
   const current = useRef<Handle>(null);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [confirm, confirmation] = useConfirm();
   useStudyTime({ sessionId: s.id, packId, exercise: q.exercise });
+  function enqueue<T>(task: () => Promise<T>) {
+    const result = queue.current.then(task);
+    queue.current = result.catch(() => undefined);
+    return result;
+  }
+  /**
+   * Save the editor's change (made when the write runs, after earlier writes committed) and
+   * optionally move. Returns the saved session, `false` when the change was refused, or
+   * undefined when the exam is no longer active.
+   */
+  function write(make: (handle: Handle | null) => ExamResponseChange | undefined, index?: number) {
+    return enqueue(async (): Promise<Session | false | undefined> => {
+      const handle = current.current;
+      const change = make(handle);
+      if (!change && index === undefined) return db.sessions.get(s.id);
+      try {
+        const saved = await saveExamResponse(s.id, change, index);
+        if (saved) handle?.committed(saved);
+        return saved;
+      } catch (error) {
+        if (!(error instanceof ExamChangedError) || !change) throw error;
+        const fresh = await db.sessions.get(s.id);
+        handle?.refused(change, fresh?.exam?.responses[change.questionId]);
+        return false;
+      }
+    });
+  }
+  const take = (handle: Handle | null) => handle?.take();
   useEffect(() => {
     void run(() => touchPackActivity([packId]));
+    void sweepExamDrafts(async (id) => {
+      const saved = await db.sessions.get(id);
+      return saved?.status === 'active' && !!saved.exam;
+    });
+    holdExamTab();
+    // This tab's drafts of other questions (a reload during navigation) and the drafts of closed
+    // tabs (for any question) are saved, or reported when their response changed meanwhile.
+    const own = readExamDrafts(s.id).filter((draft) => draft.own && draft.questionId !== q.id);
+    void run(() =>
+      enqueue(async () => {
+        for (const draft of [...own, ...(await orphanedExamDrafts(s.id))]) {
+          removeExamDraft(draft.key);
+          const fresh = await db.sessions.get(s.id);
+          if (!fresh?.exam || fresh.status !== 'active') return;
+          const stored = fresh.exam.responses[draft.questionId];
+          const outcome = draftOutcome(draft, stored);
+          if (outcome === 'conflict') setNotice(lostAnswerNotice(draft.response));
+          if (outcome !== 'apply') continue;
+          await saveExamResponse(s.id, {
+            questionId: draft.questionId,
+            expected: stored ?? null,
+            response: draft.response
+              ? { ...draft.response, durationMs: draft.durationMs }
+              : undefined,
+          }).catch((error: unknown) => {
+            if (!(error instanceof ExamChangedError)) throw error;
+            setNotice(lostAnswerNotice(draft.response));
+          });
+        }
+      }),
+    );
   }, [s.id]);
+  // Leaving the page or the app saves at once; the journal covers what this cannot finish.
+  useEffect(() => {
+    const flush = () => void write(take).catch(() => undefined);
+    const hidden = () => document.visibilityState === 'hidden' && flush();
+    addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hidden);
+    return () => {
+      removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hidden);
+    };
+  }, [s.id]);
+  useEffect(() => setNotice(undefined), [q.id]);
   async function act(operation: () => Promise<unknown>) {
     if (lock.current) return;
     lock.current = true;
@@ -65,27 +181,26 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
       setBusy(false);
     }
   }
-  const go = (index: number) => act(() => saveExamResponse(s.id, current.current?.change(), index));
+  const go = (index: number) => act(() => write(take, index));
   const last = s.index === s.questions.length - 1;
-  const responses = (change = current.current?.change()) => {
-    const next = { ...s.exam.responses };
-    if (change?.response) next[change.questionId] = { ...change.response, updatedAt: '' };
-    else if (change) delete next[change.questionId];
-    return next;
-  };
-  function submit() {
+  async function submit() {
     if (lock.current) return;
-    const change = current.current?.change();
-    const saved = Object.values(responses(change));
+    let reviewed: Session | false | undefined;
+    await act(async () => {
+      reviewed = await write(take);
+    });
+    if (!reviewed || reviewed.status !== 'active' || !reviewed.exam) return;
+    const { revision = 0, exam } = reviewed;
+    const saved = Object.values(exam.responses);
     const skipped = saved.filter((r) => r.kind === 'skip').length;
     const answered = saved.length - skipped;
-    const unanswered = s.questions.length - saved.length;
+    const unanswered = reviewed.questions.length - saved.length;
     void confirm({
       title: 'Submit exam?',
       message: (
         <>
           <span className="confirm-summary">
-            {answered} of {s.questions.length} answered
+            {answered} of {reviewed.questions.length} answered
             {skipped > 0 && ` · ${skipped} skipped`}
             {unanswered > 0 && ` · ${unanswered} unanswered`}
           </span>
@@ -96,29 +211,31 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         </>
       ),
       confirmLabel: 'Submit exam',
-      action: () => act(() => submitExam(s.id, change)),
+      action: () =>
+        act(async () => {
+          // Exactly the reviewed state: any later change elsewhere refuses the submission.
+          if (await enqueue(() => submitExam(s.id, undefined, revision))) {
+            clearExamDraft(s.id);
+            return;
+          }
+          const now = await db.sessions.get(s.id);
+          if (now?.status === 'active')
+            throw new Error(
+              'This exam changed in another tab or on another device after you reviewed it. Review it and submit again.',
+            );
+        }),
     });
   }
   function next() {
-    if (last) submit();
+    if (last) void submit();
     else void go(s.index + 1);
   }
   function skip() {
-    const response = current.current?.change();
-    void act(() =>
-      saveExamResponse(
-        s.id,
-        {
-          questionId: q.id,
-          response: { kind: 'skip', answer: '', durationMs: response?.response?.durationMs ?? 0 },
-        },
-        last ? undefined : s.index + 1,
-      ),
-    );
+    void act(() => write((handle) => handle?.skip(), last ? undefined : s.index + 1));
   }
   function leave() {
     void act(async () => {
-      await saveExamResponse(s.id, current.current?.change());
+      if ((await write(take)) === false) return;
       await touchPackActivity([packId]);
       navigate(`/packs/${packId}`);
     });
@@ -138,7 +255,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         busy={busy}
         finishLabel="Submit exam"
         onExit={leave}
-        onFinish={submit}
+        onFinish={() => void submit()}
       />
       <div className="exam-progress">
         <div className="exercise-progress-label">
@@ -150,7 +267,6 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
             {answeredCount} / {total} saved
           </span>
         </div>
-        <ExamMarkers session={s} busy={busy} onSelect={(index) => void go(index)} />
       </div>
       <ExerciseStage layoutKey={entered ? q.id : `section-${section.section}`}>
         {entered ? (
@@ -163,7 +279,27 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
               saved={s.exam.responses[q.id]}
               busy={busy}
               onNext={next}
+              onAutosave={() => void run(() => write(take))}
+              onLeave={(change) =>
+                void run(() =>
+                  enqueue(async () => {
+                    try {
+                      await saveExamResponse(s.id, change);
+                    } catch (error) {
+                      if (!(error instanceof ExamChangedError)) throw error;
+                      setNotice(lostAnswerNotice(change.response));
+                    }
+                    clearExamDraft(s.id, change.questionId);
+                  }),
+                )
+              }
+              onNotice={setNotice}
             />
+            {notice && (
+              <p className="exam-conflict" role="alert">
+                {notice}
+              </p>
+            )}
             <div className="exam-navigation">
               <Button
                 variant="secondary"
@@ -203,6 +339,11 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
             <p className="muted">
               {section.count} {section.count === 1 ? 'question' : 'questions'}
             </p>
+            {notice && (
+              <p className="exam-conflict" role="alert">
+                {notice}
+              </p>
+            )}
             <Button
               data-practice-primary
               disabled={busy}
@@ -212,7 +353,8 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
             </Button>
           </section>
         )}
-        <ExerciseActions busy={busy} finishLabel="Submit exam" onFinish={submit} />
+        <ExamMarkers session={s} busy={busy} onSelect={(index) => void go(index)} />
+        <ExerciseActions busy={busy} finishLabel="Submit exam" onFinish={() => void submit()} />
       </ExerciseStage>
       {confirmation}
     </div>
@@ -231,12 +373,20 @@ function ExamMarkers({
 }) {
   const row = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const marker = row.current?.querySelector<HTMLElement>('[aria-current="step"]');
     const scroller = row.current;
-    if (!marker || !scroller || scroller.scrollWidth <= scroller.clientWidth) return;
-    // Keep the current marker in view on phones without scrolling the page.
-    const left = marker.offsetLeft - scroller.clientWidth / 2 + marker.offsetWidth / 2;
-    scroller.scrollTo({ left, behavior: 'instant' });
+    if (!scroller) return;
+    // Keep the current marker in view on phones without scrolling the page, also after a resize.
+    const center = () => {
+      const marker = scroller.querySelector<HTMLElement>('[aria-current="step"]');
+      if (!marker || scroller.scrollWidth <= scroller.clientWidth) return;
+      const offset = marker.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
+      const left = scroller.scrollLeft + offset - scroller.clientWidth / 2 + marker.offsetWidth / 2;
+      scroller.scrollTo({ left, behavior: 'instant' });
+    };
+    center();
+    const observer = new ResizeObserver(center);
+    observer.observe(scroller);
+    return () => observer.disconnect();
   }, [s.index]);
   let start = 0;
   return (
@@ -252,7 +402,6 @@ function ExamMarkers({
               className="exam-marker-section"
               role="group"
               aria-label={name}
-              style={{ flexGrow: section.count }}
               data-current={s.index >= first && s.index < start ? true : undefined}
             >
               <span className="exam-marker-name" aria-hidden="true">
@@ -297,7 +446,17 @@ const categories: Partial<Record<Question['exercise'], InputCategory>> = {
   'sentence-completion': 'completion',
 };
 
-/** The current question and its editable answer; saved drafts restore it. */
+/** The text and tiles that show a saved response in the editor. */
+const shownResponse = (saved: ExamResponse | undefined, building: boolean) => ({
+  text: saved?.kind === 'answer' && !building ? saved.answer : '',
+  selected: saved?.kind === 'answer' && building ? (saved.tiles ?? []) : [],
+});
+
+/**
+ * The current question and its editable answer. Saved responses restore it; the device journal
+ * (examDrafts.ts) restores an answer typed after the last save, while the saved response is still
+ * the one it was based on.
+ */
 const ExamQuestion = forwardRef<
   Handle,
   {
@@ -306,49 +465,152 @@ const ExamQuestion = forwardRef<
     saved?: ExamResponse;
     busy: boolean;
     onNext: () => void;
+    onAutosave: () => void;
+    onLeave: (change: ExamResponseChange) => void;
+    onNotice: (notice: string) => void;
   }
->(function ExamQuestion({ session: s, question: q, saved, busy, onNext }, ref) {
+>(function ExamQuestion(
+  { session: s, question: q, saved, busy, onNext, onAutosave, onLeave, onNotice },
+  ref,
+) {
   const { run, settings } = useApp();
   const building = q.exercise === 'word-building';
   const category = categories[q.exercise];
   const kanaEnabled = !!category && (settings.kanaInput?.[category] ?? true);
   const tiles = q.tiles ?? [];
-  const [text, setText] = useState(saved?.kind === 'answer' && !building ? saved.answer : '');
-  const [selected, setSelected] = useState<number[]>(
-    saved?.kind === 'answer' && building ? (saved.tiles ?? []) : [],
-  );
+  const [initial] = useState(() => {
+    const draft = ownExamDraft(s.id, q.id);
+    if (!draft) return { ...shownResponse(saved, building), draft: undefined, conflict: false };
+    const outcome = draftOutcome(draft, saved);
+    if (outcome === 'conflict') {
+      clearExamDraft(s.id, q.id);
+      return { ...shownResponse(saved, building), draft, conflict: true };
+    }
+    return {
+      text: building ? '' : (draft.text ?? draft.response?.answer ?? ''),
+      selected: building ? (draft.response?.tiles ?? []) : [],
+      draft: outcome === 'apply' ? draft : undefined,
+      conflict: false,
+    };
+  });
+  const [text, setText] = useState(initial.text);
+  const [selected, setSelected] = useState<number[]>(initial.selected);
+  // The answer as last rendered, for the unmount save (refs are detached by then).
+  const latest = useRef({ text, selected });
+  latest.current = { text, selected };
   const input = useRef<HTMLInputElement>(null);
   const composing = useRef(false);
   const shown = useRef(performance.now());
+  // The saved response this editor's answer replaces, and the content of a save in flight.
+  const base = useRef(saved);
+  const inflight = useRef<string>(undefined);
   // Time on this question adds to the time of earlier visits, never to an autosaved total.
-  const before = useRef(saved?.durationMs ?? 0);
+  const before = useRef(initial.draft?.durationMs ?? saved?.durationMs ?? 0);
   const elapsed = () => before.current + performance.now() - shown.current;
-  function change(value = input.current?.value ?? text): ExamResponseChange | undefined {
+  function changeFor(value: string, chosen: number[]): ExamResponseChange | undefined {
     const answer = building
-      ? selected.map((i) => tiles[i]).join('')
+      ? chosen.map((i) => tiles[i]).join('')
       : finalizeKana(value, kanaEnabled).trim();
+    const expected = base.current ?? null;
     if (!answer) {
       // Clearing an answer leaves the question unanswered; a skip stays a skip.
-      return saved?.kind === 'answer' ? { questionId: q.id } : undefined;
+      return expected?.kind === 'answer' ? { questionId: q.id, expected } : undefined;
     }
-    if (
-      saved?.kind === 'answer' &&
-      saved.answer === answer &&
-      JSON.stringify(saved.tiles) === JSON.stringify(building ? selected : undefined)
-    )
-      return undefined;
-    return {
-      questionId: q.id,
-      response: {
-        kind: 'answer',
-        answer,
-        tiles: building ? selected : undefined,
-        durationMs: elapsed(),
-      },
+    const response = {
+      kind: 'answer' as const,
+      answer,
+      tiles: building ? chosen : undefined,
+      durationMs: elapsed(),
     };
+    if (responseContent(response) === responseContent(expected)) return undefined;
+    return { questionId: q.id, expected, response };
   }
-  useImperativeHandle(ref, () => ({ change: () => change() }));
-  // Drafts are saved while the learner types, so a closed tab keeps them.
+  const change = () => changeFor(input.current?.value ?? text, selected);
+  /** Keep the device journal equal to the unsaved answer, synchronously with each edit. */
+  function journal(value: string, chosen: number[]) {
+    const pending = changeFor(value, chosen);
+    if (!pending) return clearExamDraft(s.id, q.id);
+    writeExamDraft({
+      sessionId: s.id,
+      questionId: q.id,
+      base: responseContent(base.current),
+      text: building ? undefined : value,
+      response: pending.response
+        ? { kind: 'answer', answer: pending.response.answer, tiles: pending.response.tiles }
+        : null,
+      durationMs: pending.response?.durationMs ?? elapsed(),
+    });
+  }
+  /** Show a response saved elsewhere; an unsaved answer here is reported, not kept silently. */
+  function adopt(stored: ExamResponse | undefined, lost?: ExamResponseChange) {
+    base.current = stored;
+    inflight.current = undefined;
+    before.current = stored?.durationMs ?? 0;
+    shown.current = performance.now();
+    const next = shownResponse(stored, building);
+    latest.current = next;
+    setText(next.text);
+    setSelected(next.selected);
+    clearExamDraft(s.id, q.id);
+    if (lost) onNotice(lostAnswerNotice(lost.response));
+  }
+  useImperativeHandle(ref, () => ({
+    take() {
+      const pending = change();
+      inflight.current = pending && responseContent(pending.response);
+      return pending;
+    },
+    skip() {
+      const response = {
+        kind: 'skip' as const,
+        answer: '',
+        durationMs: change()?.response?.durationMs ?? elapsed(),
+      };
+      inflight.current = responseContent(response);
+      return { questionId: q.id, expected: base.current ?? null, response };
+    },
+    committed(session) {
+      const stored = session.exam?.responses[q.id];
+      if (responseContent(stored) !== inflight.current && inflight.current !== undefined) return;
+      // A skip replaces whatever was typed, so nothing of it is kept or journaled.
+      if (stored?.kind === 'skip' && inflight.current !== undefined) return adopt(stored);
+      base.current = stored;
+      inflight.current = undefined;
+      journal(input.current?.value ?? text, selected);
+    },
+    refused(lost, stored) {
+      adopt(stored, lost);
+    },
+  }));
+  // The question changed without this editor's save (another tab moved the exam, or it ended):
+  // an unsaved answer is still saved, or reported if its response changed elsewhere. While this
+  // editor's own save (an answer or a skip) is in flight, that save is the final word.
+  useEffect(
+    () => () => {
+      const pending = changeFor(latest.current.text, latest.current.selected);
+      if (pending && inflight.current === undefined) onLeave(pending);
+    },
+    [],
+  );
+  // Another tab, device or synchronized copy changed this response.
+  const savedContent = responseContent(saved);
+  useEffect(() => {
+    if (savedContent === responseContent(base.current) || savedContent === inflight.current) {
+      base.current = saved;
+      return;
+    }
+    adopt(saved, change());
+  }, [savedContent]);
+  // A restored draft is saved at once; a draft that no longer applies is reported.
+  useEffect(() => {
+    if (initial.conflict && initial.draft) onNotice(lostAnswerNotice(initial.draft.response));
+    else if (initial.draft) onAutosave();
+  }, []);
+  useLayoutEffect(() => {
+    if (first.current) return;
+    journal(text, selected);
+  }, [text, selected.join()]);
+  // Drafts are also saved to the database while the learner types.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -356,9 +618,7 @@ const ExamQuestion = forwardRef<
       return;
     }
     const timer = setTimeout(() => {
-      if (composing.current) return;
-      const pending = change();
-      if (pending) void run(() => saveExamResponse(s.id, pending));
+      if (!composing.current && change()) onAutosave();
     }, AUTOSAVE_MS);
     return () => clearTimeout(timer);
   }, [text, selected.join()]);

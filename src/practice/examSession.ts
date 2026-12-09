@@ -44,13 +44,37 @@ export type ExamResponseChange = {
   questionId: string;
   /** Undefined clears the response, leaving the question unanswered. */
   response?: Omit<ExamResponse, 'updatedAt'>;
+  /**
+   * The saved response this change replaces (null: none). When given, the save is refused with
+   * `ExamChangedError` if another tab or a synchronized copy has since changed that response, so
+   * an outdated editor can never silently overwrite a newer answer.
+   */
+  expected?: ExamResponse | null;
 };
+
+/** What makes two responses different for the learner: not their timing. */
+export const responseContent = (
+  r: Pick<ExamResponse, 'kind' | 'answer' | 'tiles'> | null | undefined,
+) => (r ? JSON.stringify([r.kind, r.answer, r.kind === 'answer' ? (r.tiles ?? null) : null]) : '');
+
+/** The response changed elsewhere after this tab read it; nothing was saved. */
+export class ExamChangedError extends Error {
+  constructor() {
+    super('This answer changed in another tab or on another device.');
+    this.name = 'ExamChangedError';
+  }
+}
 
 function withResponse(
   s: Session & { exam: NonNullable<Session['exam']> },
   change: ExamResponseChange,
 ) {
   if (!s.questions.some((q) => q.id === change.questionId)) return s.exam.responses;
+  if (
+    change.expected !== undefined &&
+    responseContent(s.exam.responses[change.questionId]) !== responseContent(change.expected)
+  )
+    throw new ExamChangedError();
   const responses = { ...s.exam.responses };
   if (change.response) responses[change.questionId] = { ...change.response, updatedAt: now() };
   else delete responses[change.questionId];
@@ -154,10 +178,14 @@ export async function finalizeSectionedExam(
   s: Session & { exam: NonNullable<Session['exam']> },
   responses = s.exam.responses,
 ) {
-  if (await db.attempts.where('sessionId').equals(s.id).count())
-    throw new Error('This exam already has scored answers.');
+  // An outdated client on the same device (D16) can score a question the answer-at-a-time way
+  // while the exam is active. That attempt is already final: the question keeps it and is not
+  // scored again, so every planned question is still scored exactly once.
+  const scored = new Set(
+    (await db.attempts.where('sessionId').equals(s.id).toArray()).map((a) => a.questionId),
+  );
   const attempts = s.questions.flatMap((q) =>
-    responses[q.id] ? [finalAttempt(s, q, responses[q.id])] : [],
+    responses[q.id] && !scored.has(q.id) ? [finalAttempt(s, q, responses[q.id])] : [],
   );
   await db.attempts.bulkAdd(attempts);
   await db.sessions.put({
@@ -171,7 +199,9 @@ export async function finalizeSectionedExam(
     revision: (s.revision ?? 0) + 1,
   });
   await db.undoCheckpoints.delete(undoScope(s));
-  const tested = await db.words.bulkGet(attempts.map((a) => a.vocabularyId));
+  const tested = await db.words.bulkGet(
+    (await db.attempts.where('sessionId').equals(s.id).toArray()).map((a) => a.vocabularyId),
+  );
   await recordPackUnlocks([
     ...new Set([s.officialExam!.packId, ...tested.flatMap((word) => word?.packIds ?? [])]),
   ]);

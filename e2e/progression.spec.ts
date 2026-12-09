@@ -2,8 +2,9 @@ import { starterWords } from '../src/domain/starter';
 import { characters } from '../src/domain/characters';
 import { currentOfficialExam, finalExamConfig, packContents } from '../src/progression/policy';
 import { packExercises } from '../src/progression/skills';
-import { test, captureDialog, confirmDialog, expect, type Page } from './fixtures';
+import { test, captureDialog, confirmDialog, expect } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
+import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import { generateQuestions } from '../src/practice/engine';
 import { registry, seeded } from '../src/practice/exercises';
 import {
@@ -13,93 +14,6 @@ import {
   type Session,
   type Word,
 } from '../src/domain/models';
-
-async function seedPack(page: Page, fixture: ReturnType<typeof refinementFixture>) {
-  await page.goto('/');
-  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
-  await page.evaluate(
-    (f) =>
-      new Promise<void>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction(
-            [
-              'words',
-              'packs',
-              'sessions',
-              'attempts',
-              'settings',
-              'packLearning',
-              'examples',
-              'studyTime',
-            ],
-            'readwrite',
-          );
-          for (const name of ['words', 'packs', 'sessions', 'attempts', 'examples'] as const)
-            for (const row of f[name]) tx.objectStore(name).put(row);
-          tx.objectStore('settings').put(f.settings);
-          if (f.sessions.some((s) => s.id === 'failed-final-exam'))
-            tx.objectStore('studyTime').put({
-              id: '2a204396-5902-47c6-9add-330a75356c5a',
-              day: '2026-01-01',
-              exercise: 'ja-en-type',
-              packId: f.packs[0].id,
-              sessionId: 'failed-final-exam',
-              durationMs: 762_000,
-            });
-          tx.objectStore('packLearning').put({
-            version: 1,
-            preferences: {
-              groupSize: 10,
-              objective: 'balanced',
-              retrieval: 'typed',
-              includePrevious: false,
-            },
-            packId: 'synthetic-pack',
-            groups: [
-              {
-                id: 'introduced',
-                wordIds: f.words.map((w) => w.id),
-                introduced: Object.fromEntries(
-                  f.words.map((w) => [w.id, { source: 'discovered', familiarity: 'familiar' }]),
-                ),
-                phase: 'complete',
-                sessionIds: [],
-                createdAt: f.words[0].createdAt,
-              },
-            ],
-            updatedAt: f.words[0].createdAt,
-          });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    fixture,
-  );
-}
-
-async function rows<T>(page: Page, table: string) {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction(table);
-          const get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          get.onerror = () => reject(get.error);
-          tx.oncomplete = () => db.close();
-        };
-      }),
-    table,
-  );
-}
 
 test('old preferences open with active exercises and Mental recall hides the reading until reveal', async ({
   page,
@@ -155,58 +69,8 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 720 });
-  const fixture = refinementFixture();
-  const original = fixture.words[0];
-  fixture.words = Array.from({ length: 12 }, (_, i) => ({
-    ...original,
-    id: 'exam-word-' + i,
-    japanese: original.japanese + i,
-    meanings: ['exam meaning ' + i],
-  }));
+  const fixture = examReadyFixture(12);
   const count = fixture.words.length;
-  fixture.attempts = [];
-  fixture.sessions = [];
-  const config = { ...defaultConfig, adaptive: false, count, maxRetries: 0 };
-  for (const [i, exercise] of (['ja-en-type', 'en-ja-type'] as const).entries()) {
-    const questions = fixture.words.map((w) =>
-      registry[exercise].generate(w, fixture.words, seeded(i + 1), config, count),
-    );
-    fixture.sessions.push({
-      id: `evidence-${i}`,
-      config,
-      questions,
-      seed: 1,
-      startedAt: fixture.words[0].createdAt,
-      endedAt: fixture.words[0].createdAt,
-      status: 'completed',
-      index: questions.length,
-      resolved: [],
-      hintedQuestionIds: [],
-      planned: count,
-    });
-    for (const q of questions)
-      fixture.attempts.push({
-        id: q.id + i,
-        sessionId: `evidence-${i}`,
-        vocabularyId: q.targets[0].id,
-        questionId: q.id,
-        exercise,
-        variant: exercise,
-        skill: q.skill,
-        prompt: q.prompt,
-        expected: q.expected,
-        answer: q.expected[0],
-        result: 'correct',
-        hint: false,
-        reveal: false,
-        durationMs: 1,
-        timestamp: fixture.words[0].createdAt,
-      });
-  }
-  fixture.sessions[0].officialExam = {
-    packId: fixture.packs[0].id,
-    contents: packContents(fixture.words, fixture.examples),
-  };
   await seedPack(page, fixture);
   await page.goto('/packs/folders');
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
@@ -355,8 +219,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Previous exam results' }).click();
   const previous = page.getByRole('dialog', { name: 'Previous exam results' });
   await expect(previous.getByText(/Earlier exam format/).first()).toBeVisible();
-  // The earlier 100% exam keeps the personal best: an equal later score does not move it.
-  await expect(previous.getByText('Personal best')).toHaveCount(1);
+  // The earlier-format exam is not comparable: it stays the earlier best, not the personal best.
+  await expect(previous.getByText('Earlier best')).toHaveCount(1);
+  await expect(previous.getByText('Personal best')).toHaveCount(0);
   await captureDialog(page, 'Previous exam results', 'previous-exam-results', testInfo);
   await previous.getByRole('button', { name: 'Close', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('exam-passed-desktop.png'), fullPage: true });
@@ -378,8 +243,10 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const entries = historyDialog.locator('.exam-history-entry');
   await expect(entries).toHaveCount(3);
   await expect(entries.first()).toContainText('100.0%');
-  await expect(entries.first()).not.toContainText('Personal best');
-  await expect(entries.last()).toContainText('Personal best');
+  await expect(entries.first()).toContainText(`${count} / ${count} correct`);
+  await expect(entries.first()).toContainText('Personal best');
+  await expect(entries.last()).toContainText('Earlier best');
+  await expect(entries.last()).not.toContainText('Personal best');
   await captureDialog(page, 'Final exam history', 'exam-history-best', testInfo);
   await entries.nth(1).click();
   // An unfinished exam reviews its recorded answers read-only, from the saved snapshot.
@@ -389,6 +256,14 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   );
   await expect(historyDialog.locator('article')).toHaveCount(1);
   await expect(historyDialog.locator('article')).toContainText('draft answer');
+  // The historical results by section, from the exam's own plan and attempts.
+  await expect(historyDialog.getByRole('heading', { name: 'Results by section' })).toBeVisible();
+  await expect(historyDialog.locator('.exam-performance-row')).toHaveCount(
+    retake.exam!.sections.length,
+  );
+  await expect(historyDialog.locator('.exam-answer-reading').first()).toHaveText(
+    fixture.words[0].reading,
+  );
   await historyDialog.getByRole('button', { name: `All answers (${count})` }).click();
   await expect(historyDialog.locator('article')).toHaveCount(Math.min(count, 8));
   await expect(historyDialog.getByRole('textbox')).toHaveCount(0);
