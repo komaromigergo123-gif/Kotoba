@@ -2,14 +2,15 @@ import { test, expect, type Page } from './fixtures';
 import { seed, setPhone } from './exercise-fixture';
 import type { ExerciseId } from '../src/domain/models';
 
-/** v0.14.3 (D13): direct Finish session in the header and the vertically centered desktop stage. */
+/** v0.14.3 (D13): direct Finish session in the header. v0.14.4 (D14): the desktop stage centers
+ * the block together with the feedback its exercise type usually adds. */
 
 type Geometry = {
   mainCenter: number;
   centers: number[];
   offset: number;
   below: number;
-  room: number;
+  feedback: number;
   promptTop: number;
 };
 
@@ -37,7 +38,7 @@ async function geometry(page: Page): Promise<Geometry> {
       centers: parts.map((e) => box(e).x + box(e).width / 2),
       offset: parseFloat(style.paddingTop),
       below: innerHeight - parseFloat(getComputedStyle(main).paddingBottom) - bottom,
-      room: parseFloat(style.getPropertyValue('--feedback-room')),
+      feedback: parseFloat(style.getPropertyValue('--feedback-expected')),
       promptTop: box(document.querySelector('.question-area')!).top,
     };
   });
@@ -47,13 +48,24 @@ function expectCentered(g: Geometry) {
   for (const center of g.centers) expect(Math.abs(center - g.mainCenter)).toBeLessThan(1.5);
 }
 
-/** Centered with equal space above and below, or shifted up only to keep room for feedback,
- * or at the bounded top spacing when the block is taller than the space. */
+/** D14: the block and its anticipated feedback are centered together, so the space below the
+ * unanswered block exceeds the space above by the expected feedback height; when both do not
+ * fit, the block keeps the bounded top spacing. */
 function expectBalanced(g: Geometry) {
-  if (g.offset === 0) return;
-  if (Math.abs(g.offset - g.below) <= 2) return;
-  expect(g.offset).toBeLessThan(g.below);
-  expect(Math.abs(g.below - g.room)).toBeLessThanOrEqual(2);
+  if (g.offset === 0) {
+    expect(g.below).toBeLessThanOrEqual(g.feedback + 2);
+    return;
+  }
+  expect(Math.abs(g.below - g.offset - g.feedback)).toBeLessThanOrEqual(2);
+}
+
+/** After submission the question and its feedback share the space: neither the empty space
+ * above nor below dominates (the feedback height is content-dependent, so allow a band). */
+function expectAnsweredBalance(before: Geometry, after: Geometry, height: number) {
+  expect(Math.abs(after.offset - after.below)).toBeLessThan(height * 0.15);
+  // Never the v0.14.2 top-aligned layout, never the bottom-heavy v0.14.3 centering.
+  expect(before.offset).toBeGreaterThan(height * 0.05);
+  expect(before.offset).toBeLessThan(before.below);
 }
 
 async function submit(page: Page, exercise: ExerciseId) {
@@ -98,8 +110,6 @@ for (const [i, exercise] of exercises.entries())
       // The header stays at the top; the block starts below the progress bar.
       const bar = (await page.locator('.exercise-progress').boundingBox())!;
       expect(before.promptTop).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
-      if (viewport.height >= 1080 && exercise !== 'matching')
-        expect(Math.abs(before.offset - before.below)).toBeLessThanOrEqual(2);
       if (viewport.height === 1440) expect(before.offset).toBeGreaterThan(100);
       await page.screenshot({
         path: info.outputPath(`${exercise}-${viewport.width}-${theme}.png`),
@@ -108,6 +118,8 @@ for (const [i, exercise] of exercises.entries())
       const after = await geometry(page);
       expect(after.promptTop).toBe(before.promptTop);
       expectCentered(after);
+      if (viewport.height >= 1080 && !['matching', 'mental'].includes(exercise))
+        expectAnsweredBalance(before, after, viewport.height);
       // Feedback shows through Continue without scrolling on full-height desktops. At 720px a
       // block starts at the bounded top spacing, as before, and long feedback scrolls.
       if (
@@ -149,7 +161,7 @@ test('the centered offset survives feedback and follows only viewport resizes', 
   await expect(page.locator('.feedback')).toHaveCount(0);
   const next = await geometry(page);
   expectCentered(next);
-  expect(Math.abs(next.offset - next.below)).toBeLessThanOrEqual(2);
+  expectBalanced(next);
 });
 
 test('a tall block keeps the bounded top spacing and scrolls on a short desktop', async ({

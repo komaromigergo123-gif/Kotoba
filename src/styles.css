@@ -3756,10 +3756,11 @@ progress::-moz-progress-bar {
 }
 @media (min-width: 1000px) {
   .exercise-stage {
-    /* Room kept below the block on short viewports for the feedback through Continue, measured
-       from the block's last row (Reveal answer and Undo give way to the feedback). Choices
-       need less; a completed matching board shows only a compact result. */
-    --feedback-room: 240px;
+    /* The feedback each exercise type usually adds below the block's last row (Reveal answer
+       and Undo give way to it), measured at 1920×1080 (D14). The stage centers the block
+       together with this space, so the answered state is balanced and the question never moves
+       when feedback appears. Deferred exams and introductions show no feedback in place. */
+    --feedback-expected: 280px;
     display: block;
     padding-top: var(--stage-offset, 0px);
   }
@@ -3768,11 +3769,21 @@ progress::-moz-progress-bar {
   .exercise-stage > .exercise-actions {
     min-height: var(--touch-min);
   }
-  .exercise-stage:has(> .question-area[data-renderer='choice']) {
-    --feedback-room: 160px;
+  .exercise-stage:has(> .question-area[data-exercise='sentence-completion']) {
+    --feedback-expected: 400px;
   }
+  .exercise-stage:has(> .question-area[data-renderer='choice']) {
+    --feedback-expected: 220px;
+  }
+  .exercise-stage:has(> .question-area[data-renderer='mental']) {
+    --feedback-expected: 190px;
+  }
+  /* A completed board shows only a compact result. */
   .exercise-stage:has(> .question-area[data-renderer='matching']) {
-    --feedback-room: 96px;
+    --feedback-expected: 96px;
+  }
+  .exercise-stage:has(> .question-area:is([data-renderer='introduction'], [data-deferred])) {
+    --feedback-expected: 0px;
   }
 }
 .exercise-steps {

@@ -571,7 +571,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         retry={q.phase === 'corrective'}
       />
       <ExerciseStage layoutKey={q.id}>
-        <section className="question-area" data-renderer={exercise.render} key={q.id}>
+        <section
+          className="question-area"
+          data-renderer={exercise.render}
+          data-exercise={q.exercise}
+          data-deferred={deferred || undefined}
+          key={q.id}
+        >
           {exercise.render === 'introduction' ? (
             !feedback && (
               <div className="word-detail">

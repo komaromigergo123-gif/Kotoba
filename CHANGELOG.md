@@ -5,6 +5,7 @@ Published application changes, newest first. Commit details contain the original
 ## v0.14.4 — Exam redesign and desktop refinement (in development, not released)
 
 - **Sentence audio shortcut:** a separate Play sentence audio binding (default Alt+Shift+P) in Settings → Keyboard plays the Japanese sentence of the current exercise, introduction or feedback wherever its speaker is shown, and the speaker shows the binding. It can be changed or removed and never plays in exams.
+- **Desktop exercise position:** the exercise sits moderately above the middle so that, once the Correct or Incorrect card appears beneath it, the question and feedback are balanced instead of bottom-heavy. The question still never moves after submission.
 
 ## v0.14.3 — Desktop exercise layout refinement (published 2026-12-09, `f1ceb36`)
 

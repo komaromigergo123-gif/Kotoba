@@ -7,13 +7,16 @@ const DESKTOP = '(min-width: 1000px)';
  * The exercise block below the session header: the question, its answering control and the
  * secondary actions. On desktop it is centered vertically in the space below the header.
  *
- * The offset is taken from the block as it is first shown for each `layoutKey` (one question
- * or introduced word). Content that arrives before the learner interacts still counts. From the
- * first pointer or key press the block height is held, so feedback, reveals, readings and edits
- * extend below without moving the question; only a viewport resize recomputes the offset from
- * the held height. On short viewports the offset shrinks to keep `--feedback-room` (set per
- * exercise type in styles.css) below the block, so the usual feedback shows through Continue
- * without scrolling. A block taller than the space keeps the bounded top spacing and scrolls.
+ * The block is centered together with `--feedback-expected`, the feedback its exercise type
+ * usually adds below it (styles.css, D14): unanswered, the question sits moderately above the
+ * middle; answered, the question and its feedback are balanced. The offset is taken from the
+ * block as it is first shown for each `layoutKey` (one question or introduced word). Content
+ * that arrives before the learner interacts still counts. From the first pointer or key press
+ * the block height is held, so feedback, reveals, readings and edits extend below without moving
+ * the question; only a viewport resize recomputes the offset from the held height. On short
+ * viewports this still leaves the usual feedback room through Continue; when the block and its
+ * feedback are taller than the space, the block keeps the bounded top spacing and the page
+ * scrolls.
  * Below the desktop breakpoint the stage has no box (`display: contents`) and no offset, so
  * phone and tablet layouts are unchanged.
  */
@@ -32,11 +35,11 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
       const box = node.getBoundingClientRect();
       const style = getComputedStyle(node);
       if (!held || !block) block = box.height - parseFloat(style.paddingTop);
-      const room = parseFloat(style.getPropertyValue('--feedback-room')) || 0;
+      const feedback = parseFloat(style.getPropertyValue('--feedback-expected')) || 0;
       const main = node.closest('.main');
       const bottom = main ? parseFloat(getComputedStyle(main).paddingBottom) : 0;
       const space = innerHeight - (box.top + scrollY) - bottom - block;
-      const offset = Math.min(space / 2, space - room);
+      const offset = (space - feedback) / 2;
       node.style.setProperty('--stage-offset', `${Math.max(0, Math.floor(offset))}px`);
     };
     const hold = () => {
