@@ -33,36 +33,81 @@ export function draftOutcome(draft: ExamDraft, stored: ExamResponse | undefined)
 }
 
 const prefix = 'kotoba-exam-draft:';
+const tabKey = 'kotoba-tab';
+let tab: string | undefined;
 /**
  * Each tab journals under its own key, so tabs never overwrite each other's unsaved answers. The
  * tab ID lives in session storage, so a reload keeps it; after a browser restart a new tab
- * recovers the drafts of tabs that no longer exist.
+ * recovers the drafts of tabs that no longer exist. A duplicated tab starts with a copy of that
+ * session storage; `claimExamTab` gives it a new ID before it writes.
  */
 function tabId() {
+  if (tab) return tab;
   try {
-    let id = sessionStorage.getItem('kotoba-tab');
-    if (!id) {
-      id = crypto.randomUUID();
-      sessionStorage.setItem('kotoba-tab', id);
+    tab = sessionStorage.getItem(tabKey) ?? undefined;
+    if (!tab) {
+      tab = crypto.randomUUID();
+      sessionStorage.setItem(tabKey, tab);
     }
-    return id;
   } catch {
-    return 'tab';
+    tab = 'tab';
   }
+  return tab;
 }
 const ownKey = (sessionId: string) => `${prefix}${sessionId}:${tabId()}`;
-const tabLock = (tab: string) => `kotoba-tab:${tab}`;
+const tabLock = (id: string) => `kotoba-tab:${id}`;
 export type StoredExamDraft = ExamDraft & { key: string; own: boolean; at: number; tab: string };
 
-let holding = false;
-/** Hold this tab's lock while it is open, so other tabs know its drafts are still its own. */
-export function holdExamTab() {
-  if (holding || !navigator.locks) return;
-  holding = true;
-  void navigator.locks.request(tabLock(tabId()), () => new Promise<void>(() => undefined));
+/** Whether this tab's ID is confirmed as its own; journal writes wait until it is. */
+let claimed = false;
+let claiming: Promise<void> | undefined;
+const pending = new Map<string, ExamDraft | null>();
+
+/** Take the tab lock for an ID, waiting up to `wait` ms for a reloaded page to release it. */
+function lockTab(id: string, wait: number) {
+  return new Promise<boolean>((resolve) => {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), wait);
+    navigator.locks
+      .request(tabLock(id), { signal: abort.signal }, () => {
+        clearTimeout(timer);
+        resolve(true);
+        // Held while the page is open, so other tabs know its drafts are still its own.
+        return new Promise<void>(() => undefined);
+      })
+      .catch(() => resolve(false));
+  });
 }
 
-export function writeExamDraft(draft: ExamDraft) {
+/**
+ * Confirm this tab's journal identity by holding its lock. A reload of the same tab gets the lock
+ * once the previous page is gone; a duplicated tab, whose original still holds it, takes a new ID.
+ * Without the Web Locks API the ID is used as it is.
+ */
+export function claimExamTab(wait = 1500) {
+  claiming ??= (async () => {
+    try {
+      if (!navigator.locks) return;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (await lockTab(tabId(), wait)) return;
+        tab = crypto.randomUUID();
+        try {
+          sessionStorage.setItem(tabKey, tab);
+        } catch {
+          // The new ID still applies to this page.
+        }
+      }
+    } finally {
+      claimed = true;
+      for (const [sessionId, draft] of pending)
+        if (draft) store(draft);
+        else removeExamDraft(ownKey(sessionId));
+      pending.clear();
+    }
+  })();
+  return claiming;
+}
+function store(draft: ExamDraft) {
   try {
     localStorage.setItem(
       ownKey(draft.sessionId),
@@ -71,6 +116,11 @@ export function writeExamDraft(draft: ExamDraft) {
   } catch {
     // Storage can be full or unavailable; the database autosave still runs.
   }
+}
+export function writeExamDraft(draft: ExamDraft) {
+  if (claimed) return store(draft);
+  pending.set(draft.sessionId, draft);
+  void claimExamTab();
 }
 
 /** Every tab's draft of a session, this tab's first, then the newest. */
@@ -124,8 +174,12 @@ export function removeExamDraft(key: string) {
 
 /** Remove this tab's draft of a session, or only its draft of one question. */
 export function clearExamDraft(sessionId: string, questionId?: string) {
-  const own = readExamDrafts(sessionId).find((draft) => draft.own);
-  if (own && (!questionId || own.questionId === questionId)) removeExamDraft(own.key);
+  const draft = pending.get(sessionId) ?? readExamDrafts(sessionId).find((d) => d.own);
+  if (!draft || (questionId && draft.questionId !== questionId)) return;
+  // Before the tab's ID is confirmed, the removal waits too: a duplicated tab must not remove
+  // the journal of the tab it was copied from.
+  if (!claimed) pending.set(sessionId, null);
+  else removeExamDraft(ownKey(sessionId));
 }
 
 /** Remove the drafts of every session that is not an active exam. */

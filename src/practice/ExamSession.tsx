@@ -21,7 +21,7 @@ import { examSectionTasks } from './ExamEntrance';
 import {
   clearExamDraft,
   draftOutcome,
-  holdExamTab,
+  claimExamTab,
   orphanedExamDrafts,
   ownExamDraft,
   readExamDrafts,
@@ -130,30 +130,34 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
       const saved = await db.sessions.get(id);
       return saved?.status === 'active' && !!saved.exam;
     });
-    holdExamTab();
     // This tab's drafts of other questions (a reload during navigation) and the drafts of closed
-    // tabs (for any question) are saved, or reported when their response changed meanwhile.
-    const own = readExamDrafts(s.id).filter((draft) => draft.own && draft.questionId !== q.id);
+    // tabs (for any question) are saved, or reported when their response changed meanwhile. A
+    // journal entry is removed only once its answer is committed or its conflict reported, so a
+    // failed save leaves it for the next attempt (when the question or the exam is opened again).
     void run(() =>
       enqueue(async () => {
+        await claimExamTab();
+        const own = readExamDrafts(s.id).filter((d) => d.own && d.questionId !== q.id);
         for (const draft of [...own, ...(await orphanedExamDrafts(s.id))]) {
-          removeExamDraft(draft.key);
           const fresh = await db.sessions.get(s.id);
           if (!fresh?.exam || fresh.status !== 'active') return;
           const stored = fresh.exam.responses[draft.questionId];
           const outcome = draftOutcome(draft, stored);
-          if (outcome === 'conflict') setNotice(lostAnswerNotice(draft.response));
-          if (outcome !== 'apply') continue;
-          await saveExamResponse(s.id, {
-            questionId: draft.questionId,
-            expected: stored ?? null,
-            response: draft.response
-              ? { ...draft.response, durationMs: draft.durationMs }
-              : undefined,
-          }).catch((error: unknown) => {
-            if (!(error instanceof ExamChangedError)) throw error;
-            setNotice(lostAnswerNotice(draft.response));
-          });
+          if (outcome === 'apply')
+            try {
+              await saveExamResponse(s.id, {
+                questionId: draft.questionId,
+                expected: stored ?? null,
+                response: draft.response
+                  ? { ...draft.response, durationMs: draft.durationMs }
+                  : undefined,
+              });
+            } catch (error) {
+              if (!(error instanceof ExamChangedError)) throw error;
+              setNotice(lostAnswerNotice(draft.response));
+            }
+          else if (outcome === 'conflict') setNotice(lostAnswerNotice(draft.response));
+          removeExamDraft(draft.key);
         }
       }),
     );

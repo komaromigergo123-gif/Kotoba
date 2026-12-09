@@ -270,3 +270,107 @@ test('a failed Begin exam prepares a fresh plan on the entrance', async ({ page 
   await expect(page.locator('.exam-transition')).toBeVisible();
   expect((await active(page)).exam!.responses).toEqual({});
 });
+
+test('a failed draft recovery keeps the journal and the next opening recovers it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const s = await beginExam(page);
+  const q = firstOf(s, 'ja-en-type');
+  const key = `kotoba-exam-draft:${s.id}:closed-tab`;
+  // A tab closed before its answer reached the database left only its journal.
+  await page.evaluate(
+    ([key, sessionId, questionId]) => {
+      const draft = {
+        sessionId,
+        questionId,
+        base: '',
+        text: 'recovered answer',
+        response: { kind: 'answer', answer: 'recovered answer' },
+        durationMs: 1000,
+        at: 0,
+        tab: 'closed-tab',
+      };
+      localStorage.setItem(key, JSON.stringify(draft));
+      localStorage.setItem('test-fail-recovery', '1');
+    },
+    [key, s.id, s.questions[q].id],
+  );
+  // The save of that answer fails once, as a transient storage error would.
+  await page.addInitScript(() => {
+    const original = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args: Parameters<typeof original>) {
+      if (
+        this.name === 'sessions' &&
+        localStorage.getItem('test-fail-recovery') &&
+        JSON.stringify(args[0]).includes('recovered answer')
+      ) {
+        localStorage.removeItem('test-fail-recovery');
+        throw new DOMException('Synthetic storage failure', 'UnknownError');
+      }
+      return original.apply(this, args);
+    };
+  });
+  await page.reload();
+  await expect(page.getByText(/Synthetic storage failure/)).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('test-fail-recovery'))).toBeNull();
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).not.toBeNull();
+  expect((await active(page)).exam!.responses[s.questions[q].id]).toBeUndefined();
+
+  // Opening the exam again recovers it and only then removes the journal.
+  await page.reload();
+  await expect
+    .poll(async () => (await active(page)).exam!.responses[s.questions[q].id]?.answer)
+    .toBe('recovered answer');
+  await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
+  await expect(page.getByRole('button', { name: `Question ${q + 1}, answered` })).toBeVisible();
+});
+
+test('a duplicated tab takes its own journal identity', async ({ page, context }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const s = await beginExam(page);
+  const q = firstOf(s, 'ja-en-type');
+  const other = firstOf(s, 'reading');
+  const original = await page.evaluate(() => sessionStorage.getItem('kotoba-tab'));
+  expect(original).toBeTruthy();
+  await expect
+    .poll(() =>
+      page.evaluate(async () => (await navigator.locks.query()).held?.map((lock) => lock.name)),
+    )
+    .toContain(`kotoba-tab:${original}`);
+  // The original tab's unsaved answer to another question, as its journal holds it.
+  const key = `kotoba-exam-draft:${s.id}:${original}`;
+  const journal = JSON.stringify({
+    sessionId: s.id,
+    questionId: s.questions[other].id,
+    base: '',
+    text: 'original tab',
+    response: { kind: 'answer', answer: 'original tab' },
+    durationMs: 1000,
+    at: Date.now(),
+    tab: original,
+  });
+  await page.evaluate(([key, journal]) => localStorage.setItem(key, journal), [key, journal]);
+
+  // Duplicate tab copies session storage, and with it the tab ID.
+  const copy = await context.newPage();
+  await copy.addInitScript((id) => sessionStorage.setItem('kotoba-tab', id), original!);
+  await copy.setViewportSize({ width: 1280, height: 800 });
+  await copy.goto(page.url());
+  await open(copy, q);
+  await copy.getByLabel('Your answer').pressSequentially('duplicate');
+  await expect
+    .poll(() => copy.evaluate(() => sessionStorage.getItem('kotoba-tab')))
+    .not.toBe(original);
+  const own = await copy.evaluate(() => sessionStorage.getItem('kotoba-tab'));
+  await expect
+    .poll(async () => (await active(copy)).exam!.responses[s.questions[q].id]?.answer)
+    .toBe('duplicate');
+  // The original's journal is neither overwritten, nor taken over, nor saved by the copy.
+  expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(journal);
+  expect((await active(copy)).exam!.responses[s.questions[other].id]).toBeUndefined();
+  expect(
+    await copy.evaluate(async () => (await navigator.locks.query()).held?.map((lock) => lock.name)),
+  ).toEqual(expect.arrayContaining([`kotoba-tab:${original}`, `kotoba-tab:${own}`]));
+  await copy.close();
+});
