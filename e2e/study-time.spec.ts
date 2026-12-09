@@ -581,6 +581,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   });
   await page.goto(folderUrl);
   await card(2).getByRole('button', { name: 'Retake exam' }).click();
+  // The entrance is not learning time; the exam counts from Begin exam (D14).
+  await page.getByRole('button', { name: 'Begin exam' }).click();
   await clockHeld(page);
   await tick(page, 7000);
   await page.getByRole('button', { name: 'Save & exit' }).click();
@@ -589,7 +591,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await page.getByRole('button', { name: 'Resume exam' }).click();
   await clockHeld(page);
   await tick(page, 5000);
-  await page.getByRole('button', { name: 'Finish session' }).click();
+  await page.locator('button.mobile-finish-session').click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();

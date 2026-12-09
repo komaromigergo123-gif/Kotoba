@@ -26,8 +26,9 @@ export function WordBuilding({
   onSelect: (index: number) => void;
   onRemove: (index: number) => void;
   onClear: () => void;
-  onCheck: () => void;
-  submitLabel: string;
+  /** Absent in a sectioned exam, whose navigation saves the answer instead (D14). */
+  onCheck?: () => void;
+  submitLabel?: string;
 }) {
   const answer = useRef<HTMLDivElement>(null);
   const previousCount = useRef(0);
@@ -99,14 +100,16 @@ export function WordBuilding({
         })}
       </div>
       <div className="word-building-actions">
-        <Button
-          type="button"
-          data-practice-primary
-          disabled={disabled || !selected.length}
-          onClick={onCheck}
-        >
-          {submitLabel} <ShortcutKey action="submit" active={!disabled && !!selected.length} />
-        </Button>
+        {onCheck && (
+          <Button
+            type="button"
+            data-practice-primary
+            disabled={disabled || !selected.length}
+            onClick={onCheck}
+          >
+            {submitLabel} <ShortcutKey action="submit" active={!disabled && !!selected.length} />
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost"

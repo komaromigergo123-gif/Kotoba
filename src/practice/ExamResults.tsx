@@ -1,21 +1,15 @@
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, CircleCheck, RotateCcw, Target } from 'lucide-react';
+import { ArrowLeft, CircleCheck, ListChecks, RotateCcw, Target, TriangleAlert } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import {
-  groupAttempts,
-  objectiveEvidence,
-  outcomeLabel,
-  percent,
-  rate,
-} from '../analytics/metrics';
+import { objectiveEvidence } from '../analytics/metrics';
 import { ActionDialog, Button, ButtonLink } from '../components/ui';
 import { db } from '../db/database';
-import type { Attempt, Pack, Question, Session } from '../domain/models';
+import type { Pack, Session } from '../domain/models';
 import { sessionHref } from '../guided/activity';
 import { packProgression } from '../guided/progression';
-import { startOfficialExam } from '../guided/continuePack';
+import { examEntranceHref } from '../guided/continuePack';
 import { officialExamStatus, packExamHistory } from '../progression/examHistory';
 import { ExamHistory } from '../progression/PackProgress';
 import {
@@ -24,18 +18,13 @@ import {
   examPassed,
   examResult,
   formatScore,
-  OFFICIAL_EXAM_MIX,
 } from '../progression/policy';
-import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { practiceExamMistakes, startSession } from './engine';
-import { examMistake, examMistakePlan } from './examMistakes';
-import { registry } from './exercises';
+import { AnswerCards, answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
+import { examMistakePlan } from './examMistakes';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
-
-type AnswerRow = { question: Question; word: Question['targets'][number]; attempt?: Attempt };
-const pageSize = 8;
 
 export function ExamResults({
   session,
@@ -67,6 +56,7 @@ export function ExamResults({
     ? history.history.filter((entry) => entry.session.id !== session.id)
     : [];
   const status = examResult(session, savedAnswers);
+  const total = status.correct + status.incorrect + status.skipped + status.unanswered;
   const selfAssessed =
     session.config.assessmentKind === 'self-assessed' ||
     session.questions.every(
@@ -80,22 +70,8 @@ export function ExamResults({
       ? 'Exam completed'
       : 'Exam unfinished';
   const passed = !!official && examPassed(status);
-  const answers = useMemo(() => {
-    const byTarget = new Map(
-      savedAnswers.map((attempt) => [
-        JSON.stringify([attempt.questionId, attempt.vocabularyId]),
-        attempt,
-      ]),
-    );
-    return session.questions.flatMap((question) =>
-      question.targets.map((word) => ({
-        question,
-        word,
-        attempt: byTarget.get(JSON.stringify([question.id, word.id])),
-      })),
-    );
-  }, [session.questions, savedAnswers]);
-  const mistakes = answers.filter(({ attempt }) => attempt && examMistake(attempt));
+  const answers = useMemo(() => answerRows(session, savedAnswers), [session, savedAnswers]);
+  const mistakes = mistakeRows(answers);
   const missed = examMistakePlan(session, savedAnswers, words, examples, settings.config, offset);
   const tested = new Set(answers.filter(({ attempt }) => attempt).map(({ word }) => word.id)).size;
   const timing = useLiveQuery(
@@ -122,17 +98,16 @@ export function ExamResults({
       setBusy(false);
     }
   };
+  // A new final exam opens its entrance first, which shows the generated plan (D14).
   const retake = () =>
-    launch(() =>
-      official
-        ? startOfficialExam(settings.config, official.packId, members, history!.contents)
-        : startSession(session.config),
-    );
+    official
+      ? navigate(examEntranceHref(official.packId))
+      : launch(() => startSession(session.config));
   useShortcuts({ repeat: canRetake && !busy ? () => void retake() : undefined });
   return (
     <div className="exam-results stack">
       <header className="page-heading">
-        <h1>Exam results</h1>
+        <h1>{official ? 'Final exam results' : 'Exam results'}</h1>
       </header>
       <section className="exam-summary panel" aria-label="Exam summary">
         <div className="exam-summary-score">
@@ -149,11 +124,18 @@ export function ExamResults({
           </h2>
           {showScore && (
             <div className="exam-score-line">
-              <strong>
-                {formatScore(status.score)}
-                <span>%</span>
-              </strong>
-              <span className="exam-grade">Grade {status.grade}</span>
+              <span className="exam-grade" aria-label={`Grade ${status.grade}`}>
+                {status.grade}
+              </span>
+              <div>
+                <strong>
+                  {formatScore(status.score)}
+                  <span>%</span>
+                </strong>
+                <span className="exam-score-total">
+                  {status.correct} / {total} correct
+                </span>
+              </div>
             </div>
           )}
           {official && <p className="exam-pack-name">{pack?.name ?? 'Removed pack'}</p>}
@@ -184,6 +166,28 @@ export function ExamResults({
             <ArrowLeft size={17} />{' '}
             {pack ? 'Return to pack' : official ? 'Return to Packs' : 'Return to Practice'}
           </ButtonLink>
+          {mistakes.length > 0 && (
+            <ActionDialog
+              title="Mistakes"
+              label={
+                <>
+                  <TriangleAlert size={17} aria-hidden="true" /> Review mistakes
+                </>
+              }
+            >
+              {() => <AnswerCards rows={mistakes} />}
+            </ActionDialog>
+          )}
+          <ActionDialog
+            title="All answers"
+            label={
+              <>
+                <ListChecks size={17} aria-hidden="true" /> Review all answers
+              </>
+            }
+          >
+            {() => <AnswerCards rows={answers} />}
+          </ActionDialog>
           {!blocked && !!missed.total && (
             <Button
               variant="secondary"
@@ -204,6 +208,11 @@ export function ExamResults({
             </Button>
           )}
         </div>
+        {!mistakes.length && (
+          <p className="muted exam-no-mistakes">
+            {tested ? 'No mistakes recorded.' : 'No answers recorded.'}
+          </p>
+        )}
         {!blocked && missed.total > missed.size && (
           <nav className="exam-batches inline" aria-label="Mistake practice batches">
             <span>
@@ -227,23 +236,16 @@ export function ExamResults({
           </nav>
         )}
       </section>
-      {!selfAssessed && <ExercisePerformance answers={answers} attempts={savedAnswers} />}
-      <section className="exam-review stack">
-        <div className="exam-section-heading">
-          <h2>Review mistakes</h2>
-          <ActionDialog title="All answers" label="View all answers">
-            {() => <AnswerCards rows={answers} />}
-          </ActionDialog>
-        </div>
-        {mistakes.length ? (
-          <AnswerCards rows={mistakes} />
-        ) : (
-          <p className="panel">{tested ? 'No mistakes recorded.' : 'No answers recorded.'}</p>
-        )}
-      </section>
+      {!selfAssessed && (
+        <ExamBreakdown
+          official={!!official}
+          rows={examBreakdown(session, savedAnswers)}
+          title={session.exam ? 'Results by section' : 'Performance by exercise'}
+        />
+      )}
       {!!previous.length && (
         <ActionDialog title="Previous exam results">
-          {() => <ExamHistory history={previous} />}
+          {() => <ExamHistory history={previous} best={history?.best?.session.id} />}
         </ActionDialog>
       )}
     </div>
@@ -259,146 +261,49 @@ function Metric({ label, value, tone }: { label: string; value: string | number;
   );
 }
 
-function ExercisePerformance({ answers, attempts }: { answers: AnswerRow[]; attempts: Attempt[] }) {
-  const byExercise = groupAttempts(attempts, 'exercise');
-  const present = new Map<Question['exercise'], number>();
-  for (const { question } of answers)
-    present.set(question.exercise, (present.get(question.exercise) ?? 0) + 1);
+/** One bar per section (or exercise, for earlier exams): correct of total with its percentage. */
+export function ExamBreakdown({
+  rows,
+  title,
+  official,
+}: {
+  rows: ReturnType<typeof examBreakdown>;
+  title: string;
+  /** Custom exams leave a group with no checked answer unassessed, as their score does. */
+  official: boolean;
+}) {
   return (
     <section className="panel exam-performance stack">
-      <h2>Performance by exercise</h2>
-      {[...present]
-        .filter(([id]) => id !== 'mental' && id !== 'introduction')
-        .sort(([a], [b]) => {
-          const order = OFFICIAL_EXAM_MIX.map(([exercise]) => exercise as string);
-          return (
-            (order.includes(a) ? order.indexOf(a) : order.length) -
-            (order.includes(b) ? order.indexOf(b) : order.length)
-          );
-        })
-        .map(([id, count]) => {
-          const samples = byExercise.get(id) ?? [];
-          const accuracy = rate(samples);
-          const checked = objectiveEvidence(samples).length;
-          const skipped = samples.filter((attempt) => attempt.result === 'skipped').length;
-          const missing = count - samples.length;
-          return (
-            <div className="exam-performance-row" key={id}>
-              <div className="exam-performance-label">
-                <strong>{registry[id].name}</strong>
-                <span className="exam-performance-metric">
-                  {accuracy !== null && (
-                    <small>
-                      {Math.round(accuracy * checked)}/{checked} correct
-                    </small>
-                  )}{' '}
-                  <b>{percent(accuracy)}</b>
-                </span>
-              </div>
-              {accuracy !== null && (
-                <progress aria-label={registry[id].name} value={accuracy} max={1} />
-              )}
-              {(skipped > 0 || missing > 0) && (
-                <small className="muted">
-                  {[skipped > 0 && `${skipped} skipped`, missing > 0 && `${missing} unanswered`]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </small>
-              )}
+      <h2>{title}</h2>
+      {rows.map((row) => {
+        const assessed = official || row.correct + row.incorrect > 0;
+        return (
+          <div className="exam-performance-row" key={row.key}>
+            <div className="exam-performance-label">
+              <strong>{row.name}</strong>
+              <span className="exam-performance-metric">
+                {assessed && (
+                  <small>
+                    {row.correct}/{row.total} correct
+                  </small>
+                )}{' '}
+                <b>{assessed ? `${formatScore(row.score)}%` : 'Not assessed'}</b>
+              </span>
             </div>
-          );
-        })}
+            {assessed && <progress aria-label={row.name} value={row.correct} max={row.total} />}
+            {(row.skipped > 0 || row.unanswered > 0) && (
+              <small className="muted">
+                {[
+                  row.skipped > 0 && `${row.skipped} skipped`,
+                  row.unanswered > 0 && `${row.unanswered} unanswered`,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </small>
+            )}
+          </div>
+        );
+      })}
     </section>
-  );
-}
-
-function AnswerCards({ rows }: { rows: AnswerRow[] }) {
-  const [page, setPage] = useState(0);
-  const pages = Math.ceil(rows.length / pageSize);
-  const current = Math.min(page, Math.max(0, pages - 1));
-  if (!rows.length) return <p>No answers recorded.</p>;
-  return (
-    <div className="stack exam-answers">
-      {rows
-        .slice(current * pageSize, (current + 1) * pageSize)
-        .map(({ question, word, attempt }) => {
-          const type = question.exercise;
-          const contextual = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
-            type,
-          );
-          const example = question.example;
-          const outcome = attempt ? outcomeLabel(attempt) : 'Unanswered';
-          const expected =
-            attempt?.expected ?? (type === 'matching' ? word.meanings : question.expected);
-          return (
-            <article className="panel exam-answer" key={JSON.stringify([question.id, word.id])}>
-              <div className="exam-answer-heading">
-                <div className="inline">
-                  <strong lang="ja">{word.japanese}</strong>
-                  <PronunciationButton
-                    text={attempt?.targetReading || word.reading || word.japanese}
-                    source={{
-                      text: word.japanese,
-                      reading: attempt?.targetReading ?? word.reading,
-                    }}
-                  />
-                </div>
-                <div className="exam-answer-type">
-                  <span>{registry[type].name}</span>
-                  <span className={attempt ? `result-${attempt.result}` : 'muted'}>
-                    {outcome.charAt(0).toUpperCase() + outcome.slice(1)}
-                  </span>
-                </div>
-              </div>
-              <p>{word.meanings.join(' / ')}</p>
-              {contextual && (
-                <div className="exam-answer-context">
-                  {(!example || question.prompt !== example.japanese) && (
-                    <p lang="ja">{question.prompt}</p>
-                  )}
-                  {example && (
-                    <>
-                      <div className="inline">
-                        <span lang="ja">{example.japanese}</span>
-                        <PronunciationButton text={example.japanese} label="Pronounce sentence" />
-                      </div>
-                      <p>{example.translation}</p>
-                    </>
-                  )}
-                </div>
-              )}
-              {type !== 'mental' && type !== 'introduction' && (
-                <dl className="exam-answer-details">
-                  <div>
-                    <dt>Your answer</dt>
-                    <dd>{attempt?.answer || (attempt?.result === 'skipped' ? 'Skipped' : '—')}</dd>
-                  </div>
-                  <div>
-                    <dt>Correct answer</dt>
-                    <dd>{expected.join(' / ')}</dd>
-                  </div>
-                </dl>
-              )}
-            </article>
-          );
-        })}
-      {pages > 1 && (
-        <nav className="pagination" aria-label="Answer pages">
-          <Button variant="secondary" disabled={!current} onClick={() => setPage(current - 1)}>
-            Previous
-          </Button>
-          <span>
-            {current + 1} / {pages}
-          </span>
-          <Button
-            variant="secondary"
-            disabled={current + 1 >= pages}
-            onClick={() => setPage(current + 1)}
-          >
-            Next
-          </Button>
-        </nav>
-      )}
-    </div>
   );
 }

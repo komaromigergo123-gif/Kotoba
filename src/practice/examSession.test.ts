@@ -13,6 +13,8 @@ import { examResult, finalExamConfig, packContents } from '../progression/policy
 import { createBackup, restoreBackup } from '../backup/snapshot';
 import { finishSession, previewOfficialExam, startSession, submitAnswer } from './engine';
 import { enterExamSection, examSectionAt, saveExamResponse, submitExam } from './examSession';
+import { answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
+import { packExamHistory } from '../progression/examHistory';
 
 // D14/D15: sectioned official exams keep editable draft responses and score them once.
 const packId = 'sectioned-exam-pack';
@@ -220,5 +222,47 @@ describe('sectioned official exams', () => {
     await restoreBackup(JSON.parse(JSON.stringify(submitted)));
     expect((await db.sessions.get(s.id))?.status).toBe('completed');
     expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(1);
+  });
+
+  it('reports results by section and keeps the earliest equal score as the personal best', async () => {
+    const { s } = await begin();
+    const [right, wrong] = s.questions;
+    await saveExamResponse(s.id, { questionId: right.id, response: response(right.expected[0]) });
+    await saveExamResponse(s.id, { questionId: wrong.id, response: response('not it') });
+    await submitExam(s.id);
+    const done = (await db.sessions.get(s.id))!;
+    const evidence = await db.attempts.where('sessionId').equals(s.id).toArray();
+    const sections = examBreakdown(done, evidence);
+    expect(sections.map((row) => row.total)).toEqual(done.exam!.sections.map((x) => x.count));
+    expect(sections.reduce((sum, row) => sum + row.correct, 0)).toBe(1);
+    expect(sections.reduce((sum, row) => sum + row.unanswered, 0)).toBe(10);
+    const rows = answerRows(done, evidence);
+    expect(rows).toHaveLength(12);
+    expect(mistakeRows(rows).map(({ question }) => question.id)).toEqual([wrong.id]);
+    // Two complete exams with equal scores: the earlier one holds the personal best.
+    const complete = (id: string, endedAt: string): Session => ({
+      ...done,
+      id,
+      endedAt,
+      questions: [right],
+      exam: { ...done.exam!, sections: [{ exercise: right.exercise, count: 1 }] },
+    });
+    const first = complete('first', '2026-01-01T00:00:00.000Z');
+    const later = complete('later', '2026-02-01T00:00:00.000Z');
+    const scored = (id: string) => [
+      { ...evidence.find((a) => a.questionId === right.id)!, sessionId: id },
+    ];
+    const history = packExamHistory(
+      packId,
+      words,
+      examples,
+      [later, first],
+      new Map([
+        ['first', scored('first')],
+        ['later', scored('later')],
+      ]),
+    );
+    expect(history.history.map((entry) => entry.session.id)).toEqual(['later', 'first']);
+    expect(history.best?.session.id).toBe('first');
   });
 });

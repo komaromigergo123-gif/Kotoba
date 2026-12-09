@@ -4,9 +4,13 @@ Published application changes, newest first. Commit details contain the original
 
 ## v0.14.4 — Exam redesign and desktop refinement (in development, not released)
 
+Requires the Supabase migration `20261209120000_exam_responses_v0144.sql` **before** any v0.14.4 device synchronizes, and every installed device must be updated in place. After the first v0.14.4 sync the account uses format 15 (D15); v0.14.3 and earlier devices can then no longer upload or download it, and keep their local data until updated. Backups are written as format 15; formats 1–15 remain restorable. Follow the [format-15 rollout](SETUP.md#format-15-rollout-and-recovery-v0144).
+
 - **Sentence audio shortcut:** a separate Play sentence audio binding (default Alt+Shift+P) in Settings → Keyboard plays the Japanese sentence of the current exercise, introduction or feedback wherever its speaker is shown, and the speaker shows the binding. It can be changed or removed and never plays in exams.
 - **Desktop exercise position:** the exercise sits moderately above the middle so that, once the Correct or Incorrect card appears beneath it, the question and feedback are balanced instead of bottom-heavy. The question still never moves after submission.
 - **Navigation sidebar:** on wide desktops the sidebar is about 17% wider with larger labels, icons, rows and Kotoba mark; pages stay centered in the remaining space. Smaller screens are unchanged.
+- **Final exam:** a new exam opens an entrance that shows its actual plan. Questions are split evenly across Meaning recall, Word building, Kanji reading and Sentence completion (as evenly as each word's eligibility allows) and asked as four consecutive sections, each introduced once. The Final exam screen shows section progress and a marker per question; answers are neutral drafts that can be revisited and changed until Submit exam, which replaces Finish session and asks for confirmation. Drafts never count as practice.
+- **Exam results and history:** results show the grade, score, correct of total, results by section and Review mistakes, Review all answers, Practice mistakes and Return to pack. The pack card shows the earned grade. Final exam history marks the personal best and opens a read-only review of each exam's answers. Earlier exams keep their results, grades and rules, and an interrupted earlier exam resumes in its original format.
 
 ## v0.14.3 — Desktop exercise layout refinement (published 2026-12-09, `f1ceb36`)
 

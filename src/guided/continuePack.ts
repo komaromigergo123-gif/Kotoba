@@ -1,5 +1,5 @@
 import { db } from '../db/database';
-import { defaultSettings, type Config, type Word } from '../domain/models';
+import { defaultSettings, type Config, type ExamState, type Word } from '../domain/models';
 import { startSession } from '../practice/engine';
 import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progression/policy';
 import { sessionHref } from './activity';
@@ -8,9 +8,18 @@ import { packProgression } from './progression';
 import { isActiveRecallCheck } from './reconcile';
 import { startLearning, syncLearning } from './service';
 
-export function startOfficialExam(base: Config, packId: string, members: Word[], contents: string) {
-  return startSession(finalExamConfig(base, packId, members), false, { packId, contents });
+/** Begin an official exam; with `plan`, exactly the plan the entrance showed (D14). */
+export function startOfficialExam(
+  base: Config,
+  packId: string,
+  members: Word[],
+  contents: string,
+  plan?: { seed: number; sections: ExamState['sections'] },
+) {
+  return startSession(finalExamConfig(base, packId, members), false, { packId, contents }, plan);
 }
+
+export const examEntranceHref = (packId: string) => `/packs/${packId}/exam`;
 
 export function continuePack(packId: string) {
   return db.transaction('rw', db.tables, async () => {
@@ -44,8 +53,8 @@ export function continuePack(packId: string) {
     }
     if (stage.next === 'empty') return `/packs/${packId}/overview`;
     const base = (settings ?? defaultSettings).config;
-    if (stage.next === 'exam')
-      return sessionHref(await startOfficialExam(base, packId, members, stage.exams.contents));
+    // A new final exam opens its entrance, which shows the generated plan before it begins.
+    if (stage.next === 'exam') return examEntranceHref(packId);
     const scope =
       stage.next === 'group-practice'
         ? {

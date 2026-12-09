@@ -28,6 +28,7 @@ export function ExerciseHeader({
   step,
   busy,
   history,
+  finishLabel = 'Finish session',
   onExit,
   onFinish,
 }: {
@@ -37,6 +38,8 @@ export function ExerciseHeader({
   busy: boolean;
   /** Session history, opposite the exit control; absent in protected assessments. */
   history?: ReactNode;
+  /** A sectioned final exam ends with Submit exam instead of Finish session (D14). */
+  finishLabel?: string;
   onExit: () => void;
   onFinish: () => void;
 }) {
@@ -65,7 +68,7 @@ export function ExerciseHeader({
             disabled={busy}
             onClick={onFinish}
           >
-            Finish session
+            {finishLabel}
           </Button>
         </div>
       </header>
@@ -93,10 +96,12 @@ export function ExerciseHeader({
 export function ExerciseActions({
   children,
   busy,
+  finishLabel = 'Finish session',
   onFinish,
 }: {
   children?: ReactNode;
   busy: boolean;
+  finishLabel?: string;
   onFinish: () => void;
 }) {
   return (
@@ -109,7 +114,7 @@ export function ExerciseActions({
         disabled={busy}
         onClick={onFinish}
       >
-        Finish session
+        {finishLabel}
       </Button>
     </div>
   );

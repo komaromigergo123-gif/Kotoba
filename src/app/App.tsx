@@ -25,6 +25,9 @@ const StatisticsPage = lazy(() =>
 const PracticePage = lazy(() =>
   import('../pages/Practice').then((m) => ({ default: m.PracticePage })),
 );
+const ExamEntrancePage = lazy(() =>
+  import('../practice/ExamEntrance').then((m) => ({ default: m.ExamEntrancePage })),
+);
 const PacksPage = lazy(() => import('../pages/Packs').then((m) => ({ default: m.PacksPage })));
 const GuidedLearningPage = lazy(() =>
   import('../guided/GuidedLearning').then((m) => ({ default: m.GuidedLearningPage })),
@@ -44,7 +47,7 @@ export default function App() {
   const { settings, ready, packs } = useApp();
   const location = useLocation();
   const packsHref = useRememberedPacks();
-  const activityPackId = /^\/packs\/([^/]+)\/(?:learn|overview|session)$/.exec(
+  const activityPackId = /^\/packs\/([^/]+)\/(?:learn|overview|session|exam)$/.exec(
     location.pathname,
   )?.[1];
   const activityPack = packs.find((pack) => pack.id === activityPackId);
@@ -153,6 +156,7 @@ export default function App() {
                 <Route path="/packs/folders/:folderId?" element={<PacksPage insideFolder />} />
                 <Route path="/packs/:packId" element={<PacksPage />} />
                 <Route path="/packs/:packId/session" element={<PracticePage />} />
+                <Route path="/packs/:packId/exam" element={<ExamEntrancePage />} />
                 <Route path="/packs/:packId/learn" element={<GuidedLearningPage />} />
                 <Route path="/packs/:packId/overview" element={<LearningOverviewPage />} />
                 <Route path="/statistics" element={<StatisticsPage />} />

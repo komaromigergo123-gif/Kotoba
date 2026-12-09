@@ -384,7 +384,7 @@ for (const device of Object.keys(devices) as Device[])
           page,
           rec,
           'exam-all-answers',
-          page.getByRole('button', { name: 'View all answers' }),
+          page.getByRole('button', { name: 'Review all answers' }),
         );
         await dialog(
           page,

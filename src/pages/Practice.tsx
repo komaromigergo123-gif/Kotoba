@@ -35,6 +35,8 @@ import { percent, summarize } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
 import { ExamResults } from '../practice/ExamResults';
+import { ExamSession } from '../practice/ExamSession';
+import { sectionedExam } from '../practice/examSession';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 export function PracticePage() {
@@ -106,7 +108,12 @@ export function PracticePage() {
   if (session) {
     const href = sessionHref(session);
     if (location.pathname + location.search !== href) return <Navigate to={href} replace />;
-    if (session.status === 'active') return <ActiveSession key={session.id} session={session} />;
+    if (session.status === 'active')
+      return sectionedExam(session) ? (
+        <ExamSession key={session.id} session={session} />
+      ) : (
+        <ActiveSession key={session.id} session={session} />
+      );
 
     const packId = packSessionId(session);
     const pack = packs.find((p) => p.id === packId);

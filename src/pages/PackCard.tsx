@@ -1,5 +1,6 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { effectiveDifficulty } from '../analytics/metrics';
@@ -7,7 +8,7 @@ import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
-import { startOfficialExam } from '../guided/continuePack';
+import { examEntranceHref } from '../guided/continuePack';
 import { startSession } from '../practice/engine';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { packDifficultConfig } from '../progression/policy';
@@ -49,6 +50,7 @@ export function PackCard({
   remove: () => void;
 }) {
   const { words, examples, sessions, settings } = useApp();
+  const navigate = useNavigate();
   const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const members = useMemo(
     () => orderedMembers(words, pack.id, pack.wordOrder),
@@ -158,7 +160,9 @@ export function PackCard({
             </div>
           )}
           {dialog === 'preparation' && <WordPreparation progress={preparation} />}
-          {dialog === 'history' && <ExamHistory history={exams.history} />}
+          {dialog === 'history' && (
+            <ExamHistory history={exams.history} best={exams.best?.session.id} />
+          )}
         </Dialog>
       </div>
       <div className="pack-title">
@@ -173,6 +177,12 @@ export function PackCard({
                 {formatStudyTime(studyTime)}
               </span>
             </>
+          )}
+          {/* The earned grade: the best complete final exam of this pack (D14). */}
+          {exams.best && (
+            <span className="pack-grade" title="Best final exam grade">
+              Grade {exams.best.result.grade}
+            </span>
           )}
         </p>
       </div>
@@ -221,9 +231,7 @@ export function PackCard({
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() =>
-                  launch(() => startOfficialExam(settings.config, pack.id, members, exams.contents))
-                }
+                onClick={() => navigate(examEntranceHref(pack.id))}
               >
                 Retake exam
               </Button>
