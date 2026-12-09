@@ -22,10 +22,10 @@ const row = {
   durationMs: 1000,
 };
 
-it('writes format 14 and reads unmarked older ledgers as the initial generation', async () => {
+it('writes format 15 and reads unmarked older ledgers as the initial generation', async () => {
   await db.studyTime.put(row);
   const b = await createBackup();
-  expect(b.version).toBe(14);
+  expect(b.version).toBe(15);
   expect(generationOf(b)).toBeNull();
   expect(validateBackup({ ...b, version: 12 }).studyTime).toEqual([row]);
 });

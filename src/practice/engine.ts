@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import {
   availablePackExamples,
   introducedInPacks,
@@ -38,6 +39,7 @@ import {
   type Question,
   type Example,
   type ExerciseId,
+  type ExamState,
 } from '../domain/models';
 import {
   groupAttempts,
@@ -51,7 +53,8 @@ import { deferredExam } from './assessmentPolicy';
 import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacyPractice';
 import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
-import { planOfficialExam } from './officialExam';
+import { examSections, planOfficialExam } from './officialExam';
+import { finalizeSectionedExam, sectionedExam } from './examSession';
 import { chooseAdaptive, permittedExercises, vocabularyWeight, weakSkillExercises } from './policy';
 import {
   contextualExercise,
@@ -604,9 +607,10 @@ export async function startSession(
   input: Config,
   persistPreferences = false,
   officialExam?: Session['officialExam'],
+  examPlan?: { seed: number; sections: ExamState['sections'] },
 ) {
   return db.transaction('rw', db.tables, () =>
-    createSession(input, persistPreferences, officialExam),
+    createSession(input, persistPreferences, officialExam, undefined, examPlan),
   );
 }
 
@@ -639,11 +643,15 @@ export function practiceExamMistakes(sessionId: string, offset: number) {
   });
 }
 
-async function createSession(
+/**
+ * The questions a session would start with, read-only and deterministic for a given seed and
+ * library, so the final exam entrance can show the exact plan that Begin exam creates (D14).
+ */
+async function planSession(
   input: Config,
-  persistPreferences: boolean,
-  officialExam?: Session['officialExam'],
-  targetExercises?: GenerationEvidence['targetExercises'],
+  officialExam: Session['officialExam'] | undefined,
+  targetExercises: GenerationEvidence['targetExercises'] | undefined,
+  seed: number,
 ) {
   let config = currentExercises(configSchema.parse(input));
   // Every launch path of difficult-word practice over packs respects their introductions (D10).
@@ -699,7 +707,6 @@ async function createSession(
   const matchingScope =
     generationScope ??
     selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
-  const seed = Math.floor(Math.random() * 2 ** 31);
   const questions = generateQuestions(pool, config, seed, undefined, {
     attempts,
     officialExam: !!officialExam,
@@ -715,10 +722,49 @@ async function createSession(
     requirementWords: introduced ? fullPack : undefined,
     answerWords: introduced ? packWords : words.filter((w) => !w.archived),
   });
+  return { config, questions };
+}
+
+/** Preview of a new official exam: the seed to begin it with and its sections (D14). */
+export function previewOfficialExam(
+  base: Config,
+  packId: string,
+  members: Word[],
+  contents: string,
+) {
+  const seed = Math.floor(Math.random() * 2 ** 31);
+  return db.transaction('r', db.tables, async () => {
+    const { questions } = await planSession(
+      finalExamConfig(base, packId, members),
+      { packId, contents },
+      undefined,
+      seed,
+    );
+    return { seed, sections: examSections(questions) };
+  });
+}
+
+async function createSession(
+  input: Config,
+  persistPreferences: boolean,
+  officialExam?: Session['officialExam'],
+  targetExercises?: GenerationEvidence['targetExercises'],
+  examPlan?: { seed: number; sections: ExamState['sections'] },
+) {
+  const seed = examPlan?.seed ?? Math.floor(Math.random() * 2 ** 31);
+  // A Dexie promise keeps the transaction zone across the native async plan (PrematureCommit).
+  const { config, questions } = await Dexie.Promise.resolve(
+    planSession(input, officialExam, targetExercises, seed),
+  );
+  const sections = officialExam && examSections(questions);
+  // The exam that begins is the one the entrance showed; a changed library needs a new look.
+  if (examPlan && JSON.stringify(sections) !== JSON.stringify(examPlan.sections))
+    throw new Error('The exam plan changed. Review it again before you begin.');
   const session: Session = {
     // Isolation is part of the identity, so no client or transfer can lose it (D10).
     id: config.isolated ? `${ISOLATED_SESSION_PREFIX}${uid()}` : uid(),
     officialExam: officialExam && { packId: officialExam.packId, contents: officialExam.contents },
+    exam: sections && { policy: 'sections-v1', sections, responses: {}, entered: [] },
     config,
     seed,
     startedAt: now(),
@@ -779,6 +825,8 @@ export async function submitAnswer(
   return db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || s.feedback || s.resolved.includes(targetId)) return;
+    // Sectioned exams save editable responses instead of attempts (examSession.ts).
+    if (sectionedExam(s)) return;
     const q = s.questions[s.index];
     if (q.exercise === 'en-ja-type' && hasLegacyPracticeQuestions(s)) {
       await resumeLegacyPractice(s.id);
@@ -1349,6 +1397,9 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
         ? await db.undoCheckpoints.get(undoScope(s))
         : undefined;
     const keepUndo = checkpoint?.session?.id === id && (await canUndo(checkpoint));
+    // A sectioned exam finished from any path scores its saved responses exactly once (D14).
+    if (status === 'completed' && s.status === 'active' && sectionedExam(s))
+      return finalizeSectionedExam(s);
     await db.sessions.update(id, { status, endedAt: now() });
     if (keepUndo) await sealSession(s);
   });

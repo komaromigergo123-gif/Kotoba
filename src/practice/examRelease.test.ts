@@ -23,6 +23,7 @@ import { packExamHistory } from '../progression/examHistory';
 import { attempt, withoutGeneration } from '../test-fixtures';
 import { generationOf } from '../study/generation';
 import { registry, seeded } from './exercises';
+import { balanceExamCategories, examSections } from './officialExam';
 import { quickPractice } from './quickPractice';
 import { checkedSnapshot, content } from '../sync/snapshot';
 import { createBackup, restoreBackup } from '../backup/snapshot';
@@ -77,6 +78,14 @@ const mix = (questions: Question[]) =>
       questions.filter((q) => q.exercise === id).length,
     ]),
   );
+const extra = (count: number) =>
+  Array.from({ length: Math.max(0, count) }, (_, index): Word => ({
+    ...words[0],
+    id: `extra-${index}`,
+    japanese: String.fromCodePoint(0x4f00 + index),
+    reading: `ほか${index}`,
+    meanings: [`extra ${index}`],
+  }));
 const newExam = (members: Word[], seed: number, authored: Example[] = examples) =>
   generateQuestions(members, finalExamConfig(defaultConfig, packId, members), seed, undefined, {
     officialExam: true,
@@ -196,54 +205,92 @@ describe('preparation makes a second pass only over unfinished requirements', ()
 });
 
 describe('official exam planning', () => {
-  it('allocates the 76-word mix and finds valid sentence slots across the full exam', () => {
-    const authored = examples.slice(0, 11);
-    const a = newExam(words, 5, authored);
-    const b = newExam(words, 127, authored);
+  // D15: one scored question per word, balanced 25/25/25/25 and ordered as four sections.
+  const order = ['ja-en-type', 'word-building', 'reading', 'sentence-completion'];
+  const sectioned = (questions: Question[]) =>
+    examSections(questions).map(({ exercise }) => exercise);
+  it('splits 76 eligible words 19 per category in four consecutive shuffled sections', () => {
+    const a = newExam(words, 5);
+    const b = newExam(words, 127);
     for (const questions of [a, b]) {
       expect(mix(questions)).toEqual({
-        'ja-en-type': 38,
-        'word-building': 15,
-        reading: 12,
-        'sentence-completion': 11,
+        'ja-en-type': 19,
+        'word-building': 19,
+        reading: 19,
+        'sentence-completion': 19,
       });
+      expect(sectioned(questions)).toEqual(order);
       expect(
         scored(questions)
           .map(([id]) => id)
           .sort(),
       ).toEqual(words.map(({ id }) => id).sort());
-      expect(questions.every((q, i) => !i || q.exercise !== questions[i - 1].exercise)).toBe(true);
-      expect(
-        questions
-          .filter((q) => q.exercise === 'sentence-completion')
-          .every((q) => authored.some((example) => example.id === q.example?.id)),
-      ).toBe(true);
     }
     expect(scored(a)).not.toEqual(scored(b));
+    // The same seed reproduces the same plan, so the entrance preview is the exam that starts.
+    expect(scored(newExam(words, 5))).toEqual(scored(a));
   });
 
-  it('handles integer rounding and redistributes missing contextual, reading and ambiguous construction slots', () => {
+  it.each([
+    [77, [20, 19, 19, 19]],
+    [78, [20, 20, 19, 19]],
+    [5, [2, 1, 1, 1]],
+    [3, [1, 1, 1, 0]],
+  ])('keeps %i words within one question of an even split', (size, expected) => {
+    const counts = Object.values(
+      mix(newExam(words.slice(0, Math.min(size, 76)).concat(extra(size - 76)), 9)),
+    ).sort((x, y) => y - x);
+    expect(counts.concat(Array(4 - counts.length).fill(0))).toEqual(expected);
+  });
+
+  it('gives restricted categories all their eligible words and balances the rest', () => {
+    // Only 11 words have authored sentences, so 65 words share the other three categories.
+    const plan = newExam(words, 31, examples.slice(0, 11));
+    expect(mix(plan)['sentence-completion']).toBe(11);
+    expect(['ja-en-type', 'word-building', 'reading'].map((id) => mix(plan)[id]).sort()).toEqual([
+      21, 22, 22,
+    ]);
+    expect(sectioned(plan)).toEqual(order);
+    expect(
+      plan
+        .filter((q) => q.exercise === 'sentence-completion')
+        .every((q) => examples.slice(0, 11).some((example) => example.id === q.example?.id)),
+    ).toBe(true);
     expect(mix(newExam(words.slice(0, 48), 9, []))).toEqual({
-      'ja-en-type': 29,
-      'word-building': 11,
-      reading: 8,
+      'ja-en-type': 16,
+      'word-building': 16,
+      reading: 16,
     });
-    expect(mix(newExam(words.slice(0, 3), 9))).toEqual({ 'ja-en-type': 2, 'word-building': 1 });
+  });
+
+  it('redistributes kana-only and ambiguous construction words without greedy loss', () => {
     const kana = words.slice(0, 20).map((word, index) => ({
       ...word,
       japanese: `かな${index}`,
       meanings: index < 8 ? ['shared meaning'] : word.meanings,
     }));
     const plan = newExam(kana, 9, []);
-    expect(Object.keys(mix(plan)).sort()).toEqual(['ja-en-type', 'word-building']);
+    expect(mix(plan)).toEqual({ 'ja-en-type': 10, 'word-building': 10 });
     expect(plan).toHaveLength(kana.length);
     expect(
       plan
         .filter((q) => q.exercise === 'word-building')
         .every((q) => !q.equivalents?.length && q.targets[0].meanings[0] !== 'shared meaning'),
     ).toBe(true);
-    const allAmbiguous = newExam(kana.slice(0, 8), 11, []);
-    expect(mix(allAmbiguous)).toEqual({ 'ja-en-type': 8 });
+    expect(mix(newExam(kana.slice(0, 8), 11, []))).toEqual({ 'ja-en-type': 8 });
+  });
+
+  it('reaches the optimal balance where a greedy assignment would stall', () => {
+    const all = new Set(order) as ReadonlySet<(typeof order)[number]>;
+    const only = (...ids: string[]) => new Set(ids) as typeof all;
+    // Twelve words can only be read; balance must move flexible words out of reading.
+    const pool = words.slice(0, 24);
+    const eligible = (word: Word) =>
+      Number(word.id.split('-')[1]) < 12 ? only('reading', 'ja-en-type') : all;
+    for (let seed = 0; seed < 20; seed++) {
+      const result = balanceExamCategories(pool, eligible as never, seeded(seed));
+      expect([...result.values()].map((group) => group.length)).toEqual([6, 6, 6, 6]);
+    }
   });
 });
 
@@ -458,7 +505,7 @@ describe('persisted exam answers and targeted practice', () => {
       durationMs: 180_000,
     });
     const backup = await createBackup();
-    expect(backup.version).toBe(14);
+    expect(backup.version).toBe(15);
     expect(content(checkedSnapshot(backup))).toBe(content(backup));
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
     // Restore keeps every record and assigns a fresh study-time generation (A37).
@@ -672,6 +719,12 @@ describe('persisted exam answers and targeted practice', () => {
       id: 'new-pack-exam',
       config: finalExamConfig(defaultConfig, packId, words),
       officialExam: { packId, contents: packContents(words, examples) },
+      exam: {
+        policy: 'sections-v1',
+        sections: examSections(questions),
+        responses: {},
+        entered: [0, 1, 2],
+      },
     };
     const [wrong, skipped] = [
       questions.find((q) => q.exercise === 'ja-en-type')!,

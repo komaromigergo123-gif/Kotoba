@@ -280,19 +280,30 @@ function examVocabulary(saved: string | undefined) {
     return undefined;
   }
 }
+/** The 50/20/15/15 target of exams started before v0.14.4; identifies that earlier format. */
 export const OFFICIAL_EXAM_MIX = [
   ['ja-en-type', 50],
   ['word-building', 20],
   ['reading', 15],
   ['sentence-completion', 15],
 ] as const;
+/** Sections of the current official exam, in order, each targeting a quarter of the words (D14). */
+export const OFFICIAL_EXAM_SECTIONS = [
+  'ja-en-type',
+  'word-building',
+  'reading',
+  'sentence-completion',
+] as const;
+export const examSectionNames: Record<string, string> = {
+  'ja-en-type': 'Meaning recall',
+  'word-building': 'Word building',
+  reading: 'Kanji reading',
+  'sentence-completion': 'Sentence completion',
+};
 
-// The saved, ordered exercise policy identifies this format even when quotas need redistribution.
+/** Exams started since v0.14.4 are sectioned and balanced; earlier exams keep their own format. */
 export function currentOfficialExam(session: Session) {
-  return (
-    !!session.officialExam &&
-    session.config.exercises.join() === OFFICIAL_EXAM_MIX.map(([exercise]) => exercise).join()
-  );
+  return !!session.officialExam && session.exam?.policy === 'sections-v1';
 }
 
 export function finalExamConfig(base: Config, packId: string, words: Word[]): Config {
@@ -303,7 +314,7 @@ export function finalExamConfig(base: Config, packId: string, words: Word[]): Co
     packIds: [packId],
     wordIds: words.map((w) => w.id),
     count: words.length,
-    exercises: OFFICIAL_EXAM_MIX.map(([exercise]) => exercise),
+    exercises: [...OFFICIAL_EXAM_SECTIONS],
     contextualVariant: 'translation',
     retrieval: 'typed',
     preferredExercises: undefined,
