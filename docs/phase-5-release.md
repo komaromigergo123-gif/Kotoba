@@ -161,7 +161,7 @@ Authorized by the owner on 2026-12-08, with D08 approved at the existing server 
 | 7 Deploy | Deploy Kotoba run 48069611554 at `fae6392`: build and deploy succeeded (13:24:13 UTC). GitHub deployment 8379509531 for `github-pages` at `fae6392` has status success. This container cannot reach `github.io`, so the live page was not opened here. The owner confirms Settings → Application on the phone. |
 | 8–10 Devices, adoption, verification | Owner: follow [Updating your devices](#updating-your-devices). Adoption happens at the first v0.14.0 sync. |
 | 11 Record | This section, CHANGELOG.md and STABILIZATION.md on `stabilization/v0.14.0`. `main` stays at the released `fae6392`; these documentation-only commits reach `main` only with the owner's approval. |
-| 12 Cleanup | Done 2026-12-09 after the v0.14.3 release, by owner authorization: every temporary branch, including `stabilization/v0.14.0`, was retired and `main` is the only permanent branch (STABILIZATION.md V84). |
+| 12 Cleanup | Authorized 2026-12-09 after the v0.14.3 release. Every temporary branch, including `stabilization/v0.14.0`, is fully contained in `main` and retired; `main` is the only permanent branch. The remote deletion is done by the owner (STABILIZATION.md V84). |
 
 ### Updating your devices
 
