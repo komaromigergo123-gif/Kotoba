@@ -73,6 +73,19 @@ Owner authorization (2026-12-08) covered the D11 implementation, D12 Option A, a
 | Deployment | Pages run 48143227265 (push, `1d18544`) succeeded: checkout, `npm ci`, `npm run build` with the production repository variables, artifact upload and `deploy-pages`. The `github-pages` deployment 8389136182 is at `1d18544` with state `success` for `https://komaromigergo123-gif.github.io/Kotoba/`. This environment's network blocks `github.io` and the artifact download, so the served files were not fetched here. The owner's in-place update on each device confirms “Kotoba v0.14.2” in Settings → Application. |
 | Production after release | Still format 13 at revision 1635. Adoption of format 14 happens at the owner's first v0.14.2 sync, after device backups (SETUP.md). Do not roll back after adoption. |
 
+### v0.14.4 production rollout record
+
+Owner authorization (2026-12-09) after the independent review of `db441f5`: D16 Option A, the A58/A59 corrections, and the production rollout following [SETUP.md](SETUP.md#format-15-rollout-and-recovery-v0144).
+
+| Step | Result |
+| --- | --- |
+| Production state before the rollout | Production project `ddfgdgldzannrpppetly`. The migration history ended at `20261208193048 isolated_practice_v0142`. One stored library: format 14, revision 1750, 3,709,798 bytes, under the A45 full-upload limit for adoption. Fingerprints: snapshots `c5ce6bb11c18ceb019e7a18e1fc93f41` (SETUP query with `updated_at`), receipts `1d7f93d7ab3b52e10feba33fe8722dab` (64). The three functions the migration replaces matched the v0.14.2 definitions verified on the test project (guard `60b7502e…`, envelope `a35efb6d…`, shared save `207c8784…`), and its dependencies (`check_snapshot_rows`, `snapshot_id_key`, `study_time_generation`, the v13 and v14 wrappers) were byte-identical to the test project's. Pages served v0.14.3 (`main` `0d8c9dc`). |
+| Backup readiness | The server copy at revision 1750 is current. Device backups are the owner's first step before updating each device. Adoption happens only at the first v0.14.4 sync; until then v0.14.3 keeps synchronizing format 14. |
+| Server migration | `20261209120000_exam_responses_v0144.sql` (MD5 `6a4b93eca3e75dce9e73ddccf0106a73`) applied to production; history entry `20261209203506 exam_responses_v0144`. |
+| Integrity after the migration | Snapshot and receipt fingerprints, revision 1750, format 14 and the 64 receipts unchanged. The five changed function sources match the versions verified on the test project (V93) by MD5. Grants: `public.save_learning_snapshot_v15` executable by `authenticated` only (no `anon` or `public`); the shared function stays `SECURITY DEFINER` in `kotoba_private`. RLS enabled. The security advisors list the same items as before the migration. |
+| Writer compatibility (no data written) | In rolled-back transactions as a nonexistent synthetic account expecting revision 1, `save_learning_snapshot_v15` and `save_learning_snapshot_v14` both stopped at “Revision conflict” (40001) before any write; `anon` was refused (42501). Afterwards still one row at revision 1750 with the same fingerprint. The owner's library was never written. |
+| Promotion | Recorded at the release (below). |
+
 ### Continuation procedure for a fresh session
 
 1. `git status --short --branch`; never overwrite local work. `git fetch origin`, then create a temporary branch from `origin/main` (use a separate worktree if local changes exist), and confirm its base equals `git ls-remote origin refs/heads/main`. Read `git log --oneline -15 origin/main`. Any other remote branch is unreviewed work: inspect it and ask the owner before using it.
