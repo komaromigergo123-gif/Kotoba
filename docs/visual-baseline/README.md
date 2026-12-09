@@ -24,6 +24,8 @@ This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Nod
 
 **v0.14.2 refresh (D10, U20, Session history; V67 in STABILIZATION.md):** recaptured at application version 0.14.2 with Chromium 1243 headless. `summary.json` is unchanged. Fifteen curated exercise, guided and Finish session screens were refreshed: the header now shows the Session history icon opposite Save & exit, and feedback sits a consistent gap below the answer (sentence completion correct is 10 px taller).
 
+**v0.14.3 refresh (D13; V81 in STABILIZATION.md):** recaptured at application version 0.14.3 in Chrome for Testing 158.0.8127.88 headless (456 screens). The two `session-options` screens no longer exist because the menu was removed. Phone and short `dialog-setup-difficult` add a 13 px size; v0.14.2 shows the same in this environment, so it comes from the environment, not this patch. All other metrics are unchanged. `desktop-dark-exercise-matching-question.png`, `desktop-dark-guided-next.png` and `desktop-dark-guided-final-introduction.png` now show Finish session in the header, the pack line under the title and the block centered below the header. Phone screens are unchanged apart from antialiasing and were kept.
+
 ## Compare
 
 ```sh

@@ -2283,34 +2283,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/session-options",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        23,
-        27,
-        32,
-        34,
-        82
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "desktop/dark/settings-account",
       "overflowX": false,
       "fontSizes": [
@@ -4865,34 +4837,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/session-options",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        23,
-        27,
-        32,
-        34,
-        82
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "desktop/light/settings-account",
       "overflowX": false,
       "fontSizes": [
@@ -5646,6 +5590,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16.96,
@@ -8034,6 +7979,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16.96,
@@ -10422,6 +10368,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16.96,

@@ -8,12 +8,15 @@ export type ExerciseDetails = {
   group?: { number: number; introduced: number; total: number };
 };
 
-/** One quiet line under the activity title: the pack and its introduction coverage. */
-function detailsText({ packName, coverage, group }: ExerciseDetails) {
+/** One quiet line under the activity title: the pack, its group and introduction coverage. The
+ * group number is left out when the title already names the group. */
+function detailsText(activity: string, { packName, coverage, group }: ExerciseDetails) {
+  const groupName = group && activity !== `Group ${group.number}` ? `Group ${group.number}: ` : '';
   return [
     packName,
-    coverage && `${coverage.introduced} / ${coverage.total} introduced in pack`,
-    group && `Group ${group.number} · ${group.introduced} / ${group.total} introduced`,
+    group && `${groupName}${group.introduced} / ${group.total} introduced`,
+    coverage &&
+      `${coverage.introduced} / ${coverage.total} ${group ? 'in pack' : 'introduced in pack'}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -37,7 +40,7 @@ export function ExerciseHeader({
   onExit: () => void;
   onFinish: () => void;
 }) {
-  const summary = details && detailsText(details);
+  const summary = details && detailsText(activity, details);
   return (
     <>
       <header className="exercise-header">

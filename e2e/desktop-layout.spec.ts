@@ -164,6 +164,11 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   await expect(page.getByRole('list', { name: 'Group learning steps' })).toBeVisible();
+  // Pack and group context is one quiet, untruncated header line (D13); the title names the group.
+  const headerDetails = page.locator('.exercise-header-details');
+  await expect(headerDetails).toHaveText(/^.+ · \d+ \/ \d+ introduced · \d+ \/ \d+ in pack$/);
+  await expect(headerDetails).not.toContainText('Group');
+  expect(await headerDetails.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.learning-meaning')).toBeVisible();
   await centered(page);
