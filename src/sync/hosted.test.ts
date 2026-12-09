@@ -18,7 +18,9 @@ import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { db, initialize } from '../db/database';
 import { starterWords } from '../domain/starter';
-import { defaultConfig } from '../domain/models';
+import { defaultConfig, ISOLATED_SESSION_PREFIX, type Session } from '../domain/models';
+import { registry, seeded } from '../practice/exercises';
+import { sectionedExamAcrossDevices } from './examSyncScenario';
 import { startSession } from '../practice/engine';
 import { createBackup, type Backup } from '../backup/snapshot';
 import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
@@ -330,13 +332,88 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
   });
 
   it(
+    'carries an interrupted sectioned exam between devices and submits it once',
+    { timeout: 120_000 },
+    async () => {
+      await signIn('b');
+      await sectionedExamAcrossDevices({
+        transport: () => createTransport(owner),
+        owner,
+        fresh: freshDevice,
+        stored,
+      });
+    },
+  );
+
+  it(
     'adopts format 15 on an older account written by v0.14.0–v0.14.3, keeping isolated practice',
     { timeout: 120_000 },
     async () => {
       await freshDevice();
       await signIn('c');
+      const original = (await stored())!;
+      expect([13, 14]).toContain(original.snapshot.version);
+      // Before adoption an older client keeps writing in its own format: here it adds an earlier
+      // official exam and an isolated practice session, as v0.14.2/v0.14.3 would.
+      const version = original.snapshot.version as 13 | 14;
+      const target = original.snapshot.words[0];
+      const question = (id: string) => ({
+        ...registry['ja-en-type'].generate(
+          target,
+          original.snapshot.words,
+          seeded(1),
+          defaultConfig,
+          1,
+        ),
+        id,
+      });
+      const completed = (id: string, extra: Partial<Session>): Session => ({
+        id,
+        seed: 1,
+        status: 'completed',
+        index: 0,
+        resolved: [],
+        config: defaultConfig,
+        startedAt: '2026-11-01T00:00:00.000Z',
+        endedAt: '2026-11-01T00:05:00.000Z',
+        hintedQuestionIds: [],
+        questions: [question(`${id}-q`)],
+        planned: 1,
+        ...extra,
+      });
+      const pack = original.snapshot.packs[0] ?? {
+        id: 'hosted-pack',
+        name: 'Hosted pack',
+        description: '',
+        starter: false,
+      };
+      const exam = completed('hosted-earlier-exam', {
+        officialExam: { packId: pack.id, contents: 'earlier contents' },
+      });
+      const isolatedSession = completed(`${ISOLATED_SESSION_PREFIX}hosted`, {});
+      const scored = (s: Session, i: number) =>
+        attempt(i, {
+          id: `${s.id}-attempt`,
+          sessionId: s.id,
+          questionId: s.questions[0].id,
+          vocabularyId: target.id,
+          prompt: s.questions[0].prompt,
+          expected: s.questions[0].expected,
+          answer: s.questions[0].expected[0],
+        });
+      const older = {
+        ...original.snapshot,
+        version,
+        exportedAt: new Date().toISOString(),
+        packs: original.snapshot.packs.length ? original.snapshot.packs : [pack],
+        sessions: [...original.snapshot.sessions, exam, isolatedSession],
+        attempts: [...original.snapshot.attempts, scored(exam, 1), scored(isolatedSession, 2)],
+      };
+      const written = await save(original.revision, JSON.stringify(older), { version });
+      expect(written.status, JSON.stringify(written.body)).toBeLessThan(300);
       const before = (await stored())!;
-      expect([13, 14]).toContain(before.snapshot.version);
+      expect(before.revision).toBe(original.revision + 1);
+      expect(before.snapshot.version).toBe(version);
       const adopter = new SyncEngine(createTransport(owner), owner);
       await adopter.connect();
       expect(await db.words.count()).toBe(before.snapshot.words.length);
@@ -356,6 +433,11 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
       expect(after.snapshot.version).toBe(15);
       expect(after.snapshot.sessions.map((s) => s.id)).toContain(isolated.id);
       expect(after.snapshot.packLearning).toEqual(learning);
+      // The older client's earlier exam and isolated practice are kept exactly, never rescored.
+      for (const kept of [exam, isolatedSession]) {
+        expect(after.snapshot.sessions.find((s) => s.id === kept.id)).toEqual(kept);
+        expect(after.snapshot.attempts.filter((a) => a.sessionId === kept.id)).toHaveLength(1);
+      }
       const refused = await save(after.revision, JSON.stringify(before.snapshot), {
         version: before.snapshot.version as 13 | 14,
       });
