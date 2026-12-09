@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.3 — Desktop exercise layout refinement (not yet published; awaiting owner approval)
+## v0.14.3 — Desktop exercise layout refinement (published 2026-12-09, `f1ceb36`)
 
 No migration, schema, synchronization or saved-session change.
 
@@ -44,6 +44,7 @@ Details, evidence and finding IDs: [STABILIZATION.md](STABILIZATION.md).
 
 | Commit | Published change |
 | --- | --- |
+| `f1ceb36` | v0.14.3 — Desktop exercise layout refinement |
 | `1d18544` | v0.14.2 — Practice improvements and session history (format 14) |
 | `1d8c131` | v0.14.1 — Exercise UX consistency |
 | `fae6392` | v0.14.0 — Stabilize learning, data integrity and synchronization |

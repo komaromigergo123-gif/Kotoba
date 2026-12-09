@@ -155,7 +155,7 @@ Closing verification ran on the head `de02603` plus the closure commit, in one e
 
 ## Continuation instructions
 
-1. Follow the STABILIZATION.md continuation procedure on `stabilization/v0.14.0` (fetch it by name) and confirm its remote SHA.
+1. Follow the STABILIZATION.md continuation procedure (historically on `stabilization/v0.14.0`; since 2026-12-09 on `main`) and confirm its remote SHA.
 2. Read this file's register; take the first checkpoint not marked Done. Read only the files that checkpoint names plus their tests.
 3. Run focused tests (`npx vitest run <paths>`) during work; full suite and build only at phase closure or when a change touches shared infrastructure.
 4. Update the register row (status, commit, evidence), **Resume here** in STABILIZATION.md, commit with a `v0.13.5 — Phase 4 <checkpoint>: …` subject, push, and verify `git ls-remote`.

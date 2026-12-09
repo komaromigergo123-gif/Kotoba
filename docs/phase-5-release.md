@@ -88,10 +88,10 @@ Never open the candidate at `http://127.0.0.1:4173` (the production desktop orig
 
 The device check doubles as a rehearsal of the real rollout: install production v0.13.5 on the test origin first, then update it in place to the candidate.
 
-**Windows PC** (PowerShell, in a new folder, never the production checkout):
+**Windows PC** (PowerShell, in a new folder, never the production checkout). `stabilization/v0.14.0` was retired on 2026-12-09; for a later candidate, clone `main` and check out the candidate's temporary branch:
 
 ```powershell
-git clone --branch stabilization/v0.14.0 https://github.com/komaromigergo123-gif/Kotoba.git Kotoba-rc
+git clone --branch main https://github.com/komaromigergo123-gif/Kotoba.git Kotoba-rc
 cd Kotoba-rc
 $env:VITE_SUPABASE_URL = 'https://dywzhqjmlnrzcffombyh.supabase.co'
 $env:VITE_SUPABASE_PUBLISHABLE_KEY = '<test project key: Supabase dashboard → kotoba-v0140-rc-test → Project Settings → API Keys → publishable>'
@@ -161,7 +161,7 @@ Authorized by the owner on 2026-12-08, with D08 approved at the existing server 
 | 7 Deploy | Deploy Kotoba run 48069611554 at `fae6392`: build and deploy succeeded (13:24:13 UTC). GitHub deployment 8379509531 for `github-pages` at `fae6392` has status success. This container cannot reach `github.io`, so the live page was not opened here. The owner confirms Settings → Application on the phone. |
 | 8–10 Devices, adoption, verification | Owner: follow [Updating your devices](#updating-your-devices). Adoption happens at the first v0.14.0 sync. |
 | 11 Record | This section, CHANGELOG.md and STABILIZATION.md on `stabilization/v0.14.0`. `main` stays at the released `fae6392`; these documentation-only commits reach `main` only with the owner's approval. |
-| 12 Cleanup | Waiting for the owner's confirmation that both devices work. |
+| 12 Cleanup | Done 2026-12-09 after the v0.14.3 release, by owner authorization: every temporary branch, including `stabilization/v0.14.0`, was retired and `main` is the only permanent branch (STABILIZATION.md V84). |
 
 ### Updating your devices
 
