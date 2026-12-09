@@ -48,9 +48,9 @@ for (const width of [360, 390, 412, 430])
   });
 test('desktop sidebar survives responsive transitions', async ({ page }) => {
   await page.goto('/');
-  expect((await page.locator('.sidebar').boundingBox())!.width).toBe(242);
+  expect((await page.locator('.sidebar').boundingBox())!.width).toBe(284);
   await page.setViewportSize({ width: 390, height: 844 });
   await checkNavigation(page, 0);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  expect((await page.locator('.sidebar').boundingBox())!.width).toBe(242);
+  expect((await page.locator('.sidebar').boundingBox())!.width).toBe(284);
 });

@@ -168,11 +168,14 @@ hr {
   margin: 12px 0;
 }
 .app-shell {
+  /* Wide desktops use the larger navigation (D14); narrower layouts override the width below.
+     The main column, and so every centered page and exercise, starts after it. */
+  --sidebar-width: 284px;
   min-height: 100dvh;
   display: flex;
 }
 .sidebar {
-  width: 242px;
+  width: var(--sidebar-width);
   position: fixed;
   inset: 0 auto 0 0;
   border-right: 1px solid var(--border);
@@ -244,8 +247,8 @@ hr {
   background: var(--accent);
 }
 .main {
-  margin-left: 242px;
-  width: calc(100% - 242px);
+  margin-left: var(--sidebar-width);
+  width: calc(100% - var(--sidebar-width));
   max-width: 1800px;
   padding: 0 49px 28px;
   min-width: 0;
@@ -1163,13 +1166,13 @@ details p {
   }
 }
 @media (max-width: 1150px) {
+  .app-shell {
+    --sidebar-width: 205px;
+  }
   .sidebar {
-    width: 205px;
     padding: 27px 16px;
   }
   .main {
-    margin-left: 205px;
-    width: calc(100% - 205px);
     padding: 0 25px 25px;
   }
 }
@@ -2104,6 +2107,35 @@ progress::-moz-progress-bar {
   }
   .word-detail > .inline {
     justify-content: center;
+  }
+}
+/* The six destinations are permanent, so wide desktops give them comfortable, readable rows
+   (D14). Narrower desktops, tablets and phones keep their own navigation. */
+@media (min-width: 1151px) {
+  .sidebar {
+    padding-inline: 26px;
+  }
+  .brand {
+    gap: 12px;
+    font-size: 27px;
+  }
+  .brand-mark {
+    width: 50px;
+    height: 52px;
+    font-size: 32px;
+  }
+  .brand span {
+    font-size: var(--text-sm);
+  }
+  .sidebar nav a {
+    gap: 15px;
+    min-height: 54px;
+    padding: 13px 18px;
+    font-size: var(--text-lg);
+  }
+  .sidebar nav a svg {
+    width: 22px;
+    height: 22px;
   }
 }
 
