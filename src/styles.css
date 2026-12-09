@@ -44,7 +44,6 @@
   --dialog-border: #51445f;
   --brand: #a18af5;
   --on-brand: #181322;
-  --shadow-menu: 0 8px 24px #0005;
   --shadow-tooltip: 0 3px 14px #0003;
   color: var(--text);
   background: var(--bg);
@@ -3699,20 +3698,38 @@ progress::-moz-progress-bar {
   z-index: 4;
   top: env(safe-area-inset-top, 0px);
   display: grid;
-  /* Equal side columns keep the title centered beside Session history and the session menu. */
-  grid-template-columns: 88px minmax(0, 1fr) 88px;
+  /* Equal side columns keep the title centered between Save & exit and the end controls. */
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, 2fr) minmax(max-content, 1fr);
   align-items: center;
   background: var(--bg);
 }
+.exercise-header > .icon-button {
+  justify-self: start;
+}
 .exercise-header-end {
   display: flex;
+  align-items: center;
   justify-content: flex-end;
+  gap: 4px;
+}
+.exercise-header-title {
+  min-width: 0;
+  text-align: center;
 }
 .exercise-header h1 {
   margin: 0;
-  text-align: center;
   font-size: var(--text-lg);
   font-weight: 650;
+}
+/* Pack and group context: one quiet line that adds no height beside the 44px controls. */
+.exercise-header-details {
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .exercise-header .icon-button {
   display: grid;
@@ -3725,38 +3742,38 @@ progress::-moz-progress-bar {
 .exercise-header .icon-button[aria-expanded='true'] {
   background: var(--panel-hover);
 }
-.exercise-overflow {
-  position: relative;
-}
-.exercise-menu {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  width: min(280px, calc(100vw - 32px));
-  max-height: min(300px, calc(100dvh - 60px - env(safe-area-inset-top, 0px)));
-  overflow: auto;
-  padding: 6px;
-  border: 1px solid var(--action-border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  box-shadow: var(--shadow-menu);
-}
-.exercise-menu-details {
-  display: grid;
-  gap: 4px;
-  padding: 9px 10px 11px;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
-}
-.exercise-menu-details span {
-  color: var(--muted);
-  font-size: var(--text-sm);
-}
-.exercise-menu > .btn {
-  justify-content: flex-start;
-  width: 100%;
+.exercise-header .exercise-header-finish {
+  width: auto;
   min-height: 44px;
-  text-align: left;
+  padding: 6px 10px;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+/* Desktop centers the exercise block below the header (ExerciseStage); smaller layouts keep
+   the block in the page's own flow. */
+.exercise-stage {
+  display: contents;
+}
+@media (min-width: 1000px) {
+  .exercise-stage {
+    /* Room kept below the block on short viewports for the feedback through Continue, measured
+       from the block's last row (Reveal answer and Undo give way to the feedback). Choices
+       need less; a completed matching board shows only a compact result. */
+    --feedback-room: 240px;
+    display: block;
+    padding-top: var(--stage-offset, 0px);
+  }
+  /* Undo loads after the question renders; its row keeps its height so it never shifts the
+     centered block. */
+  .exercise-stage > .exercise-actions {
+    min-height: var(--touch-min);
+  }
+  .exercise-stage:has(> .question-area[data-renderer='choice']) {
+    --feedback-room: 160px;
+  }
+  .exercise-stage:has(> .question-area[data-renderer='matching']) {
+    --feedback-room: 96px;
+  }
 }
 .exercise-steps {
   display: grid;
@@ -3970,7 +3987,7 @@ progress::-moz-progress-bar {
 .practice-active .feedback.matching-complete > .btn {
   margin-top: 0;
 }
-@media (min-width: 641px) {
+@media (min-width: 641px) and (max-width: 999px) {
   .practice-active .exercise-actions:has(> .mobile-finish-session:only-child) {
     display: none;
   }
@@ -4058,7 +4075,8 @@ progress::-moz-progress-bar {
     flex-direction: column;
     min-height: calc(100dvh - var(--exercise-top-inset) - var(--exercise-bottom-inset));
   }
-  .exercise-header .exercise-overflow {
+  .exercise-header .exercise-header-finish,
+  .exercise-header-details {
     display: none;
   }
   .practice-active .question-area {

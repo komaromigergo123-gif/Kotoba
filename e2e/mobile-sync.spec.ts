@@ -685,7 +685,6 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     const start = pc.getByRole('button', { name: 'Start practice', exact: true });
     await expect(start).toHaveAccessibleDescription('Unfamiliar');
     await start.click();
-    await pc.getByRole('button', { name: 'Session options', exact: true }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await confirmDialog(pc);
     await pc.goto('/');

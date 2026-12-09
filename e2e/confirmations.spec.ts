@@ -235,7 +235,6 @@ test('a session finished in another tab while the dialog is open is left unchang
     .click();
   await page.locator('.question-area').waitFor();
   const url = page.url();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
   await expect(dialog.getByRole('heading')).toHaveText('Finish this session?');
@@ -243,7 +242,6 @@ test('a session finished in another tab while the dialog is open is left unchang
 
   const other = await context.newPage();
   await other.goto(url);
-  await other.getByRole('button', { name: 'Session options', exact: true }).click();
   await other.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(other);
   await expect(other.getByRole('heading', { name: 'Session results' })).toBeVisible();

@@ -495,7 +495,6 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
     .filter({ has: page.getByRole('heading', { name: 'Synthetic 3-word pack', exact: true }) });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   await discover(page);
   await expect.poll(async () => (await active(page))?.guided?.phase).toBe('practice');
@@ -520,7 +519,9 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await page.goto('/packs/guided-pack/learn');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Session options', exact: true })).toBeHidden();
+  await expect(
+    page.locator('.exercise-header').getByRole('button', { name: 'Finish session' }),
+  ).toBeHidden();
   await expect(page.getByRole('button', { name: 'Finish session', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'artifacts/v061-guided-actions-390.png', fullPage: true });
@@ -616,7 +617,9 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
   const original = (await journey(page)).groups[0];
   // Zero introductions still resumes the same stable group.
-  await expect(page.getByRole('button', { name: 'Session options', exact: true })).toBeHidden();
+  await expect(
+    page.locator('.exercise-header').getByRole('button', { name: 'Finish session' }),
+  ).toBeHidden();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await card.getByRole('button', { name: 'Resume introduction', exact: true }).click();
@@ -927,7 +930,6 @@ test('difficult-word practice before full introduction stays within introduced v
   // Ordinary pack practice while later groups are still pending (previously no difficult practice).
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(page.locator('.question-area').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
@@ -954,7 +956,6 @@ test('difficult-word practice before full introduction stays within introduced v
         !q.matchingSupportIds?.includes(introducedId),
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();

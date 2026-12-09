@@ -2,6 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.3 — Desktop exercise layout refinement (not yet published; awaiting owner approval)
+
+No migration, schema, synchronization or saved-session change.
+
+- **Exercise header:** the three-dot session menu is gone. Finish session is a direct secondary button beside Session history, with the same confirmation. The pack and group context sits on one quiet line under the title. Phones keep Finish session in the bottom controls.
+- **Desktop exercise layout:** the exercise is centered in the content area beside navigation and vertically below the header, for every exercise, introduction and exam. Submitting, revealing feedback or showing a reading never moves the question; short viewports keep room for feedback, and taller content scrolls as before.
+
 ## v0.14.2 — Practice improvements and session history (published 2026-12-08, `1d18544`)
 
 Requires the Supabase migration `20261208200000_isolated_practice_v0142.sql` **before** any v0.14.2 device synchronizes, and every installed device must be updated in place. After the first v0.14.2 sync the account uses format 14 (D11). From then on, v0.14.0 and v0.14.1 devices can no longer upload or download it; their local data is kept until they are updated. Backups are written as format 14; formats 1–14 remain restorable. Follow the [format-14 rollout](SETUP.md#format-14-rollout-and-recovery-v0142).

@@ -178,7 +178,6 @@ for (const mobile of [false, true]) {
       await page.getByRole('button', { name: 'Practice', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
       await shot(page, info, 'active-exercise');
-      if (!mobile) await page.getByRole('button', { name: 'Session options', exact: true }).click();
       await page.getByRole('button', { name: 'Finish session', exact: true }).click();
       await confirmDialog(page);
       await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();

@@ -214,7 +214,7 @@ for (const width of [360, 412])
       await expect(
         header.getByRole('button', { name: 'Save & exit', exact: true }),
       ).toBeInViewport();
-      await expect(header.getByRole('button', { name: 'Session options' })).toBeHidden();
+      await expect(header.getByRole('button', { name: 'Finish session' })).toBeHidden();
       await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeHidden();
       await input.fill(
         exercise === 'sentence-completion' && width === 412 ? 'たべます' : q.expected[0],

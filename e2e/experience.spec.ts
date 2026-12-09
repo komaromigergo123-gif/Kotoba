@@ -48,7 +48,6 @@ test('readings default to introductions only, reveal per question and keep meani
     .click();
   let s = await current(page);
   await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   // Navigate only after the finish committed, or Practice still offers the active session.
@@ -368,7 +367,6 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await setup(page, 'Matching pairs', 6);
   await start(page);
   await expect(page.locator('.matching-board')).toBeVisible();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await page.goto('/');

@@ -19,6 +19,7 @@ import { summarize, percent } from '../analytics/metrics';
 
 import { ActiveSession } from '../practice/ActiveSession';
 import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
+import { ExerciseStage } from '../practice/ExerciseStage';
 import { RecallCard } from '../practice/RecallCard';
 import { SessionHistory } from '../practice/SessionHistory';
 import { useStudyTime } from '../study/useStudyTime';
@@ -313,39 +314,44 @@ export function GuidedLearningPage() {
                 completed={introduced}
                 total={current.length}
               />
-              <section className="question-area discovery-question" key={discovery.id}>
-                <div className="question-prompt ja-with-audio" lang="ja">
-                  <h2>{discovery.japanese}</h2>
-                  {discoveryAudio(vocabularySpeech(discovery), 'word')}
-                </div>
-                <RecallCard
-                  discovery
-                  finalIntroduction={finalIntroduction}
-                  word={discovery}
-                  example={discoveryExample}
-                  audio={discoveryAudio}
-                  revealed={revealed}
-                  busy={busy || editing}
-                  onReveal={reveal}
-                  onRate={rate}
-                />
-                {revealed && (
-                  <PracticeEditor
-                    wordId={discovery.id}
-                    exampleId={discoveryExample?.id}
-                    onOpenChange={setEditing}
+              <ExerciseStage layoutKey={discovery.id}>
+                <section className="question-area discovery-question" key={discovery.id}>
+                  <div className="question-prompt ja-with-audio" lang="ja">
+                    <h2>{discovery.japanese}</h2>
+                    {discoveryAudio(vocabularySpeech(discovery), 'word')}
+                  </div>
+                  <RecallCard
+                    discovery
+                    finalIntroduction={finalIntroduction}
+                    word={discovery}
+                    example={discoveryExample}
+                    audio={discoveryAudio}
+                    revealed={revealed}
+                    busy={busy || editing}
+                    onReveal={reveal}
+                    onRate={rate}
                   />
-                )}
-              </section>
+                  {revealed && (
+                    <PracticeEditor
+                      wordId={discovery.id}
+                      exampleId={discoveryExample?.id}
+                      onOpenChange={setEditing}
+                    />
+                  )}
+                </section>
+                <ExerciseActions busy={busy || editing} onFinish={finishEarly}>
+                  <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />
+                </ExerciseActions>
+              </ExerciseStage>
             </>
           ) : (
-            <p className="question-area" role="status">
-              Preparing your next questions…
-            </p>
+            <>
+              <p className="question-area" role="status">
+                Preparing your next questions…
+              </p>
+              <ExerciseActions busy={busy || editing} onFinish={finishEarly} />
+            </>
           )}
-          <ExerciseActions busy={busy || editing} onFinish={finishEarly}>
-            {discovery && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
-          </ExerciseActions>
           {confirmation}
         </div>
       );

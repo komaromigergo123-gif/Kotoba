@@ -195,7 +195,6 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
   await second.getByRole('button', { name: 'Reveal answer', exact: true }).click();
   await expect(second.locator('.feedback-revealed')).toBeVisible();
   await tick(second, 4000);
-  await second.getByRole('button', { name: 'Session options', exact: true }).click();
   await second.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(second);
   await expect(second.locator('.results-metrics')).toContainText('24s');

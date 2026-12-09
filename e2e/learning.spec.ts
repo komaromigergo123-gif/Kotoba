@@ -164,7 +164,6 @@ test('quick practice introduces words, respects preferences and can finish immed
   await page.getByRole('button', { name: 'I already know this word', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByText('Not assessed')).toBeVisible();

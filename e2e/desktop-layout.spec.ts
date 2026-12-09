@@ -121,6 +121,8 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
     await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeHidden();
     await contained(page);
     await page.setViewportSize(viewports[i % 3]);
+    // The desktop stage re-centers on the resize event after leaving the phone layout (D13).
+    await expect(page.locator('.exercise-stage')).toHaveAttribute('style', /--stage-offset/);
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.count()) ? await prompt.boundingBox() : null;
     if (exercise.render === 'matching') {

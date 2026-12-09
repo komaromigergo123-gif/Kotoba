@@ -345,11 +345,6 @@ for (const device of Object.keys(devices) as Device[])
             'edit-vocabulary',
             page.getByRole('button', { name: 'Edit vocabulary' }),
           );
-          if (device === 'desktop' && rec.wants('session-options')) {
-            await page.getByRole('button', { name: 'Session options' }).click();
-            await rec.audit(page, 'session-options', { fullPage: false });
-            await page.keyboard.press('Escape');
-          }
           await seedExercise(page, 'ja-en-type', theme);
           if (device !== 'desktop')
             await dialog(
@@ -426,14 +421,12 @@ for (const device of Object.keys(devices) as Device[])
           await rec.audit(page, 'guided-final-introduction');
         else rec.missing.push('guided-final-introduction');
         await confirmAction(page, async () => {
-          if (device === 'desktop') {
-            await page.getByRole('button', { name: 'Session options' }).click();
+          if (device === 'desktop')
             await page
-              .getByRole('menuitem', { name: 'Finish session' })
-              .or(page.getByRole('button', { name: 'Finish session' }))
-              .first()
+              .locator('.exercise-header')
+              .getByRole('button', { name: 'Finish session' })
               .click();
-          } else await page.locator('button.mobile-finish-session').click();
+          else await page.locator('button.mobile-finish-session').click();
         });
         await page.waitForURL(/packs\//);
         await settled(page);

@@ -239,7 +239,6 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Resume exam' }).click();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam unfinished', exact: true })).toBeVisible();
@@ -817,7 +816,6 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.keyboard.press('Enter');
   await expect(page.locator('.feedback-correct')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();

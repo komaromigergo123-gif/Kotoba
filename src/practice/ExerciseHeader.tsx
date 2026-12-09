@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Check, MoreHorizontal, X } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { Check, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
 
 export type ExerciseDetails = {
@@ -7,6 +7,17 @@ export type ExerciseDetails = {
   coverage?: { introduced: number; total: number };
   group?: { number: number; introduced: number; total: number };
 };
+
+/** One quiet line under the activity title: the pack and its introduction coverage. */
+function detailsText({ packName, coverage, group }: ExerciseDetails) {
+  return [
+    packName,
+    coverage && `${coverage.introduced} / ${coverage.total} introduced in pack`,
+    group && `Group ${group.number} · ${group.introduced} / ${group.total} introduced`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
 
 export function ExerciseHeader({
   activity,
@@ -26,85 +37,33 @@ export function ExerciseHeader({
   onExit: () => void;
   onFinish: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const options = useRef<HTMLDivElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const panelId = useId();
-  useEffect(() => {
-    if (!open) return;
-    const dismissOutside = (event: PointerEvent | FocusEvent) => {
-      if (event.target instanceof Node && !options.current?.contains(event.target)) setOpen(false);
-    };
-    const dismissOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && options.current?.contains(document.activeElement)) {
-        event.preventDefault();
-        setOpen(false);
-        trigger.current?.focus();
-      }
-    };
-    document.addEventListener('pointerdown', dismissOutside);
-    document.addEventListener('focusin', dismissOutside);
-    document.addEventListener('keydown', dismissOnEscape);
-    return () => {
-      document.removeEventListener('pointerdown', dismissOutside);
-      document.removeEventListener('focusin', dismissOutside);
-      document.removeEventListener('keydown', dismissOnEscape);
-    };
-  }, [open]);
+  const summary = details && detailsText(details);
   return (
     <>
       <header className="exercise-header">
         <IconButton aria-label="Save & exit" tooltip="Save & exit" disabled={busy} onClick={onExit}>
           <X size={21} />
         </IconButton>
-        <h1>{activity}</h1>
+        <div className="exercise-header-title">
+          <h1>{activity}</h1>
+          {summary && (
+            <p className="exercise-header-details" title={summary}>
+              {summary}
+            </p>
+          )}
+        </div>
         <div className="exercise-header-end">
           {history}
-          <div className="exercise-overflow" ref={options}>
-            <IconButton
-              tooltip="Session options"
-              ref={trigger}
-              aria-label="Session options"
-              aria-expanded={open}
-              aria-controls={open ? panelId : undefined}
-              disabled={busy}
-              onClick={() => setOpen(!open)}
-            >
-              <MoreHorizontal size={22} />
-            </IconButton>
-            {open && (
-              <div className="exercise-menu" id={panelId}>
-                {details && (
-                  <div className="exercise-menu-details">
-                    <strong>{details.packName}</strong>
-                    {details.coverage && (
-                      <span>
-                        {details.coverage.introduced} / {details.coverage.total} introduced in pack
-                      </span>
-                    )}
-                    {details.group && (
-                      <span>
-                        Group {details.group.number} · {details.group.introduced} /{' '}
-                        {details.group.total} introduced
-                      </span>
-                    )}
-                  </div>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    setOpen(false);
-                    trigger.current?.focus();
-                    onFinish();
-                  }}
-                >
-                  Finish session
-                </Button>
-              </div>
-            )}
-          </div>
+          {/* Phones keep Finish session in the bottom controls (ExerciseActions). */}
+          <Button
+            type="button"
+            variant="ghost"
+            className="exercise-header-finish"
+            disabled={busy}
+            onClick={onFinish}
+          >
+            Finish session
+          </Button>
         </div>
       </header>
       {step && (

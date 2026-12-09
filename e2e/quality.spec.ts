@@ -631,7 +631,6 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
         (await rows<Session>(page, 'sessions')).filter((s) => s.status === 'active').length,
     )
     .toBe(1);
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
@@ -640,7 +639,6 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await page.keyboard.press('r');
   await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
-  await page.getByRole('button', { name: 'Session options', exact: true }).click();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
@@ -811,7 +809,6 @@ test.describe('mobile exercise polish', () => {
     });
     const input = page.getByRole('textbox', { name: 'Your answer' });
     const check = page.getByRole('button', { name: 'Check answer', exact: true });
-    const options = page.getByRole('button', { name: 'Session options' });
     const finish = page.getByRole('button', { name: 'Finish session', exact: true });
     await expect(check).toBeDisabled();
     const disabledOpacity = await check.evaluate((button) =>
@@ -827,7 +824,9 @@ test.describe('mobile exercise polish', () => {
       .poll(() => check.evaluate((button) => Number(getComputedStyle(button).opacity)))
       .toBeGreaterThan(disabledOpacity);
     await expect(check).toBeInViewport({ ratio: 1 });
-    await expect(options).toBeHidden();
+    await expect(
+      page.locator('.exercise-header').getByRole('button', { name: 'Finish session' }),
+    ).toBeHidden();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
     await finish.scrollIntoViewIfNeeded();
     await expect(finish).toBeInViewport({ ratio: 1 });
