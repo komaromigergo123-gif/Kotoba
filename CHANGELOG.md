@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.4 — Exam redesign and desktop refinement (published 2026-12-09)
+## v0.14.4 — Exam redesign and desktop refinement (published 2026-12-09, `10b2324`)
 
 Requires the Supabase migration `20261209120000_exam_responses_v0144.sql` **before** any v0.14.4 device synchronizes, and every installed device must be updated in place. After the first v0.14.4 sync the account uses format 15 (D15); v0.14.3 and earlier devices can then no longer upload or download it, and keep their local data until updated. Backups are written as format 15; formats 1–15 remain restorable. Follow the [format-15 rollout](SETUP.md#format-15-rollout-and-recovery-v0144).
 
