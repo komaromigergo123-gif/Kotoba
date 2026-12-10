@@ -5,7 +5,13 @@ import { db, initialize, deleteWord, KotobaDB } from '../db/database';
 import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../backup/snapshot';
-import { SyncEngine, hasPendingChanges, readSyncState, type Transport } from './engine';
+import {
+  SyncEngine,
+  hasPendingChanges,
+  readSyncState,
+  type AcknowledgedBase,
+  type Transport,
+} from './engine';
 import { RetryableSyncError } from './errors';
 import {
   conflictSnapshot,
@@ -26,6 +32,7 @@ import {
   content,
   snapshotDelta,
   portable,
+  rowId,
   MAX_SYNC_BYTES,
 } from './snapshot';
 import { startSession, submitAnswer } from '../practice/engine';
@@ -961,5 +968,67 @@ describe('recovery retention (A16)', () => {
     expect(await copies()).toEqual(before);
     expect(await db.deviceState.get('sync-pinned-recovery')).toEqual(pins);
     expect((await readSyncState())?.conflict).toBeUndefined();
+  });
+});
+
+describe('the acknowledged base survives a reload (AUD-02)', () => {
+  /** Applies a delta the way the server does: rows replaced or removed by identity. */
+  function applyDelta(stored: Backup, delta: ReturnType<typeof snapshotDelta>) {
+    const result = structuredClone(stored) as unknown as Record<string, unknown[]>;
+    for (const [name, { upsert, remove }] of Object.entries(delta.tables)) {
+      const ids = new Set([...remove, ...upsert.map(rowId)]);
+      result[name] = [...(result[name] ?? []).filter((row) => !ids.has(rowId(row))), ...upsert];
+    }
+    return result as unknown as Backup;
+  }
+  let acknowledged: AcknowledgedBase | undefined;
+  const recording: Transport = {
+    ...transport,
+    push: (revision, snapshot, generation, operation, base) => {
+      acknowledged = base;
+      return transport.push(revision, snapshot, generation, operation);
+    },
+  };
+
+  it('a new engine passes the persisted base, which yields the exact server content', async () => {
+    await db.words.bulkPut(starterWords().slice(0, 5));
+    await engine().connect(true);
+    const state = (await readSyncState())!;
+    expect(state.baseVersion).toBe((await createBackup()).version);
+    const before = structuredClone(remote.snapshot!);
+    await db.words.update(starterWords()[0].id, { notes: 'after reload' });
+    await new SyncEngine(recording, 'owner').sync();
+    expect(acknowledged).toEqual({
+      revision: state.revision,
+      content: state.base,
+      version: state.baseVersion,
+    });
+    const delta = snapshotDelta(JSON.parse(acknowledged!.content) as Backup, remote.snapshot!);
+    expect(delta.tables.words.upsert).toHaveLength(1);
+    expect(content(applyDelta(before, delta))).toBe(content(remote.snapshot!));
+    expect((await readSyncState())!.baseVersion).toBe(remote.snapshot!.version);
+  });
+
+  it('a state saved before v0.14.5 sends one full upload and then records the version', async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+    const { baseVersion: _version, ...legacy } = (await readSyncState())!;
+    await db.deviceState.put({ key: 'sync-state', value: legacy });
+    await db.words.update(starterWords()[0].id, { notes: 'edited' });
+    await new SyncEngine(recording, 'owner').sync();
+    expect(acknowledged?.version).toBeUndefined();
+    expect((await readSyncState())!.baseVersion).toBe(remote.snapshot!.version);
+  });
+
+  it('a downloaded remote revision records its format version', async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+    const changed = structuredClone(remote.snapshot!);
+    changed.words[0].notes = 'remote';
+    remote = { revision: remote.revision + 1, snapshot: changed };
+    await engine().sync();
+    const state = (await readSyncState())!;
+    expect(state.revision).toBe(remote.revision);
+    expect(state.baseVersion).toBe(changed.version);
   });
 });

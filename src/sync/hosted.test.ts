@@ -15,7 +15,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { db, initialize } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { defaultConfig, ISOLATED_SESSION_PREFIX, type Session } from '../domain/models';
@@ -29,7 +29,7 @@ import { cloud, cloudConfig } from './client';
 import { createTransport } from './transport';
 import { SyncEngine, readSyncState, type Transport } from './engine';
 import { recoveryCopies } from './recovery';
-import { snapshotDelta } from './snapshot';
+import { content, snapshotDelta } from './snapshot';
 
 const enabled = !!process.env.KOTOBA_HOSTED_SYNC;
 type Account = { email: string; password: string };
@@ -98,7 +98,7 @@ async function stored() {
 function observed(transport: Transport, hashes: string[]): Transport {
   return {
     ...transport,
-    push: (revision, snapshot, generation, operation) =>
+    push: (revision, snapshot, generation, operation, acknowledged) =>
       transport.push(
         revision,
         snapshot,
@@ -110,12 +110,15 @@ function observed(transport: Transport, hashes: string[]): Transport {
             await operation.record(hash);
           },
         },
+        acknowledged,
       ),
   };
 }
 
 describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-production)', () => {
   beforeAll(async () => {
+    // Hosted round trips take seconds through a proxy; the 5 s default is too short (V76).
+    vi.setConfig({ testTimeout: 30_000 });
     expect(cloudConfig.url).not.toMatch(/ddfgdgldzannrpppetly/); // never the production project
     await freshDevice();
     await signIn('a');
@@ -223,6 +226,41 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
     expect(state.revision).toBe(4);
     expect(state.conflict).toBeUndefined();
     expect(await db.deviceState.get('sync-pending-write')).toBeUndefined();
+  });
+
+  it('sends a delta for the first upload after a reload (AUD-02)', async () => {
+    const a = owner;
+    // A reload empties the transport's download cache; an account change empties it the same way.
+    await signIn('b');
+    await createTransport(owner).verify!();
+    await signIn('a');
+    expect(owner).toBe(a);
+    const sent: string[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.includes('save_learning_snapshot_v15')) sent.push(String(init?.body ?? ''));
+      return realFetch(input, init);
+    };
+    const word = (await db.words.toCollection().first())!;
+    try {
+      await db.words.put({ ...word, notes: 'After reload' });
+      await new SyncEngine(createTransport(owner), owner).sync();
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(sent).toHaveLength(1);
+    const payload = JSON.parse(JSON.parse(sent[0]).payload_text) as { format: string };
+    expect(payload.format).toBe('kotoba-delta');
+    const remote = (await stored())!;
+    expect(remote.snapshot.words.find((w) => w.id === word.id)?.notes).toBe('After reload');
+    expect(content(remote.snapshot)).toBe(content(await createBackup()));
+    const state = (await readSyncState())!;
+    expect(state.revision).toBe(remote.revision);
+    expect(state.baseVersion).toBe(15);
+    const full = JSON.stringify(await createBackup()).length;
+    console.log(`AUD-02 hosted: first upload after reload ${sent[0].length} B; library ${full} B`);
+    expect(sent[0].length).toBeLessThan(full);
   });
 
   it('preserves a genuine conflict and keeps the chosen library', async () => {
@@ -424,7 +462,9 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
         ...defaultConfig,
         selection: 'weak',
         isolated: true,
-        exercises: ['ja-en-choice'],
+        // The selection is authoritative (AUD-01): a choice needs distractors, which a weak
+        // selection of one difficult word cannot provide; Meaning recall needs none.
+        exercises: ['ja-en-type'],
         count: 1,
       });
       await adopter.sync();

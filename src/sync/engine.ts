@@ -32,16 +32,28 @@ export interface Transport {
     snapshot: Backup,
     generation: Generation,
     operation?: Operation,
+    acknowledged?: AcknowledgedBase,
   ): Promise<number>;
   /** The server's receipt for a committed operation, or null if unknown or expired (A39). */
   receipt?(operationId: string): Promise<{ revision: number; hash: string } | null>;
   /** Rechecks the authenticated owner before local apply, acknowledgement or recovery (A39). */
   verify?(): Promise<void>;
 }
+/**
+ * The server content this device acknowledged at `revision`, persisted across reloads, with the
+ * format version the server row holds. A transport without a cached download builds its delta
+ * against it (AUD-02); without a known version it sends a full snapshot.
+ */
+export type AcknowledgedBase = { revision: number; content: string; version?: number };
 export interface SyncState {
   owner: string;
   revision: number;
   base: string;
+  /**
+   * The format version of the server row whose content is `base` (v0.14.5). Set wherever `base`
+   * is set; absent in earlier states, where the next upload is a full snapshot.
+   */
+  baseVersion?: number;
   lastSuccess?: string;
   /** Since v0.14.0 the remote library is held once, in the recovery copy `copy` (A16). */
   conflict?: Remote & { copy?: string };
@@ -54,7 +66,15 @@ const stateKey = 'sync-state';
  */
 export type Operation = { id: string; record(hash: string): Promise<void> };
 /** An upload that may have committed without its acknowledgement arriving. */
-type PendingWrite = { id: string; hash: string; owner: string; revision: number; content: string };
+type PendingWrite = {
+  id: string;
+  hash: string;
+  owner: string;
+  revision: number;
+  content: string;
+  /** The format version the server row holds once this write commits (v0.14.5). */
+  version?: number;
+};
 const pendingKey = 'sync-pending-write';
 const readPending = async (owner: string) => {
   const pending = (await db.deviceState.get(pendingKey))?.value as PendingWrite | undefined;
@@ -164,17 +184,32 @@ export class SyncEngine {
     snapshot: Backup,
     content: string,
     generation: Generation,
+    acknowledged?: AcknowledgedBase,
   ) {
     const id = crypto.randomUUID();
-    const committed = await this.transport.push(revision, snapshot, generation, {
-      id,
-      record: async (hash) => {
-        await db.deviceState.put({
-          key: pendingKey,
-          value: { id, hash, owner: this.owner, revision, content } satisfies PendingWrite,
-        });
+    const version = snapshot.version;
+    const committed = await this.transport.push(
+      revision,
+      snapshot,
+      generation,
+      {
+        id,
+        record: async (hash) => {
+          await db.deviceState.put({
+            key: pendingKey,
+            value: {
+              id,
+              hash,
+              owner: this.owner,
+              revision,
+              content,
+              version,
+            } satisfies PendingWrite,
+          });
+        },
       },
-    });
+      acknowledged,
+    );
     await this.verified();
     return committed;
   }
@@ -196,7 +231,12 @@ export class SyncEngine {
     await this.verified();
     // The receipt carries the server's hash of the committed payload, based on the pending revision.
     if (receipt?.hash === pending.hash && receipt.revision === pending.revision + 1) {
-      const acknowledged = { ...state, revision: receipt.revision, base: pending.content };
+      const acknowledged = {
+        ...state,
+        revision: receipt.revision,
+        base: pending.content,
+        baseVersion: pending.version,
+      };
       await acknowledge(acknowledged);
       return { state: acknowledged };
     }
@@ -248,6 +288,7 @@ export class SyncEngine {
         owner: this.owner,
         revision: remote.revision,
         base: content(remote.snapshot),
+        baseVersion: remote.snapshot.version,
         lastSuccess: new Date().toISOString(),
       });
     } else if (remote.snapshot) {
@@ -287,6 +328,7 @@ export class SyncEngine {
         owner: this.owner,
         revision,
         base: content(snapshot),
+        baseVersion: snapshot.version,
         lastSuccess: new Date().toISOString(),
       });
     }
@@ -317,7 +359,12 @@ export class SyncEngine {
     if (pending) {
       if (remoteContent === pending.content) {
         // The receipt expired, but the server holds exactly what was sent.
-        await acknowledge({ ...state, revision: remote.revision, base: pending.content });
+        await acknowledge({
+          ...state,
+          revision: remote.revision,
+          base: pending.content,
+          baseVersion: remote.snapshot!.version,
+        });
         return this.sync();
       }
       await db.deviceState.delete(pendingKey);
@@ -333,6 +380,7 @@ export class SyncEngine {
           ...state,
           revision: remote.revision,
           base: localContent,
+          baseVersion: remote.snapshot.version,
           lastSuccess: new Date().toISOString(),
         });
       } else if (remote.snapshot) {
@@ -347,6 +395,7 @@ export class SyncEngine {
               ...state,
               revision: remote.revision,
               base: remoteContent!,
+              baseVersion: remote.snapshot.version,
               lastSuccess: new Date().toISOString(),
             },
             remote.snapshot,
@@ -363,17 +412,20 @@ export class SyncEngine {
     }
     if (localContent !== state.base) {
       this.stage('Validating and uploading changes');
+      const snapshot = checkedSnapshot(local);
       const revision = await this.upload(
         state.revision,
-        checkedSnapshot(local),
+        snapshot,
         localContent,
         generationOfContent(state.base),
+        { revision: state.revision, content: state.base, version: state.baseVersion },
       );
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await acknowledge({
         ...state,
         revision,
         base: localContent,
+        baseVersion: snapshot.version,
         lastSuccess: new Date().toISOString(),
       });
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
@@ -420,22 +472,20 @@ export class SyncEngine {
           owner: this.owner,
           revision: remote.revision,
           base: content(remote.snapshot),
+          baseVersion: remote.snapshot.version,
           lastSuccess: new Date().toISOString(),
         },
         remote.snapshot,
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
-      const revision = await this.upload(
-        remote.revision,
-        checkedSnapshot(local),
-        content(local),
-        null,
-      );
+      const snapshot = checkedSnapshot(local);
+      const revision = await this.upload(remote.revision, snapshot, content(local), null);
       await acknowledge({
         owner: this.owner,
         revision,
         base: content(local),
+        baseVersion: snapshot.version,
         lastSuccess: new Date().toISOString(),
       });
     }

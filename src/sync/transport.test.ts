@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Backup } from '../backup/snapshot';
 
@@ -309,4 +309,86 @@ it('reads an operation receipt with the pinned credential (A39)', async () => {
   expect(mocks.header).toHaveBeenLastCalledWith('Authorization', 'Bearer pinned');
   mocks.read.mockResolvedValueOnce({ data: null, error: null });
   expect(await createTransport('owner').receipt!('missing')).toBeNull();
+});
+
+describe('the first upload after a reload (AUD-02)', () => {
+  const current = (ids: string[]): Backup => ({
+    ...snapshot(ids[0]),
+    version: 15,
+    words: ids.map((id) => ({ ...starterWords()[0], id, packIds: [] })),
+  });
+  async function reloaded() {
+    const { createTransport } = await import('./transport');
+    const { content } = await import('./snapshot');
+    mocks.getSession.mockResolvedValue(session('owner'));
+    // The acknowledged revision is still the server's: nothing is downloaded or cached.
+    mocks.read.mockResolvedValue({ data: { revision: 7 } });
+    const transport = createTransport('owner');
+    expect(await transport.pull(false, 7)).toEqual({ revision: 7, snapshot: null });
+    expect(mocks.read).toHaveBeenCalledTimes(1);
+    mocks.rpc.mockResolvedValue({ data: 8, error: null, status: 200 });
+    return { transport, content };
+  }
+
+  it('builds a delta against the persisted acknowledged base', async () => {
+    const { transport, content } = await reloaded();
+    const base = current(['one', 'two']);
+    const changed = current(['one', 'three']);
+    await transport.push(7, changed, null, undefined, {
+      revision: 7,
+      content: content(base),
+      version: 15,
+    });
+    const sent = lastUpload() as Record<string, unknown>;
+    expect(sent.payload).toEqual({
+      format: 'kotoba-delta',
+      tables: { words: { upsert: [changed.words[1]], remove: ['two'] } },
+    });
+    expect(sent.expected_revision).toBe(7);
+    expect(sent.replace_generation).toBe(false);
+  });
+
+  it('sends a full snapshot when the version, revision or base is unknown, or the format changes', async () => {
+    const { transport, content } = await reloaded();
+    const base = current(['one']);
+    const changed = current(['one', 'two']);
+    for (const acknowledged of [
+      undefined,
+      { revision: 7, content: content(base) },
+      { revision: 6, content: content(base), version: 15 },
+      { revision: 7, content: '', version: 15 },
+      // An account that still holds format 14 adopts format 15 through a full snapshot.
+      { revision: 7, content: content(base), version: 14 },
+    ]) {
+      await transport.push(7, changed, null, undefined, acknowledged);
+      expect((lastUpload().payload as Backup).format).toBe('kotoba');
+    }
+  });
+
+  it('keeps study-time replacements full', async () => {
+    const { transport, content } = await reloaded();
+    const { freshGeneration } = await import('../study/generation');
+    const base = current(['one']);
+    const changed: Backup = { ...current(['one']), metadata: [freshGeneration()] };
+    await transport.push(7, changed, null, undefined, {
+      revision: 7,
+      content: content(base),
+      version: 15,
+    });
+    const sent = lastUpload() as Record<string, unknown>;
+    expect((sent.payload as Backup).format).toBe('kotoba');
+    expect(sent.replace_generation).toBe(true);
+  });
+
+  it('still downloads a changed remote revision', async () => {
+    const { createTransport } = await import('./transport');
+    mocks.getSession.mockResolvedValue(session('owner'));
+    const remote = current(['remote']);
+    mocks.read
+      .mockResolvedValueOnce({ data: { revision: 9 } })
+      .mockResolvedValueOnce({ data: { revision: 9, snapshot: remote }, error: null });
+    const result = await createTransport('owner').pull(false, 7);
+    expect(result.revision).toBe(9);
+    expect(result.snapshot?.words.map((w) => w.id)).toEqual(['remote']);
+  });
 });

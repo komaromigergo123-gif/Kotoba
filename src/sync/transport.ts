@@ -2,7 +2,7 @@ import { cloud, takeRetryAfter } from './client';
 import { RetryableSyncError, retryableStatuses } from './errors';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
 import type { Backup } from '../backup/snapshot';
-import type { Transport } from './engine';
+import type { AcknowledgedBase, Transport } from './engine';
 import { generationOf } from '../study/generation';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
@@ -25,6 +25,22 @@ async function checkOwner(expectedOwner: string) {
   if (owner !== result.data.session.user.id) pulled = undefined;
   owner = result.data.session.user.id;
   return `Bearer ${result.data.session.access_token}`;
+}
+/**
+ * The server content a delta for `revision` is built against: this module's download or upload,
+ * else the persisted acknowledgement (AUD-02). The acknowledged content equals the server's
+ * content at that revision (receipts and readback, A39), and the server applies the delta only at
+ * that revision and only to the same format version; the version is known only when recorded.
+ */
+function deltaBase(revision: number, acknowledged?: AcknowledgedBase) {
+  if (pulled?.revision === revision)
+    return { version: pulled.snapshot.version, snapshot: pulled.snapshot };
+  if (acknowledged?.revision !== revision || acknowledged.version === undefined) return undefined;
+  if (!acknowledged.content) return undefined;
+  return {
+    version: acknowledged.version,
+    snapshot: JSON.parse(acknowledged.content) as Backup,
+  };
 }
 function remoteError(error: { code?: string }, status: number, operation: string) {
   const code = error.code && /^[A-Z0-9_]{1,20}$/.test(error.code) ? error.code : 'unknown';
@@ -92,18 +108,19 @@ export const createTransport = (expectedOwner: string): Transport => ({
     if (error) throw remoteError(error, status, 'receipt read');
     return data ? { revision: Number(data.revision), hash: String(data.content_hash) } : null;
   },
-  async push(revision, snapshot, generation, operation) {
+  async push(revision, snapshot, generation, operation, acknowledged) {
     if (!cloud) throw new Error('Supabase is not configured.');
     const authorization = await checkOwner(expectedOwner);
     // A study-time replacement is always a full snapshot that names the generation it replaces;
     // protocol adoption (an older stored format) is a full snapshot too.
     const replace = generationOf(snapshot) !== generation;
+    const base = deltaBase(revision, acknowledged);
     const payload =
       !replace &&
-      pulled?.revision === revision &&
-      pulled.snapshot.version === snapshot.version &&
-      generationOf(pulled.snapshot) === generation
-        ? snapshotDelta(pulled.snapshot, snapshot)
+      base &&
+      base.version === snapshot.version &&
+      generationOf(base.snapshot) === generation
+        ? snapshotDelta(base.snapshot, snapshot)
         : snapshot;
     // The server hashes these exact bytes and binds the receipt to them, so the hash is recorded
     // before dispatch and a committed operation can later be recognized (A39).

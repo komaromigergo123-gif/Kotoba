@@ -2,7 +2,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { validateBackup } from '../backup/snapshot';
+import { validateBackup, type Backup } from '../backup/snapshot';
+import { defaultSettings } from '../domain/models';
+import { starterWords } from '../domain/starter';
+import { content, snapshotDelta } from './snapshot';
 let pg: PGlite;
 const owner = '11111111-1111-4111-8111-111111111111',
   other = '22222222-2222-4222-8222-222222222222';
@@ -1006,7 +1009,8 @@ describe('reverting the format-14 migration before adoption (recovery)', () => {
 
 describe('format 15: editable exam responses and the writer barrier (D15)', () => {
   const learner = '66666666-6666-4666-8666-666666666666',
-    newcomer = '77777777-7777-4777-8777-777777777777';
+    newcomer = '77777777-7777-4777-8777-777777777777',
+    reloaded = '88888888-8888-4888-8888-888888888888';
   let cloud: PGlite;
   const text = (payload: unknown) => JSON.stringify(payload);
   const hash = (payload: unknown) => createHash('sha256').update(text(payload)).digest('hex');
@@ -1047,7 +1051,7 @@ describe('format 15: editable exam responses and the writer barrier (D15)', () =
 
   beforeAll(async () => {
     // A production-like database at v0.14.2 holding a format-14 library written by v0.14.3.
-    cloud = await supabaseLike([learner, newcomer]);
+    cloud = await supabaseLike([learner, newcomer, reloaded]);
     await cloud.exec(migration(format14));
     await asUser(learner, 'authenticated', false, cloud);
     await save(14, 0, full(14));
@@ -1067,6 +1071,32 @@ describe('format 15: editable exam responses and the writer barrier (D15)', () =
     await save(14, 2, delta({ words: { upsert: [{ id: 'w3' }], remove: [] } }));
     await save(14, 3, full(14, { words: [{ id: 'w' }, { id: 'w2' }, { id: 'w3' }] }));
     expect((await head()).snapshot).toMatchObject({ version: 14 });
+  });
+
+  it('applies a delta built from the persisted acknowledged base exactly (AUD-02)', async () => {
+    await asUser(reloaded, 'authenticated', false, cloud);
+    const words = starterWords()
+      .slice(0, 40)
+      .map((word) => ({ ...word, packIds: [] }));
+    const device = {
+      ...defaultSettings,
+      pronunciation: { ...defaultSettings.pronunciation!, voiceURI: 'device-only voice' },
+    };
+    const sent: Backup = { ...full(15), words, settings: [device] } as unknown as Backup;
+    await save(15, 0, sent);
+    // After a reload only the acknowledged content survives: normalized, without device fields.
+    const acknowledged = JSON.parse(content(sent)) as Backup;
+    const edited: Backup = {
+      ...sent,
+      words: [{ ...words[0], notes: 'edited' }, ...words.slice(2), { ...words[1], id: 'new-word' }],
+    };
+    const payload = snapshotDelta(acknowledged, edited);
+    expect(payload.tables.words.remove).toEqual([words[1].id]);
+    await save(15, 1, payload);
+    const stored = (await head()).snapshot as unknown as Backup;
+    expect(stored.version).toBe(15);
+    expect(content(stored)).toBe(content(edited));
+    expect(text(payload).length).toBeLessThan(text(edited).length / 2);
   });
 
   it('adopts format 15 only by full snapshot and then refuses every older writer', async () => {
