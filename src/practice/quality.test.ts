@@ -23,8 +23,10 @@ import {
 import { savePracticeWord } from './editing';
 import { captureCandidates, saveCapture } from '../capture/service';
 import {
+  actionLabel,
   answerInputBinding,
   bindings,
+  exerciseShortcutLabel,
   conflictingActions,
   defaultShortcuts,
   shortcutConflicts,
@@ -303,7 +305,7 @@ describe('content and preferences', () => {
     );
     expect(
       shortcutConflicts({ ...defaultShortcuts, reveal: ['KeyR'], submit: ['KeyR'] }),
-    ).toContain('Submit answer / Reveal answer');
+    ).toContain('Check answer / Reveal answer');
     const shortcuts = { reveal: ['KeyQ', 'Shift+KeyQ'], submit: ['Ctrl+Enter'], repeat: ['KeyK'] };
     await db.settings.update('user', { shortcuts });
     await restoreBackup(await createBackup());
@@ -337,6 +339,28 @@ describe('content and preferences', () => {
     expect(bindings({ sentenceAudio: [] }, 'sentenceAudio')).toEqual([]);
     expect(answerInputBinding('sentenceAudio', 'Alt+Shift+KeyP')).toBe(true);
     expect(answerInputBinding('sentenceAudio', 'KeyS')).toBe(false);
+  });
+  it('binds Check answer to Enter and Space, keeping Space as text while typing (v0.14.5)', () => {
+    expect(bindings({}, 'submit')).toEqual(['Enter', 'Space']);
+    expect(actionLabel('submit')).toBe('Check answer');
+    // An untouched default follows the new defaults; a saved list stays exactly as chosen.
+    expect(bindings({ reveal: ['KeyR'] }, 'submit')).toEqual(['Enter', 'Space']);
+    expect(bindings({ submit: ['Enter'] }, 'submit')).toEqual(['Enter']);
+    expect(bindings({ submit: ['Ctrl+Enter', 'KeyC'] }, 'submit')).toEqual(['Ctrl+Enter', 'KeyC']);
+    // Another action that claimed Space where Check answer applies keeps it.
+    expect(bindings({ skip: ['Space'] }, 'submit')).toEqual(['Enter']);
+    expect(shortcutConflicts(defaultShortcuts)).toEqual([]);
+    expect(shortcutConflicts({})).toEqual([]);
+    // Word building shows both keys; a typed answer field shows only Enter.
+    expect(exerciseShortcutLabel({}, 'submit')).toBe('Enter / Space');
+    expect(exerciseShortcutLabel({}, 'submit', { answerInput: true })).toBe('Enter');
+    expect(answerInputBinding('submit', 'Space')).toBe(false);
+    expect(answerInputBinding('submit', 'Enter')).toBe(true);
+    // Reveal answer never advertises the primary keys Check answer takes.
+    expect(exerciseShortcutLabel({}, 'reveal', { submitActive: true })).toBe('Alt+R / R');
+    expect(exerciseShortcutLabel({ submit: ['Enter'] }, 'reveal', { submitActive: true })).toBe(
+      'Alt+R / R / Space',
+    );
   });
   it('suppresses exact redundant definitions while retaining useful authored explanations', () => {
     expect(

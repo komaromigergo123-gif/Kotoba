@@ -31,7 +31,9 @@ export type Shortcuts = z.infer<typeof shortcutSchema>;
 export const defaultShortcuts: Shortcuts = {
   reveal: ['Alt+KeyR', 'KeyR', 'Enter', 'Space'],
   repeat: ['Enter'],
-  submit: ['Enter'],
+  // A saved binding list is kept as is; an action without one follows these defaults, so
+  // learners who never changed Check answer receive Space with v0.14.5.
+  submit: ['Enter', 'Space'],
   next: ['Enter', 'Space'],
   unknown: ['Digit1'],
   partial: ['Digit2'],
@@ -55,7 +57,7 @@ export const actionLabel = (action: string) =>
   ({
     reveal: 'Reveal answer',
     repeat: 'New session',
-    submit: 'Submit answer',
+    submit: 'Check answer',
     removeTile: 'Remove last character',
     next: 'Continue',
     unknown: `${familiarityLabels.unfamiliar} / ${mentalRatingLabels['did-not-know']}`,

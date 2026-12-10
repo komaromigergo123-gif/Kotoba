@@ -681,10 +681,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         ),
       )
       .toBe(2);
-    // A one-word pack's final introduction presents "Unfamiliar" as "Start practice".
-    const start = pc.getByRole('button', { name: 'Start practice', exact: true });
-    await expect(start).toHaveAccessibleDescription('Unfamiliar');
-    await start.click();
+    // A one-word pack's final introduction keeps the ordinary ratings (v0.14.5).
+    await pc.getByRole('button', { name: /^Unfamiliar/ }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
     await confirmDialog(pc);
     await pc.goto('/');

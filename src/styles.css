@@ -4055,14 +4055,10 @@ progress::-moz-progress-bar {
   align-content: center;
   row-gap: 4px;
 }
-.start-practice-label {
-  display: grid;
-  gap: 2px;
-  white-space: nowrap;
-}
-.start-practice-label small {
-  color: inherit;
-  font-weight: 400;
+.final-introduction-note {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: var(--text-sm);
 }
 .practice-active .feedback {
   width: 100%;

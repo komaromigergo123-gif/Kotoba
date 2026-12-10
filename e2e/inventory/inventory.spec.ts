@@ -397,15 +397,15 @@ for (const device of Object.keys(devices) as Device[])
         await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
         await page.locator('.practice-active, .question-area').first().waitFor();
         await rec.audit(page, 'guided-activity');
-        const advance = page.getByRole('button', { name: /^Continue|Start practice/ }).first();
+        const advance = page.getByRole('button', { name: /^Continue/ }).first();
         if (await advance.count()) {
           await advance.click();
           await rec.audit(page, 'guided-next');
         }
         // Answer the remaining introductions to reach the final rating row.
         for (let i = 0; i < 20; i++) {
-          const start = page.getByRole('button', { name: 'Start practice' });
-          if (await shown(start, 1000)) break;
+          const final = page.locator('.final-introduction-note');
+          if (await shown(final, 1000)) break;
           const next = page.getByRole('button', { name: /^Continue/ }).first();
           const rating = page.locator('.recall-ratings .btn').first();
           if (await shown(next, 1000)) await next.click();
@@ -414,7 +414,7 @@ for (const device of Object.keys(devices) as Device[])
         }
         if (
           await page
-            .getByRole('button', { name: 'Start practice' })
+            .locator('.final-introduction-note')
             .isVisible()
             .catch(() => false)
         )

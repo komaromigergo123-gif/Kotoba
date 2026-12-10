@@ -159,13 +159,11 @@ export function GuidedLearningPage() {
     next:
       discovering && !revealed
         ? reveal
-        : discovering && finalIntroduction
-          ? () => rate(0)
-          : canResume
-            ? resumeGroup
-            : canContinue
-              ? continueGroup
-              : undefined,
+        : canResume
+          ? resumeGroup
+          : canContinue
+            ? continueGroup
+            : undefined,
     unknown: discovering && revealed ? () => rate(0) : undefined,
     partial: discovering && revealed ? () => rate(1) : undefined,
     known: discovering && revealed ? () => rate(2) : undefined,

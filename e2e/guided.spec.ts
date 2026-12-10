@@ -95,10 +95,12 @@ async function discover(page: Page) {
     await blur(page);
     await page.keyboard.press('Space');
     if (group.wordIds.filter((wordId) => !group.introduced[wordId]).length === 1) {
-      const start = page.getByRole('button', { name: 'Start practice', exact: true });
-      await expect(start).toBeVisible();
-      if (count % 2 === 0) await page.keyboard.press('Enter');
-      else await start.click();
+      // v0.14.5: the final word keeps the ordinary ratings and a quiet note.
+      const unfamiliar = page.getByRole('button', { name: /^Unfamiliar/ });
+      await expect(unfamiliar).toBeVisible();
+      await expect(page.getByText('Practice begins after this word.')).toBeVisible();
+      if (count % 2 === 0) await page.keyboard.press('1');
+      else await unfamiliar.click();
     } else {
       await page.getByRole('button', { name: /Unfamiliar/ }).waitFor();
       await page.keyboard.press(count % 3 === 0 ? '2' : '1');

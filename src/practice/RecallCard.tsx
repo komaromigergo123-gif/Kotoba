@@ -78,31 +78,21 @@ export function RecallCard({
             {(discovery
               ? familiarities.map((value) => familiarityLabels[value])
               : mentalRatings.map((value) => mentalRatingLabels[value])
-            ).map((label, i) => {
-              const startsPractice = finalIntroduction && i === 0;
-              return (
-                <Button
-                  key={label}
-                  variant={startsPractice ? 'default' : 'secondary'}
-                  data-practice-primary={startsPractice || undefined}
-                  aria-label={startsPractice ? 'Start practice' : undefined}
-                  aria-description={startsPractice ? label : undefined}
-                  disabled={busy}
-                  onClick={() => onRate(i as 0 | 1 | 2)}
-                >
-                  {startsPractice ? (
-                    <span className="start-practice-label">
-                      Start practice <small>{label}</small>
-                    </span>
-                  ) : (
-                    label
-                  )}
-                  <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
-                  {startsPractice && <ShortcutKey action="next" active={!busy} />}
-                </Button>
-              );
-            })}
+            ).map((label, i) => (
+              <Button
+                key={label}
+                variant="secondary"
+                disabled={busy}
+                onClick={() => onRate(i as 0 | 1 | 2)}
+              >
+                {label}
+                <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
+              </Button>
+            ))}
           </div>
+          {discovery && finalIntroduction && (
+            <p className="muted final-introduction-note">Practice begins after this word.</p>
+          )}
         </>
       )}
     </div>

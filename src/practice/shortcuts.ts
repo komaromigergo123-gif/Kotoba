@@ -89,7 +89,9 @@ function dispatch(e: KeyboardEvent) {
     primary &&
     element.closest('button') &&
     !element.closest('[data-practice-primary]') &&
-    !(action === 'submit' && key === 'Enter' && element.closest('.word-building-tiles'))
+    // A focused character tile (clicked or tabbed to) must not swallow Check answer: the key
+    // checks the answer instead of activating the tile again.
+    !(action === 'submit' && element.closest('.word-building-tiles, .word-building-answer-tiles'))
   )
     return;
   e.preventDefault();

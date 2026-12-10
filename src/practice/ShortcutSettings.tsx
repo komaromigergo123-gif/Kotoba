@@ -127,7 +127,20 @@ export function ShortcutSettings() {
                 aria-label={`Reset ${actionLabel(action)}`}
                 onClick={() => {
                   const defaults = defaultShortcuts[action] ?? [];
-                  saveBindings(action, defaults, defaults);
+                  for (const key of defaults) {
+                    const actions = conflictingActions(value, action, key);
+                    if (actions.length) {
+                      setError(
+                        `Conflicting actions. ${keyLabel(key)} is already assigned to ${actions.join(', ')}.`,
+                      );
+                      return;
+                    }
+                  }
+                  // Without a saved list the action follows the defaults, including later ones.
+                  const { [action]: _reset, ...rest } = value;
+                  save(rest);
+                  setError('');
+                  setEditing(undefined);
                 }}
               >
                 Reset

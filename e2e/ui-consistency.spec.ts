@@ -86,41 +86,61 @@ test('U07: Settings categories keep whole-word labels on phones and a single rai
   expect(lefts.size).toBe(1);
 });
 
-test('U08: the final-introduction rating row has equal heights and an unbroken Start practice label', async ({
+test('U08 (v0.14.5): every introduction keeps the same three familiarity ratings, the final one with a quiet practice note', async ({
   page,
 }) => {
   test.setTimeout(90000);
   await addStarter(page);
   await page.goto('/packs/folders');
   await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
-  const start = page.getByRole('button', { name: 'Start practice', exact: true });
+  const note = page.locator('.final-introduction-note');
   const progress = page.locator('.discovery-question');
+  const ratings = page.locator('.recall-ratings > .btn');
+  const describe = () =>
+    ratings.evaluateAll((buttons) =>
+      buttons.map((b) => ({
+        name: b.getAttribute('aria-label') ?? b.firstChild?.textContent?.trim(),
+        className: b.className,
+        primary: b.hasAttribute('data-practice-primary'),
+        description: b.getAttribute('aria-description'),
+      })),
+    );
+  let first: Awaited<ReturnType<typeof describe>> | undefined;
   for (let i = 0; i < 20; i++) {
     await page
       .getByRole('button', { name: /^Continue/ })
       .first()
       .click();
     await page.locator('.recall-ratings').waitFor();
-    if (await start.isVisible()) break;
+    const current = await describe();
+    first ??= current;
+    expect(current).toEqual(first);
+    if (await note.isVisible()) break;
     const prompt = (await progress.locator('h2').textContent())!;
-    await page.locator('.recall-ratings .btn').nth(1).click();
+    await ratings.nth(1).click();
     await expect(progress.locator('h2')).not.toHaveText(prompt);
   }
-  await expect(start).toBeVisible();
-  for (const width of [1440, 1000]) {
+  expect(first!.map(({ name }) => name)).toEqual([
+    'Unfamiliar',
+    'Partially familiar',
+    'Already familiar',
+  ]);
+  expect(first!.every(({ primary, description }) => !primary && !description)).toBe(true);
+  await expect(note).toHaveText('Practice begins after this word.');
+  await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toHaveCount(0);
+  await expect(page.locator('.start-practice-label')).toHaveCount(0);
+  for (const width of [1440, 1000, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    const heights = await page
-      .locator('.recall-ratings > .btn')
-      .evaluateAll((buttons) => buttons.map((b) => Math.round(b.getBoundingClientRect().height)));
+    const heights = await ratings.evaluateAll((buttons) =>
+      buttons.map((b) => Math.round(b.getBoundingClientRect().height)),
+    );
     expect(new Set(heights).size, `heights at ${width}px: ${heights}`).toBe(1);
-    const label = page.locator('.start-practice-label');
-    expect(await label.evaluate((l) => l.firstChild!.textContent!.trim())).toBe('Start practice');
-    const firstLine = await label.evaluate((l) => {
-      const range = document.createRange();
-      range.selectNodeContents(l.firstChild!);
-      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
-    });
-    expect(firstLine).toBe(1);
+    const box = (await note.boundingBox())!;
+    const row = (await page.locator('.recall-ratings').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(row.y + row.height - 1);
+    expect(
+      await note.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)),
+    ).toBeGreaterThanOrEqual(12);
   }
 });
 

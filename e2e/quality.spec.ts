@@ -433,14 +433,33 @@ test('guided final discovery undo returns to the same group without familiarity 
     page.getByRole('button', { name: 'Continue', exact: true }).locator('kbd'),
   ).toHaveText('Enter / Space');
   await page.keyboard.press('Space');
-  // The final introduction's "Unfamiliar" rating is presented as "Start practice".
-  const start = page.getByRole('button', { name: 'Start practice', exact: true });
-  await expect(start).toHaveAccessibleDescription('Unfamiliar');
-  await expect(start).toBeEnabled();
+  // The final introduction keeps the ordinary three ratings (v0.14.5): no Start practice button,
+  // and Enter or Space after the reveal no longer chooses Unfamiliar.
+  const unfamiliar = page.getByRole('button', { name: /^Unfamiliar/ });
+  await expect(unfamiliar).toBeEnabled();
+  await expect(unfamiliar.locator('kbd')).toHaveText('1');
+  await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toHaveCount(0);
+  await expect(page.getByText('Practice begins after this word.', { exact: true })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  await page.waitForTimeout(300);
+  await expect(page.locator('.discovery-question')).toBeVisible();
+  expect(
+    ((await rows(page, 'packLearning')) as { groups: { introduced: object }[] }[])[0].groups[0]
+      .introduced,
+  ).toEqual({});
   await page.keyboard.press('1');
-  await expect(page.locator('.practice-active')).toBeVisible();
+  await expect(
+    page.locator('.practice-active .question-area:not(.discovery-question)'),
+  ).toBeVisible();
+  const introduced = (
+    (await rows(page, 'packLearning')) as {
+      groups: { introduced: Record<string, { familiarity?: string }> }[];
+    }[]
+  )[0].groups[0].introduced;
+  expect(Object.values(introduced).map(({ familiarity }) => familiarity)).toEqual(['unfamiliar']);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect(start).toBeVisible();
+  await expect(unfamiliar).toBeVisible();
   expect(await rows(page, 'attempts')).toHaveLength(0);
 });
 test('protected deferred assessments expose no editor, undo, quick capture or answer content', async ({
