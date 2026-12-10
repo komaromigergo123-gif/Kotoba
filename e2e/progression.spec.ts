@@ -193,7 +193,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
       const marker = page.getByRole('button', { name: 'Question 1, answered' });
       await expect(marker).toBeVisible();
       // Phone markers are full touch targets, and the controls stay below the answer.
-      expect((await marker.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const target = (await marker.boundingBox())!;
+      expect(target.width).toBeGreaterThanOrEqual(44);
+      expect(target.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
       await expect(page.locator('button.mobile-finish-session')).toHaveText('Submit exam');
       await page.screenshot({ path: testInfo.outputPath('exam-active-mobile.png') });

@@ -238,7 +238,16 @@ test('question navigation sits below the answer and stays practical for a 76-wor
       return !!marker && !!box && marker.x >= box.x && marker.x + marker.width <= box.x + box.width;
     })
     .toBe(true);
-  expect((await current.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // Every marker is a full 44 × 44 px touch target (U21), not only in height.
+  for (const box of await buttons.evaluateAll((all) =>
+    all.map((b) => ({
+      width: (b as HTMLElement).offsetWidth,
+      height: (b as HTMLElement).offsetHeight,
+    })),
+  )) {
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+  }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(navigation).toBeVisible();
   expect((await navigation.boundingBox())!.y).toBeLessThan((await row.boundingBox())!.y);

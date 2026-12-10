@@ -20,6 +20,8 @@ No migration, schema, portable-format or synchronization-protocol change. Existi
   - The practice Edit word button has a matching accessible name.
   - Deployment now runs the type, formatting and unit checks first.
   - SETUP.md explains how to close sign-ups on a single-learner project.
+- **Continue after feedback:** pressing Continue the moment feedback appears is no longer occasionally ignored. The answer field no longer briefly takes focus back while the feedback loads.
+- **Exam question markers on phones** are full 44 × 44 px touch targets. The row still scrolls and keeps the current question in view.
 
 ## v0.14.4 — Exam redesign and desktop refinement (published 2026-12-09, `10b2324`)
 

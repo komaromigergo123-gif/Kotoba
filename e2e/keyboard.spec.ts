@@ -66,6 +66,44 @@ test.describe('desktop answer shortcuts', () => {
     await expect(progress).toHaveAttribute('aria-valuetext', '0 of 2 completed');
   });
 
+  test('Continue pressed the moment feedback appears is not lost to the answer field (R15)', async ({
+    page,
+  }) => {
+    const q = await seed(page, 'ja-en-type');
+    const input = page.getByLabel('Your answer');
+    const progress = page.getByRole('progressbar');
+    await expect(input).toBeFocused();
+    // Press Enter, as a learner would, on whatever holds focus as soon as the feedback is shown.
+    await page.evaluate(() => {
+      const record = { refocused: false, target: '' };
+      (window as unknown as { r15: typeof record }).r15 = record;
+      const answer = document.querySelector('[data-practice-answer]')!;
+      answer.addEventListener('blur', () =>
+        answer.addEventListener('focus', () => (record.refocused = true), { once: true }),
+      );
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('.feedback')) return;
+        observer.disconnect();
+        const focused = document.activeElement ?? document.body;
+        record.target = focused.tagName;
+        focused.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true }),
+        );
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+    });
+    await input.fill(q.expected[0]);
+    await input.press('Enter');
+    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
+    await expect(page.locator('.feedback')).toHaveCount(0);
+    await expect(input).toBeFocused();
+    const record = await page.evaluate(
+      () => (window as unknown as { r15: { refocused: boolean; target: string } }).r15,
+    );
+    // Between the submission and its feedback the answer never regains focus.
+    expect(record).toEqual({ refocused: false, target: 'BODY' });
+  });
+
   test('reveal, undo, reading and Enter work from the autofocus field', async ({ page }) => {
     const q = await seed(page, 'ja-en-type');
     const input = page.getByLabel('Your answer');

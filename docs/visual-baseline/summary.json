@@ -7332,15 +7332,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,
@@ -7392,15 +7385,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,
@@ -9857,15 +9843,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,
@@ -9917,15 +9896,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,
@@ -12332,15 +12304,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,
@@ -12392,15 +12357,8 @@
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
-        "count": 12,
-        "examples": [
-          "button \"Question 1, unanswered\" 40x44",
-          "button \"Question 2, unanswered\" 40x44",
-          "button \"Question 3, unanswered\" 40x44",
-          "button \"Question 4, unanswered\" 40x44",
-          "button \"Question 5, unanswered\" 40x44",
-          "button \"Question 6, unanswered\" 40x44"
-        ]
+        "count": 0,
+        "examples": []
       },
       "overlappingTargets": {
         "count": 0,

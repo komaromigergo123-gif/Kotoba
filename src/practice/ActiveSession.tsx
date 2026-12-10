@@ -141,6 +141,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const setLeft = (id: string) => setPair({ questionId: q.id, id });
   const audio = useSessionAudio(s, left);
   const [busy, setBusy] = useState(false);
+  /** The session revision an accepted answer creates, until this view receives it (R15). */
+  const awaitingRevision = useRef<{ sessionId: string; revision: number } | undefined>(undefined);
   const [confirm, confirmation] = useConfirm();
   const [lastPair, setMatchFlash] = useState<Attempt>();
   const matchFlash = lastPair?.questionId === q.id ? lastPair : undefined;
@@ -227,6 +229,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     if (matchMedia('(max-width: 640px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [s.id, q.id]);
   useEffect(() => {
+    const awaiting = awaitingRevision.current;
+    if (awaiting?.sessionId === s.id && (s.revision ?? 0) < awaiting.revision) return;
+    awaitingRevision.current = undefined;
     if (
       !feedback &&
       !busy &&
@@ -266,6 +271,10 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           revision: s.revision ?? 0,
         }),
       );
+      // The saved feedback reaches this view only with the next live session. Until then, do not
+      // return focus to the answer: it would be disabled under the feedback while still holding
+      // focus, and a prompt Continue keypress would reach it as typing and be ignored (R15).
+      if (saved) awaitingRevision.current = { sessionId: s.id, revision: (s.revision ?? 0) + 1 };
       if (saved && exercise.render === 'matching') {
         if (!deferred) setMatchFlash(saved);
         setLeft('');

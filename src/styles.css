@@ -4618,7 +4618,7 @@ progress::-moz-progress-bar {
     flex-wrap: nowrap;
   }
   .exam-marker {
-    width: 40px;
+    width: var(--touch-min);
     height: var(--touch-min);
   }
 }

@@ -30,7 +30,7 @@ This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Nod
 
 **v0.14.4 review refresh (A56; V91 in STABILIZATION.md):** `phone-dark-dialog-overview-exam-history` and `phone-dark-dialog-previous-exam-results` recaptured by the `progression.spec.ts` journey: each entry shows correct of total, and the earlier-format exam is marked Earlier best instead of Personal best because it is not comparable with the current exam format.
 
-**v0.14.5 refresh (D18, T6; V99 in STABILIZATION.md):** recaptured at application version 0.14.5 with Chromium 1243 headless (481 screens: the 456 earlier screens plus 25 official final exam screens from the new inventory journey; the same 15 missing). The 456 earlier screens are metric-identical. `phone-dark-guided-final-introduction` and `desktop-dark-guided-final-introduction` now show the three ratings with “Practice begins after this word.” instead of the combined Start practice button. Added `phone-dark-official-exam-question` and `desktop-light-official-exam-results`. The phone marker touch targets (40×44 px) are recorded as U21.
+**v0.14.5 refresh (D18, T6; V99 in STABILIZATION.md):** recaptured at application version 0.14.5 with Chromium 1243 headless (481 screens: the 456 earlier screens plus 25 official final exam screens from the new inventory journey; the same 15 missing). The 456 earlier screens are metric-identical. `phone-dark-guided-final-introduction` and `desktop-dark-guided-final-introduction` now show the three ratings with “Practice begins after this word.” instead of the combined Start practice button. Added `phone-dark-official-exam-question` and `desktop-light-official-exam-results`. The phone marker touch targets (40×44 px) are recorded as U21. After the owner decision, the markers are 44×44 px: the six phone and short-phone exam question and section-start screens report 0 small targets (other metrics unchanged), and `phone-dark-official-exam-question` was recaptured.
 
 ## Compare
 
@@ -55,7 +55,7 @@ Accepted entries in this baseline: the kana toggle overlaps the answer field and
 | `phone-dark-settings-learning.png` | Settings → Learning | Category buttons with whole-word labels (U07), forms |
 | `phone-dark-guided-next.png` | Guided introduction | Speaker beside the heading (U03), bottom controls |
 | `phone-dark-guided-final-introduction.png` | Final introduction ratings | Familiarity labels (U01), the same three ratings as every introduction with “Practice begins after this word.” (D18), equal heights (U08) |
-| `phone-dark-official-exam-question.png` | Official final exam question | Section progress, Previous/Skip/Next below the answer, markers below the controls (A55; marker width U21) |
+| `phone-dark-official-exam-question.png` | Official final exam question | Section progress, Previous/Skip/Next below the answer, markers below the controls, 44×44 px on phones (A55, U21) |
 | `desktop-light-official-exam-results.png` | Official exam results, submitted incomplete | Status wording (D18), grade, results by section |
 | `phone-dark-dialog-vocabulary-details.png` | Vocabulary details | Speaker beside the heading (U03), familiarity control (U01) |
 | `phone-dark-dialog-confirm-finish-session.png` | Finish session confirmation | Themed confirmation, stacked buttons with the action at the bottom (A10, D06) |
