@@ -6,6 +6,7 @@ import {
   independent,
   type Config,
   type Attempt,
+  type Session,
   type Example,
   exampleSchema,
 } from '../domain/models';
@@ -25,6 +26,7 @@ import {
   missedPractice,
 } from './engine';
 import { canShowReading } from './readings';
+import { meaningAnswers } from '../domain/meanings';
 import { assessmentPreset } from './assessmentPolicy';
 import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { commitImport, previewRows } from '../transfer/files';
@@ -135,11 +137,10 @@ describe('objective and interaction policies', () => {
       },
       4,
     );
-    expect(reading.every((q) => q.exercise === 'mental' && q.recallDirection === 'reading')).toBe(
-      true,
-    );
+    // A weak skill narrows the selected exercises; it never substitutes Mental recall (AUD-01).
+    expect(reading.every((q) => q.exercise === 'reading')).toBe(true);
   });
-  it('selects typed or mental interactions while preserving coverage', () => {
+  it('never turns selected typed checks into Mental recall, whatever the saved retrieval (AUD-01)', () => {
     for (const retrieval of ['typed', 'mental', 'mixed'] as const) {
       const q = generateQuestions(
         words.map((w) => ({ ...w, familiarity: 'familiar' })),
@@ -147,11 +148,17 @@ describe('objective and interaction policies', () => {
         3,
       );
       expect(new Set(q.slice(0, 12).map((q) => q.targets[0].id)).size).toBe(12);
-      if (retrieval === 'typed') expect(q.some((q) => q.exercise === 'mental')).toBe(false);
-      if (retrieval === 'mental')
-        expect(q.some((q) => ['ja-en-type', 'en-ja-type', 'reading'].includes(q.exercise))).toBe(
-          false,
-        );
+      expect(q.some((q) => q.exercise === 'mental')).toBe(false);
+      expect(q.every((q) => defaultConfig.exercises.includes(q.exercise))).toBe(true);
+      // Selected Mental recall appears, only in its current meaning-and-reading form.
+      const withMental = generateQuestions(
+        words.map((w) => ({ ...w, familiarity: 'familiar' })),
+        { ...defaultConfig, retrieval, exercises: ['mental', 'reading'], count: 24 },
+        3,
+      );
+      expect(withMental.every((q) => ['mental', 'reading'].includes(q.exercise))).toBe(true);
+      expect(withMental.some((q) => q.exercise === 'mental')).toBe(true);
+      expect(withMental.every((q) => !q.recallDirection)).toBe(true);
     }
   });
   it('separates unfamiliar, introduced, weak and familiar ordering without duplicating words', () => {
@@ -176,11 +183,15 @@ describe('objective and interaction policies', () => {
 describe('directional recall and evidence integrity', () => {
   for (const direction of ['meaning', 'production', 'reading'] as const)
     it(`persists ${direction} self-assessment and never objective correctness`, async () => {
-      const s = await startSession({
+      const started = await startSession({
         ...manual,
         exercises: ['mental'],
         mentalDirection: direction,
       });
+      // New sessions only ask the current form (AUD-06); a directional question saved by an
+      // earlier version keeps its direction and evidence.
+      expect(started.questions[0].recallDirection).toBeUndefined();
+      const s = await savedDirectional(started, direction);
       const q = s.questions[0];
       expect(q.skill).toBe(direction);
       expect(q.prompt).toBe(
@@ -293,12 +304,10 @@ describe('directional recall and evidence integrity', () => {
     expect(wordMetrics(history).weakSkills.production).toBe(true);
     expect(wordMetrics(history).profiles.production.label).toBe('Needs practice');
     const config = missedPractice(history, manual);
+    // A missed directional rating is practiced as the current Mental recall (AUD-06).
     const q = generateQuestions(selectPool(words, history, config), config, 4)[0];
-    expect(q).toMatchObject({
-      exercise: 'mental',
-      recallDirection: 'production',
-      skill: 'production',
-    });
+    expect(q).toMatchObject({ exercise: 'mental', skill: 'meaning' });
+    expect(q.recallDirection).toBeUndefined();
   });
 });
 
@@ -349,6 +358,8 @@ describe('familiarity, corrections, alternatives and backups', () => {
     expect((await db.sessions.get(s.id))?.questions).toHaveLength(15);
   });
   it('preserves manual provenance, original snapshots and cancels the rejected-answer retry', async () => {
+    // Starter words each have one meaning; several meanings require a choice (AUD-05).
+    expect(words.every((word) => word.meanings.length === 1)).toBe(true);
     const s = await startSession({ ...manual, count: 8, maxRetries: 1 });
     const q = s.questions[0];
     await submitAnswer(s.id, q.targets[0].id, 'authored alternative', options);
@@ -361,7 +372,10 @@ describe('familiarity, corrections, alternatives and backups', () => {
     });
     expect(saved.questions).toHaveLength(8);
     expect(saved.questions[0]).toEqual(q);
-    expect((await db.words.get(q.targets[0].id))?.meanings).toContain('authored alternative');
+    // Saved as an accepted answer of the word's only meaning, never as a new meaning (AUD-05).
+    const word = (await db.words.get(q.targets[0].id))!;
+    expect(word.meanings).not.toContain('authored alternative');
+    expect(meaningAnswers(word)).toContain('authored alternative');
     expect(independent(saved.feedback!)).toBe(true);
   });
   it('persists contextual alternatives only to the authored example and keeps immutable expected answers', async () => {
@@ -504,6 +518,7 @@ describe('familiarity, corrections, alternatives and backups', () => {
       ...defaultConfig,
       count: 2,
       weakSkill: 'contextual',
+      exercises: [...defaultConfig.exercises, 'sentence-completion'],
       wordIds: [w.id],
       maxRetries: 0,
     });
@@ -516,12 +531,10 @@ describe('familiarity, corrections, alternatives and backups', () => {
   });
   it('keeps versions 1/2/3 readable and round trips new metadata with deleted history', async () => {
     await setFamiliarity([words[1].id], 'partial');
-    const s = await startSession({
-      ...manual,
-      exercises: ['mental'],
-      mentalDirection: 'production',
-      wordIds: [words[0].id],
-    });
+    const s = await savedDirectional(
+      await startSession({ ...manual, exercises: ['mental'], wordIds: [words[0].id] }),
+      'production',
+    );
     const q = s.questions[0];
     await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
     await submitAnswer(s.id, words[0].id, '', { ...options, assessment: 'partial' });
@@ -549,10 +562,8 @@ describe('assessment evidence', () => {
     expect(s.questions.every((q) => q.exercise !== 'mental')).toBe(true);
     await db.sessions.update(s.id, { status: 'completed' });
     const mental = await startSession(assessmentPreset(manual, 'production', true));
-    expect(mental.questions[0]).toMatchObject({
-      exercise: 'mental',
-      recallDirection: 'production',
-    });
+    expect(mental.questions[0]).toMatchObject({ exercise: 'mental', skill: 'meaning' });
+    expect(mental.questions[0].recallDirection).toBeUndefined();
     expect((await db.settings.get('user'))?.config).toEqual(defaultSettings.config);
   });
   it('never converts deferred exams into answer-revealing mental interactions', () => {
@@ -571,3 +582,18 @@ describe('assessment evidence', () => {
     expect(q.every((q) => q.exercise === 'ja-en-type')).toBe(true);
   });
 });
+
+/** Replace the first question with a directional Mental recall as an earlier version saved it. */
+async function savedDirectional(s: Session, direction: 'meaning' | 'production' | 'reading') {
+  const word = s.questions[0].targets[0];
+  const question = registry.mental.generate(
+    word,
+    words,
+    seeded(1),
+    { ...s.config, mentalDirection: direction },
+    1,
+  );
+  const questions = [{ ...question, phase: s.questions[0].phase }, ...s.questions.slice(1)];
+  await db.sessions.update(s.id, { questions });
+  return { ...s, questions };
+}

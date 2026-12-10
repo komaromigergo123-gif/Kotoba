@@ -8,7 +8,7 @@ import {
   DIFFICULTY_WINDOW,
   RULES,
 } from '../analytics/metrics';
-import { currentExercises, exercises, registry, seeded, type Random } from './exercises';
+import { currentExercises, registry, seeded, type Random } from './exercises';
 import { skillProgress } from '../progression/skills';
 
 // Engineering hypotheses, not an optimized or validated memory model.
@@ -47,23 +47,33 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
     context: 0,
   },
 };
+/**
+ * The exercises a session may generate. The learner's selection is authoritative (AUD-01, owner
+ * Option A): adaptive practice chooses among the selected exercises and only adds the vocabulary
+ * introduction it gives a brand-new word, never another exercise in their place.
+ */
 export function permittedExercises(config: Config): ExerciseId[] {
   config = currentExercises(config);
-  if (config.adaptive && config.weakSkill === 'production') return ['mental'];
   const ids: ExerciseId[] =
-    config.preparation || !config.adaptive || (config.mode && config.mode !== 'practice')
-      ? config.exercises
-      : exercises.flatMap(({ id }) =>
-          id === 'mental' && config.retrieval === 'typed' ? [] : [id],
-        );
+    adaptiveIntroduction(config) && !config.exercises.includes('introduction')
+      ? [...config.exercises, 'introduction']
+      : config.exercises;
   return config.weakSkill
     ? ids.filter((id) =>
+        // Mental recall asks for meaning and reading; its skill is recorded as meaning (AUD-06).
         id === 'mental'
-          ? (config.mentalDirection ?? 'meaning') === config.weakSkill
+          ? config.weakSkill === 'meaning'
           : registry[id].skill === config.weakSkill && id !== 'introduction',
       )
     : ids;
 }
+
+/** Adaptive ordinary practice introduces unseen words before practicing them. */
+export const adaptiveIntroduction = (config: Config) =>
+  !!config.adaptive &&
+  !config.preparation &&
+  !config.guidedCheck &&
+  (!config.mode || config.mode === 'practice');
 
 const recognition: ReadonlySet<ExerciseId> = new Set(['matching', 'ja-en-choice', 'en-ja-choice']);
 const usefulObservation = (a: Attempt) =>

@@ -4071,6 +4071,10 @@ progress::-moz-progress-bar {
   text-align: center;
   font-size: var(--text-sm);
 }
+/* Saving an alternative that outdates a final exam result (AUD-05). */
+.accept-exam-warning {
+  font-weight: 600;
+}
 .practice-active .feedback {
   width: 100%;
   max-width: var(--answer-column);

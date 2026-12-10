@@ -290,7 +290,11 @@ describe('saved construction and typing', () => {
     await submitAnswer(s.id, w.id, w.meanings[0], options);
     await advance(s.id);
     const next = (await db.sessions.get(s.id))!.questions[1];
-    expect(next).toMatchObject({ exercise: 'mental', recallDirection: 'production' });
+    // Neither the retired English → Japanese typing nor a substituted directional Mental recall
+    // (AUD-01, AUD-06): no selected exercise tests production, so the saved question stays.
+    expect(next.exercise).not.toBe('en-ja-type');
+    expect(next.exercise).not.toBe('mental');
+    expect(next).toEqual(s.questions[1]);
   });
 
   it.each(['exam', 'assessment'] as const)(

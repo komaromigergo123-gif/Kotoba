@@ -14,12 +14,14 @@ import {
 } from '../progression/skills';
 import { packSessionId, touchPackActivity } from '../guided/activity';
 import {
+  currentExamContents,
   packContents,
   packPreparation,
   finalExamConfig,
   packExamUnlocked,
 } from '../progression/policy';
 import { introducedIds } from '../guided/policy';
+import { meaningsOf } from '../domain/meanings';
 import { db } from '../db/database';
 import {
   ISOLATED_SESSION_PREFIX,
@@ -55,7 +57,13 @@ import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
 import { examSections, planOfficialExam } from './officialExam';
 import { finalizeSectionedExam, sectionedExam } from './examSession';
-import { chooseAdaptive, permittedExercises, vocabularyWeight, weakSkillExercises } from './policy';
+import {
+  chooseAdaptive,
+  adaptiveIntroduction,
+  permittedExercises,
+  vocabularyWeight,
+  weakSkillExercises,
+} from './policy';
 import {
   contextualExercise,
   contextKey,
@@ -163,9 +171,13 @@ export function generateQuestions(
   previous?: string,
   evidence: GenerationEvidence = {},
 ): Question[] {
-  config = currentExercises(config);
-  if (config.adaptive && config.weakSkill === 'production')
-    config = { ...config, mentalDirection: 'production' };
+  // New questions use only the current meaning-and-reading Mental recall; directional Mental
+  // recall stays readable in saved sessions and history but is never generated (AUD-06).
+  config = {
+    ...currentExercises(config),
+    mentalDirection: 'meaning',
+    preferredRecallDirections: undefined,
+  };
   pool = [...new Map(pool.map((w) => [w.id, w])).values()];
   if (!pool.length)
     throw new Error(
@@ -216,6 +228,8 @@ export function generateQuestions(
       ),
   );
   const assessment = config.mode === 'assessment';
+  const implicitIntroduction =
+    adaptiveIntroduction(config) && !config.exercises.includes('introduction');
   const eligible = new Map(
     pool.map((word) => {
       const completed = config.preparation ? skillProgress(groups.get(word.id) ?? []) : undefined;
@@ -223,13 +237,7 @@ export function generateQuestions(
       const ids = requested.filter((id) => {
         if (evidence.targetExercises && !evidence.targetExercises.get(word.id)?.has(id))
           return false;
-        if (
-          id === 'reading' ||
-          (id === 'mental' &&
-            (config.preferredRecallDirections?.[word.id] ?? config.mentalDirection) === 'reading')
-        ) {
-          if (!registry.reading.eligible(word, packWords)) return false;
-        }
+        if (id === 'reading' && !registry.reading.eligible(word, packWords)) return false;
         if (!packEligible)
           return exerciseEligible(
             id,
@@ -244,6 +252,9 @@ export function generateQuestions(
           (!requirementEligible || requirementEligible(id, word, wordExamples))
         );
       });
+      // The automatic introduction is never a way around the selection: a word needs a selected
+      // exercise it can be practiced with (AUD-01).
+      if (implicitIntroduction && ids.every((id) => id === 'introduction')) return [word.id, []];
       return [word.id, ids];
     }),
   );
@@ -400,40 +411,9 @@ export function generateQuestions(
       if (alternatives.length)
         id = chooseAdaptive(w, alternatives, config, groups.get(w.id) ?? [], rng, recent);
     }
-    let questionConfig =
-      id === 'mental' && config.preferredRecallDirections?.[w.id]
-        ? { ...config, mentalDirection: config.preferredRecallDirections[w.id] }
-        : config;
-    if (
-      adaptive &&
-      !config.preparation &&
-      ['ja-en-type', 'word-building', 'reading'].includes(id) &&
-      (config.retrieval === 'mental' || (config.retrieval === 'mixed' && rng() < 0.5))
-    ) {
-      questionConfig = {
-        ...config,
-        mentalDirection:
-          id === 'word-building' ? 'production' : id === 'reading' ? 'reading' : 'meaning',
-      };
-      id = 'mental';
-    }
-    const last = questions.at(-1);
-    if (
-      adaptive &&
-      !config.preparation &&
-      id === 'mental' &&
-      config.retrieval !== 'mental' &&
-      config.weakSkill !== 'production' &&
-      last?.exercise === 'mental' &&
-      last.targets[0].id === w.id &&
-      (last.recallDirection ?? 'meaning') === (questionConfig.mentalDirection ?? 'meaning')
-    )
-      id =
-        questionConfig.mentalDirection === 'production'
-          ? 'word-building'
-          : questionConfig.mentalDirection === 'reading'
-            ? 'reading'
-            : 'ja-en-type';
+    // The chosen exercise is generated as it is: no hidden conversion to self-assessed Mental
+    // recall (AUD-01). Mental recall appears only when it is selected or planned explicitly.
+    const questionConfig = config;
     const remaining = count - total;
     let limit = practice ? MATCHING_PAIRS : Math.min(MATCHING_PAIRS, remaining);
     if (!practice && id === 'matching' && remaining - limit === 1) limit--;
@@ -614,6 +594,19 @@ export function sessionCandidates(words: Word[], config: Config, introduced?: Se
   return { fullPack, packWords, candidates: introduced ? (packWords ?? []) : words };
 }
 
+/**
+ * Accepted meanings and other meanings shown in feedback come from the introduced pack words
+ * when the session respects introductions, otherwise from the active library. One rule for
+ * initial, batch and adaptive replacement questions (AUD-12).
+ */
+function answerWords(words: Word[], introduced?: Set<string>, packWords?: Word[]) {
+  return introduced ? packWords : words.filter((w) => !w.archived);
+}
+async function sessionAnswerWords(config: Config, words: Word[]) {
+  const introduced = await sessionIntroductions(config, words);
+  return answerWords(words, introduced, sessionCandidates(words, config, introduced).packWords);
+}
+
 export async function startSession(
   input: Config,
   persistPreferences = false,
@@ -730,7 +723,7 @@ async function planSession(
     packWords: generationScope,
     matchingScope,
     requirementWords: introduced ? fullPack : undefined,
-    answerWords: introduced ? packWords : words.filter((w) => !w.archived),
+    answerWords: answerWords(words, introduced, packWords),
   });
   return { config, questions };
 }
@@ -979,29 +972,40 @@ export async function submitAnswer(
         const pool = [
           ...new Map(s.questions.flatMap((x) => x.targets).map((w) => [w.id, w])).values(),
         ];
-        const id =
+        const preferred =
           options.known || !registry['ja-en-choice'].eligible(target, pool)
             ? s.config.objective === 'production'
               ? 'word-building'
               : 'ja-en-type'
             : 'ja-en-choice';
-        const mental = s.config.retrieval === 'mental';
-        const followup = registry[mental ? 'mental' : id].generate(
-          target,
-          id === 'word-building' && !mental
-            ? eligibleTileWords(
-                pool,
-                new Set((await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String)),
-              )
-            : pool,
-          seeded(s.seed + s.index),
-          { ...s.config, mentalDirection: id === 'word-building' ? 'production' : 'meaning' },
-          1,
+        // The follow-up check uses a selected exercise (AUD-01): the usual one when selected,
+        // otherwise the first selected exercise this word can take, otherwise none.
+        const permitted = permittedExercises(s.config).filter(
+          (id) => id !== 'matching' && id !== 'introduction',
         );
-        followup.example = structuredClone(q.example);
-        followup.phase = 'followup';
-        followup.retryOf = q.id;
-        questions = [...questions.slice(0, position), followup, ...questions.slice(position)];
+        const id = permitted.includes(preferred)
+          ? preferred
+          : permitted.find((candidate) => exerciseEligible(candidate, target, pool, s.config, []));
+        const followup =
+          id &&
+          registry[id].generate(
+            target,
+            id === 'word-building'
+              ? eligibleTileWords(
+                  pool,
+                  new Set((await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String)),
+                )
+              : pool,
+            seeded(s.seed + s.index),
+            { ...s.config, mentalDirection: 'meaning' },
+            1,
+          );
+        if (followup) {
+          followup.example = structuredClone(q.example);
+          followup.phase = 'followup';
+          followup.retryOf = q.id;
+          questions = [...questions.slice(0, position), followup, ...questions.slice(position)];
+        }
       }
     }
     const retryable = s.config.mode === 'practice' || !s.config.mode;
@@ -1199,11 +1203,11 @@ async function advanceSaved(s: Session) {
           ...new Map(questions.flatMap((q) => q.targets).map((w) => [w.id, w])).values(),
         ];
         const examples = await db.examples.where('vocabularyIds').equals(target.id).toArray();
-        const adaptiveConfig = currentExercises(
-          s.config.weakSkill === 'production'
-            ? { ...s.config, mentalDirection: 'production' }
-            : s.config,
-        );
+        // Only the selected exercises and only the current Mental recall (AUD-01, AUD-06).
+        const adaptiveConfig: Config = {
+          ...currentExercises(s.config),
+          mentalDirection: 'meaning',
+        };
         const permitted = permittedExercises(adaptiveConfig).filter(
           (id) =>
             id !== 'matching' &&
@@ -1213,7 +1217,7 @@ async function advanceSaved(s: Session) {
         const ids = isolatedSessionId(s.id)
           ? weakSkillExercises(target, permitted, adaptiveConfig, wordMetrics(history))
           : permitted;
-        let chosen = ids.length
+        const chosen = ids.length
           ? chooseAdaptive(
               target,
               ids,
@@ -1223,30 +1227,7 @@ async function advanceSaved(s: Session) {
               questions.slice(Math.max(0, s.index - 2), s.index + 1).map((q) => q.exercise),
             )
           : undefined;
-        let nextConfig = adaptiveConfig;
-        if (
-          chosen &&
-          ['ja-en-type', 'word-building', 'reading'].includes(chosen) &&
-          (s.config.retrieval === 'mental' ||
-            (s.config.retrieval === 'mixed' && seeded(s.seed + s.index + 2)() < 0.5))
-        ) {
-          nextConfig = {
-            ...s.config,
-            mentalDirection:
-              chosen === 'word-building'
-                ? 'production'
-                : chosen === 'reading'
-                  ? 'reading'
-                  : 'meaning',
-          };
-          chosen = 'mental';
-        }
-        if (
-          chosen &&
-          (chosen !== next.exercise ||
-            (chosen === 'mental' &&
-              (nextConfig.mentalDirection ?? 'meaning') !== (next.recallDirection ?? 'meaning')))
-        ) {
+        if (chosen && chosen !== next.exercise) {
           const words =
             chosen === 'word-building'
               ? eligibleTileWords(
@@ -1258,10 +1239,11 @@ async function advanceSaved(s: Session) {
             target,
             words,
             seeded(s.seed + s.index + 1),
-            nextConfig,
+            adaptiveConfig,
             1,
             nextContextExamples(chosen, target, examples, history, new Map()),
-            (await db.words.toArray()).filter((word) => !word.archived),
+            // The same answer pool as the session's initial questions (AUD-12).
+            await sessionAnswerWords(s.config, await db.words.toArray()),
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
           replacement.retryOf = next.retryOf;
@@ -1325,7 +1307,7 @@ async function advanceSaved(s: Session) {
             introduced || isPackPractice(s.config)
               ? packWords
               : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
-          answerWords: introduced ? packWords : words.filter((w) => !w.archived),
+          answerWords: answerWords(words, introduced, packWords),
         },
       );
       await db.sessions.update(s.id, {
@@ -1369,7 +1351,6 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
   const missed = attempts.filter(difficulty);
   const wordIds = [...new Set(missed.map((a) => a.vocabularyId))];
   const preferredExercises: Record<string, ExerciseId> = {};
-  const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
   for (const a of missed) {
     preferredExercises[a.vocabularyId] =
       a.exercise === 'matching'
@@ -1377,8 +1358,6 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
         : a.exercise === 'context-meaning'
           ? 'ja-en-type'
           : replacementExercise(a.exercise);
-    if (a.exercise === 'mental')
-      preferredRecallDirections[a.vocabularyId] = a.recallDirection ?? 'meaning';
   }
   return {
     ...base,
@@ -1394,7 +1373,8 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
       ...new Set<ExerciseId>([...Object.values(preferredExercises), 'ja-en-type', 'word-building']),
     ],
     preferredExercises,
-    preferredRecallDirections,
+    // A missed directional Mental recall is practiced as the current Mental recall (AUD-06).
+    preferredRecallDirections: undefined,
     count: Math.max(1, wordIds.length),
   };
 }
@@ -1427,7 +1407,112 @@ export function canAcceptManually(s: Session): s is Session & { feedback: Attemp
   );
 }
 
-export async function acceptManually(sessionId: string, alternative?: string, feedbackId?: string) {
+/**
+ * The vocabulary or example record a saved alternative changes. Meaning recall stores the answer
+ * as an accepted answer of one sense (AUD-05): the only sense, or the chosen `meaning` when the
+ * word has several. It never becomes a meaning, so it is accepted without being shown or prompted.
+ */
+async function alternativeRecords(
+  s: Session,
+  a: Attempt,
+  value: string,
+  meaning?: string,
+): Promise<{ word?: Word; example?: Example }> {
+  const q = s.questions[s.index];
+  if (a.exercise === 'context-meaning' || a.exercise === 'sentence-completion') {
+    const example = q.example?.id ? await db.examples.get(q.example.id) : undefined;
+    // Do not apply a historical prompt's acceptance to a sentence edited since generation.
+    if (!example || JSON.stringify(example) !== JSON.stringify(q.example))
+      throw new Error(
+        'This example changed during practice. Edit its accepted answers on the Sentences page.',
+      );
+    const changes =
+      a.exercise === 'context-meaning'
+        ? { contextMeanings: [...new Set([...(example.contextMeanings ?? []), value])] }
+        : {
+            segments: example.segments.map((segment) =>
+              segment.blank
+                ? {
+                    ...segment,
+                    acceptedAnswers: [...new Set([...segment.acceptedAnswers, value])],
+                  }
+                : segment,
+            ),
+            distractors: example.distractors?.filter(
+              (d) => japanese(d, true) !== japanese(value, true),
+            ),
+          };
+    return { example: exampleSchema.parse({ ...example, ...changes }) };
+  }
+  const w = await db.words.get(a.vocabularyId);
+  if (!w) return {};
+  if (a.exercise !== 'ja-en-type')
+    return {
+      word: {
+        ...w,
+        ...(a.exercise === 'reading'
+          ? { readings: [...new Set([...w.readings, value])] }
+          : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
+      },
+    };
+  const senses = meaningsOf(w);
+  const sense = senses.length === 1 ? senses[0] : senses.find((item) => item.meaning === meaning);
+  if (!sense) throw new Error('Choose the meaning this answer belongs to.');
+  // The same structure the word editor saves: one detail per meaning, stable sense IDs.
+  const meaningDetails = senses.map((item) => ({
+    id: item.id ?? uid(),
+    meaning: item.meaning,
+    acceptedAnswers:
+      item === sense ? [...new Set([...item.acceptedAnswers, value])] : item.acceptedAnswers,
+  }));
+  return { word: { ...w, meaningDetails } };
+}
+
+/**
+ * Whether saving this alternative would make a current official exam result of an affected pack
+ * outdated: accepted answers are part of the exam content (F03, A29).
+ */
+export async function alternativeOutdatesExam(
+  sessionId: string,
+  alternative: string,
+  meaning?: string,
+) {
+  const s = await db.sessions.get(sessionId);
+  const value = alternative.trim();
+  if (!s || !canAcceptManually(s) || !value) return false;
+  const { word, example } = await alternativeRecords(s, s.feedback, value, meaning).catch(
+    () => ({}) as Awaited<ReturnType<typeof alternativeRecords>>,
+  );
+  if (!word && !example) return false;
+  const [words, examples, sessions] = await Promise.all([
+    db.words.toArray(),
+    db.examples.toArray(),
+    db.sessions.toArray(),
+  ]);
+  const owner = words.find((item) => item.id === (word?.id ?? example?.targetVocabularyId));
+  const nextWords = word ? words.map((item) => (item.id === word.id ? word : item)) : words;
+  const nextExamples = example
+    ? examples.map((item) => (item.id === example.id ? example : item))
+    : examples;
+  return (owner?.packIds ?? []).some((packId) => {
+    const members = (list: Word[]) =>
+      list.filter((item) => !item.archived && item.packIds.includes(packId));
+    return sessions.some(
+      (exam) =>
+        exam.officialExam?.packId === packId &&
+        exam.status !== 'active' &&
+        currentExamContents(exam.officialExam.contents, members(words), examples) &&
+        !currentExamContents(exam.officialExam.contents, members(nextWords), nextExamples),
+    );
+  });
+}
+
+export async function acceptManually(
+  sessionId: string,
+  alternative?: string,
+  feedbackId?: string,
+  meaning?: string,
+) {
   await db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || !canAcceptManually(s)) return;
@@ -1439,42 +1524,9 @@ export async function acceptManually(sessionId: string, alternative?: string, fe
     const checkpoint = await db.undoCheckpoints.get(undoScope(s));
     const refreshGuard = value && checkpoint?.attemptId === a.id && (await canUndo(checkpoint));
     if (value) {
-      if (a.exercise === 'context-meaning' || a.exercise === 'sentence-completion') {
-        const example = q.example?.id ? await db.examples.get(q.example.id) : undefined;
-        // Do not apply a historical prompt's acceptance to a sentence edited since generation.
-        if (!example || JSON.stringify(example) !== JSON.stringify(q.example))
-          throw new Error(
-            'This example changed during practice. Edit its accepted answers on the Sentences page.',
-          );
-        const changes =
-          a.exercise === 'context-meaning'
-            ? { contextMeanings: [...new Set([...(example.contextMeanings ?? []), value])] }
-            : {
-                segments: example.segments.map((segment) =>
-                  segment.blank
-                    ? {
-                        ...segment,
-                        acceptedAnswers: [...new Set([...segment.acceptedAnswers, value])],
-                      }
-                    : segment,
-                ),
-                distractors: example.distractors?.filter(
-                  (d) => japanese(d, true) !== japanese(value, true),
-                ),
-              };
-        await db.examples.put(exampleSchema.parse({ ...example, ...changes }));
-      } else {
-        const w = await db.words.get(a.vocabularyId);
-        if (w)
-          await db.words.update(w.id, {
-            ...(a.exercise === 'ja-en-type'
-              ? { meanings: [...new Set([...w.meanings, value])] }
-              : a.exercise === 'reading'
-                ? { readings: [...new Set([...w.readings, value])] }
-                : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
-            updatedAt: now(),
-          });
-      }
+      const { word, example } = await alternativeRecords(s, a, value, meaning);
+      if (example) await db.examples.put(example);
+      if (word) await db.words.put({ ...word, updatedAt: now() });
     }
 
     // Keep the original automated verdict while granting ordinary practice credit.

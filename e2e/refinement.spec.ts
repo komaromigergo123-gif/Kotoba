@@ -120,6 +120,17 @@ for (const objective of ['comprehension', 'production', 'balanced'])
         }
         // An ordinary completed board always waits for Continue (D09); wait for it to render.
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
+      } else if (q.exercise === 'word-building') {
+        // A saved Mental retrieval preference no longer turns selected exercises into Mental
+        // recall (AUD-01): build the answer from its tiles.
+        for (const character of q.expected[0])
+          await page
+            .locator('.word-building-tiles button')
+            .filter({ hasText: character })
+            .first()
+            .click();
+        await page.getByRole('button', { name: /^Check answer/ }).click();
+        await page.getByRole('button', { name: 'Continue', exact: true }).click();
       } else if (q.exercise === 'introduction')
         await page.getByRole('button', { name: 'Study this word', exact: true }).click();
       else if (q.choices.length) {
@@ -146,8 +157,10 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     expect((await rows<Settings>(page, 'settings'))[0].config.objective).toBe(objective);
   });
 
+// A direction saved by an earlier version no longer changes Mental recall: every new question
+// asks for the meaning and the reading (AUD-06).
 for (const direction of ['meaning', 'production', 'reading'])
-  test(`mental ${direction}: keyboard reveal/rating, touch-sized controls and reload recovery`, async ({
+  test(`mental recall with a saved ${direction} direction: keyboard reveal/rating, touch-sized controls and reload recovery`, async ({
     page,
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -182,7 +195,9 @@ for (const direction of ['meaning', 'production', 'reading'])
     await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
     const attempts = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id);
     expect(attempts).toHaveLength(2);
-    expect(attempts.every((a) => a.recallDirection === direction && !a.automaticResult)).toBe(true);
+    expect(attempts.every((a) => a.skill === 'meaning' && !a.automaticResult)).toBe(true);
+    expect(attempts.every((a) => (a.recallDirection ?? 'meaning') === 'meaning')).toBe(true);
+    expect(s.questions.every((question) => question.recallDirection === undefined)).toBe(true);
     expect(attempts.find((a) => a.questionId === q.id)?.readingAssisted).toBeFalsy();
   });
 

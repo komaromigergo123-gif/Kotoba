@@ -11,6 +11,7 @@ import {
 } from '../domain/models';
 import { dimension, groupAttempts, effectiveDifficulty, wordMetrics } from '../analytics/metrics';
 import { chooseAdaptive } from '../practice/policy';
+import { skillProgress } from '../progression/skills';
 import { generateQuestions } from '../practice/engine';
 import { registry, seeded } from '../practice/exercises';
 import type { GuidedPreferences, PackLearning } from './models';
@@ -136,6 +137,8 @@ export function planGuidedQuestions(
     if (done && mentalOnly && done.has('mental')) return [];
     return candidates.filter((id) => registry[id].eligible(word, pool) && !done?.has(id));
   };
+  const mentalEarned = (id: string) => skillProgress(history.get(id) ?? []).has('mental');
+  const mentalEligible = (word: Word, pool: Word[]) => registry.mental.eligible(word, pool);
   const extraPracticeLimit = recallOnly
     ? 0
     : Math.ceil(current.length * GUIDED_POLICY.extraPracticeFraction);
@@ -177,7 +180,6 @@ export function planGuidedQuestions(
   const lastExercise = new Map<string, ExerciseId>();
   const add = (words: Word[], recallOnly: boolean) => {
     const preferredExercises: NonNullable<Config['preferredExercises']> = {};
-    const preferredRecallDirections: NonNullable<Config['preferredRecallDirections']> = {};
     const targets: Word[] = [];
     for (const word of words) {
       const eligible = candidatesFor(word, recallOnly, pool);
@@ -194,13 +196,18 @@ export function planGuidedQuestions(
         last ? [last] : [],
       );
       lastExercise.set(word.id, chosen);
+      // Mental recall is the current meaning-and-reading form only (AUD-06). With the default
+      // Mixed preference it replaces a typed check only while the word's Mental recall
+      // requirement is unfinished, so every scheduled question can still earn preparation.
       const mental =
         !recognition.some((id) => id === chosen) &&
         !scheduled.get(word.id)?.has('mental') &&
-        (preferences.retrieval === 'mental' || (preferences.retrieval === 'mixed' && rng() < 0.5));
+        (preferences.retrieval === 'mental' ||
+          (preferences.retrieval === 'mixed' &&
+            !mentalEarned(word.id) &&
+            mentalEligible(word, pool) &&
+            rng() < 0.5));
       preferredExercises[word.id] = mental ? 'mental' : chosen;
-      preferredRecallDirections[word.id] =
-        chosen === 'word-building' ? 'production' : chosen === 'reading' ? 'reading' : 'meaning';
       targets.push(word);
     }
     if (!targets.length) return;
@@ -216,7 +223,7 @@ export function planGuidedQuestions(
       ],
       count: targets.length,
       preferredExercises,
-      preferredRecallDirections,
+      preferredRecallDirections: undefined,
     };
     for (const question of generateQuestions(pool, batch, seed + questions.length, undefined, {
       attempts: poolAttempts,

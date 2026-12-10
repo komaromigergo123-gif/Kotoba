@@ -15,6 +15,7 @@ import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
 import { createBackup, restoreBackup } from '../backup/snapshot';
 import { summarize, wordMetrics } from '../analytics/metrics';
 import { starterWords } from '../domain/starter';
+import { meaningAnswers } from '../domain/meanings';
 import { attempt } from '../test-fixtures';
 import { matchingRound } from './exercises';
 import {
@@ -276,7 +277,14 @@ describe('session engine', () => {
     expect(await db.attempts.count()).toBe(2);
   });
   it('preserves manual acceptance provenance and the original expected answer snapshot', async () => {
-    const s = await startSession({ ...defaultConfig, count: 1, exercises: ['ja-en-type'] });
+    // A word with one meaning: several meanings require choosing one (AUD-05, tested separately).
+    const single = (await db.words.toArray()).find((word) => word.meanings.length === 1)!;
+    const s = await startSession({
+      ...defaultConfig,
+      count: 1,
+      exercises: ['ja-en-type'],
+      wordIds: [single.id],
+    });
     const q = s.questions[0];
     await submitAnswer(s.id, q.targets[0].id, 'my alternative', { hint: false, durationMs: 3 });
     await acceptManually(s.id, 'my alternative');
@@ -284,11 +292,14 @@ describe('session engine', () => {
       result: 'correct',
       automaticResult: 'incorrect',
     });
-    expect((await db.words.get(q.targets[0].id))?.meanings).toContain('my alternative');
+    // An accepted answer of the word's meaning, not a new meaning (AUD-05).
+    const saved = (await db.words.get(q.targets[0].id))!;
+    expect(saved.meanings).not.toContain('my alternative');
+    expect(meaningAnswers(saved)).toContain('my alternative');
     expect((await db.attempts.toArray())[0].expected).not.toContain('my alternative');
     expect(await undoAnswer('practice')).toBe(true);
     expect(await db.attempts.count()).toBe(0);
-    expect((await db.words.get(q.targets[0].id))?.meanings).toContain('my alternative');
+    expect(meaningAnswers((await db.words.get(q.targets[0].id))!)).toContain('my alternative');
     await finishSession(s.id);
     const future = await startSession({ ...s.config, wordIds: [q.targets[0].id] });
     expect(
@@ -372,6 +383,7 @@ describe('session engine', () => {
       await acceptManually(s.id, answer);
       expect(await db.sessions.get(s.id)).toEqual(submitted);
       expect((await db.words.get(word.id))?.meanings).toEqual(word.meanings);
+      expect((await db.words.get(word.id))?.meaningDetails).toEqual(word.meaningDetails);
       expect(await db.attempts.toArray()).toEqual([rejected]);
       expect(rejected?.result).toBe('incorrect');
     },

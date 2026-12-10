@@ -20,17 +20,19 @@ import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
 import { undoAllowed, undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
-import { Button } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
 import { plannedCount, type Session, type Attempt, type InputCategory } from '../domain/models';
+import { meaningsOf } from '../domain/meanings';
 import { registry } from './exercises';
 import {
   submitAnswer,
   advance,
   finishSession,
   acceptManually,
+  alternativeOutdatesExam,
   canAcceptManually,
   revealReading,
 } from './engine';
@@ -317,12 +319,56 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         });
       }),
     );
-  async function accept(alternative?: string) {
+  /**
+   * Confirm saving a rejected answer as an accepted alternative. Meaning recall saves it for one
+   * meaning (chosen when the word has several) without adding a meaning (AUD-05), and warns when
+   * the change outdates a current final exam result.
+   */
+  async function saveAlternative(answer: string, wordId: string) {
+    // The saved word, not the question snapshot: the meaning is chosen among its current senses.
+    const word = q.exercise === 'ja-en-type' ? await db.words.get(wordId) : undefined;
+    const senses = word ? meaningsOf(word) : [];
+    const chosen = { meaning: senses[0]?.meaning };
+    const outdates = await alternativeOutdatesExam(s.id, answer, chosen.meaning).catch(() => false);
+    const target =
+      q.example?.targetVocabularyId &&
+      ['context-meaning', 'sentence-completion'].includes(q.exercise)
+        ? 'this authored example'
+        : 'this vocabulary entry';
+    void confirm({
+      title: `Add “${answer}” as an accepted answer?`,
+      message:
+        senses.length === 1
+          ? `It is accepted for “${senses[0].meaning}” without becoming a new meaning. Check the spelling.`
+          : senses.length > 1
+            ? 'It is accepted for the meaning you choose without becoming a new meaning. Check the spelling.'
+            : `It is saved for ${target}. Check the spelling and intended sense.`,
+      children: (
+        <>
+          {senses.length > 1 && (
+            <MeaningChoice
+              meanings={senses.map((sense) => sense.meaning)}
+              onChange={(meaning) => (chosen.meaning = meaning)}
+            />
+          )}
+          {outdates && (
+            <p className="accept-exam-warning">
+              This changes the content of a final exam you took, so its current result becomes
+              outdated until you retake the exam.
+            </p>
+          )}
+        </>
+      ),
+      confirmLabel: 'Accept & save',
+      action: () => accept(answer, senses.length > 1 ? chosen.meaning : undefined),
+    });
+  }
+  async function accept(alternative?: string, meaning?: string) {
     if (lock.current || !feedback) return;
     lock.current = true;
     setBusy(true);
     try {
-      await run(() => acceptManually(s.id, alternative, feedback.id));
+      await run(() => acceptManually(s.id, alternative, feedback.id, meaning));
     } finally {
       setBusy(false);
       lock.current = false;
@@ -927,18 +973,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     <Button
                       variant="ghost"
                       disabled={busy}
-                      onClick={() =>
-                        void confirm({
-                          title: `Add “${feedback.answer}” as an accepted answer?`,
-                          message: `It is saved for ${q.example?.targetVocabularyId && ['context-meaning', 'sentence-completion'].includes(q.exercise) ? 'this authored example' : 'this vocabulary entry'}. Check the spelling and intended sense.`,
-                          confirmLabel: 'Accept & save',
-                          action: () => accept(feedback.answer),
-                        })
-                      }
+                      onClick={() => void saveAlternative(feedback.answer, feedback.vocabularyId)}
                     >
-                      {['ja-en-type', 'context-meaning'].includes(q.exercise)
-                        ? 'Accept & save alternative meaning'
-                        : 'Accept & save alternative'}
+                      Accept & save alternative
                     </Button>
                   </div>
                 )
@@ -982,5 +1019,33 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       </ExerciseStage>
       {confirmation}
     </div>
+  );
+}
+
+/** The meaning a saved Meaning recall alternative belongs to. */
+function MeaningChoice({
+  meanings,
+  onChange,
+}: {
+  meanings: string[];
+  onChange: (meaning: string) => void;
+}) {
+  const [value, setValue] = useState(meanings[0]);
+  return (
+    <Field label="Meaning">
+      <select
+        value={value}
+        onChange={(event) => {
+          setValue(event.target.value);
+          onChange(event.target.value);
+        }}
+      >
+        {meanings.map((meaning) => (
+          <option key={meaning} value={meaning}>
+            {meaning}
+          </option>
+        ))}
+      </select>
+    </Field>
   );
 }

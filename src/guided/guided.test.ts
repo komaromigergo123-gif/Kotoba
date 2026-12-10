@@ -281,11 +281,10 @@ describe('guided pack acquisition', () => {
       for (let n = 0; n < Math.ceil(size / 10); n++) {
         await discover();
         const practice = (await active())!;
-        expect(
-          practice.questions.every(
-            (q) => q.exercise === 'mental' && q.recallDirection === 'production',
-          ),
-        ).toBe(true);
+        // The Mental recall preference uses only the current meaning-and-reading form (AUD-06).
+        expect(practice.questions.every((q) => q.exercise === 'mental' && !q.recallDirection)).toBe(
+          true,
+        );
         await answerSession(practice);
         await syncLearning(packId);
         expect(await active()).toBeUndefined();
