@@ -347,7 +347,7 @@ test('edit during practice preserves feedback and updates future snapshots', asy
   const s = await seed(page, 'ja-en-type');
   await page.getByLabel('Your answer').fill('eat');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit vocabulary', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit word', exact: true }).click();
   await page.getByLabel('English meanings · one per line *').fill('consume food\nto eat');
   await page.keyboard.press('3');
   expect((await rows<Session>(page, 'sessions'))[0].feedback?.answer).toBe('eat');
@@ -472,7 +472,7 @@ test('protected deferred assessments expose no editor, undo, quick capture or an
   await page.getByRole('button', { name: 'Finish exam', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Edit vocabulary' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Edit word' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
 });
 test('native browser filesystem streams, handle persistence, retention and multi-tab locking in an isolated OPFS test directory', async ({

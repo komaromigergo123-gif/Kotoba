@@ -4,6 +4,7 @@
 // Synthetic, isolated profiles only; audio is mocked by the shared fixtures.
 import { test, expect, addStarter, examSetup, type Page, type Locator } from '../fixtures';
 import { refinementFixture } from '../refinement-fixture';
+import { examReadyFixture, seedPack } from '../exam-fixture';
 import { registry, exercises, seeded } from '../../src/practice/exercises';
 import type { ExerciseId, Session } from '../../src/domain/models';
 import { Recorder, devices, type Device } from './audit';
@@ -343,7 +344,7 @@ for (const device of Object.keys(devices) as Device[])
             page,
             rec,
             'edit-vocabulary',
-            page.getByRole('button', { name: 'Edit vocabulary' }),
+            page.getByRole('button', { name: 'Edit word' }),
           );
           await seedExercise(page, 'ja-en-type', theme);
           if (device !== 'desktop')
@@ -362,6 +363,32 @@ for (const device of Object.keys(devices) as Device[])
             .waitFor();
           await rec.audit(page, 'results');
         }
+      });
+
+      // v0.14.5 (audit T6): the sectioned official final exam of v0.14.4.
+      test('official final exam', async ({ page }) => {
+        rec = new Recorder(`${device}-${theme}-official-exam`, device, theme);
+        rec.watch(page);
+        await seedPack(page, examReadyFixture(12));
+        await setTheme(page, theme);
+        await page.goto('/packs/synthetic-pack/exam');
+        await page.getByRole('button', { name: 'Begin exam' }).waitFor();
+        await rec.audit(page, 'official-exam-entrance');
+        await page.getByRole('button', { name: 'Begin exam' }).click();
+        const transition = page.locator('.exam-transition');
+        await transition.waitFor();
+        await rec.audit(page, 'official-exam-section-start');
+        await transition.getByRole('button', { name: 'Continue', exact: true }).click();
+        await page.locator('.question-area').waitFor();
+        await rec.audit(page, 'official-exam-question');
+        await page.getByRole('button', { name: 'Submit exam', exact: true }).first().click();
+        const submit = page.getByRole('dialog', { name: 'Submit exam?' });
+        await submit.waitFor();
+        await rec.audit(page, 'official-exam-submit');
+        await submit.locator('.dialog-actions > .btn').last().click();
+        await page.getByRole('heading', { name: 'Submitted incomplete', exact: true }).waitFor();
+        await settled(page);
+        await rec.audit(page, 'official-exam-results');
       });
 
       test('exam and guided', async ({ page }) => {

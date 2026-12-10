@@ -601,7 +601,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await tick(page, 5000);
   await page.locator('button.mobile-finish-session').click();
   await confirmDialog(page);
-  await expect(page.getByRole('heading', { name: 'Exam unfinished' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Submitted incomplete' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();
   await page.screenshot({
     animations: 'disabled',

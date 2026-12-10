@@ -52,8 +52,7 @@ test('saves the answer for the only meaning and shows it in the word editor', as
   const saved = await water(page);
   expect(saved.meanings).toEqual(['water']);
   expect(saved.meaningDetails).toMatchObject([{ meaning: 'water', acceptedAnswers: [answer] }]);
-  // The button's accessible name is corrected separately (AUD-09).
-  await page.getByRole('button', { name: 'Edit vocabulary' }).click();
+  await page.getByRole('button', { name: 'Edit word' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit word' });
   await expect(editor.getByLabel('Alternatives for “water” · one per line')).toHaveValue(answer);
 });

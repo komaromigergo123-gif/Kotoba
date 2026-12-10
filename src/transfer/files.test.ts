@@ -1,9 +1,16 @@
-﻿import { beforeEach, describe, it, expect } from 'vitest';
+﻿import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { db, deletePack, deleteWord } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { defaultConfig as adaptiveDefaults, defaultSettings } from '../domain/models';
 import { startSession, submitAnswer } from '../practice/engine';
-import { previewRows, commitImport, readImport, protectCsv, unprotectCsv } from './files';
+import {
+  previewRows,
+  commitImport,
+  exportVocabulary,
+  readImport,
+  protectCsv,
+  unprotectCsv,
+} from './files';
 import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 beforeEach(async () => {
@@ -171,5 +178,37 @@ describe('transactional transfer and repository behavior', () => {
     await deleteWord(id);
     expect(await db.words.count()).toBe(0);
     expect(await db.attempts.count()).toBe(1);
+  });
+});
+
+describe('workbook instructions (AUD-08)', () => {
+  it('describe japanese_only as retired and Sentence completion as always translated', async () => {
+    const downloads: Blob[] = [];
+    vi.stubGlobal('document', {
+      createElement: () => ({ click() {}, remove() {} }),
+      body: { append() {} },
+    });
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      downloads.push(blob as Blob);
+      return 'blob:synthetic';
+    });
+    try {
+      await exportVocabulary('xlsx', true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
+    const { default: ExcelJS } = await import('exceljs');
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(await downloads[0].arrayBuffer());
+    const text = book
+      .getWorksheet('Instructions')!
+      .getSheetValues()
+      .flat()
+      .filter((value): value is string => typeof value === 'string')
+      .join('\n');
+    expect(text).toContain('Sentence completion always shows the translation.');
+    expect(text).toContain('japanese_only: retired');
+    expect(text).not.toContain('Japanese-only prompts');
   });
 });

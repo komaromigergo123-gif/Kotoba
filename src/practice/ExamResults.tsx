@@ -64,11 +64,14 @@ export function ExamResults({
     );
   const checked = objectiveEvidence(savedAnswers);
   const showScore = !selfAssessed && (!!official || checked.length > 0);
+  const inProgress = session.status === 'active';
   const label = official
-    ? officialExamStatus(status)
-    : status.complete
-      ? 'Exam completed'
-      : 'Exam unfinished';
+    ? officialExamStatus(status, inProgress)
+    : inProgress
+      ? 'Exam in progress'
+      : status.complete
+        ? 'Exam completed'
+        : 'Submitted incomplete';
   const passed = !!official && examPassed(status);
   const answers = useMemo(() => answerRows(session, savedAnswers), [session, savedAnswers]);
   // Saved responses without an attempt: only an outdated client finishing the exam leaves these.

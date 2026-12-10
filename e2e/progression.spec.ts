@@ -138,7 +138,9 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     `1 of ${count} answered`,
   );
   await confirmDialog(page);
-  await expect(page.getByRole('heading', { name: 'Exam unfinished', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Submitted incomplete', exact: true }),
+  ).toBeVisible();
   await expect(
     page.locator('.exam-metrics').getByText('Unanswered', { exact: true }),
   ).toBeVisible();

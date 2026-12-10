@@ -557,7 +557,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
   instructions.addRow({
     column: 'Sentences',
     description:
-      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers include every accepted conjugation/kana form. Completion normally shows the translation as context. japanese_only: optional true/false author approval for sufficiently disambiguated Japanese-only prompts. No inferred grammar.',
+      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers include every accepted conjugation/kana form. Sentence completion always shows the translation. japanese_only: retired; kept only so earlier files round-trip, and not used. No inferred grammar.',
   });
   for (const s of [sheet, sentences, instructions]) {
     s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };

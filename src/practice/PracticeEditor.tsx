@@ -44,7 +44,7 @@ export function PracticeEditor({
           <Pencil size={16} />
         </IconButton>
       ) : (
-        <Button variant="ghost" aria-label="Edit vocabulary" onClick={() => open('word')}>
+        <Button variant="ghost" onClick={() => open('word')}>
           <Pencil size={16} /> Edit word
         </Button>
       )}

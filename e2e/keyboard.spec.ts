@@ -159,14 +159,14 @@ test.describe('desktop answer shortcuts', () => {
     await input.focus();
     await page.keyboard.press('Alt+r');
     await expect(page.locator('.feedback-revealed')).toBeVisible();
-    await page.getByRole('button', { name: 'Edit vocabulary', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit word', exact: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await page.keyboard.press('Alt+z');
     await expect(page.locator('.feedback-revealed')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(page.locator('[role="dialog"]')).toHaveCount(0);
     // The dialog returns focus to its opener after unmounting; move focus only afterwards.
-    await expect(page.getByRole('button', { name: 'Edit vocabulary', exact: true })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Edit word', exact: true })).toBeFocused();
 
     const next = page.getByRole('button', { name: 'Continue', exact: true });
     await next.focus();

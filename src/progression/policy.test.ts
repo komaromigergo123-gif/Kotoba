@@ -404,7 +404,8 @@ describe('official exam scoring (F01, F04)', () => {
     expect(result.score).toBe(95);
     expect(result.complete).toBe(false);
     expect(examPassed(result)).toBe(false);
-    expect(officialExamStatus(result)).toBe('Exam unfinished');
+    expect(officialExamStatus(result)).toBe('Submitted incomplete');
+    expect(officialExamStatus(result, true)).toBe('Exam in progress');
     expect(exam(repeat(4, 'correct' as const), 'active').result.complete).toBe(false);
   });
 

@@ -20,6 +20,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Deployment is gated by the type, format and unit checks (AUD-11). Browser tests stay manual.
+      - run: npm run check
+      - run: npx vitest run
       - run: npm run build
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/

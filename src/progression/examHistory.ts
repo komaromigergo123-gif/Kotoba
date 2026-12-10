@@ -46,10 +46,16 @@ export function packExamHistory(
   return { contents, history, completed, learned, learnedResult, best, earlierBest };
 }
 
-export function officialExamStatus(result: ReturnType<typeof examResult>) {
-  return !result.complete
-    ? 'Exam unfinished'
-    : examPassed(result)
-      ? 'Exam passed'
-      : 'Exam not passed';
+/**
+ * The status of an official exam. Grading is unchanged: an incomplete exam cannot pass. An ended
+ * exam was submitted, so an incomplete one reads as submitted incomplete rather than unfinished.
+ */
+export function officialExamStatus(result: ReturnType<typeof examResult>, inProgress = false) {
+  return inProgress
+    ? 'Exam in progress'
+    : !result.complete
+      ? 'Submitted incomplete'
+      : examPassed(result)
+        ? 'Exam passed'
+        : 'Exam not passed';
 }

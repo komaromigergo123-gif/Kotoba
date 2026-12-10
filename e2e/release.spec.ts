@@ -348,9 +348,7 @@ for (const long of [false, true])
         await page.screenshot({ path: info.outputPath('after-match.png'), fullPage: true });
         const after = await boxes();
         expect(after).toEqual(before);
-        await expect(
-          page.getByRole('button', { name: 'Edit vocabulary', exact: true }),
-        ).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Edit word', exact: true })).toHaveCount(0);
         for (const word of await left.locator('[lang="ja"]').all()) {
           const text = await word.evaluate((el) => {
             const range = document.createRange();
