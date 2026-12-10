@@ -2,6 +2,25 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.5 — Practice accuracy and audit corrections (not yet published)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, exam results, session history, settings and study time are kept. Saved sessions resume as before.
+
+- **Introductions:** every introduction shows the same three ratings; the last word adds “Practice begins after this word.” and practice starts after it is rated.
+- **Check answer shortcut:** the Submit answer shortcut is now Check answer and defaults to Enter and Space. Space checks Word building and stays text in typed answers, and Check answer outranks Reveal answer on a shared key. Shortcuts you changed are kept.
+- **Pack card:** Practice difficult words, with its word count, and Retake exam stay visible during other activities. Switching from a paused activity asks first; for an exam, the dialog says that only saved answers are scored.
+- **Selected exercises are respected:** with Choose exercises adaptively on, Custom and Quick practice use only the exercises you selected. New words still get their introduction. Typed checks are no longer replaced by self-assessed Mental recall.
+- **Mental recall:** only meaning-and-reading recall is planned. Guided practice no longer schedules directional recall that could not earn preparation.
+- **Accepted alternatives:** Accept & save alternative adds an accepted answer to the meaning you choose instead of a new meaning. The alternative is never used as a prompt, and you are warned if the change outdates a current final exam result.
+- **Synchronization:** the first upload after opening the app sends only the changes, not the whole library.
+- **Adaptive replacements** use the same answer choices as the rest of the session.
+- **Exam status:** an exam submitted with unanswered questions reads Submitted incomplete, and an open one reads Exam in progress. Grading is unchanged.
+- **Smaller corrections:**
+  - The workbook instructions describe sentence completion correctly.
+  - The practice Edit word button has a matching accessible name.
+  - Deployment now runs the type, formatting and unit checks first.
+  - SETUP.md explains how to close sign-ups on a single-learner project.
+
 ## v0.14.4 — Exam redesign and desktop refinement (published 2026-12-09, `10b2324`)
 
 Requires the Supabase migration `20261209120000_exam_responses_v0144.sql` **before** any v0.14.4 device synchronizes, and every installed device must be updated in place. After the first v0.14.4 sync the account uses format 15 (D15); v0.14.3 and earlier devices can then no longer upload or download it, and keep their local data until updated. Backups are written as format 15; formats 1–15 remain restorable. Follow the [format-15 rollout](SETUP.md#format-15-rollout-and-recovery-v0144).
