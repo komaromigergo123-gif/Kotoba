@@ -180,6 +180,59 @@ for (const device of Object.keys(devices) as Device[])
         info.annotations.push({ type: 'screens', description: String(rec.entries.length) });
       });
 
+      test('daily study indicator', async ({ page }) => {
+        rec = new Recorder(`${device}-${theme}-daily-study`, device, theme);
+        rec.watch(page);
+        await addStarter(page);
+        await setTheme(page, theme);
+        /** Raw ledger and settings writes, then a reload so the app reads them. */
+        const write = (minutes: number, dailyGoal?: { enabled: boolean; minutes: number }) =>
+          page.evaluate(
+            ({ minutes, dailyGoal }) =>
+              new Promise<void>((resolve) => {
+                const open = indexedDB.open('kotoba');
+                open.onsuccess = () => {
+                  const tx = open.result.transaction(['studyTime', 'settings'], 'readwrite');
+                  const d = new Date();
+                  const pad = (n: number) => String(n).padStart(2, '0');
+                  tx.objectStore('studyTime').clear();
+                  if (minutes)
+                    tx.objectStore('studyTime').put({
+                      id: crypto.randomUUID(),
+                      day: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+                      exercise: 'matching',
+                      durationMs: minutes * 60_000 + 12_000,
+                    });
+                  const settings = tx.objectStore('settings');
+                  const get = settings.get('user');
+                  get.onsuccess = () => settings.put({ ...get.result, dailyGoal });
+                  tx.oncomplete = () => {
+                    open.result.close();
+                    resolve();
+                  };
+                };
+              }),
+            { minutes, dailyGoal },
+          );
+        for (const [name, minutes, goal] of [
+          ['zero', 0, undefined],
+          ['partial', 14, undefined],
+          ['reached', 20, undefined],
+          ['exceeded', 34, undefined],
+          ['disabled', 34, { enabled: false, minutes: 20 }],
+        ] as const) {
+          await write(minutes, goal);
+          await page.goto('/');
+          await settled(page);
+          await page.locator('.study-indicator').waitFor();
+          await rec.audit(page, `daily-study-${name}`, { fullPage: false });
+        }
+        await write(14);
+        await page.goto('/packs');
+        await settled(page);
+        await dialog(page, rec, 'daily-goal', page.locator('.study-indicator'));
+      });
+
       test('dialogs', async ({ page }) => {
         rec = new Recorder(`${device}-${theme}-dialogs`, device, theme);
         rec.watch(page);

@@ -378,6 +378,14 @@ export const pronunciationSchema = z.object({
 });
 export type PronunciationPreferences = z.infer<typeof pronunciationSchema>;
 export const defaultPronunciation = pronunciationSchema.parse({});
+/** Optional personal daily study reference (v0.14.6); never an obligation or a score. */
+export const dailyGoalSchema = z.object({
+  enabled: z.boolean(),
+  minutes: z.number().int().min(1).max(1440),
+});
+export type DailyGoal = z.infer<typeof dailyGoalSchema>;
+/** Libraries without the preference (every earlier backup and account) read this default. */
+export const defaultDailyGoal: DailyGoal = { enabled: true, minutes: 20 };
 export const settingsSchema = z.object({
   id: z.literal('user'),
   theme: z.enum(['dark', 'light', 'system']),
@@ -403,6 +411,7 @@ export const settingsSchema = z.object({
     .optional(),
   pronunciation: pronunciationSchema.optional(),
   officialExam: z.object({ packId: z.string(), contents: z.string() }).optional(),
+  dailyGoal: dailyGoalSchema.optional(),
   config: configSchema,
 });
 export type Settings = z.infer<typeof settingsSchema>;

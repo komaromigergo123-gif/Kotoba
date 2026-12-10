@@ -4781,3 +4781,138 @@ progress::-moz-progress-bar {
   color: var(--muted);
   font-size: var(--text-lg);
 }
+
+/* v0.14.6 daily study indicator: one shared top bar at the top-right of every ordinary page.
+   It sits partly in the page's top padding so pages gain only a slim row, and it is not rendered
+   (nor reserves space) during introductions, practice and exams. */
+.study-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -16px 0 6px;
+}
+.main:has(.practice-active) > .study-topbar {
+  display: none;
+}
+.study-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 2px 12px 2px 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  line-height: 1.2;
+}
+.study-indicator:hover {
+  background: var(--panel);
+}
+.study-ring {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  color: var(--accent);
+}
+.study-ring-arc {
+  position: absolute;
+  inset: 0;
+}
+.study-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.study-ring-track {
+  stroke: var(--border);
+}
+.study-ring-value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+}
+.study-ring:is([data-state='empty'], [data-state='open']) {
+  color: var(--muted);
+}
+.study-ring[data-state='reached'] {
+  color: var(--green);
+}
+.study-ring[data-state='reached'] .study-ring-value {
+  stroke: var(--success-line);
+}
+.study-indicator-text {
+  display: grid;
+  text-align: start;
+}
+.study-indicator-time {
+  font-size: var(--text-md);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.study-indicator[data-state='empty'] .study-indicator-time {
+  color: var(--muted);
+}
+.study-indicator-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.dialog-content.daily-goal-dialog {
+  width: min(
+    400px,
+    calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+  );
+}
+.daily-goal-summary {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.daily-goal-summary strong {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.daily-goal-settings .check-line {
+  margin: 4px 0 0;
+}
+.daily-goal-settings input[type='number'] {
+  max-width: 140px;
+}
+.daily-goal-progress[data-reached]::-webkit-progress-value {
+  background: var(--success-line);
+}
+.daily-goal-progress[data-reached]::-moz-progress-bar {
+  background: var(--success-line);
+}
+.goal-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.goal-presets > .btn {
+  width: auto;
+}
+.goal-presets > .btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent);
+}
+@media (min-width: 1000px) {
+  .study-topbar {
+    margin-top: calc(-1 * clamp(16px, 4vh - 16px, 40px));
+  }
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .study-indicator {
+    min-height: var(--touch-min);
+  }
+}
+@media (max-width: 600px) {
+  .study-topbar {
+    margin-top: calc(max(6px, env(safe-area-inset-top, 0px)) - 22px);
+    margin-bottom: 8px;
+  }
+}

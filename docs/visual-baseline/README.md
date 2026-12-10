@@ -32,6 +32,8 @@ This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Nod
 
 **v0.14.5 refresh (D18, T6; V99 in STABILIZATION.md):** recaptured at application version 0.14.5 with Chromium 1243 headless (481 screens: the 456 earlier screens plus 25 official final exam screens from the new inventory journey; the same 15 missing). The 456 earlier screens are metric-identical. `phone-dark-guided-final-introduction` and `desktop-dark-guided-final-introduction` now show the three ratings with “Practice begins after this word.” instead of the combined Start practice button. Added `phone-dark-official-exam-question` and `desktop-light-official-exam-results`. The phone marker touch targets (40×44 px) are recorded as U21. After the owner decision, the markers are 44×44 px: the six phone and short-phone exam question and section-start screens report 0 small targets (other metrics unchanged), and `phone-dark-official-exam-question` was recaptured.
 
+**v0.14.6 refresh (D19, daily study indicator; V104 in STABILIZATION.md; awaiting owner review):** recaptured at application version 0.14.6 with Chromium 1243 headless (511 screens: the 481 earlier screens plus 30 from the new “daily study indicator” journey, five states and the Today's study time dialog per device and theme; the same 15 missing; no console errors). Of the 481 earlier screens, 79 ordinary pages and dialogs over them add only the indicator's 12 px label and 14 px time to their font-size sets; overflow, small text, touch targets, overlaps, broken words, dimmed controls and unnamed buttons are identical. Every exercise, introduction and exam screen is metric-identical, and the curated exercise, guided and exam screens are pixel-identical, so learning layouts did not move. Refreshed: `phone-dark-home`, `phone-light-home`, `phone-dark-practice`, `phone-dark-vocabulary`, `phone-dark-packs-folders`, `phone-dark-pack-overview`, `phone-dark-statistics`, `phone-dark-settings-learning`, `desktop-dark-home` and `desktop-light-statistics` (indicator row at the top right). Added: `phone-dark-daily-study-partial`, `phone-light-daily-study-exceeded`, `desktop-dark-daily-study-reached`, `short-dark-daily-study-disabled`, `phone-dark-dialog-daily-goal` and `desktop-light-dialog-daily-goal`. The supplemental journey captures below were not recaptured; on ordinary pages they now have the indicator behind the dialog overlay.
+
 ## Compare
 
 ```sh
@@ -76,6 +78,12 @@ Accepted entries in this baseline: the kana toggle overlaps the answer field and
 | `desktop-dark-guided-final-introduction.png` | Final introduction ratings | Desktop rating row (U08) |
 | `desktop-dark-exercise-matching-question.png` | Matching pairs | Desktop board and shortcut badges |
 | `desktop-light-statistics.png` | Statistics, light theme | Desktop data layout |
+| `phone-dark-daily-study-partial.png` | Daily study indicator, partial progress | Accent ring, 14 / 20 min, Today label (D19) |
+| `phone-light-daily-study-exceeded.png` | Indicator past the goal, light theme | Full green ring with checkmark, actual time |
+| `desktop-dark-daily-study-reached.png` | Indicator at the goal, desktop | Top-right position beside the centered page |
+| `short-dark-daily-study-disabled.png` | Goal off, short phone | Time without a target; slim top row |
+| `phone-dark-dialog-daily-goal.png` | Today's study time dialog | Progress bar, Daily goal, Minutes per day, presets |
+| `desktop-light-dialog-daily-goal.png` | Same, desktop light | Compact dialog width, pressed preset |
 
 
 ## Independent review dialog captures

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
-import type { StudyTime } from '../study/ledger';
+import { localDay, sumStudyTime, type StudyTime } from '../study/ledger';
 import { db, initialize, deleteWord, KotobaDB } from '../db/database';
 import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
@@ -1030,5 +1030,67 @@ describe('the acknowledged base survives a reload (AUD-02)', () => {
     const state = (await readSyncState())!;
     expect(state.revision).toBe(remote.revision);
     expect(state.baseVersion).toBe(changed.version);
+  });
+});
+
+describe('daily study goal (v0.14.6)', () => {
+  const today = () => localDay(Date.now());
+  const todayTotal = async () =>
+    sumStudyTime(await db.studyTime.where('day').equals(today()).toArray());
+
+  it('a library without the preference keeps its acknowledged bytes and needs no upload', async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+    expect(remote.snapshot?.settings[0].dailyGoal).toBeUndefined();
+    const revision = remote.revision;
+    await engine().sync();
+    expect(remote.revision).toBe(revision);
+    expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
+  });
+
+  it('synchronizes the goal as an ordinary settings change in both directions', async () => {
+    await db.words.put(starterWords()[0]);
+    await engine().connect(true);
+    await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 35 } });
+    await engine().sync();
+    expect(remote.snapshot?.settings[0].dailyGoal).toEqual({ enabled: true, minutes: 35 });
+    // Another device turns the goal off.
+    remote.snapshot!.settings[0].dailyGoal = { enabled: false, minutes: 35 };
+    remote.revision++;
+    await engine().sync();
+    expect((await db.settings.get('user'))?.dailyGoal).toEqual({ enabled: false, minutes: 35 });
+  });
+
+  it("merges another device's study time into today's total exactly once", async () => {
+    await db.words.put(starterWords()[0]);
+    const mine = {
+      id: crypto.randomUUID(),
+      exercise: 'matching',
+      day: today(),
+      durationMs: 6 * 60_000,
+    } as const;
+    await db.studyTime.put(mine);
+    await engine().connect(true);
+    const phone = {
+      ...mine,
+      id: crypto.randomUUID(),
+      exercise: 'reading' as const,
+      durationMs: 9 * 60_000,
+    };
+    remote.snapshot!.studyTime.push(phone);
+    remote.revision++;
+    await engine().sync();
+    expect(await todayTotal()).toBe(15 * 60_000);
+    // Repeated cycles and a later checkpoint of the same row never add it twice.
+    await engine().sync();
+    await engine().sync();
+    expect(await todayTotal()).toBe(15 * 60_000);
+    remote.snapshot!.studyTime = remote.snapshot!.studyTime.map((row) =>
+      row.id === phone.id ? { ...row, durationMs: 10 * 60_000 } : row,
+    );
+    remote.revision++;
+    await engine().sync();
+    expect(await todayTotal()).toBe(16 * 60_000);
+    expect(await db.studyTime.count()).toBe(2);
   });
 });

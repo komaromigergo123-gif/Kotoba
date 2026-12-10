@@ -13,6 +13,7 @@ import { HomePage } from '../pages/Home';
 // Capture beforeinstallprompt even when Settings has not been opened yet.
 import '../pwa/AppSettings';
 import { useAppUpdateStatus } from '../pwa/updates';
+import { DailyStudyIndicator } from '../study/DailyStudyIndicator';
 const VocabularyPage = lazy(() =>
   import('../pages/Vocabulary').then((m) => ({ default: m.VocabularyPage })),
 );
@@ -142,6 +143,7 @@ export default function App() {
         </nav>
       </aside>
       <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>
+        {ready && <DailyStudyIndicator />}
         <SyncAttention />
         {ready && <QuickCapture />}
         {ready ? (
