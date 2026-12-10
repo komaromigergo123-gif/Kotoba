@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.5 — Practice accuracy and audit corrections (not yet published)
+## v0.14.5 — Practice accuracy and audit corrections (published 2026-12-10, `49315bb`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, exam results, session history, settings and study time are kept. Saved sessions resume as before.
 
