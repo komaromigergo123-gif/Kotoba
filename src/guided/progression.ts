@@ -299,7 +299,8 @@ export function packProgression(
     availableExamples,
     practiceWords: frontier?.allowed ?? allowed,
     nextGroupUnlock,
-    canRetake: unlocked && !active && exams.history.length > 0,
+    // Shown whatever else is active; the card asks how to switch (v0.14.5).
+    canRetake: unlocked && exams.history.length > 0,
   };
   function stage(next: PackNext, label: string, action: string, percent?: number, detail?: string) {
     return { ...info, next, label, action, percent, detail };

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import Dexie from 'dexie';
 import { db } from '../db/database';
 import { guidedFixture } from '../guided/fixture';
-import { introducedInPacks, packProgression } from '../guided/progression';
+import { difficultScope, introducedInPacks, packProgression } from '../guided/progression';
 import { rateIntroduction, revealIntroduction, startLearning } from '../guided/service';
 import { continuePack } from '../guided/continuePack';
 import { metricsByWord, summarize, wordMetrics, effectiveDifficulty } from '../analytics/metrics';
@@ -10,7 +10,7 @@ import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { skillProgress } from '../progression/skills';
 import { encountered } from '../guided/policy';
 import { attempt } from '../test-fixtures';
-import { advance, startSession, submitAnswer } from './engine';
+import { advance, selectPool, sessionCandidates, startSession, submitAnswer } from './engine';
 import { difficultPracticeConfig, quickPractice } from './quickPractice';
 import { weakSkillExercises } from './policy';
 import { refreshFutureQuestions } from './editing';
@@ -154,6 +154,45 @@ describe('isolated difficult-word practice (D10)', () => {
     );
     const finished = await answerAll(session.id);
     expect(shown(finished).filter((value) => futureText.has(value))).toEqual([]);
+  });
+
+  it('the pack card count uses the session pool: unique introduced difficult words of the pack (v0.14.5)', async () => {
+    const f = await seed(15);
+    const group = await introduceFirstGroup();
+    const introduced = new Set(Object.keys(group.introduced));
+    const future = f.words.filter((word) => !introduced.has(word.id));
+    // Automatic difficulty for two words, a manual mark for a third, an archived difficult word
+    // and a difficult word the pack has not introduced yet.
+    for (const word of f.words.slice(0, 2)) await makeDifficult(word);
+    await db.words.update(f.words[2].id, { manuallyDifficult: true });
+    await db.words.update(f.words[3].id, { manuallyDifficult: true, archived: true });
+    await makeDifficult(future[0]);
+    const count = async () => {
+      const [words, attempts, learning] = await Promise.all([
+        db.words.toArray(),
+        db.attempts.toArray(),
+        db.packLearning.get(packId),
+      ]);
+      const scope = difficultScope(learning, group.id);
+      const config = packDifficultConfig(f.settings.config, packId, scope.groupId);
+      return selectPool(
+        sessionCandidates(words, config, scope.introduced).candidates,
+        [],
+        config,
+        metricsByWord(attempts),
+      ).map((word) => word.id);
+    };
+    const counted = await count();
+    expect(new Set(counted)).toEqual(new Set(f.words.slice(0, 3).map((word) => word.id)));
+    const session = await startSession(packDifficultConfig(f.settings.config, packId, group.id));
+    expect(new Set(session.questions.flatMap((q) => scoredIds(q)))).toEqual(new Set(counted));
+    // A word shared with another pack counts in each pack that introduced it.
+    await db.words.update(f.words[0].id, { packIds: [...f.words[0].packIds, 'other-pack'] });
+    expect(await count()).toHaveLength(3);
+    // Clearing a manual mark and removing pack membership update the count.
+    await db.words.update(f.words[2].id, { manuallyDifficult: false });
+    await db.words.update(f.words[1].id, { packIds: ['other-pack'] });
+    expect(await count()).toEqual([f.words[0].id]);
   });
 
   it('records attempts and session accuracy without changing any progression evidence', async () => {

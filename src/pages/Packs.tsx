@@ -1,7 +1,7 @@
 import { continuePack } from '../guided/continuePack';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
-import { recentPacks, sessionHref } from '../guided/activity';
+import { recentPacks } from '../guided/activity';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportPack, exportExclusionList } from '../transfer/packFormat';
@@ -23,7 +23,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const { packs, words, sessions, run, notify } = useApp();
   const [confirm, confirmation] = useConfirm();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
-  const { busy, launchPack, conflictDialog } = usePackLaunch();
+  const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
   const { attempts } = useAttemptHistory(insideFolder && !packId);
   const { pathname } = useLocation();
@@ -210,9 +210,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               studyTime={timeByPack?.get(pack.id)}
               busy={busy}
               standalone={!!packId}
-              launch={(operation) =>
-                launchPack(pack.id, true, async () => sessionHref(await operation()))
-              }
+              switchActivity={switchActivity}
               continueLearning={(ordinary) =>
                 launchPack(pack.id, ordinary, () => continuePack(pack.id))
               }

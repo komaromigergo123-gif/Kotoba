@@ -440,7 +440,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(card(0).getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
   await expect(card(1)).toContainText('3 of 7 words introduced');
   await expect(card(1).getByRole('button', { name: 'Resume introduction' })).toBeVisible();
-  const difficult = card(1).getByRole('button', { name: 'Difficult words' });
+  const difficult = card(1).getByRole('button', { name: /^Practice difficult words/ });
+  await expect(difficult).toHaveAccessibleName('Practice difficult words (1)');
   await expect(difficult).toBeEnabled();
   const normalBorder = await difficult.evaluate((button) => getComputedStyle(button).borderColor);
   await expect(difficult).toHaveCSS('opacity', '1');
@@ -465,13 +466,17 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   });
   await expect(card(2).getByRole('button', { name: 'Retake exam' })).toBeVisible();
   await expect(card(3)).toContainText('Learned');
-  await expect(card(3).locator('.pack-secondary-actions').getByRole('button')).toHaveText([
-    'Difficult words',
-    'Retake exam',
-  ]);
+  const secondary = card(3).locator('.pack-secondary-actions').getByRole('button');
+  await expect(secondary).toHaveCount(2);
+  await expect(secondary.first()).toHaveAccessibleName(/^Practice difficult words \(\d+\)$/);
+  await expect(secondary.last()).toHaveAccessibleName('Retake exam');
   await expect(card(4)).toContainText('Not started');
   await expect(card(4).getByRole('button', { name: 'Start learning' })).toBeVisible();
-  await expect(card(4).locator('.pack-secondary-actions')).toHaveCount(0);
+  // No difficult word yet: the action stays visible with (0), disabled (v0.14.5).
+  const none = card(4).locator('.pack-secondary-actions').getByRole('button');
+  await expect(none).toHaveCount(1);
+  await expect(none).toHaveAccessibleName('Practice difficult words (0)');
+  await expect(none).toBeDisabled();
   expect((await card(0).boundingBox())!.width).toBeGreaterThan(500);
   const firstOverview = (await card(0).getByRole('link', { name: 'Overview' }).boundingBox())!;
   const firstCard = (await card(0).boundingBox())!;
@@ -528,7 +533,9 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await page.setViewportSize({ width: 320, height: 700 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expect(card(1).getByRole('link', { name: 'Overview' })).toHaveCSS('white-space', 'nowrap');
-  await card(1).getByRole('button', { name: 'Difficult words' }).click();
+  await card(1)
+    .getByRole('button', { name: /^Practice difficult words/ })
+    .click();
   await clockHeld(page);
   const review = await page.evaluate(async () => {
     const open = indexedDB.open('kotoba');
@@ -564,7 +571,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await tick(page, 4000);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await expect(page.getByRole('button', { name: 'Resume practice', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Difficult words', exact: true })).toHaveCount(0);
+  // An active session no longer hides the action (v0.14.5).
+  await expect(page.getByRole('button', { name: /^Practice difficult words/ })).toBeVisible();
   await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`session=${review.id}$`));
   await page.getByRole('button', { name: 'Finish session' }).click();
@@ -587,7 +595,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await tick(page, 7000);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await expect(page.getByRole('button', { name: 'Resume exam' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toBeVisible();
   await page.getByRole('button', { name: 'Resume exam' }).click();
   await clockHeld(page);
   await tick(page, 5000);

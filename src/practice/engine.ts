@@ -603,6 +603,17 @@ function scopedMembers(words: Word[], config: Config) {
     : undefined;
 }
 
+/**
+ * The words a new session may target before selection: the pack (or selected packs) limited to
+ * the introduced vocabulary when the session respects introductions, or else the library. Shared
+ * with launch surfaces that show how many words a launch would use (pack difficult-word count).
+ */
+export function sessionCandidates(words: Word[], config: Config, introduced?: Set<string>) {
+  const fullPack = scopedMembers(words, config);
+  const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
+  return { fullPack, packWords, candidates: introduced ? (packWords ?? []) : words };
+}
+
 export async function startSession(
   input: Config,
   persistPreferences = false,
@@ -697,10 +708,9 @@ async function planSession(
       );
     config = finalExamConfig(config, officialExam.packId, members);
   }
-  const fullPack = scopedMembers(words, config);
   const introduced = await sessionIntroductions(config, words);
-  const packWords = introduced ? fullPack?.filter((word) => introduced.has(word.id)) : fullPack;
-  const pool = selectPool(introduced ? (packWords ?? []) : words, attempts, config);
+  const { fullPack, packWords, candidates } = sessionCandidates(words, config, introduced);
+  const pool = selectPool(candidates, attempts, config);
   const generationScope =
     packWords ??
     (targetExercises ? selectPool(words, [], { ...config, wordIds: undefined }) : undefined);

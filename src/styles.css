@@ -2486,8 +2486,19 @@ progress::-moz-progress-bar {
   gap: 8px;
 }
 .pack-secondary-actions {
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Practice difficult words: the label leads and its count sits quietly on the right. */
+.pack-card-actions .pack-difficult-action {
+  justify-content: space-between;
+  padding-inline: 14px;
+  text-align: start;
+}
+.pack-action-count {
+  flex: none;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .pack-bottom-actions {
   grid-template-columns: minmax(0, 1fr) 6.5rem;

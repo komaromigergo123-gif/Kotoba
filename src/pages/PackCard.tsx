@@ -1,15 +1,15 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { effectiveDifficulty } from '../analytics/metrics';
 import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
 import { examEntranceHref } from '../guided/continuePack';
-import { startSession } from '../practice/engine';
+import { selectPool, sessionCandidates, startSession } from '../practice/engine';
+import { sessionHref } from '../guided/activity';
+import type { SwitchTarget } from '../guided/PackLaunch';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { packDifficultConfig } from '../progression/policy';
 import {
@@ -28,7 +28,7 @@ export function PackCard({
   studyTime,
   busy,
   standalone,
-  launch,
+  switchActivity,
   continueLearning,
   add,
   move,
@@ -41,7 +41,7 @@ export function PackCard({
   studyTime?: number;
   busy: boolean;
   standalone: boolean;
-  launch: (operation: () => Promise<Session>) => void;
+  switchActivity: (target: SwitchTarget, start: () => Promise<string>, blocking?: Session) => void;
   continueLearning: (ordinary: boolean) => void;
   add: () => void;
   move: () => void;
@@ -50,7 +50,6 @@ export function PackCard({
   remove: () => void;
 }) {
   const { words, examples, sessions, settings } = useApp();
-  const navigate = useNavigate();
   const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const members = useMemo(
     () => orderedMembers(words, pack.id, pack.wordOrder),
@@ -76,14 +75,20 @@ export function PackCard({
   const [dialog, setDialog] = useState<'actions' | 'preparation' | 'history'>();
   const { preparation, exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);
-  const ordinaryActive = sessions.some((session) => session.status === 'active' && !session.guided);
-  const difficult =
-    !stage.active &&
-    !ordinaryActive &&
-    members.some(
-      (word) => scope.introduced.has(word.id) && effectiveDifficulty(word, metrics.get(word.id)),
-    );
-  const canRetake = stage.canRetake && !ordinaryActive;
+  const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
+  // The same scope and selection the session uses, so the count is what practice draws on.
+  const difficultCount = useMemo(
+    () =>
+      selectPool(
+        sessionCandidates(words, difficultConfig, scope.introduced).candidates,
+        [],
+        difficultConfig,
+        metrics,
+      ).length,
+    [words, metrics, settings.config, pack.id, scope.groupId, journey],
+  );
+  // Another paused activity no longer hides these: launching asks how to switch (v0.14.5).
+  const canRetake = stage.canRetake;
   const learningActions: Action[] = [];
   if (members.length)
     learningActions.push({ label: 'Word preparation', run: () => setDialog('preparation') });
@@ -226,26 +231,37 @@ export function PackCard({
         )}
       </div>
       <div className="pack-card-actions">
-        {(difficult || canRetake) && (
+        {(members.length > 0 || canRetake) && (
           <div className="pack-secondary-actions">
-            {difficult && (
+            {members.length > 0 && (
               <Button
                 variant="secondary"
-                disabled={busy}
+                className="pack-difficult-action"
+                disabled={busy || !difficultCount}
+                aria-label={`Practice difficult words (${difficultCount})`}
                 onClick={() =>
-                  launch(() =>
-                    startSession(packDifficultConfig(settings.config, pack.id, scope.groupId)),
+                  switchActivity('difficult', async () =>
+                    sessionHref(await startSession(difficultConfig)),
                   )
                 }
               >
-                Difficult words
+                <span>Practice difficult words</span>
+                <span className="pack-action-count" aria-hidden="true">
+                  ({difficultCount})
+                </span>
               </Button>
             )}
             {canRetake && (
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => navigate(examEntranceHref(pack.id))}
+                onClick={() =>
+                  switchActivity(
+                    'exam',
+                    async () => examEntranceHref(pack.id),
+                    stage.active?.guided ? stage.active : undefined,
+                  )
+                }
               >
                 Retake exam
               </Button>
