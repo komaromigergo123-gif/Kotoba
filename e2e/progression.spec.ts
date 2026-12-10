@@ -165,7 +165,10 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     } else await page.getByLabel('Your answer').fill(q.expected[0]);
   };
   for (const [index, q] of retake.questions.entries()) {
-    if (await page.locator('.exam-transition').isVisible()) {
+    // Each section opens with its transition the first time it is entered. Wait for it rather
+    // than sampling it: it renders after Next question, so an instant check could miss it (R16).
+    if (index === 0 || q.exercise !== retake.questions[index - 1].exercise) {
+      await expect(page.locator('.exam-transition')).toBeVisible();
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
     }
     await expect(page.locator('.feedback')).toHaveCount(0);

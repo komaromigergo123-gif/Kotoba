@@ -4,7 +4,7 @@ Reference appearance and layout metrics of the stabilization interface after Pha
 
 Contents:
 
-- `summary.json`: metrics for every captured screen (458 screens): horizontal overflow, font sizes in use, text under 12 px, phone touch targets under 44 px measured on their actual hit area, overlapping hit areas, words broken inside control labels, enabled controls that look disabled and unnamed buttons, plus console errors and screens the synthetic run cannot reach.
+- `summary.json`: metrics for every captured screen (481 screens): horizontal overflow, font sizes in use, text under 12 px, phone touch targets under 44 px measured on their actual hit area, overlapping hit areas, words broken inside control labels, enabled controls that look disabled and unnamed buttons, plus console errors and screens the synthetic run cannot reach.
 - `screens/`: a curated subset of the full capture, listed below. The full set of screenshots, `inventory.json` and `classes.json` are regenerated on demand and stay in ignored `artifacts/`.
 
 ## Capture
@@ -30,6 +30,8 @@ This baseline: Chrome for Testing 158.0.8127.88 headless, Playwright 1.65.1, Nod
 
 **v0.14.4 review refresh (A56; V91 in STABILIZATION.md):** `phone-dark-dialog-overview-exam-history` and `phone-dark-dialog-previous-exam-results` recaptured by the `progression.spec.ts` journey: each entry shows correct of total, and the earlier-format exam is marked Earlier best instead of Personal best because it is not comparable with the current exam format.
 
+**v0.14.5 refresh (D18, T6; V99 in STABILIZATION.md):** recaptured at application version 0.14.5 with Chromium 1243 headless (481 screens: the 456 earlier screens plus 25 official final exam screens from the new inventory journey; the same 15 missing). The 456 earlier screens are metric-identical. `phone-dark-guided-final-introduction` and `desktop-dark-guided-final-introduction` now show the three ratings with “Practice begins after this word.” instead of the combined Start practice button. Added `phone-dark-official-exam-question` and `desktop-light-official-exam-results`. The phone marker touch targets (40×44 px) are recorded as U21.
+
 ## Compare
 
 ```sh
@@ -52,7 +54,9 @@ Accepted entries in this baseline: the kana toggle overlaps the answer field and
 | `phone-dark-statistics.png` | Statistics | Summary metrics, Mental recall labels (U02) |
 | `phone-dark-settings-learning.png` | Settings → Learning | Category buttons with whole-word labels (U07), forms |
 | `phone-dark-guided-next.png` | Guided introduction | Speaker beside the heading (U03), bottom controls |
-| `phone-dark-guided-final-introduction.png` | Final introduction ratings | Familiarity labels (U01), equal heights and unbroken Start practice (U08) |
+| `phone-dark-guided-final-introduction.png` | Final introduction ratings | Familiarity labels (U01), the same three ratings as every introduction with “Practice begins after this word.” (D18), equal heights (U08) |
+| `phone-dark-official-exam-question.png` | Official final exam question | Section progress, Previous/Skip/Next below the answer, markers below the controls (A55; marker width U21) |
+| `desktop-light-official-exam-results.png` | Official exam results, submitted incomplete | Status wording (D18), grade, results by section |
 | `phone-dark-dialog-vocabulary-details.png` | Vocabulary details | Speaker beside the heading (U03), familiarity control (U01) |
 | `phone-dark-dialog-confirm-finish-session.png` | Finish session confirmation | Themed confirmation, stacked buttons with the action at the bottom (A10, D06) |
 | `phone-light-dialog-confirm-finish-session.png` | Same, light theme | Theme tokens in dialogs |

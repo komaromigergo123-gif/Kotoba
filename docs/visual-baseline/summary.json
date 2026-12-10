@@ -2108,6 +2108,141 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "desktop/dark/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        25.6,
+        27,
+        30,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19,
+        24.8,
+        26.4,
+        27,
+        32,
+        48,
+        80
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-section-start",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        27,
+        32,
+        38.4
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        24.8,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "desktop/dark/pack-overview",
       "overflowX": false,
       "fontSizes": [
@@ -4613,6 +4748,141 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "desktop/light/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        25.6,
+        27,
+        30,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19,
+        24.8,
+        26.4,
+        27,
+        32,
+        48,
+        80
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-section-start",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        27,
+        32,
+        38.4
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        24.8,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "desktop/light/pack-overview",
       "overflowX": false,
       "fontSizes": [
@@ -7026,6 +7296,145 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "phone/dark/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        25.6,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-section-start",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        28
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        20,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "phone/dark/pack-overview",
       "overflowX": false,
       "fontSizes": [
@@ -9412,6 +9821,145 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "phone/light/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        25.6,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-section-start",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        28
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        20,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "phone/light/pack-overview",
       "overflowX": false,
       "fontSizes": [
@@ -11732,6 +12280,145 @@
         15,
         16,
         24,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        25.6,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-section-start",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        28
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 12,
+        "examples": [
+          "button \"Question 1, unanswered\" 40x44",
+          "button \"Question 2, unanswered\" 40x44",
+          "button \"Question 3, unanswered\" 40x44",
+          "button \"Question 4, unanswered\" 40x44",
+          "button \"Question 5, unanswered\" 40x44",
+          "button \"Question 6, unanswered\" 40x44"
+        ]
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        20,
         44
       ],
       "textBelow12px": [],
