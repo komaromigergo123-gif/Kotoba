@@ -7,7 +7,7 @@ import {
   type Session,
   type Word,
 } from '../domain/models';
-import { advance, generateQuestions, submitAnswer } from '../practice/engine';
+import { generateQuestions, submitAnswer } from '../practice/engine';
 import { preparationConfig } from '../progression/policy';
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
@@ -127,32 +127,28 @@ describe('saved guided sessions and corrective retries', () => {
     }
     const session = (await db.sessions.toArray()).find((s) => s.status === 'active')!;
     expect(duplicates(session.questions)).toEqual([]);
-    // Fail the first typed question: its retry repeats the same word and exercise.
-    let current: Session = session;
-    for (let i = 0; i < 40; i++) {
-      current = (await db.sessions.get(session.id))!;
-      const q = current.questions[current.index];
-      if (q.exercise === 'mental' || q.choices.length) {
-        if (q.exercise === 'mental')
-          await db.sessions.update(current.id, { mentalRevealedIds: [q.id] });
-        await submitAnswer(current.id, q.targets[0].id, q.choices.length ? q.targets[0].id : '', {
-          hint: false,
-          durationMs: 1,
-          assessment: q.exercise === 'mental' ? 'knew' : undefined,
-          questionId: q.id,
-          revision: (await db.sessions.get(current.id))!.revision ?? 0,
-        });
-        await advance(current.id);
-        continue;
-      }
-      await submitAnswer(current.id, q.targets[0].id, 'synthetic wrong answer', {
-        hint: false,
-        durationMs: 1,
-        questionId: q.id,
-        revision: current.revision ?? 0,
-      });
-      break;
-    }
+    // Fail a question that allows retries. The random plan can place one too near
+    // the end for a retry to fit, and the engine never pads a short session, so
+    // move it to the current position first.
+    const failed = session.questions.findIndex(
+      (q) =>
+        !['mental', 'matching', 'introduction', 'en-ja-type', 'context-meaning'].includes(
+          q.exercise,
+        ),
+    );
+    expect(failed).toBeGreaterThanOrEqual(0);
+    const questions = [...session.questions];
+    questions.splice(session.index, 0, ...questions.splice(failed, 1));
+    await db.sessions.update(session.id, { questions });
+    const current: Session = (await db.sessions.get(session.id))!;
+    const q = current.questions[current.index];
+    const wrong = q.choices.find((choice) => choice.id !== q.targets[0].id)?.id;
+    await submitAnswer(current.id, q.targets[0].id, wrong ?? 'synthetic wrong answer', {
+      hint: false,
+      durationMs: 1,
+      questionId: q.id,
+      revision: current.revision ?? 0,
+    });
     const saved = (await db.sessions.get(session.id))!;
     const retry = saved.questions.find((q) => q.phase === 'corrective');
     expect(retry).toBeDefined();
