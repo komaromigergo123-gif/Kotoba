@@ -322,6 +322,57 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
     expect((await stored())!.revision).toBe(after.revision);
   });
 
+  it('synchronizes changing and disabling the daily goal without touching other settings or study time (v0.14.6)', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const rows = [
+      { id: crypto.randomUUID(), exercise: 'matching', day, durationMs: 9 * 60_000 },
+      { id: crypto.randomUUID(), exercise: 'reading', day: '2026-12-01', durationMs: 120_000 },
+    ];
+    await db.studyTime.bulkPut(rows as never);
+    await db.settings.update('user', { theme: 'light', animations: false });
+    await engine.sync();
+    const start = (await stored())!;
+    expect(start.snapshot.settings[0].dailyGoal).toBeUndefined();
+    const ledger = start.snapshot.studyTime;
+    const { dailyGoal: _none, ...otherSettings } = start.snapshot.settings[0];
+
+    // This device changes the goal: an ordinary settings delta.
+    await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 35 } });
+    await engine.sync();
+    let remote = (await stored())!;
+    expect(remote.revision).toBe(start.revision + 1);
+    expect(remote.snapshot.settings[0]).toEqual({
+      ...otherSettings,
+      dailyGoal: { enabled: true, minutes: 35 },
+    });
+    expect(remote.snapshot.studyTime).toEqual(ledger);
+
+    // Another device disables it.
+    const other = structuredClone(remote.snapshot);
+    other.settings[0].dailyGoal = { enabled: false, minutes: 35 };
+    const delta = JSON.stringify(snapshotDelta(remote.snapshot, other));
+    expect((await save(remote.revision, delta)).body).toBe(remote.revision + 1);
+    await engine.sync();
+    const local = (await db.settings.get('user'))!;
+    expect(local.dailyGoal).toEqual({ enabled: false, minutes: 35 });
+    expect(local.theme).toBe('light');
+    expect(local.animations).toBe(false);
+    expect(await db.studyTime.toArray()).toEqual(expect.arrayContaining(ledger));
+    expect(await db.studyTime.count()).toBe(ledger.length);
+
+    // A new device downloads the same goal, settings and study history.
+    remote = (await stored())!;
+    await freshDevice();
+    engine = new SyncEngine(createTransport(owner), owner);
+    await engine.connect();
+    const downloaded = (await db.settings.get('user'))!;
+    expect(downloaded.dailyGoal).toEqual({ enabled: false, minutes: 35 });
+    expect(downloaded.theme).toBe('light');
+    expect(await db.studyTime.count()).toBe(ledger.length);
+    expect((await stored())!.revision).toBe(remote.revision);
+    expect(content(await createBackup())).toBe(content(remote.snapshot));
+  });
+
   it('refuses every older writer once the account uses format 15', async () => {
     const before = (await stored())!;
     const legacy = { ...before.snapshot, version: 12 };

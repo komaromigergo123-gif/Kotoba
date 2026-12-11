@@ -10,6 +10,7 @@ import {
   summarizeStudyTime,
   type StudyTime,
 } from './ledger';
+import { useLocalDay } from './useLocalDay';
 
 type Period = 'day' | 'week' | 'month';
 
@@ -79,7 +80,7 @@ export function StudyStatistics({
   rows: StudyTime[] | undefined;
 }) {
   const [period, setPeriod] = useState<Period>('day');
-  const day = localDay(Date.now());
+  const day = useLocalDay();
   const today = +new Date(day + 'T12:00:00');
   const summary = useMemo(() => rows && summarizeStudyTime(rows, today), [rows, today]);
   const unavailable = !navigator.locks && (

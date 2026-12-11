@@ -12,35 +12,11 @@ import {
   formatMinutes,
   goalPresets,
   indicatorText,
-  nextDayCheck,
   parseGoalMinutes,
   wholeMinutes,
 } from './dailyGoal';
-import { localDay, sumStudyTime } from './ledger';
-
-/** The current local calendar day, renewed at local midnight and after time-zone changes. */
-function useLocalDay() {
-  const [day, setDay] = useState(() => localDay(Date.now()));
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const check = () => {
-      clearTimeout(timer);
-      const now = Date.now();
-      setDay(localDay(now));
-      timer = setTimeout(check, nextDayCheck(now));
-    };
-    check();
-    // Timers are delayed while a device sleeps; check again as soon as Kotoba is shown.
-    document.addEventListener('visibilitychange', check);
-    window.addEventListener('focus', check);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', check);
-      window.removeEventListener('focus', check);
-    };
-  }, []);
-  return day;
-}
+import { sumStudyTime } from './ledger';
+import { useLocalDay } from './useLocalDay';
 
 /**
  * Today's recorded study time from the ledger, the same rows Statistics sums for today. The live

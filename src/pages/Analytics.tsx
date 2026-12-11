@@ -19,6 +19,7 @@ import { difficultPracticeConfig } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
+import { useLocalDay } from '../study/useLocalDay';
 import { exerciseIds, progressionEvidence } from '../domain/models';
 import { introducedInPacks } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
@@ -33,7 +34,9 @@ export function StatisticsPage() {
     () => words.filter((word) => !word.archived && (!packId || word.packIds.includes(packId))),
     [words, packId],
   );
-  const startDay = new Date();
+  // The date range ends today and renews at local midnight, like the daily study indicator.
+  const today = useLocalDay();
+  const startDay = new Date(today + 'T12:00:00');
   startDay.setDate(startDay.getDate() - Math.max(0, Number(range) - 1));
   const since = range === 'all' ? '' : localDay(+startDay);
   const study = useLiveQuery(

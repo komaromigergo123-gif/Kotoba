@@ -273,6 +273,59 @@ test.describe('local midnight', () => {
     await expect(page.locator('.study-statistics')).toContainText('25m 12s');
     await expect(indicator(page)).toContainText('0 / 20 min');
   });
+
+  // A60: pages left open across midnight renew their daily totals with the indicator, without
+  // navigating or reloading.
+  const homeTime = (page: Page) =>
+    page.locator('.home-overview').getByText('Study time', { exact: true }).locator('..');
+  const statisticsToday = (page: Page) =>
+    page.locator('.study-statistics').getByText('Today', { exact: true }).locator('..');
+
+  test('Home renews its Today study time at midnight while it stays open (A60)', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-10T23:58:30+01:00') });
+    await addStarter(page);
+    await addStudyTime(page, 25);
+    await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+    await expect(homeTime(page)).toContainText('25m');
+    await expect(indicator(page)).toContainText('25 / 20 min');
+    const url = page.url();
+    await page.clock.fastForward('02:00');
+    await expect(indicator(page)).toContainText('0 / 20 min');
+    await expect(homeTime(page)).not.toContainText('25m');
+    // Home's existing display for a day without recorded time.
+    await expect(homeTime(page)).toContainText('—');
+    expect(page.url()).toBe(url);
+    // Both keep agreeing as today's time is recorded.
+    await page.clock.fastForward('01:00');
+    await expect(indicator(page)).toContainText('0 / 20 min');
+  });
+
+  test('Statistics renews Today and its date range at midnight while it stays open (A60)', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-10T23:58:30+01:00') });
+    await addStarter(page);
+    await addStudyTime(page, 25);
+    await addStudyTime(page, 7, -6);
+    await page.goto('/statistics');
+    await expect(statisticsToday(page)).toContainText('25m 12s');
+    await page.getByLabel('Date range').selectOption('7');
+    await expect(indicator(page)).toContainText('25 / 20 min');
+    const url = page.url();
+    await page.clock.fastForward('02:00');
+    await expect(indicator(page)).toContainText('0 / 20 min');
+    await expect(statisticsToday(page)).not.toContainText('25m');
+    // Yesterday stays in the totals: the ledger is unchanged.
+    await expect(page.locator('.study-statistics')).toContainText('Total recorded');
+    await expect(page.locator('.study-statistics')).toContainText('32m 24s');
+    // The last bar of the daily chart is the new day.
+    await expect(
+      page.locator('.study-statistics .recharts-cartesian-axis-tick-value').last(),
+    ).toHaveText('Fri');
+    expect(page.url()).toBe(url);
+  });
 });
 
 for (const viewport of [

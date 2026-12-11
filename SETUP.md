@@ -138,4 +138,12 @@ Format 15 protects editable official-exam responses (D15). An older client parse
 - **Same device (D16):** the server barrier does not stop an older build already loaded on the device (A51). A v0.14.3 tab left open across the update offers Resume exam for an interrupted final exam, shows it one question at a time, scores the questions it answers under its earlier rules and ignores the drafts; its Finish session completes the exam and leaves unscored drafts. v0.14.4 keeps those attempts, can still submit the exam, and its results note drafts an earlier version left unscored. After updating, reload or close every other Kotoba tab before continuing an exam, and never roll the client back.
 - **Backups:** formats 1–15 restore in v0.14.4. A format-15 backup is refused by v0.14.3 and earlier without changing their data. Exams interrupted before the update keep their earlier format and rules.
 
+### Updating to v0.14.6 (daily study goal)
+
+v0.14.6 needs no migration and keeps format 15. The daily goal is stored in the synchronized settings, which v0.14.5 does not know (D19, Option A). Until every device runs v0.14.6, a v0.14.5 device that changes any setting, or uploads its whole library, resets the account's goal to the default (on, 20 minutes); study time, progress and every other setting are unaffected. To avoid it:
+
+1. Update every installed device in place (Settings → Application) and reload or close other open Kotoba tabs, ideally on the same day.
+2. Check that Settings → Application reads “Kotoba v0.14.6” on each device.
+3. Then set the daily goal from the indicator at the top right. If it was reset by a device updated later, set it again; nothing else needs repair.
+
 If the installed app opens to a blank screen, use the same origin and browser profile to open `recover.html` and choose **Update application files**. Reopen the existing app and check Settings → Application. The recovery path refreshes app files while preserving local learning data. Historical upgrade evidence is available at Git revision `3c66075:VERIFICATION.md`.

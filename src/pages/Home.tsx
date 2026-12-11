@@ -14,6 +14,7 @@ import { packProgression, startsOrdinaryPackSession } from '../guided/progressio
 import { continuePack } from '../guided/continuePack';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
+import { useLocalDay } from '../study/useLocalDay';
 
 function TodayStudyTime({ duration }: { duration?: number }) {
   if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
@@ -33,7 +34,7 @@ export function HomePage() {
   const { busy, launch, launchPack, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const day = localDay(Date.now());
+  const day = useLocalDay();
   const todayTime = useLiveQuery(() => db.studyTime.where('day').equals(day).toArray(), [day]);
   const todayAttempts = attempts.filter(
     (attempt) => localDay(Date.parse(attempt.timestamp)) === day,

@@ -2,12 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.6 — Daily study indicator (in development, not released)
+## v0.14.6 — Daily study indicator (published 2026-12-11)
 
-No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, study history, settings and saved sessions are kept.
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, study history, settings and saved sessions are kept. Update every device in place on the same day: until then, a v0.14.5 device that changes a setting can reset the daily goal to 20 minutes ([SETUP.md](SETUP.md#updating-to-v0146-daily-study-goal)).
 
 - **Today's study time everywhere:** a small ring with today's recorded study time (for example 14 / 20 min) sits at the top right of every ordinary page. It shows the same value as Statistics → Today, in whole minutes, updates while you study in another tab or after synchronization, and starts again at local midnight. It is hidden during introductions, practice and exams.
 - **Optional daily goal:** tap the indicator to see today's time and progress, turn the daily goal on or off, and choose any number of minutes or a common value. The goal starts at 20 minutes, is saved and synchronized with your other settings, and never changes recorded time. Reaching it turns the ring green with a checkmark; nothing happens if you don't.
+- **Midnight:** Home's Today card and Statistics' Today, daily chart and date range now move to the new day at midnight even if the page stays open, in step with the indicator.
 
 ## v0.14.5 — Practice accuracy and audit corrections (published 2026-12-10, `49315bb`)
 
