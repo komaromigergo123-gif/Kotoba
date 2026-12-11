@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.6 — Daily study indicator (published 2026-12-11)
+## v0.14.6 — Daily study indicator (published 2026-12-11, `bab98ec`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, study history, settings and saved sessions are kept. Update every device in place on the same day: until then, a v0.14.5 device that changes a setting can reset the daily goal to 20 minutes ([SETUP.md](SETUP.md#updating-to-v0146-daily-study-goal)).
 
