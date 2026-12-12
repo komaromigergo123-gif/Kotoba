@@ -2989,6 +2989,7 @@ progress::-moz-progress-bar {
 .today-metrics .summary-metric > span {
   align-self: end;
   width: min-content;
+  overflow-wrap: normal;
 }
 .today-metrics .summary-metric:nth-child(2) {
   justify-items: center;

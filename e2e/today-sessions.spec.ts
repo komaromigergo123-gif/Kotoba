@@ -77,8 +77,49 @@ test.describe('sessions completed today', () => {
   test('three metrics stay on one row with large values on every width', async ({ page }) => {
     await addStarter(page);
     const panel = page.locator('.today-panel');
-    for (const width of [1440, 820, 390, 320]) {
+    for (const [width, duration] of [
+      [1440, 24 * 60 + 38],
+      [820, 24 * 60 + 38],
+      [390, 24 * 60 + 38],
+      [320, 24 * 60 + 38],
+      [320, 123 * 3600 + 17 * 60 + 24],
+    ]) {
+      await page.evaluate(
+        (durationMs) =>
+          new Promise<void>((resolve, reject) => {
+            const open = indexedDB.open('kotoba');
+            open.onsuccess = () => {
+              const tx = open.result.transaction('studyTime', 'readwrite');
+              const date = new Date();
+              const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+              tx.objectStore('studyTime').put({
+                id: '6a0f3c1e-1d0b-4c39-9b6a-2f1d7d1e0001',
+                day,
+                exercise: 'ja-en-type',
+                durationMs,
+              });
+              tx.oncomplete = () => {
+                open.result.close();
+                resolve();
+              };
+              tx.onerror = () => reject(tx.error);
+            };
+          }),
+        duration * 1000,
+      );
+      await page.reload();
+      await expect(panel.locator('.summary-metric strong').first()).toContainText(
+        duration > 3600 ? '123h' : '24m',
+      );
       await page.setViewportSize({ width, height: 900 });
+      // Labels wrap only between their words: at most two lines each.
+      for (const label of await panel.locator('.summary-metric > span').all()) {
+        const lines = await label.evaluate(
+          (node) =>
+            node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+        );
+        expect(lines).toBeLessThan(2.5);
+      }
       const metrics = panel.locator('.summary-metric');
       await expect(metrics).toHaveCount(3);
       const boxes = await Promise.all(
