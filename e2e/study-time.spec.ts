@@ -703,11 +703,12 @@ test('Today stays compact with large totals and formats hours, minutes and secon
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
     const time = today.locator('.summary-metric').first();
-    const words = today.locator('.summary-metric').last();
+    const words = today.locator('.summary-metric').nth(1);
     await expect(time.locator('strong')).toHaveText('123h 17m 24s');
     await expect(time.locator('small')).toHaveText('24s');
     await expect(words.locator('strong')).toHaveText('12345');
-    await expect(today.locator('.summary-metric')).toHaveCount(2);
+    // Study time, Words practiced and (v0.14.9) Sessions completed.
+    await expect(today.locator('.summary-metric')).toHaveCount(3);
     const left = (await time.boundingBox())!;
     const right = (await words.boundingBox())!;
     expect(right.x - left.x - left.width).toBeGreaterThanOrEqual(18);

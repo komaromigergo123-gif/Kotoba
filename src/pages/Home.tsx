@@ -15,6 +15,7 @@ import { continuePack } from '../guided/continuePack';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
+import { sessionsCompletedOn } from '../study/completedSessions';
 
 function TodayStudyTime({ duration }: { duration?: number }) {
   if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
@@ -135,6 +136,16 @@ export function HomePage() {
               }
             />
             <SummaryMetric label="Words practiced" value={todayWords.size} />
+            <SummaryMetric
+              label="Sessions completed"
+              value={sessionsCompletedOn(
+                day,
+                sessions,
+                attemptsBySession,
+                journeys,
+                todayTime ?? [],
+              )}
+            />
           </div>
         </section>
       </div>
