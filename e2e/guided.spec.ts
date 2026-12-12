@@ -990,3 +990,50 @@ test('difficult-word practice before full introduction stays within introduced v
   }
   expect(general.questions.some((q) => q.targets.some((w) => w.id === futureId))).toBe(false);
 });
+
+// v0.14.9 D24 (owner decision A): a guided practice finished early counts while it stays
+// finished, leaves the count while it is resumed, and counts once when it finally ends.
+test('D24 A: guided practice finished early and resumed counts once, on final completion', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(120000);
+  await seed(page, 20, false);
+  const card = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Synthetic 20-word pack', exact: true }) });
+  await card.getByRole('button', { name: 'Start learning', exact: true }).click();
+  await discover(page);
+  await phase(page, 'practice', false, 1);
+
+  const home = await context.newPage();
+  await home.goto('/');
+  const completed = home
+    .locator('.today-panel')
+    .getByText('Sessions completed', { exact: true })
+    .locator('..')
+    .locator('strong');
+  // The introduction whose discovery has ended already counts once.
+  const before = 1;
+  await expect(completed).toHaveText(String(before));
+
+  const saved = (await active(page))!;
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
+  await expect(completed).toHaveText(String(before + 1));
+
+  await card.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  expect((await active(page))!.id).toBe(saved.id);
+  await expect(completed).toHaveText(String(before));
+
+  await phase(page, 'practice');
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  await expect(completed).toHaveText(String(before + 1));
+  await home.reload();
+  await expect(completed).toHaveText(String(before + 1));
+  expect(
+    (await rows<Session>(page, 'sessions')).filter(
+      (s) => s.id === saved.id && s.status === 'completed',
+    ),
+  ).toHaveLength(1);
+});

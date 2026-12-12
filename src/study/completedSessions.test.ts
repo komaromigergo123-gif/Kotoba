@@ -121,6 +121,25 @@ describe('sessions completed today', () => {
     expect(sessionsCompletedOn(today, [early], new Map(), [finished], [])).toBe(0);
   });
 
+  it('D24 A: counts guided practice finished early, resumed and ended the next day once, on that day', () => {
+    const early = session('guided-across-days', {
+      status: 'abandoned',
+      startedAt: noon(yesterday),
+      endedAt: noon(yesterday),
+      guided: { packId: 'pack', groupId: 'g0', phase: 'practice' },
+    });
+    const finished = journey([
+      { phase: 'practice', finishedEarly: true, resumeSessionId: early.id },
+    ]);
+    const attempts = answered(early.id);
+    expect(sessionsCompletedOn(yesterday, [early], attempts, [finished], [])).toBe(1);
+    // Resumed and completed today: the same row now ends today, so it counts once, today.
+    const done = { ...early, status: 'completed' as const, endedAt: noon(today) };
+    const reopened = journey([{ phase: 'practice' }]);
+    expect(sessionsCompletedOn(yesterday, [done], attempts, [reopened], [])).toBe(0);
+    expect(sessionsCompletedOn(today, [done], attempts, [reopened], [])).toBe(1);
+  });
+
   it('counts an introduction once when its discovery ended today', () => {
     const journeys = [
       journey([
