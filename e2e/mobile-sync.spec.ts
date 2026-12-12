@@ -343,7 +343,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
             body: JSON.stringify({ code: '', message: 'Service unavailable' }),
           });
         }
-        // Mirrors the format-13 to format-15 server rule for generation changes (A37).
+        // Mirrors the format-13 to format-16 server rule for generation changes (A37).
         const changed =
           remote && payload.format === 'kotoba' && markerOf(payload) !== markerOf(remote.snapshot);
         if (
@@ -759,7 +759,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     expect(await notes(pc)).toBe('offline phone');
     await restoreTestAccount(pc);
     await signOut.click();
-    await confirmDialog(pc);
+    // Sign-out reloads the document. Read IndexedDB in the new page.
+    await Promise.all([pc.waitForEvent('load'), confirmDialog(pc)]);
     await expect.poll(() => notes(pc)).toBeUndefined();
     // The reloaded page may synchronize briefly; the lock is released, never held on. A read
     // during the reload itself proves nothing, so it counts as held and is read again.
