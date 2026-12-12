@@ -1,0 +1,61 @@
+{
+  "id": "ipadic-7.1.0",
+  "source": "https://github.com/lindera/lindera/releases/download/v7.1.0/lindera-ipadic-7.1.0.zip",
+  "archiveSha256": "14cabff5f9c900a58472b3a174e7e8d25d8afb37a85a8c60de25a155544b29fa",
+  "files": {
+    "metadata.json": {
+      "size": 780,
+      "sha256": "9dcc1bba2c6063b285732a55495fd7a7e9ef543587de62bbceb1667cebbadb49",
+      "gzipSize": 322,
+      "gzipSha256": "98d426b94125394c6afbac25410cdf0a1f31069a4c78e3ed54af961e649e99d3"
+    },
+    "dict.trie": {
+      "size": 4587532,
+      "sha256": "465f4ecbb797af3d9ea69b80cb0d919e2e08ba97dcf40ba0cac5ace6b0add3ae",
+      "gzipSize": 2163164,
+      "gzipSha256": "49982672c219bdb8a2c1520d8037f30cacd7cc267c3c8415e218b39a4cf526fb"
+    },
+    "dict.valsidx": {
+      "size": 1303488,
+      "sha256": "da2e7e7e6fec8fd6b8bf84afdb8cb3ec6d311195ed033e5686f0cbd9fb52865a",
+      "gzipSize": 848392,
+      "gzipSha256": "04004c28c61bb6c27f29f97b98c7ecd119ecddc91a53de57b6867f0df59b0b50"
+    },
+    "dict.vals": {
+      "size": 3921260,
+      "sha256": "45a7b092a47172fe53dbdf6fe89be55caf724930ce32f855ae3d002f37858bfb",
+      "gzipSize": 1464385,
+      "gzipSha256": "07e0340160ba45cb07026714141093647f944987ac58545d05994a5b07c2afff"
+    },
+    "dict.wordsidx": {
+      "size": 1568504,
+      "sha256": "a38e0b55d6e0fa67555078f8beb6f634f264b2a6b2ea2c9a7aa111f085ada721",
+      "gzipSize": 1192311,
+      "gzipSha256": "dd7c8e61f6cf86ead9ea5d572f0a3d99b458af1d1afcd777f498b83e202a22c1"
+    },
+    "dict.words": {
+      "size": 32674733,
+      "sha256": "10c8b8e00f55fd8854e239f5e309e75b423800bae90f6e42292fd755263ad870",
+      "gzipSize": 4135936,
+      "gzipSha256": "e623ed1c7678e97d63f06b0cef04cfefcbe126593058f85f417c0456c69f9192"
+    },
+    "matrix.mtx": {
+      "size": 3463718,
+      "sha256": "915733be6589bee90b8f2af5cd314c384a1f9a2fc3af498384555986447b168b",
+      "gzipSize": 1704237,
+      "gzipSha256": "46bfa5c1f253a872439d2ec9dc301084aa7c75b7ad18ab199e3a861d671bd8f9"
+    },
+    "char_def.bin": {
+      "size": 2360,
+      "sha256": "1338626182f6882add39c52f9f4a36bb9407fe9d88f3fe60427c900fb8228186",
+      "gzipSize": 823,
+      "gzipSha256": "fd31b05591e406eebcb0506ab0f4e8ae6be64f10a6a80a21a588cb1c8c2f8327"
+    },
+    "unk.bin": {
+      "size": 2492,
+      "sha256": "3eeebe0ef3f8907be325aa3acb0ccbd4ccb6f5ac20ff3dd0742ff1af1c468da6",
+      "gzipSize": 705,
+      "gzipSha256": "d918259a04a3477d3f21e2b0e92149a986c8e885ad7ed361debac7f01bbf6610"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 import { refinementFixture } from './refinement-fixture';
 import { wordSchema, type Example } from '../src/domain/models';
-import type { Page } from './fixtures';
+import { expect, type Page } from './fixtures';
 
 const timestamp = '2026-01-01T12:00:00.000Z';
 const entries = [
@@ -72,8 +72,15 @@ export function furiganaFixture() {
   return fixture;
 }
 
-/** Ruby pairs in reading order, as base[reading]. */
+/** Waits until no sentence in the scope is waiting for its analyzer readings (D22). */
+export async function settled(page: Page, scope: string) {
+  await expect(page.locator(`${scope} .sentence-text`).first()).toBeAttached();
+  await expect(page.locator(`${scope} .sentence-text[data-furigana='pending']`)).toHaveCount(0);
+}
+
+/** Ruby pairs in reading order, as base[reading], once the scope's readings have settled. */
 export async function ruby(page: Page, scope: string) {
+  await settled(page, scope);
   return page
     .locator(`${scope} ruby.sentence-ruby`)
     .evaluateAll((nodes) =>

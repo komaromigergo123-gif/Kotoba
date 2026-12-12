@@ -55,6 +55,12 @@ export class Recorder {
     if (!this.wants(name)) return;
     await page.waitForTimeout(200);
     await page.evaluate(() => document.fonts.ready);
+    // Sentence furigana (D22) settles before capture, so screens do not depend on load timing.
+    await page
+      .locator(".sentence-text[data-furigana='pending']")
+      .first()
+      .waitFor({ state: 'detached', timeout: 15000 })
+      .catch(() => undefined);
     mkdirSync(out, { recursive: true });
     const file = `${out}/${this.device}-${this.theme}-${name}.png`;
     await page.screenshot({ path: file, fullPage, animations: 'disabled', caret: 'hide' });

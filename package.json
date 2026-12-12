@@ -21,6 +21,7 @@
     "dexie-react-hooks": "^4.2.0",
     "exceljs": "^4.4.0",
     "jszip": "^3.10.2",
+    "lindera-wasm": "7.1.0",
     "lucide-react": "^0.468.0",
     "papaparse": "^5.5.3",
     "react": "^19.2.0",

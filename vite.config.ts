@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
+  // The furigana analyzer worker (D22) imports its WebAssembly glue as a module.
+  worker: { format: 'es' },
   plugins: [
     react(),
     tailwindcss(),

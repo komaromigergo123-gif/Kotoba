@@ -1,0 +1,48 @@
+{
+  "label": "cpu-0.25",
+  "cpu": 0.25,
+  "chromium": "158.0.8127.88",
+  "worker": "analyzer.worker-OuBzt3i7.js",
+  "cold": {
+    "firstSentenceMs": 4003,
+    "loadMs": 3713,
+    "filesDownloaded": 10,
+    "wasmMemoryMB": 93,
+    "nextSentenceMs": 90.9,
+    "batchMsPerSentence": 1.457,
+    "mainThreadLongTasks": [
+      90
+    ],
+    "longestFrameGapMs": 183,
+    "renderer": {
+      "before": {
+        "rssMB": 250,
+        "peakMB": 176
+      },
+      "after": {
+        "rssMB": 284,
+        "peakMB": 375
+      }
+    }
+  },
+  "warm": {
+    "firstSentenceMs": 1793,
+    "loadMs": 1595,
+    "filesDownloaded": 0,
+    "wasmMemoryMB": 93,
+    "nextSentenceMs": 4.7,
+    "batchMsPerSentence": 2.158,
+    "mainThreadLongTasks": [],
+    "longestFrameGapMs": 83,
+    "renderer": {
+      "before": {
+        "rssMB": 428,
+        "peakMB": 375
+      },
+      "after": {
+        "rssMB": 455,
+        "peakMB": 375
+      }
+    }
+  }
+}

@@ -1,11 +1,12 @@
 import { test, confirmDialog, customPractice, expect, readTable, type Page } from './fixtures';
 import { seedPack } from './exam-fixture';
-import { furiganaFixture, ruby, smallestReading } from './furigana-fixture';
+import { furiganaFixture, longSentence, ruby, settled, smallestReading } from './furigana-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { packContents } from '../src/progression/policy';
 import { defaultConfig, type Attempt, type Example, type Session } from '../src/domain/models';
 
-// v0.14.9 (D22): sentences show furigana from the library's authored readings.
+// v0.14.9 (D22): sentences show contextual furigana from the bundled analyzer, with the
+// sentence's own vocabulary read as authored; the library's readings show while it loads.
 
 async function startCompletion(page: Page, word: 'eat' | 'speak') {
   const fixture = furiganaFixture();
@@ -66,16 +67,27 @@ test('a long sentence wraps naturally on a phone with its readings attached', as
   await page.setViewportSize({ width: 390, height: 844 });
   await startCompletion(page, 'speak');
   const prompt = page.locator('.question-prompt');
+  // Every kanji is read in context, including words the library does not hold.
   expect(await ruby(page, '.question-prompt')).toEqual([
+    '昨日[きのう]',
+    '朝[あさ]',
     '雨[あめ]',
+    '降[ふ]',
     '友達[ともだち]',
     '駅[えき]',
+    '近[ちか]',
+    '店[みせ]',
     '日本[にほん]',
     '料理[りょうり]',
     // 食べてから is context here (the tested word is 話す).
     '食[た]',
     '大人[おとな]',
+    '子供[こども]',
+    '一緒[いっしょ]',
     '今日[きょう]',
+    '予定[よてい]',
+    '長[なが]',
+    '間[あいだ]',
   ]);
   const layout = await prompt.evaluate((node) => {
     const box = node.getBoundingClientRect();
@@ -86,7 +98,11 @@ test('a long sentence wraps naturally on a phone with its readings attached', as
         lines: base.length,
         inside: rt.left >= box.left - 1 && rt.right <= box.right + 1,
         above: rt.bottom <= base[0].top + base[0].height / 2,
-        centered: Math.abs(rt.left + rt.width / 2 - (base[0].left + base[0].width / 2)) < 2,
+        // A reading wider than its kanji may overhang neighbouring kana on one side by up to
+        // half the extra width (native ruby); otherwise it is centered.
+        centered:
+          Math.abs(rt.left + rt.width / 2 - (base[0].left + base[0].width / 2)) <
+          Math.max(2, (rt.width - base[0].width) / 2 + 1),
       };
     });
   });
@@ -317,4 +333,114 @@ test('meaning in context reads the sentence around the highlighted word, not the
   ]);
   // The existing reading control still governs the tested word's reading.
   await expect(page.locator('main')).not.toContainText('たべる');
+});
+
+/** Requests for the analyzer's dictionary and WebAssembly, from pages and workers. */
+function analyzerRequests(page: Page) {
+  const urls: string[] = [];
+  page.context().on('request', (request) => {
+    if (/\/furigana\/|lindera.*\.wasm/.test(request.url())) urls.push(request.url());
+  });
+  return urls;
+}
+
+test('the analyzer downloads once, then reads sentences offline from the device copy', async ({
+  page,
+}) => {
+  const requests = analyzerRequests(page);
+  await startCompletion(page, 'speak');
+  expect(await ruby(page, '.question-prompt')).toContain('予定[よてい]');
+  // The WebAssembly analyzer and the nine dictionary files, each fetched once.
+  expect(requests.length).toBe(10);
+  expect(new Set(requests).size).toBe(10);
+  // A new page reads from the device copy without downloading again, also offline.
+  requests.length = 0;
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('.question-prompt.contextual-prompt')).toBeVisible();
+  expect(await ruby(page, '.question-prompt')).toContain('予定[よてい]');
+  await page.context().setOffline(false);
+  const second = await page.context().newPage();
+  await second.goto(page.url());
+  await expect(second.locator('.question-prompt.contextual-prompt')).toBeVisible();
+  expect(await ruby(second, '.question-prompt')).toContain('予定[よてい]');
+  expect(requests.filter((url) => !url.startsWith('blob:'))).toEqual([]);
+  // The device copy is the current dictionary only.
+  const cached = await page.evaluate(async () =>
+    (await (await caches.open('kotoba-furigana')).keys()).map((r) => new URL(r.url).pathname),
+  );
+  expect(cached.filter((p) => p.includes('/furigana/'))).toHaveLength(9);
+  expect(cached.every((p) => p.includes('/furigana/ipadic-7.1.0/') || p.endsWith('.wasm'))).toBe(
+    true,
+  );
+});
+
+test('without the analyzer, sentences keep the library readings and their exact text', async ({
+  page,
+}) => {
+  await page.context().route(/\/furigana\//, (route) => route.abort());
+  await startCompletion(page, 'speak');
+  const prompt = page.locator('.question-prompt');
+  await expect(prompt.locator('.sentence-text')).toHaveAttribute('data-furigana', 'library');
+  expect(await ruby(page, '.question-prompt')).toEqual([
+    '雨[あめ]',
+    '友達[ともだち]',
+    '駅[えき]',
+    '日本[にほん]',
+    '料理[りょうり]',
+    '食[た]',
+    '大人[おとな]',
+    '今日[きょう]',
+  ]);
+  expect(
+    await prompt.evaluate((node) => {
+      const copy = node.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('rt, button').forEach((rt) => rt.remove());
+      return copy.textContent;
+    }),
+  ).toBe(longSentence.replace('話し', '＿＿＿'));
+  await expect(page.locator('main')).not.toContainText('はなし');
+});
+
+test('readings arriving later never move the sentence vertically', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Hold the dictionary so the loading state can be measured.
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.context().route(/\/furigana\//, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await startCompletion(page, 'speak');
+  const prompt = page.locator('.question-prompt');
+  await expect(prompt.locator('.sentence-text')).toHaveAttribute('data-furigana', 'pending');
+  const measure = () =>
+    prompt.evaluate((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node.querySelector('.sentence-text')!);
+      const first = [...range.getClientRects()].filter((r) => r.height > 20)[0];
+      return { top: Math.round(node.getBoundingClientRect().top), line: Math.round(first.top) };
+    });
+  const before = await measure();
+  release();
+  await settled(page, '.question-prompt');
+  await expect(prompt.locator('.sentence-text')).toHaveAttribute('data-furigana', 'context');
+  expect(await measure()).toEqual(before);
+  // Waiting kanji hold an empty reading row; no placeholder text remains afterwards.
+  await expect(prompt.locator('rt[aria-hidden]')).toHaveCount(0);
+});
+
+test('the analyzer is released after a quiet minute and returns for the next sentence', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await startCompletion(page, 'eat');
+  await settled(page, '.question-prompt');
+  expect(page.workers().length).toBe(1);
+  await page.clock.runFor(61_000);
+  await expect.poll(() => page.workers().length).toBe(0);
+  // Feedback shows a new sentence: the worker starts again from the device copy.
+  await page.getByLabel('Your answer').fill('たべ');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  expect(await ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
 });
