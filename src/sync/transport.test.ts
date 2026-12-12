@@ -120,20 +120,20 @@ it('does not use another account acknowledgement to skip a download', async () =
   await expect(createTransport('owner').pull(false, 7)).rejects.toThrow('Account changed');
   expect(mocks.read).not.toHaveBeenCalled();
 });
-it('explains a missing v0.14.4 RPC without echoing response content', async () => {
+it('explains a missing v0.14.7 RPC without echoing response content', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
   mocks.rpc.mockResolvedValue({
     error: { code: 'PGRST202', message: 'private content', details: 'token' },
   });
   await expect(createTransport('owner').push(0, snapshot('owner'), null)).rejects.toThrow(
-    /^Apply the Kotoba v0.14.4 Supabase migration before syncing. Local data is preserved.$/,
+    /^Apply the Kotoba v0.14.7 Supabase migration before syncing. Local data is preserved.$/,
   );
 });
 it('sends deltas only within the acknowledged generation and replacements as full snapshots (A37)', async () => {
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
-  const stored = { ...snapshot('owner'), version: 15 } as Backup;
+  const stored = { ...snapshot('owner'), version: 16 } as Backup;
   mocks.read
     .mockResolvedValueOnce({ data: { revision: 3 } })
     .mockResolvedValueOnce({ data: { revision: 3, snapshot: stored } });
@@ -143,7 +143,7 @@ it('sends deltas only within the acknowledged generation and replacements as ful
   const edited = { ...stored, words: [{ ...stored.words[0], notes: 'edited' }] };
   await transport.push(3, edited, null);
   expect(lastUpload()).toEqual({
-    name: 'save_learning_snapshot_v15',
+    name: 'save_learning_snapshot_v16',
     expected_revision: 3,
     payload_text: expect.any(String),
     payload: expect.objectContaining({ format: 'kotoba-delta' }),
@@ -159,7 +159,7 @@ it('sends deltas only within the acknowledged generation and replacements as ful
   mocks.rpc.mockResolvedValue({ data: 5, error: null });
   await transport.push(4, replaced, null);
   expect(lastUpload()).toEqual({
-    name: 'save_learning_snapshot_v15',
+    name: 'save_learning_snapshot_v16',
     expected_revision: 4,
     payload_text: expect.any(String),
     payload: replaced,
@@ -177,8 +177,8 @@ it('sends deltas only within the acknowledged generation and replacements as ful
     replace_generation: false,
   });
 });
-it.each([12, 13, 14])(
-  'adopts format 15 with a full snapshot when the stored library is format %i',
+it.each([12, 13, 14, 15])(
+  'adopts format 16 with a full snapshot when the stored library is format %i',
   async (version) => {
     const { createTransport } = await import('./transport');
     mocks.getSession.mockResolvedValue(session('owner'));
@@ -189,10 +189,10 @@ it.each([12, 13, 14])(
     mocks.rpc.mockResolvedValue({ data: 3, error: null });
     const transport = createTransport('owner');
     await transport.pull();
-    const local = { ...stored, version: 15 } as Backup;
+    const local = { ...stored, version: 16 } as Backup;
     await transport.push(2, local, null);
     expect(lastUpload()).toMatchObject({
-      name: 'save_learning_snapshot_v15',
+      name: 'save_learning_snapshot_v16',
       payload: local,
       replace_generation: false,
     });
@@ -213,7 +213,7 @@ it('names the update when the account holds a newer format instead of reporting 
   const { createTransport } = await import('./transport');
   mocks.getSession.mockResolvedValue(session('owner'));
   mocks.read.mockResolvedValueOnce({ data: { revision: 4 } }).mockResolvedValueOnce({
-    data: { revision: 4, snapshot: { ...snapshot('owner'), version: 16 } },
+    data: { revision: 4, snapshot: { ...snapshot('owner'), version: 17 } },
   });
   await expect(createTransport('owner').pull()).rejects.toThrow(
     /^Update Kotoba to open data saved by a newer version. Local data is preserved.$/,
@@ -314,7 +314,7 @@ it('reads an operation receipt with the pinned credential (A39)', async () => {
 describe('the first upload after a reload (AUD-02)', () => {
   const current = (ids: string[]): Backup => ({
     ...snapshot(ids[0]),
-    version: 15,
+    version: 16,
     words: ids.map((id) => ({ ...starterWords()[0], id, packIds: [] })),
   });
   async function reloaded() {
@@ -337,7 +337,7 @@ describe('the first upload after a reload (AUD-02)', () => {
     await transport.push(7, changed, null, undefined, {
       revision: 7,
       content: content(base),
-      version: 15,
+      version: 16,
     });
     const sent = lastUpload() as Record<string, unknown>;
     expect(sent.payload).toEqual({
@@ -355,9 +355,9 @@ describe('the first upload after a reload (AUD-02)', () => {
     for (const acknowledged of [
       undefined,
       { revision: 7, content: content(base) },
-      { revision: 6, content: content(base), version: 15 },
-      { revision: 7, content: '', version: 15 },
-      // An account that still holds format 14 adopts format 15 through a full snapshot.
+      { revision: 6, content: content(base), version: 16 },
+      { revision: 7, content: '', version: 16 },
+      // An account that still holds format 14 adopts format 16 through a full snapshot.
       { revision: 7, content: content(base), version: 14 },
     ]) {
       await transport.push(7, changed, null, undefined, acknowledged);
@@ -373,7 +373,7 @@ describe('the first upload after a reload (AUD-02)', () => {
     await transport.push(7, changed, null, undefined, {
       revision: 7,
       content: content(base),
-      version: 15,
+      version: 16,
     });
     const sent = lastUpload() as Record<string, unknown>;
     expect((sent.payload as Backup).format).toBe('kotoba');

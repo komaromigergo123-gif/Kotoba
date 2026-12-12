@@ -17,6 +17,7 @@ import type { ExamResponse, InputCategory, Question, Session } from '../domain/m
 import { touchPackActivity } from '../guided/activity';
 import { examSectionNames } from '../progression/policy';
 import { useStudyTime } from '../study/useStudyTime';
+import { countdown, remaining } from './examTiming';
 import { examSectionTasks } from './ExamEntrance';
 import {
   clearExamDraft,
@@ -36,6 +37,7 @@ import {
   examSectionAt,
   responseContent,
   saveExamResponse,
+  setExamPaused,
   submitExam,
   type ExamResponseChange,
 } from './examSession';
@@ -52,7 +54,7 @@ type Handle = {
   /** The change the current answer makes to the saved response, if any; it is now in flight. */
   take: () => ExamResponseChange | undefined;
   /** A skip of the current question, replacing its saved response. */
-  skip: () => ExamResponseChange;
+  skip: (enteredAt: number) => ExamResponseChange;
   /** A save that included this question committed. */
   committed: (session: Session) => void;
   /** A save was refused because the response changed elsewhere; show the stored one. */
@@ -89,13 +91,62 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const q = s.questions[s.index];
   const section = examSectionAt(s, s.index);
   const entered = s.exam.entered.includes(section.section);
-  const [busy, setBusy] = useState(false);
+  const timing = s.exam.timing;
+  const deadline = timing?.state === 'running' ? timing.deadline : undefined;
+  const paused = timing?.state === 'paused';
+  const [, tick] = useState(0);
+  const left = timing ? remaining(timing) : undefined;
+  const expired = left === 0;
+  const [saving, setBusy] = useState(false);
+  const busy = saving || expired || paused;
+  const [retry, setRetry] = useState(false);
+  // Only reopening a paused session resumes it. A mounted sibling tab must stay paused.
+  const resumeOnOpen = useRef(paused);
+  function resume() {
+    void run(async () => {
+      if (!(await setExamPaused(s.id, s.revision ?? 0, false)))
+        setNotice('The exam changed. Reopen it to resume.');
+    });
+  }
+  useEffect(() => {
+    if (resumeOnOpen.current) {
+      resumeOnOpen.current = false;
+      resume();
+    }
+  }, [s.id]);
+  useEffect(() => {
+    if (!deadline || expired) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule(end: number) {
+      clearTimeout(timer);
+      const ms = end - Date.now();
+      if (ms <= 0) return tick((n) => n + 1);
+      timer = setTimeout(
+        () => {
+          tick((n) => n + 1);
+          if (end > Date.now()) schedule(end);
+        },
+        ((ms - 1) % 1000) + 1,
+      );
+    }
+    const update = () => tick((n) => n + 1);
+    schedule(deadline);
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('pageshow', update);
+    window.addEventListener('focus', update);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('pageshow', update);
+      window.removeEventListener('focus', update);
+    };
+  }, [deadline, expired]);
   const [notice, setNotice] = useState<string>();
   const lock = useRef(false);
   const current = useRef<Handle>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [confirm, confirmation] = useConfirm();
-  useStudyTime({ sessionId: s.id, packId, exercise: q.exercise });
+  useStudyTime(expired || paused ? undefined : { sessionId: s.id, packId, exercise: q.exercise });
   function enqueue<T>(task: () => Promise<T>) {
     const result = queue.current.then(task);
     queue.current = result.catch(() => undefined);
@@ -141,12 +192,17 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         for (const draft of [...own, ...(await orphanedExamDrafts(s.id))]) {
           const fresh = await db.sessions.get(s.id);
           if (!fresh?.exam || fresh.status !== 'active') return;
+          const clock = fresh.exam.timing;
+          // Expiry reconciles every journal inside the scoring transaction.
+          if (clock && !remaining(clock)) return;
           const stored = fresh.exam.responses[draft.questionId];
           const outcome = draftOutcome(draft, stored);
           if (outcome === 'apply')
             try {
               await saveExamResponse(s.id, {
                 questionId: draft.questionId,
+                enteredAt: draft.enteredAt ?? draft.at,
+                deadline: draft.deadline,
                 expected: stored ?? null,
                 response: draft.response
                   ? { ...draft.response, durationMs: draft.durationMs }
@@ -162,6 +218,31 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
       }),
     );
   }, [s.id]);
+  // The wall clock, including after reload or backgrounding, is authoritative.
+  // Run after journal recovery and pending saves. A failure leaves the editor and
+  // its journal intact, with input disabled and an explicit retry.
+  function expire() {
+    setRetry(false);
+    void run(async () => {
+      try {
+        await enqueue(async () => {
+          const change = current.current?.take();
+          try {
+            await submitExam(s.id, change, undefined, deadline);
+          } catch (error) {
+            if (!(error instanceof ExamChangedError)) throw error;
+            await submitExam(s.id, undefined, undefined, deadline);
+          }
+        });
+      } catch (error) {
+        setRetry(true);
+        throw error;
+      }
+    });
+  }
+  useEffect(() => {
+    if (expired && deadline) expire();
+  }, [expired, deadline]);
   // Leaving the page or the app saves at once; the journal covers what this cannot finish.
   useEffect(() => {
     const flush = () => void write(take).catch(() => undefined);
@@ -175,7 +256,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   }, [s.id]);
   useEffect(() => setNotice(undefined), [q.id]);
   async function act(operation: () => Promise<unknown>) {
-    if (lock.current) return;
+    if (lock.current || paused || expired) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -188,7 +269,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const go = (index: number) => act(() => write(take, index));
   const last = s.index === s.questions.length - 1;
   async function submit() {
-    if (lock.current) return;
+    if (lock.current || paused || expired) return;
     let reviewed: Session | false | undefined;
     await act(async () => {
       reviewed = await write(take);
@@ -235,12 +316,19 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
     else void go(s.index + 1);
   }
   function skip() {
-    void act(() => write((handle) => handle?.skip(), last ? undefined : s.index + 1));
+    const at = Date.now();
+    if (deadline && at >= deadline) return;
+    void act(() => write((handle) => handle?.skip(at), last ? undefined : s.index + 1));
   }
   function leave() {
     void act(async () => {
-      if ((await write(take)) === false) return;
+      const saved = await write(take);
+      if (!saved || saved.status !== 'active') return;
       await touchPackActivity([packId]);
+      if (timing && !(await setExamPaused(s.id, saved.revision ?? 0, true))) {
+        setNotice('The exam changed. Check your answers before leaving.');
+        return;
+      }
       navigate(`/packs/${packId}`);
     });
   }
@@ -255,12 +343,31 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
     <div className="practice-active exam-session">
       <ExerciseHeader
         activity="Final exam"
+        history={
+          left !== undefined && (
+            <span
+              className="exam-clock"
+              role="timer"
+              aria-label="Time remaining"
+              data-warning={left <= 60000 || undefined}
+            >
+              {countdown(left)}
+            </span>
+          )
+        }
         details={pack && { packName: pack.name }}
         busy={busy}
         finishLabel="Submit exam"
         onExit={leave}
         onFinish={() => void submit()}
       />
+      {paused && <Button onClick={resume}>Resume exam</Button>}
+      {expired && (
+        <p role="status">
+          Time expired.{' '}
+          {retry ? <Button onClick={expire}>Retry submission</Button> : 'Submitting exam…'}
+        </p>
+      )}
       <div className="exam-progress">
         <div className="exercise-progress-label">
           <h2>{examSectionNames[section.exercise]}</h2>
@@ -288,7 +395,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
                 void run(() =>
                   enqueue(async () => {
                     try {
-                      await saveExamResponse(s.id, change);
+                      if (!(await saveExamResponse(s.id, change))) return;
                     } catch (error) {
                       if (!(error instanceof ExamChangedError)) throw error;
                       setNotice(lostAnswerNotice(change.response));
@@ -360,7 +467,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         <ExamMarkers session={s} busy={busy} onSelect={(index) => void go(index)} />
         <ExerciseActions busy={busy} finishLabel="Submit exam" onFinish={() => void submit()} />
       </ExerciseStage>
-      {confirmation}
+      {!expired && !paused && confirmation}
     </div>
   );
 }
@@ -486,8 +593,14 @@ const ExamQuestion = forwardRef<
     const draft = ownExamDraft(s.id, q.id);
     if (!draft) return { ...shownResponse(saved, building), draft: undefined, conflict: false };
     const outcome = draftOutcome(draft, saved);
-    if (outcome === 'conflict') {
-      clearExamDraft(s.id, q.id);
+    const t = s.exam.timing;
+    if (
+      outcome === 'conflict' ||
+      (t?.state === 'running' &&
+        ((draft.deadline !== undefined && draft.deadline !== t.deadline) ||
+          (draft.enteredAt ?? draft.at) >= t.deadline))
+    ) {
+      if (!t || remaining(t) > 0) clearExamDraft(s.id, q.id);
       return { ...shownResponse(saved, building), draft, conflict: true };
     }
     return {
@@ -497,6 +610,17 @@ const ExamQuestion = forwardRef<
       conflict: false,
     };
   });
+  const timing = s.exam.timing;
+  const deadline = timing?.state === 'running' ? timing.deadline : undefined;
+  const enteredAt = useRef(initial.draft?.enteredAt ?? initial.draft?.at);
+  const editDeadline = useRef(initial.draft?.deadline ?? deadline);
+  const inputTime = () => {
+    const now = Date.now();
+    if (busy || (timing && (!deadline || now >= deadline))) return false;
+    enteredAt.current = now;
+    editDeadline.current = deadline;
+    return true;
+  };
   const [text, setText] = useState(initial.text);
   const [selected, setSelected] = useState<number[]>(initial.selected);
   // The answer as last rendered, for the unmount save (refs are detached by then).
@@ -516,9 +640,10 @@ const ExamQuestion = forwardRef<
       ? chosen.map((i) => tiles[i]).join('')
       : finalizeKana(value, kanaEnabled).trim();
     const expected = base.current ?? null;
+    const stamp = { enteredAt: enteredAt.current, deadline: editDeadline.current };
     if (!answer) {
       // Clearing an answer leaves the question unanswered; a skip stays a skip.
-      return expected?.kind === 'answer' ? { questionId: q.id, expected } : undefined;
+      return expected?.kind === 'answer' ? { ...stamp, questionId: q.id, expected } : undefined;
     }
     const response = {
       kind: 'answer' as const,
@@ -527,14 +652,16 @@ const ExamQuestion = forwardRef<
       durationMs: elapsed(),
     };
     if (responseContent(response) === responseContent(expected)) return undefined;
-    return { questionId: q.id, expected, response };
+    return { ...stamp, questionId: q.id, expected, response };
   }
-  const change = () => changeFor(input.current?.value ?? text, selected);
+  const change = () => changeFor(latest.current.text, latest.current.selected);
   /** Keep the device journal equal to the unsaved answer, synchronously with each edit. */
   function journal(value: string, chosen: number[]) {
     const pending = changeFor(value, chosen);
     if (!pending) return clearExamDraft(s.id, q.id);
     writeExamDraft({
+      enteredAt: enteredAt.current,
+      deadline: editDeadline.current,
       sessionId: s.id,
       questionId: q.id,
       base: responseContent(base.current),
@@ -564,14 +691,20 @@ const ExamQuestion = forwardRef<
       inflight.current = pending && responseContent(pending.response);
       return pending;
     },
-    skip() {
+    skip(at) {
       const response = {
         kind: 'skip' as const,
         answer: '',
         durationMs: change()?.response?.durationMs ?? elapsed(),
       };
       inflight.current = responseContent(response);
-      return { questionId: q.id, expected: base.current ?? null, response };
+      return {
+        questionId: q.id,
+        expected: base.current ?? null,
+        response,
+        enteredAt: at,
+        deadline,
+      };
     },
     committed(session) {
       const stored = session.exam?.responses[q.id];
@@ -580,7 +713,7 @@ const ExamQuestion = forwardRef<
       if (stored?.kind === 'skip' && inflight.current !== undefined) return adopt(stored);
       base.current = stored;
       inflight.current = undefined;
-      journal(input.current?.value ?? text, selected);
+      journal(latest.current.text, latest.current.selected);
     },
     refused(lost, stored) {
       adopt(stored, lost);
@@ -608,7 +741,7 @@ const ExamQuestion = forwardRef<
   // A restored draft is saved at once; a draft that no longer applies is reported.
   useEffect(() => {
     if (initial.conflict && initial.draft) onNotice(lostAnswerNotice(initial.draft.response));
-    else if (initial.draft) onAutosave();
+    else if (initial.draft && !busy) onAutosave();
   }, []);
   useLayoutEffect(() => {
     if (first.current) return;
@@ -635,13 +768,15 @@ const ExamQuestion = forwardRef<
     if (!busy && !composing.current) onNext();
   };
   const select = (i: number) => {
-    if (!busy && !selected.includes(i)) setSelected([...selected, i]);
+    if (!selected.includes(i) && inputTime()) setSelected([...selected, i]);
   };
   useShortcuts(
     {
       submit: busy ? undefined : proceed,
       removeTile:
-        building && !busy && selected.length ? () => setSelected(selected.slice(0, -1)) : undefined,
+        building && !busy && selected.length
+          ? () => inputTime() && setSelected(selected.slice(0, -1))
+          : undefined,
       ...Object.fromEntries(
         wordTileActions.map((action, i) => [
           action,
@@ -686,8 +821,8 @@ const ExamQuestion = forwardRef<
           selected={selected}
           disabled={busy}
           onSelect={select}
-          onRemove={(index) => setSelected(selected.filter((i) => i !== index))}
-          onClear={() => setSelected([])}
+          onRemove={(index) => inputTime() && setSelected(selected.filter((i) => i !== index))}
+          onClear={() => inputTime() && setSelected([])}
         />
       ) : (
         <form
@@ -723,7 +858,9 @@ const ExamQuestion = forwardRef<
             placeholder={category ? 'ここに入力…' : 'Type the English meaning…'}
             value={text}
             disabled={busy}
-            onValueChange={setText}
+            onValueChange={(value) => {
+              if (inputTime()) setText(value);
+            }}
             onCompositionStart={() => {
               composing.current = true;
             }}

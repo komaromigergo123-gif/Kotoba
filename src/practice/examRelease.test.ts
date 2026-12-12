@@ -505,7 +505,7 @@ describe('persisted exam answers and targeted practice', () => {
       durationMs: 180_000,
     });
     const backup = await createBackup();
-    expect(backup.version).toBe(15);
+    expect(backup.version).toBe(16);
     expect(content(checkedSnapshot(backup))).toBe(content(backup));
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
     // Restore keeps every record and assigns a fresh study-time generation (A37).

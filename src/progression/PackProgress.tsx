@@ -1,3 +1,4 @@
+import { timingSummary } from '../practice/examTiming';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { preparationPercent } from '../guided/progression';
@@ -107,6 +108,7 @@ function ExamEntrySummary({ entry, bests }: { entry: Entry; bests: Bests }) {
         <small>
           {[
             officialExamStatus(result),
+            timingSummary(session.exam?.timing),
             !currentContents && 'Pack vocabulary has changed',
             !currentFormat && 'Earlier exam format',
           ]

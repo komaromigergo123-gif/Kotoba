@@ -5,6 +5,7 @@ import {
   examResult,
   packContents,
 } from './policy';
+import { timingPolicy } from '../practice/examTiming';
 import type { Attempt, Example, Session, Word } from '../domain/models';
 
 export function packExamHistory(
@@ -40,7 +41,9 @@ export function packExamHistory(
         undefined,
       );
   const comparable = (entry: (typeof history)[number]) =>
-    entry.currentContents && entry.currentFormat;
+    entry.currentContents &&
+    entry.currentFormat &&
+    entry.session.exam?.timing?.policy === timingPolicy;
   const best = top(history.filter(comparable));
   const earlierBest = top(history.filter((entry) => !comparable(entry)));
   return { contents, history, completed, learned, learnedResult, best, earlierBest };

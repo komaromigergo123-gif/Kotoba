@@ -1,5 +1,8 @@
 import type { ExamResponse } from '../domain/models';
-import { responseContent } from './examSession';
+/** What makes two responses different for the learner: not their timing. */
+export const responseContent = (
+  r: Pick<ExamResponse, 'kind' | 'answer' | 'tiles'> | null | undefined,
+) => (r ? JSON.stringify([r.kind, r.answer, r.kind === 'answer' ? (r.tiles ?? null) : null]) : '');
 
 /**
  * The device-local journal of an exam answer that is not yet in the database (D14 review).
@@ -10,6 +13,8 @@ import { responseContent } from './examSession';
  * the one it was based on.
  */
 export type ExamDraft = {
+  enteredAt?: number;
+  deadline?: number;
   sessionId: string;
   questionId: string;
   /** `responseContent` of the saved response the draft replaces. */

@@ -1,5 +1,5 @@
 /**
- * Opt-in hosted verification of the format-15 protocol (Phase 5C, D11, D15). Runs the real transport and
+ * Opt-in hosted verification of the format-16 protocol (Phase 5C, D11, D15). Runs the real transport and
  * engine against a NON-PRODUCTION Supabase project that has every migration applied, with
  * separate synthetic test accounts. Never point it at the production project or a real account.
  *
@@ -8,7 +8,7 @@
  *   KOTOBA_HOSTED_ACCOUNTS=<file with {"a":{email,password},"b":{…},"c":{…}}> \
  *   npx vitest run src/sync/hosted.test.ts
  *
- * Account a and b must be empty. Account c must hold a format-13 or format-14 library written by v0.14.0–v0.14.3
+ * Account a and b must be empty. Account c must hold a format-13, format-14 or format-15 library written by v0.14.0–v0.14.6
  * (TESTING.md). KOTOBA_HOSTED_LARGE=<words> (1 = 5,000) adds a full-upload request-limit run on b with
  * ten attempts per word. On the Free compute size with the default 8 s statement timeout the
  * upload fails above roughly 1,000–2,000 words (A45); a 5,000-word upload can restart the database.
@@ -67,7 +67,7 @@ async function rest(path: string, init: RequestInit = {}, auth = true) {
   const text = await response.text();
   return { status: response.status, body: text ? JSON.parse(text) : null };
 }
-/** A direct write in format 15 (or 13/14 with `version`), as another device or client would send it. */
+/** A direct write in format 16 (or 13/14/15 with `version`), as another device or client would send it. */
 const save = (
   expected_revision: number,
   payload_text: string,
@@ -76,10 +76,10 @@ const save = (
     replace?: boolean;
     id?: string | null;
     hash?: string | null;
-    version?: 13 | 14 | 15;
+    version?: 13 | 14 | 15 | 16;
   } = {},
 ) =>
-  rest(`rpc/save_learning_snapshot_v${options.version ?? 15}`, {
+  rest(`rpc/save_learning_snapshot_v${options.version ?? 16}`, {
     method: 'POST',
     body: JSON.stringify({
       expected_revision,
@@ -115,7 +115,7 @@ function observed(transport: Transport, hashes: string[]): Transport {
   };
 }
 
-describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-production)', () => {
+describe.skipIf(!enabled).sequential('hosted format-16 synchronization (non-production)', () => {
   beforeAll(async () => {
     // Hosted round trips take seconds through a proxy; the 5 s default is too short (V76).
     vi.setConfig({ testTimeout: 30_000 });
@@ -131,7 +131,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
       true,
     );
     const anonWrite = await rest(
-      'rpc/save_learning_snapshot_v15',
+      'rpc/save_learning_snapshot_v16',
       { method: 'POST', body: JSON.stringify({ expected_revision: 0, payload_text: '{}' }) },
       false,
     );
@@ -154,13 +154,13 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
 
   const hashes: string[] = [];
   let engine: SyncEngine;
-  it('connects with a format-15 full upload confirmed by readback', async () => {
+  it('connects with a format-16 full upload confirmed by readback', async () => {
     await db.words.bulkPut(words().slice(0, 6));
     engine = new SyncEngine(observed(createTransport(owner), hashes), owner);
     await engine.connect(true);
     const remote = (await stored())!;
     expect(remote.revision).toBe(1);
-    expect(remote.snapshot.version).toBe(15);
+    expect(remote.snapshot.version).toBe(16);
     // The confirmed initial upload is verified by readback, not by an operation receipt.
     expect(hashes).toEqual([]);
     expect((await rest('learning_snapshot_receipts?select=revision')).body).toEqual([]);
@@ -239,7 +239,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
     const realFetch = globalThis.fetch;
     globalThis.fetch = (input, init) => {
       const url = input instanceof Request ? input.url : String(input);
-      if (url.includes('save_learning_snapshot_v15')) sent.push(String(init?.body ?? ''));
+      if (url.includes('save_learning_snapshot_v16')) sent.push(String(init?.body ?? ''));
       return realFetch(input, init);
     };
     const word = (await db.words.toCollection().first())!;
@@ -257,7 +257,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
     expect(content(remote.snapshot)).toBe(content(await createBackup()));
     const state = (await readSyncState())!;
     expect(state.revision).toBe(remote.revision);
-    expect(state.baseVersion).toBe(15);
+    expect(state.baseVersion).toBe(16);
     const full = JSON.stringify(await createBackup()).length;
     console.log(`AUD-02 hosted: first upload after reload ${sent[0].length} B; library ${full} B`);
     expect(sent[0].length).toBeLessThan(full);
@@ -373,12 +373,12 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
     expect(content(await createBackup())).toBe(content(remote.snapshot));
   });
 
-  it('refuses every older writer once the account uses format 15', async () => {
+  it('refuses every older writer once the account uses format 16', async () => {
     const before = (await stored())!;
     const legacy = { ...before.snapshot, version: 12 };
-    // v0.14.0–v0.14.3 devices: their format-13 and format-14 RPCs name the update for a full
+    // v0.14.0–v0.14.6 devices: their format-13 through format-15 RPCs name the update for a full
     // snapshot and a delta (D11, D15).
-    for (const version of [13, 14] as const)
+    for (const version of [13, 14, 15] as const)
       for (const payload of [
         { ...before.snapshot, version },
         { format: 'kotoba-delta', tables: {} },
@@ -387,7 +387,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
         expect(result.status).toBeGreaterThanOrEqual(400);
         expect(result.body).toMatchObject({
           code: '0A000',
-          message: 'Update Kotoba to v0.14.4 before synchronizing',
+          message: 'Update Kotoba to v0.14.7 before synchronizing',
         });
       }
     for (const rpc of [
@@ -435,16 +435,16 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
   );
 
   it(
-    'adopts format 15 on an older account written by v0.14.0–v0.14.3, keeping isolated practice',
+    'adopts format 16 on an older account written by v0.14.0–v0.14.6, keeping isolated practice',
     { timeout: 120_000 },
     async () => {
       await freshDevice();
       await signIn('c');
       const original = (await stored())!;
-      expect([13, 14]).toContain(original.snapshot.version);
+      expect([13, 14, 15]).toContain(original.snapshot.version);
       // Before adoption an older client keeps writing in its own format: here it adds an earlier
       // official exam and an isolated practice session, as v0.14.2/v0.14.3 would.
-      const version = original.snapshot.version as 13 | 14;
+      const version = original.snapshot.version as 13 | 14 | 15;
       const target = original.snapshot.words[0];
       const question = (id: string) => ({
         ...registry['ja-en-type'].generate(
@@ -508,7 +508,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
       expect(await db.words.count()).toBe(before.snapshot.words.length);
       const learning = await db.packLearning.toArray();
       const word = (await db.words.toCollection().first())!;
-      await db.words.put({ ...word, notes: 'v0.14.4 adoption', manuallyDifficult: true });
+      await db.words.put({ ...word, notes: 'v0.14.7 adoption', manuallyDifficult: true });
       const isolated = await startSession({
         ...defaultConfig,
         selection: 'weak',
@@ -521,7 +521,7 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
       await adopter.sync();
       const after = (await stored())!;
       expect(after.revision).toBe(before.revision + 1);
-      expect(after.snapshot.version).toBe(15);
+      expect(after.snapshot.version).toBe(16);
       expect(after.snapshot.sessions.map((s) => s.id)).toContain(isolated.id);
       expect(after.snapshot.packLearning).toEqual(learning);
       // The older client's earlier exam and isolated practice are kept exactly, never rescored.
@@ -530,9 +530,9 @@ describe.skipIf(!enabled).sequential('hosted format-15 synchronization (non-prod
         expect(after.snapshot.attempts.filter((a) => a.sessionId === kept.id)).toHaveLength(1);
       }
       const refused = await save(after.revision, JSON.stringify(before.snapshot), {
-        version: before.snapshot.version as 13 | 14,
+        version: before.snapshot.version as 13 | 14 | 15,
       });
-      expect(refused.body.message).toBe('Update Kotoba to v0.14.4 before synchronizing');
+      expect(refused.body.message).toBe('Update Kotoba to v0.14.7 before synchronizing');
       expect((await stored())!.revision).toBe(after.revision);
     },
   );

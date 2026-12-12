@@ -6,6 +6,8 @@ import {
   type BrowserContext,
   type Page,
 } from './fixtures';
+import { examReadyFixture, seedPack } from './exam-fixture';
+import { countdown } from '../src/practice/examTiming';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, type Attempt, type Session, type Word } from '../src/domain/models';
@@ -736,7 +738,9 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
     .click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
   await tick(page, 6000, 'freeze');
+  await expect(page.locator('.study-indicator')).toContainText('0m 11s');
   await tick(page, 25000, 'resume');
+  await expect(page.locator('.study-indicator')).toContainText('0m 11s');
   await clockHeld(page);
   await tick(page, 13000);
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
@@ -747,4 +751,34 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   ]);
   await page.getByRole('button', { name: 'Resume introduction', exact: true }).click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
+});
+
+test('backgrounding freezes Today while the official countdown continues between sections', async ({
+  page,
+  context,
+}) => {
+  await deterministicTime(context);
+  await seedPack(page, examReadyFixture(12));
+  await page.goto('/packs/synthetic-pack/exam');
+  await page.getByRole('button', { name: 'Begin exam' }).click();
+  await clockHeld(page);
+  const today = page.locator('.study-indicator');
+  const clock = page.getByRole('timer');
+  const start = await clock.innerText();
+  const limit = start.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0) * 1000;
+  await tick(page, 2000, 'hidden');
+  await expect(today).toContainText('0m 02s');
+  await tick(page, 10000, 'visible');
+  await clockHeld(page);
+  await expect(clock).toHaveText(countdown(limit - 12000));
+  await expect(today).toContainText('0m 02s');
+  await page.locator('.exam-marker').last().click();
+  await expect(page.locator('.exam-transition')).toBeVisible();
+  await tick(page, 3000);
+  await expect(today).toContainText('0m 05s');
+  await expect(clock).toHaveText(countdown(limit - 15000));
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(clock).toHaveCount(0);
+  await tick(page, 60000);
+  await expect(today).toContainText('0m 05s');
 });

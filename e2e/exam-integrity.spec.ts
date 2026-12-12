@@ -383,3 +383,148 @@ test('a duplicated tab takes its own journal identity', async ({ page, context }
   ).toEqual(expect.arrayContaining([`kotoba-tab:${original}`, `kotoba-tab:${own}`]));
   await copy.close();
 });
+
+const instant = Date.parse('2026-12-12T10:00:00Z');
+async function showTime(page: Page, at: number) {
+  await page.clock.setFixedTime(at);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+}
+
+test('one shared budget runs through navigation, pauses only on Save & exit and expires during confirmation', async ({
+  page,
+}, info) => {
+  await page.clock.setFixedTime(instant);
+  await seedPack(page, examReadyFixture(12));
+  await page.goto('/packs/synthetic-pack/exam');
+  const begin = page.getByRole('button', { name: 'Begin exam' });
+  await expect(begin).toBeEnabled();
+  await showTime(page, instant + 600000);
+  await begin.click();
+  const clock = page.getByRole('timer');
+  await expect(clock).toBeVisible();
+  const s = await active(page);
+  const t = s.exam!.timing;
+  if (t?.state !== 'running') throw Error('Missing deadline');
+  expect(t.deadline).toBe(instant + 600000 + t.limitMs);
+  await expect(page.locator('.study-indicator')).toBeVisible();
+  await open(page, 0);
+  await page.getByLabel('Your answer').fill('retained');
+  await showTime(page, t.deadline - 65000);
+  await expect(clock).toHaveText('01:05');
+  await open(page, s.exam!.sections[0].count);
+  await expect(clock).toHaveText('01:05');
+  await open(page, 0);
+  await expect(page.getByLabel('Your answer')).toHaveValue('retained');
+  const url = page.url();
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(clock).toHaveCount(0);
+  expect((await active(page)).exam?.timing).toMatchObject({ state: 'paused', remainingMs: 65000 });
+  const resumed = t.deadline + 86400000;
+  await page.clock.setFixedTime(resumed);
+  await page.goto(url);
+  await expect(page.getByLabel('Your answer')).toBeEnabled();
+  await expect(clock).toHaveText('01:05');
+  await page.clock.setFixedTime(resumed + 6000);
+  await page.reload();
+  await expect(clock).toHaveText('00:59');
+  await expect(clock).toHaveAttribute('data-warning', 'true');
+  await page.screenshot({ path: info.outputPath('final-minute.png') });
+  await page.getByRole('button', { name: 'Submit exam', exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await showTime(page, resumed + 65000);
+  await expect(page.locator('.exam-summary')).toContainText('Time expired');
+  await expect(page.locator('.exam-summary')).toContainText('Submitted incomplete');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath('timeout.png') });
+});
+
+test('a last-second draft survives offline expiry, a failed finalization and a retry', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(instant);
+  const s = await beginExam(page);
+  const t = s.exam!.timing;
+  if (t?.state !== 'running') throw Error('Missing deadline');
+  await open(page, 0);
+  await context.setOffline(true);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (...args) {
+      if (this.name === 'sessions' && args[0]?.status === 'completed') {
+        IDBObjectStore.prototype.put = put;
+        throw new DOMException('Synthetic submission failure', 'UnknownError');
+      }
+      return put.apply(this, args);
+    };
+  });
+  await showTime(page, t.deadline - 100);
+  await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
+  await showTime(page, t.deadline);
+  await expect(page.getByLabel('Your answer')).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry submission' }).click();
+  await expect(page.locator('.exam-summary')).toContainText('Time expired');
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.locator('.exam-summary')).toContainText('Time expired');
+  const attempts = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id);
+  expect(attempts).toHaveLength(1);
+  expect(attempts[0].result).toBe('correct');
+});
+
+test('a closed exam expires on reopening with the same absolute deadline', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(instant);
+  const s = await beginExam(page);
+  const url = page.url();
+  const t = s.exam!.timing;
+  if (t?.state !== 'running') throw Error('Missing deadline');
+  await page.close();
+  const next = await context.newPage();
+  await next.clock.setFixedTime(t.deadline + 3600000);
+  await next.goto(url);
+  await expect(next.locator('.exam-summary')).toContainText('Time expired');
+  const completed = (await rows<Session>(next, 'sessions')).find((row) => row.id === s.id);
+  expect(completed?.exam?.timing).toMatchObject({
+    state: 'finished',
+    elapsedMs: t.limitMs,
+    expired: true,
+  });
+});
+
+test('two tabs share pause and score a last-second composition only once', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(instant);
+  const s = await beginExam(page);
+  await open(page, 0);
+  const url = page.url();
+  const other = await context.newPage();
+  await other.goto(url);
+  const input = other.getByLabel('Your answer');
+  await expect(input).toBeEnabled();
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await expect(input).toBeDisabled();
+  await showTime(other, instant + 86400000);
+  expect((await active(other)).exam?.timing?.state).toBe('paused');
+  await page.goto(url);
+  await expect(input).toBeEnabled();
+  const t = (await active(other)).exam!.timing;
+  if (t?.state !== 'running') throw Error('Missing resumed deadline');
+  await showTime(other, t.deadline - 1);
+  await input.focus();
+  await input.dispatchEvent('compositionstart');
+  await input.fill(s.questions[0].expected[0]);
+  expect((await active(other)).exam!.responses).toEqual({});
+  await showTime(page, t.deadline);
+  await other.evaluate(() => window.dispatchEvent(new Event('focus')));
+  for (const tab of [page, other])
+    await expect(tab.locator('.exam-summary')).toContainText('Time expired');
+  const scored = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id);
+  expect(scored).toHaveLength(1);
+  expect(scored[0].result).toBe('correct');
+});

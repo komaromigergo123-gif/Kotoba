@@ -508,13 +508,13 @@ describe('format 14 writer barrier (D11)', () => {
     });
     await answerAll(ordinary.id);
     const before = await createBackup();
-    expect(before.version).toBe(15);
+    expect(before.version).toBe(16);
     // A backup written by v0.14.1 differs only in its format number.
     const legacy = JSON.parse(JSON.stringify({ ...before, version: 13 }));
     await db.packLearning.clear();
     await restoreBackup(legacy);
     const after = await createBackup();
-    expect(after.version).toBe(15);
+    expect(after.version).toBe(16);
     for (const table of ['packLearning', 'sessions', 'attempts', 'words', 'studyTime'] as const)
       expect(after[table]).toEqual(before[table]);
     expect(
@@ -527,7 +527,7 @@ describe('format 14 writer barrier (D11)', () => {
   it('refuses a library from a newer format without changing local data', async () => {
     await seed(15);
     const before = await createBackup();
-    await expect(restoreBackup({ ...before, version: 16 })).rejects.toThrow(
+    await expect(restoreBackup({ ...before, version: 17 })).rejects.toThrow(
       'Update Kotoba to open data saved by a newer version. Local data is preserved.',
     );
     expect({ ...(await createBackup()), exportedAt: '' }).toEqual({ ...before, exportedAt: '' });

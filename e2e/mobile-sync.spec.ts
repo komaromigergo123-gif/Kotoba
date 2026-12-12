@@ -479,7 +479,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }),
     ).toHaveCount(0);
     expect(new Set(uploads.map((upload) => upload.rpc))).toEqual(
-      new Set(['save_learning_snapshot_v15']),
+      new Set(['save_learning_snapshot_v16']),
     );
 
     // A37: a reset on one device is not undone by another device's older study time.

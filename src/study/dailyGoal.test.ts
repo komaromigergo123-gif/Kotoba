@@ -181,7 +181,7 @@ describe('portable data', () => {
     await db.studyTime.put(time);
     await db.settings.update('user', { dailyGoal: { enabled: false, minutes: 35 } });
     const backup = await createBackup();
-    expect(backup.version).toBe(15);
+    expect(backup.version).toBe(16);
     expect(backup.settings[0].dailyGoal).toEqual({ enabled: false, minutes: 35 });
     await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 10 } });
     await restoreBackup(validateBackup(JSON.parse(JSON.stringify(backup))));

@@ -14,6 +14,7 @@ const key = cloudUrl
   : 'synthetic-credentials';
 const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
+const v0146 = process.argv.includes('--v0146-only');
 const v0135 = process.argv.includes('--v0135-only');
 const v0110 = process.argv.includes('--v0110-only');
 const v0101 = process.argv.includes('--v0101-only');
@@ -21,11 +22,12 @@ const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135;
+const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135 || v0146;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.14.6': path.resolve('artifacts/upgrade/v0146-base/dist'),
   '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
-  candidate: path.resolve('artifacts/upgrade/v0135'),
+  candidate: path.resolve(v0146 ? 'artifacts/upgrade/v0146' : 'artifacts/upgrade/v0135'),
   '0.12.0': path.resolve('artifacts/upgrade/v0120'),
   '0.11.0': path.resolve(v0120 ? 'artifacts/upgrade/v0110-base/dist' : 'artifacts/upgrade/v0110'),
   '0.10.2': path.resolve('artifacts/upgrade/v0102-base/dist'),
@@ -48,6 +50,7 @@ const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), '
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
+  [v0146, '0.14.6', 'candidate'],
   [v0135, '0.13.5', 'candidate'],
   [v0120, '0.11.0', '0.12.0'],
   [v0110, '0.10.2', '0.11.0'],
@@ -254,7 +257,8 @@ try {
     await page.reload();
   }
   // v0.13.5 Home names the quick-practice action "Start practice" under its Quick practice heading.
-  if (v0135) await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  if (v0135 || v0146)
+    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   else if (currentAudioCache)
     await page.getByRole('button', { name: 'Quick practice', exact: true }).click();
   else
@@ -342,8 +346,8 @@ try {
   await page.goto(url + '?synthetic=guided#/packs/starter-everyday/learn');
   await page.getByRole('button', { name: 'Start learning', exact: true }).click();
   // v0.13.5 reveals the introduced word with Continue.
-  await page.getByRole('button', { name: v0135 ? 'Continue' : /Reveal word/ }).click();
-  await page.getByRole('button', { name: /New to me/ }).click();
+  await page.getByRole('button', { name: v0135 || v0146 ? 'Continue' : /Reveal word/ }).click();
+  await page.getByRole('button', { name: v0146 ? /^Unfamiliar/ : /New to me/ }).click();
   await expect
     .poll(
       async () =>
@@ -575,7 +579,7 @@ try {
   }
   if (releaseOnly) {
     await page.goto(url + '#/settings');
-    if (v0100 || v0101 || v0110 || v0120 || v0135)
+    if (v0100 || v0101 || v0110 || v0120 || v0135 || v0146)
       await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + label(fromRelease), { exact: true })).toBeVisible();
     const upgraded = v0120
@@ -598,6 +602,11 @@ try {
     // after the actual new worker finishes so its update button targets that worker.
     await page.reload();
     await page.getByRole('button', { name: 'Apply available update', exact: true }).click();
+    if (v0146)
+      await Promise.all([
+        page.waitForEvent('load'),
+        page.getByRole('button', { name: 'Reload Kotoba', exact: true }).click(),
+      ]);
     if (applicationSettings)
       await page.getByRole('button', { name: 'Application', exact: true }).click();
     await expect(page.getByText('Kotoba v' + label(toRelease), { exact: true })).toBeVisible();

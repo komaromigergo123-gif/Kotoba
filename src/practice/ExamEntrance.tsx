@@ -11,6 +11,7 @@ import { startOfficialExam } from '../guided/continuePack';
 import { orderedMembers } from '../guided/policy';
 import { packProgression } from '../guided/progression';
 import { EXAM_PASS_PERCENT, examSectionNames } from '../progression/policy';
+import { examLimit, examDuration } from './examTiming';
 import { previewOfficialExam } from './engine';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
@@ -124,7 +125,8 @@ export function ExamEntrancePage() {
               {shown ? (
                 <>
                   <strong>{total}</strong> {total === 1 ? 'question' : 'questions'} ·{' '}
-                  {shown.sections.length} {shown.sections.length === 1 ? 'section' : 'sections'}
+                  {shown.sections.length} {shown.sections.length === 1 ? 'section' : 'sections'} ·
+                  Time limit: <strong>{examDuration(examLimit(shown.sections))}</strong>
                 </>
               ) : previewError ? (
                 'The exam could not be prepared.'
@@ -152,11 +154,14 @@ export function ExamEntrancePage() {
             )}
             <ul className="exam-plan-rules">
               <li>No feedback until you submit the exam.</li>
-              <li>You can return to any question and change your answer before submitting.</li>
+              <li>Skip, revisit and edit answers before submitting.</li>
               <li>
                 Pass with {EXAM_PASS_PERCENT}% or more. Unanswered questions receive no credit.
               </li>
-              <li>Your answers are saved if you leave.</li>
+              <li>
+                One shared timer. Only Save &amp; exit pauses it. The exam submits automatically
+                when time runs out.
+              </li>
             </ul>
           </section>
           {paused && (

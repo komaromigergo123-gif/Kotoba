@@ -4132,6 +4132,14 @@ progress::-moz-progress-bar {
     flex-direction: column;
     min-height: calc(100dvh - 48px - var(--exercise-top-inset) - var(--exercise-bottom-inset));
   }
+  /* Reclaim the progress gaps for the top bar above the mobile keyboard. */
+  .exercise-progress {
+    margin-top: 0;
+  }
+  .exercise-progress-label {
+    line-height: 20px;
+    margin-bottom: 2px;
+  }
   .exercise-header .exercise-header-finish,
   .exercise-header-details {
     display: none;
@@ -4924,5 +4932,23 @@ progress::-moz-progress-bar {
   }
   .study-indicator {
     min-height: var(--touch-min);
+  }
+}
+.exam-clock {
+  font-size: var(--text-lg);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.exam-clock[data-warning] {
+  color: var(--warning, var(--red));
+}
+/* Fit the five-pair board and Reveal answer at 720p without moving the board on click. */
+@media (min-width: 1000px) and (max-height: 780px) {
+  .practice-active .question-area[data-renderer='matching'] {
+    padding-top: 8px;
+  }
+  .practice-active .matching-board > div {
+    gap: 7px;
   }
 }

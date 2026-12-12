@@ -38,6 +38,7 @@ const backupSchema = z.object({
     z.literal(13),
     z.literal(14),
     z.literal(15),
+    z.literal(16),
   ]),
   exportedAt: z.string(),
   words: z.array(wordSchema).max(100000),
@@ -58,7 +59,7 @@ export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
     db.transaction('r', db.tables, async () => ({
       format: 'kotoba' as const,
-      version: 15 as const,
+      version: 16 as const,
       exportedAt: now(),
       words: await db.words.toArray(),
       packs: await db.packs.toArray(),
@@ -85,7 +86,7 @@ export async function createBackup(): Promise<Backup> {
   );
 }
 /** The newest portable format this build reads and writes. */
-export const BACKUP_VERSION = 15;
+export const BACKUP_VERSION = 16;
 export function validateBackup(input: unknown) {
   const version = (input as { format?: unknown; version?: unknown } | null)?.version;
   if (
@@ -136,6 +137,11 @@ function checkBackup(b: Backup) {
     throw new Error('Official pack exams require backup version 7.');
   for (const s of b.sessions) {
     if (!s.exam) continue;
+    if (
+      s.exam.timing &&
+      (b.version < 16 || (s.status === 'completed') !== (s.exam.timing.state === 'finished'))
+    )
+      throw new Error('Timed exams require format 16 and a consistent timer.');
     // Sectioned exams with editable responses exist only from format 15 (D15).
     if (b.version < 15 || !s.officialExam)
       throw new Error('Sectioned official exams require backup version 15.');

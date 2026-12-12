@@ -1156,6 +1156,44 @@ describe('format 15: editable exam responses and the writer barrier (D15)', () =
     await asUser('', 'anon', false, cloud);
     await expect(save(15, 1, full(15))).rejects.toThrow('permission denied');
   });
+  it('adopts timed exams by full snapshot, fences older writers and guards recovery', async () => {
+    const upgrade = migration('20261212120000_timed_exams_v0147.sql');
+    const revert = readFileSync('supabase/recovery/revert_timed_exams_v0147.sql', 'utf8');
+    await asUser(newcomer, 'authenticated', false, cloud);
+    const before = await head();
+    await cloud.exec('reset role');
+    await cloud.exec(upgrade);
+    await cloud.exec(revert);
+    await asUser(newcomer, 'authenticated', false, cloud);
+    expect(await head()).toEqual(before);
+    await expect(save(16, 1, full(16))).rejects.toThrow('does not exist');
+    await save(15, 1, full(15));
+    await cloud.exec('reset role');
+    await cloud.exec(upgrade);
+    await asUser(newcomer, 'authenticated', false, cloud);
+    await expect(save(16, 2, delta({}))).rejects.toThrow('Initial version 16');
+    await expect(save(16, 2, full(15))).rejects.toThrow('Version 16 snapshot required');
+    const timed = {
+      ...exam,
+      exam: {
+        ...exam.exam,
+        timing: { policy: 'shared-v1', state: 'running', limitMs: 30000, deadline: 50000 },
+      },
+    };
+    await save(16, 2, full(16, { sessions: [timed] }));
+    for (const v of [13, 14, 15])
+      for (const payload of [full(v), delta({}), full(16)])
+        await expect(save(v, 3, payload)).rejects.toThrow('Update Kotoba to v0.14.7');
+    await save(16, 3, delta({ words: { upsert: [{ id: 'w2' }], remove: [] } }));
+    expect(await head()).toMatchObject({
+      revision: 4,
+      snapshot: { version: 16, sessions: [timed] },
+    });
+    await asUser('', 'anon', false, cloud);
+    await expect(save(16, 4, full(16))).rejects.toThrow('permission denied');
+    await cloud.exec('reset role');
+    await expect(cloud.exec(revert)).rejects.toThrow('already uses format 16');
+  });
 });
 
 describe('reverting the format-15 migration before adoption (recovery)', () => {

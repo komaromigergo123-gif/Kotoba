@@ -2,6 +2,12 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.7 — Live study time and timed official exams (unreleased)
+
+- Today stays visible during study and counts eligible seconds between checkpoints. Goal settings and recording rules are unchanged.
+- New official final exams and retakes share one time limit across sections. Save & exit pauses it. Timeout submits the saved answers and eligible last-second edits. Results and history show time taken. Earlier exams stay untimed and keep their grades and achievements.
+- Backup and sync format 16 protects the timer. Requires the server migration before release and an in-place update on every device. See SETUP.md.
+
 ## v0.14.6 — Daily study indicator (published 2026-12-11, `bab98ec`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, study history, settings and saved sessions are kept. Update every device in place on the same day: until then, a v0.14.5 device that changes a setting can reset the daily goal to 20 minutes ([SETUP.md](SETUP.md#updating-to-v0146-daily-study-goal)).

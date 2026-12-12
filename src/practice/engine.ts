@@ -55,6 +55,7 @@ import { deferredExam } from './assessmentPolicy';
 import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacyPractice';
 import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
+import { examLimit, timingPolicy } from './examTiming';
 import { examSections, planOfficialExam } from './officialExam';
 import { finalizeSectionedExam, sectionedExam } from './examSession';
 import {
@@ -790,7 +791,6 @@ async function createSession(
         'An ordinary practice or assessment is paused. Open Practice to resume it or use Finish session; guided pack progress is saved separately.',
       );
     await db.undoCheckpoints.delete('practice');
-    await db.sessions.add(session);
     const packId = packSessionId(session);
     if (packId) await touchPackActivity([packId]);
     if (
@@ -807,6 +807,17 @@ async function createSession(
           isolated: undefined,
         },
       });
+    // Last write of creation: the plan and all eligibility checks succeeded.
+    if (session.exam) {
+      const limitMs = examLimit(session.exam.sections);
+      session.exam.timing = {
+        policy: timingPolicy,
+        limitMs,
+        state: 'running',
+        deadline: Date.now() + limitMs,
+      };
+    }
+    await db.sessions.add(session);
   });
   return session;
 }

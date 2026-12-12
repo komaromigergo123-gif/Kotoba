@@ -1,7 +1,7 @@
 /**
  * Test-only scenario (D14 review): an interrupted sectioned final exam moves between two devices
  * through synchronization. Shared by the local engine test and the opt-in hosted test, so both
- * check the same journey: editable responses travel in format 15, each device edits on top of the
+ * check the same journey: editable responses travel in format 16, each device edits on top of the
  * other's answers, one submission scores the exam exactly once, and an offline edit made after
  * that submission is preserved as an ordinary conflict instead of reopening or rescoring it.
  */
@@ -12,7 +12,12 @@ import { starterWords } from '../domain/starter';
 import { packLearningSchema } from '../guided/models';
 import { finalExamConfig, packContents } from '../progression/policy';
 import { previewOfficialExam, startSession } from '../practice/engine';
-import { enterExamSection, saveExamResponse, submitExam } from '../practice/examSession';
+import {
+  enterExamSection,
+  saveExamResponse,
+  setExamPaused,
+  submitExam,
+} from '../practice/examSession';
 import { registry, seeded } from '../practice/exercises';
 import type { Backup } from '../backup/snapshot';
 import { SyncEngine, readSyncState, type Transport } from './engine';
@@ -95,7 +100,7 @@ export async function sectionedExamAcrossDevices(t: {
   stored: () => Promise<{ revision: number; snapshot: Backup } | undefined>;
 }) {
   const engine = () => new SyncEngine(t.transport(), t.owner);
-  // Device A begins the exam, drafts one answer and uploads the library (format 15).
+  // Device A begins the exam, drafts one answer and uploads the library (format 16).
   await t.fresh();
   await seedExamPack();
   const contents = packContents(words, examples);
@@ -111,10 +116,16 @@ export async function sectionedExamAcrossDevices(t: {
   await saveExamResponse(exam.id, { questionId: q1.id, expected: null, response: answer('A') }, 1);
   await engine().connect(true);
   const first = (await t.stored())!;
-  expect(first.snapshot.version).toBe(15);
+  expect(first.snapshot.version).toBe(16);
   expect(
     first.snapshot.sessions.find((s) => s.id === exam.id)?.exam?.responses[q1.id],
   ).toMatchObject({ answer: 'A' });
+  expect(first.snapshot.sessions.find((s) => s.id === exam.id)?.exam?.timing).toEqual(
+    exam.exam?.timing,
+  );
+  const current = (await db.sessions.get(exam.id))!;
+  expect(await setExamPaused(exam.id, current.revision!, true)).toBe(true);
+  await engine().sync(true);
   const deviceA = await saveDevice();
 
   // Device B downloads the interrupted exam, edits A's answer on top of it and adds another.
@@ -123,6 +134,10 @@ export async function sectionedExamAcrossDevices(t: {
   const onB = (await db.sessions.get(exam.id))!;
   expect(onB.status).toBe('active');
   expect(onB.index).toBe(1);
+  expect(onB.exam?.timing?.state).toBe('paused');
+  expect(await setExamPaused(exam.id, onB.revision!, false)).toBe(true);
+  const resumed = (await db.sessions.get(exam.id))!.exam!.timing;
+  expect(resumed?.state).toBe('running');
   expect(onB.exam?.entered).toEqual([0]);
   await saveExamResponse(exam.id, {
     questionId: q1.id,
@@ -137,6 +152,7 @@ export async function sectionedExamAcrossDevices(t: {
   await loadDevice(deviceA);
   await engine().sync(true);
   const onA = (await db.sessions.get(exam.id))!;
+  expect(onA.exam?.timing).toEqual(resumed);
   expect(onA.exam!.responses[q1.id]).toMatchObject({ answer: q1.expected[0] });
   expect(onA.exam!.responses[q2.id]).toMatchObject({ answer: 'B' });
   await expect(
@@ -146,6 +162,9 @@ export async function sectionedExamAcrossDevices(t: {
   expect(await submitExam(exam.id, undefined, onA.revision)).toBe(true);
   await engine().sync(true);
   const submitted = (await t.stored())!;
+  expect(submitted.snapshot.sessions.find((s) => s.id === exam.id)?.exam?.timing?.state).toBe(
+    'finished',
+  );
   const scored = submitted.snapshot.attempts.filter((a) => a.sessionId === exam.id);
   expect(submitted.snapshot.sessions.find((s) => s.id === exam.id)?.status).toBe('completed');
   expect(scored.map((a) => [a.questionId, a.result]).sort()).toEqual(

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/database';
 import {
   defaultConfig,
@@ -17,9 +17,11 @@ import {
   enterExamSection,
   examSectionAt,
   responseContent,
+  setExamPaused,
   saveExamResponse,
   submitExam,
 } from './examSession';
+import { countdown, examLimit, remaining, timingSummary } from './examTiming';
 import { draftOutcome } from './examDrafts';
 import { answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { packExamHistory } from '../progression/examHistory';
@@ -113,6 +115,12 @@ describe('sectioned official exams', () => {
     const { plan, s } = await begin();
     expect(s.exam).toEqual({
       policy: 'sections-v1',
+      timing: {
+        policy: 'shared-v1',
+        state: 'running',
+        deadline: expect.any(Number),
+        limitMs: 225000,
+      },
       sections: plan.sections,
       responses: {},
       entered: [],
@@ -295,17 +303,17 @@ describe('sectioned official exams', () => {
     expect(draftOutcome(draft('', 'typed later'), undefined)).toBe('apply');
   });
 
-  it('round-trips an interrupted exam with its drafts through a format-15 backup', async () => {
+  it('round-trips an interrupted exam with its drafts through a format-16 backup', async () => {
     const { s } = await begin();
     const [q] = s.questions;
     await saveExamResponse(s.id, { questionId: q.id, response: response('draft') }, 4);
     await enterExamSection(s.id, 1);
     await db.sessions.delete('earlier-exam'); // a placeholder without questions is not portable
     const backup = await createBackup();
-    expect(backup.version).toBe(15);
+    expect(backup.version).toBe(16);
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
     const restored = (await db.sessions.get(s.id))!;
-    expect(restored.exam).toEqual((await db.sessions.get(s.id))!.exam);
+    expect(restored.exam?.timing).toEqual(s.exam?.timing);
     expect(restored.exam?.responses[q.id]).toMatchObject({ answer: 'draft' });
     expect(restored.exam?.entered).toEqual([1]);
     expect(restored.index).toBe(4);
@@ -362,6 +370,20 @@ describe('sectioned official exams', () => {
     );
     expect(history.history.map((entry) => entry.session.id)).toEqual(['later', 'first']);
     expect(history.best?.session.id).toBe('first');
+    const untimed = { ...first, exam: { ...first.exam!, timing: undefined } };
+    const mixed = packExamHistory(
+      packId,
+      words,
+      examples,
+      [later, untimed],
+      new Map([
+        ['first', scored('first')],
+        ['later', scored('later')],
+      ]),
+    );
+    expect(mixed.best?.session.id).toBe('later');
+    expect(mixed.earlierBest?.session.id).toBe('first');
+    expect(mixed.learned).toBe(true);
     // An earlier-format exam is not comparable: even a higher score stays the earlier best.
     const earlier: Session = {
       ...complete('earlier', '2025-12-01T00:00:00.000Z'),
@@ -380,5 +402,134 @@ describe('sectioned official exams', () => {
     );
     expect(both.best?.session.id).toBe('later');
     expect(both.earlierBest?.session.id).toBe('earlier');
+  });
+});
+
+describe('official exam wall clock', () => {
+  let now: number;
+  beforeEach(() => {
+    now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  it('uses the exact section counts and rounds only the remaining display upward', () => {
+    expect(
+      examLimit([
+        { exercise: 'ja-en-type', count: 3 },
+        { exercise: 'reading', count: 1 },
+        { exercise: 'sentence-completion', count: 2 },
+      ]),
+    ).toBe(105000);
+    const balanced = examLimit([
+      { exercise: 'ja-en-type', count: 19 },
+      { exercise: 'reading', count: 19 },
+      { exercise: 'word-building', count: 19 },
+      { exercise: 'sentence-completion', count: 19 },
+    ]);
+    expect(countdown(balanced)).toBe('23:45');
+    expect(countdown(3600001)).toBe('01:00:01');
+    expect(countdown(1)).toBe('00:01');
+    expect(countdown(0)).toBe('00:00');
+  });
+  it('keeps elapsed time and position on paused restore and refuses stale pause and resume', async () => {
+    const { s } = await begin();
+    const [q] = s.questions;
+    now += 12345;
+    const saved = await saveExamResponse(s.id, { questionId: q.id, response: response('test') }, 2);
+    expect(await setExamPaused(s.id, 0, true)).toBe(false);
+    expect(await setExamPaused(s.id, saved!.revision!, true)).toBe(true);
+    await db.sessions.delete('earlier-exam');
+    const backup = await createBackup();
+    await expect(restoreBackup({ ...backup, version: 15 })).rejects.toThrow('format 16');
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    now += 86400000;
+    const paused = (await db.sessions.get(s.id))!;
+    expect(paused.index).toBe(2);
+    expect(remaining(paused.exam!.timing!)).toBe(212655);
+    await expect(saveExamResponse(s.id, { questionId: q.id })).rejects.toThrow(ExamChangedError);
+    expect(await setExamPaused(s.id, paused.revision!, false)).toBe(true);
+    expect(await setExamPaused(s.id, paused.revision!, false)).toBe(false);
+    expect(await submitExam(s.id, undefined, undefined, now - 1)).toBe(false);
+    now += 1000;
+    await submitExam(s.id);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done.exam?.responses[q.id].answer).toBe('test');
+    expect(done.exam?.timing).toMatchObject({ elapsedMs: 13345, expired: false });
+  });
+  it('rejects late answers and grades a complete last-millisecond answer once even if two tabs submit', async () => {
+    const { s } = await begin();
+    const [last, ...others] = s.questions;
+    for (const q of others)
+      await saveExamResponse(s.id, { questionId: q.id, response: response(q.expected[0]) });
+    const deadline = now + 225000;
+    now = deadline;
+    const change = { questionId: last.id, response: response(last.expected[0]), deadline };
+    await expect(saveExamResponse(s.id, { ...change, enteredAt: deadline })).rejects.toThrow(
+      ExamChangedError,
+    );
+    expect(await setExamPaused(s.id, others.length, true)).toBe(false);
+    const wins = await Promise.all([
+      submitExam(s.id, { ...change, enteredAt: deadline - 1 }, undefined, deadline),
+      submitExam(s.id),
+      submitExam(s.id, undefined, undefined, deadline),
+    ]);
+    expect(wins.filter(Boolean)).toHaveLength(1);
+    const done = (await db.sessions.get(s.id))!;
+    const attempts = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(attempts).toHaveLength(12);
+    expect(examResult(done, attempts)).toMatchObject({ complete: true, correct: 12 });
+    expect(timingSummary(done.exam?.timing)).toBe('Time expired · Time taken: 3m 45s / 3m 45s');
+  });
+  it('rolls back failed automatic scoring and recovers another tab’s eligible journal after restart', async () => {
+    const { s } = await begin();
+    const [q, late] = s.questions;
+    const deadline = now + 225000;
+    const entries = Object.fromEntries(
+      [q, late].map((question, i) => [
+        'kotoba-exam-draft:' + s.id + ':tab' + i,
+        JSON.stringify({
+          sessionId: s.id,
+          questionId: question.id,
+          base: '',
+          response: response(question.expected[0]),
+          durationMs: 1,
+          at: deadline - 1 + i,
+          deadline,
+        }),
+      ]),
+    );
+    vi.stubGlobal('localStorage', { ...entries, getItem: (key: string) => entries[key] });
+    now = deadline + 3600000;
+    vi.spyOn(db.sessions, 'put').mockRejectedValueOnce(new Error('storage full'));
+    await expect(submitExam(s.id, undefined, undefined, deadline)).rejects.toThrow('storage full');
+    expect((await db.sessions.get(s.id))?.status).toBe('active');
+    expect(await db.attempts.count()).toBe(0);
+    await submitExam(s.id, undefined, undefined, deadline);
+    const done = (await db.sessions.get(s.id))!;
+    expect(Object.keys(done.exam!.responses)).toEqual([q.id]);
+    expect(examResult(done, await db.attempts.toArray())).toMatchObject({
+      complete: false,
+      unanswered: 11,
+    });
+  });
+  it('leaves a format-15 interrupted exam untimed through restore and completion', async () => {
+    const { s } = await begin();
+    await db.sessions.delete('earlier-exam');
+    const backup = await createBackup();
+    delete backup.sessions[0].exam!.timing;
+    await restoreBackup({ ...backup, version: 15 });
+    now += 86400000;
+    await saveExamResponse(s.id, {
+      questionId: s.questions[0].id,
+      response: response('still allowed'),
+    });
+    await submitExam(s.id);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done.exam!.timing).toBeUndefined();
+    expect(timingSummary(done.exam!.timing)).toBe('Untimed');
+    expect(await db.attempts.count()).toBe(1);
   });
 });

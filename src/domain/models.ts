@@ -308,8 +308,27 @@ export const examResponseSchema = z.object({
   updatedAt: z.iso.datetime(),
 });
 export type ExamResponse = z.infer<typeof examResponseSchema>;
-/** The sectioned official exam plan and its editable responses (D14). Requires format 15. */
+/** Timed official attempts require format 16. An absent timer preserves earlier exams. */
+const budget = z.object({ policy: z.literal('shared-v1'), limitMs: z.number().int().positive() });
+const examTimingSchema = z
+  .discriminatedUnion('state', [
+    budget.extend({ state: z.literal('running'), deadline: z.number().int().positive() }),
+    budget.extend({ state: z.literal('paused'), remainingMs: z.number().int().positive() }),
+    budget.extend({
+      state: z.literal('finished'),
+      elapsedMs: z.number().int().nonnegative(),
+      expired: z.boolean(),
+    }),
+  ])
+  .refine((t) =>
+    t.state === 'paused'
+      ? t.remainingMs <= t.limitMs
+      : t.state === 'running' ||
+        (t.elapsedMs <= t.limitMs && t.expired === (t.elapsedMs === t.limitMs)),
+  );
+export type ExamTiming = z.infer<typeof examTimingSchema>;
 export const examStateSchema = z.object({
+  timing: examTimingSchema.optional(),
   policy: z.literal('sections-v1'),
   /** Consecutive sections in question order. */
   sections: z

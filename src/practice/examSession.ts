@@ -1,3 +1,5 @@
+import { remaining } from './examTiming';
+import { readExamDrafts, draftOutcome, responseContent } from './examDrafts';
 import { db } from '../db/database';
 import {
   japanese,
@@ -13,6 +15,8 @@ import { touchPackActivity } from '../guided/activity';
 import { contextKey, contextualExercise } from './contextRotation';
 import { registry } from './exercises';
 import { undoScope } from './undo';
+
+export { responseContent } from './examDrafts';
 
 /**
  * Sectioned official exams (D14, format 15). Responses are drafts in the session's `exam` field
@@ -40,7 +44,36 @@ async function activeExam(sessionId: string, revision?: number) {
   return s;
 }
 
+type ActiveExam = Session & { exam: NonNullable<Session['exam']> };
+
+/** A pause or resume is one revision-checked write. A stale tab cannot restart a paused clock. */
+export function setExamPaused(id: string, revision: number, pause: boolean) {
+  return db.transaction('rw', db.sessions, async () => {
+    const s = await activeExam(id, revision);
+    const t = s?.exam.timing;
+    if (!s || !t || t.state === 'finished' || pause !== (t.state === 'running')) return false;
+    const at = Date.now();
+    const left = remaining(t, at);
+    if (!left) return false;
+    if (t.state === 'running') s.exam.responses = recoverBeforeDeadline(s, t.deadline);
+    const { policy, limitMs } = t;
+    s.exam.timing = pause
+      ? { policy, limitMs, state: 'paused', remainingMs: left }
+      : { policy, limitMs, state: 'running', deadline: at + left };
+    await db.sessions.put({ ...s, revision: revision + 1 });
+    return true;
+  });
+}
+
+function editable(s: ActiveExam) {
+  const t = s.exam.timing;
+  return !t || (t.state === 'running' && remaining(t) > 0);
+}
+
 export type ExamResponseChange = {
+  /** Time of the input event, independent of the autosave delay. */
+  enteredAt?: number;
+  deadline?: number;
   questionId: string;
   /** Undefined clears the response, leaving the question unanswered. */
   response?: Omit<ExamResponse, 'updatedAt'>;
@@ -51,11 +84,6 @@ export type ExamResponseChange = {
    */
   expected?: ExamResponse | null;
 };
-
-/** What makes two responses different for the learner: not their timing. */
-export const responseContent = (
-  r: Pick<ExamResponse, 'kind' | 'answer' | 'tiles'> | null | undefined,
-) => (r ? JSON.stringify([r.kind, r.answer, r.kind === 'answer' ? (r.tiles ?? null) : null]) : '');
 
 /** The response changed elsewhere after this tab read it; nothing was saved. */
 export class ExamChangedError extends Error {
@@ -69,6 +97,14 @@ function withResponse(
   s: Session & { exam: NonNullable<Session['exam']> },
   change: ExamResponseChange,
 ) {
+  const t = s.exam.timing;
+  if (
+    t &&
+    (t.state !== 'running' ||
+      (change.deadline !== undefined && change.deadline !== t.deadline) ||
+      (change.enteredAt ?? Date.now()) >= t.deadline)
+  )
+    throw new ExamChangedError();
   if (!s.questions.some((q) => q.id === change.questionId)) return s.exam.responses;
   if (
     change.expected !== undefined &&
@@ -94,7 +130,9 @@ export function saveExamResponse(
     const s = await activeExam(sessionId);
     if (!s) return undefined;
     const responses = change ? withResponse(s, change) : s.exam.responses;
-    const target = index ?? s.index;
+    const canMove = editable(s);
+    if (!canMove && !change) return undefined;
+    const target = canMove ? (index ?? s.index) : s.index;
     if (target < 0 || target >= s.questions.length) return undefined;
     const next: Session = {
       ...s,
@@ -103,7 +141,7 @@ export function saveExamResponse(
       revision: (s.revision ?? 0) + 1,
     };
     await db.sessions.put(next);
-    if (index !== undefined && index !== s.index) await touchPackActivity([s.officialExam!.packId]);
+    if (target !== s.index) await touchPackActivity([s.officialExam!.packId]);
     return next;
   });
 }
@@ -112,7 +150,8 @@ export function saveExamResponse(
 export function enterExamSection(sessionId: string, section: number) {
   return db.transaction('rw', db.sessions, async () => {
     const s = await activeExam(sessionId);
-    if (!s || s.exam.entered.includes(section) || section >= s.exam.sections.length) return;
+    if (!s || !editable(s) || s.exam.entered.includes(section) || section >= s.exam.sections.length)
+      return;
     await db.sessions.put({
       ...s,
       exam: { ...s.exam, entered: [...s.exam.entered, section].sort((a, b) => a - b) },
@@ -164,13 +203,51 @@ function finalAttempt(s: Session, q: Question, response: ExamResponse): Attempt 
  * click, key press, tab or a synchronized copy that is already complete) changes nothing.
  * Questions without a response stay unanswered, so the exam is incomplete and cannot pass.
  */
-export function submitExam(sessionId: string, change?: ExamResponseChange, revision?: number) {
+export function submitExam(
+  sessionId: string,
+  change?: ExamResponseChange,
+  revision?: number,
+  expiredDeadline?: number,
+) {
   return db.transaction('rw', db.tables, async () => {
     const s = await activeExam(sessionId, revision);
     if (!s) return false;
+    const t = s.exam.timing;
+    if (t?.state === 'paused') return false;
+    if (
+      expiredDeadline !== undefined &&
+      (t?.state !== 'running' || t.deadline !== expiredDeadline || remaining(t) > 0)
+    )
+      return false;
     await finalizeSectionedExam(s, change ? withResponse(s, change) : s.exam.responses);
     return true;
   });
+}
+
+function recoverBeforeDeadline(s: ActiveExam, deadline: number, responses = s.exam.responses) {
+  // An inactive tab can win the expiry race. Include eligible journals from every
+  // tab in the same transaction, even before their 700ms autosaves have fired.
+  for (const draft of readExamDrafts(s.id).sort(
+    (a, b) => (b.enteredAt ?? b.at) - (a.enteredAt ?? a.at),
+  )) {
+    const enteredAt = draft.enteredAt ?? draft.at;
+    if (
+      enteredAt >= deadline ||
+      (draft.deadline !== undefined && draft.deadline !== deadline) ||
+      draftOutcome(draft, responses[draft.questionId]) !== 'apply'
+    )
+      continue;
+    responses = withResponse(
+      { ...s, exam: { ...s.exam, responses } },
+      {
+        questionId: draft.questionId,
+        enteredAt,
+        response: draft.response ? { ...draft.response, durationMs: draft.durationMs } : undefined,
+      },
+    );
+  }
+
+  return responses;
 }
 
 /** Score and complete an active sectioned exam; call inside a transaction over every table. */
@@ -178,6 +255,20 @@ export async function finalizeSectionedExam(
   s: Session & { exam: NonNullable<Session['exam']> },
   responses = s.exam.responses,
 ) {
+  const timing = s.exam.timing;
+  if (timing) {
+    const left = remaining(timing);
+    if (!left && timing.state === 'running') {
+      responses = recoverBeforeDeadline(s, timing.deadline, responses);
+    }
+    s.exam.timing = {
+      policy: timing.policy,
+      limitMs: timing.limitMs,
+      state: 'finished',
+      elapsedMs: timing.limitMs - left,
+      expired: !left,
+    };
+  }
   // An outdated client on the same device (D16) can score a question the answer-at-a-time way
   // while the exam is active. That attempt is already final: the question keeps it and is not
   // scored again, so every planned question is still scored exactly once.

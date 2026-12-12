@@ -1,3 +1,5 @@
+import { timingSummary } from './examTiming';
+import { readExamDrafts, draftOutcome } from './examDrafts';
 import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -43,6 +45,14 @@ export function ExamResults({
   const [offset, setOffset] = useState(0);
   const savedAnswers = attemptsBySession.get(session.id) ?? [];
   const official = session.officialExam;
+  // A second tab may have had a divergent unsaved edit when submission won.
+  const [conflicts] = useState(() =>
+    session.exam?.timing?.state === 'finished'
+      ? readExamDrafts(session.id).filter(
+          (d) => draftOutcome(d, session.exam?.responses[d.questionId]) !== 'same',
+        )
+      : [],
+  );
   const members = useMemo(
     () => (pack ? words.filter((word) => !word.archived && word.packIds.includes(pack.id)) : []),
     [pack, words],
@@ -145,6 +155,7 @@ export function ExamResults({
               </div>
             </div>
           )}
+          {official && !inProgress && <p>{timingSummary(session.exam?.timing)}</p>}
           {official && <p className="exam-pack-name">{pack?.name ?? 'Removed pack'}</p>}
           {passed && currentContents && (
             <p className="exam-pack-learned result-correct">Pack learned</p>
@@ -155,6 +166,13 @@ export function ExamResults({
           {official && !currentOfficialExam(session) && (
             <p className="muted">Earlier exam format</p>
           )}
+          {conflicts.map((d) => (
+            <p key={d.key} role="alert">
+              A different draft for question{' '}
+              {session.questions.findIndex((q) => q.id === d.questionId) + 1} was not scored:{' '}
+              {d.response?.answer || 'cleared answer'}.
+            </p>
+          ))}
           {unscored > 0 && (
             <p className="muted">
               An earlier version of Kotoba finished this exam; {unscored} saved{' '}
