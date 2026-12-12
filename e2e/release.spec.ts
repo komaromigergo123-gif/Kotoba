@@ -131,7 +131,12 @@ test('examples belong to vocabulary and old routes redirect without losing histo
   await page.getByLabel('English translation', { exact: true }).fill('This is a natural example.');
   await expect(page.getByLabel('Target surface / blank text')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
-  await expect(page.getByText('自然な例文です。', { exact: true })).toBeVisible();
+  // The saved sentence is shown with its readings (D22): matched around them.
+  await expect(
+    page
+      .locator('.word-examples .sentence-text')
+      .filter({ hasText: /^自然[ぁ-ゟ]*な例文[ぁ-ゟ]*です。$/ }),
+  ).toBeVisible();
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await page.goto('/history');
   await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
