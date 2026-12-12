@@ -48,6 +48,7 @@ import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { WordBuilding } from './WordBuilding';
+import { SentenceText } from '../furigana/SentenceText';
 
 type Sectioned = Session & { exam: NonNullable<Session['exam']> };
 type Handle = {
@@ -804,7 +805,16 @@ const ExamQuestion = forwardRef<
         className={`question-prompt ${english ? 'english-prompt' : ''} ${contextual ? 'contextual-prompt' : ''}`}
         lang={english ? 'en' : 'ja'}
       >
-        {q.prompt}
+        {contextual ? (
+          // Sentence furigana (D22) never reads the tested word or the blank.
+          <SentenceText
+            text={q.prompt}
+            referenced={q.example?.vocabularyIds}
+            conceal={q.example?.targetSurface || q.targets[0]?.japanese}
+          />
+        ) : (
+          q.prompt
+        )}
       </div>
       {contextual && q.contextualVariant !== 'japanese-only' && q.example?.translation && (
         <p className="context-translation" lang="en">

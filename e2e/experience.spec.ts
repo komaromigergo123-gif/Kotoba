@@ -346,8 +346,9 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await page.reload();
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page
+    // Matched without the furigana over 水 (v0.14.9).
     .locator('.word-examples blockquote')
-    .filter({ hasText: '氷が溶けると水になります。' })
+    .filter({ hasText: '氷が溶けると' })
     .getByRole('button', { name: 'Edit sentence', exact: true })
     .click();
   await page.getByLabel('English translation').fill('Melting ice becomes water.');

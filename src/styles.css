@@ -1672,6 +1672,20 @@ details > summary {
 .learning-reading-actions .pronunciation-button {
   margin-left: 0;
 }
+/* Sentence furigana (v0.14.9, D22): small muted hiragana over the kanji, inside the half-leading
+   of the sentence's 1.8 line height so annotated and plain lines keep one height. */
+.sentence-ruby {
+  ruby-position: over;
+  ruby-align: center;
+}
+.sentence-ruby > rt {
+  font-size: 0.4em;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  color: var(--muted);
+  user-select: none;
+}
 .vocabulary-feedback .learning-sentence {
   font-size: clamp(20px, 2.5vw, 26px);
   line-height: 1.8;
@@ -3696,6 +3710,7 @@ progress::-moz-progress-bar {
 }
 .exam-answer-context [lang='ja'] {
   font-size: 1.06rem;
+  line-height: 1.8;
 }
 .exam-answer-details {
   display: grid;

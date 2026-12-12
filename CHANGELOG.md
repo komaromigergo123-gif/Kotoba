@@ -2,6 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.9 — Sentence furigana and sessions completed today (candidate, not published)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, sentences, progress, exam results, settings and saved sessions are kept.
+
+- **Furigana in sentences:** example and exercise sentences show small readings over their kanji: Sentence completion, Scaffolded completion, introductions, feedback, session history, vocabulary details and exam answer reviews. Readings come from your library's own words, including conjugated forms (食べました) and known compounds (日本料理); kanji your library doesn't cover stay as written, so a reading is never guessed. The blank and the tested word are never read before you answer, and official exams keep their restrictions. Standalone word prompts and matching cards are unchanged.
+- **Sessions completed:** Home's Today summary now counts the sessions you completed today, next to study time and words practiced: introductions, practice, difficult words and exams, including sessions finished early with answers. It updates as you finish sessions and starts again at midnight.
+
 ## v0.14.8 — Voice audio volume (published 2026-12-12, `e9431a0`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, saved sessions and study time are kept.

@@ -11,6 +11,7 @@ import {
 } from '../progression/policy';
 import { examMistake } from './examMistakes';
 import { registry } from './exercises';
+import { SentenceText } from '../furigana/SentenceText';
 
 /**
  * Exam answers as recorded: each planned target with the question snapshot and its saved attempt.
@@ -124,12 +125,19 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
               {contextual && (
                 <div className="exam-answer-context">
                   {(!example || question.prompt !== example.japanese) && (
-                    <p lang="ja">{question.prompt}</p>
+                    <p lang="ja">
+                      <SentenceText text={question.prompt} referenced={example?.vocabularyIds} />
+                    </p>
                   )}
                   {example && (
                     <>
                       <div className="inline">
-                        <span lang="ja">{example.japanese}</span>
+                        <span lang="ja">
+                          <SentenceText
+                            text={example.japanese}
+                            referenced={example.vocabularyIds}
+                          />
+                        </span>
                         <PronunciationButton text={example.japanese} label="Pronounce sentence" />
                       </div>
                       <p>{example.translation}</p>

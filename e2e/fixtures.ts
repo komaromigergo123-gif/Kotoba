@@ -2,6 +2,7 @@ import {
   test as base,
   expect as baseExpect,
   type BrowserContext,
+  type Locator,
   type Page,
   type TestInfo,
 } from '@playwright/test';
@@ -63,6 +64,18 @@ export async function customPractice(
   if (unlimited) await setup.getByLabel('Unlimited session').check();
   else await setup.getByLabel('Question count').fill(String(count));
   return setup;
+}
+
+/**
+ * The written text of a Japanese sentence without its furigana (v0.14.9) or its controls, for
+ * comparing a shown sentence with the authored one.
+ */
+export function writtenText(locator: Locator) {
+  return locator.evaluate((node) => {
+    const copy = node.cloneNode(true) as HTMLElement;
+    copy.querySelectorAll('rt, button').forEach((child) => child.remove());
+    return copy.textContent ?? '';
+  });
 }
 
 /** Accepts the themed confirmation (A10) with its action button and waits until it closes. */

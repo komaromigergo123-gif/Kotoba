@@ -8,6 +8,7 @@ import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { refreshFutureQuestions } from '../practice/editing';
 import { Button } from './ui';
 import { useConfirm } from './ConfirmDialog';
+import { SentenceText } from '../furigana/SentenceText';
 
 export function WordExamples({ wordId }: { wordId: string }) {
   const { examples, words, run } = useApp();
@@ -24,7 +25,7 @@ export function WordExamples({ wordId }: { wordId: string }) {
         .map((e) => (
           <blockquote key={e.id}>
             <p lang="ja" className="learning-sentence">
-              {e.japanese}
+              <SentenceText text={e.japanese} referenced={e.vocabularyIds} />
               <PronunciationButton text={e.japanese} label="Pronounce sentence" />
             </p>
             <p>{e.translation}</p>

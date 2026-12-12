@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, customPractice, type Page } from './fixtures';
+import { test, confirmDialog, expect, customPractice, writtenText, type Page } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
@@ -96,7 +96,10 @@ test('sentence editor previews authored questions, saves and practices contextua
   // The retained question shows the translation once; feedback adds the completed sentence.
   await expect(page.locator('.context-translation')).toHaveText(q.example!.translation);
   await expect(page.locator('.feedback')).not.toContainText(q.example!.translation);
-  await expect(page.locator('.feedback .learning-sentence')).toContainText(q.example!.japanese);
+  await expect(page.locator('.feedback .learning-sentence')).toBeVisible();
+  expect(await writtenText(page.locator('.feedback .learning-sentence'))).toContain(
+    q.example!.japanese,
+  );
   await page.keyboard.press('Enter');
   await expect(page.getByText('100%')).toBeVisible();
 });

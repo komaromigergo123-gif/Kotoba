@@ -1,7 +1,7 @@
 import { characters } from '../src/domain/characters';
 import { generateQuestions } from '../src/practice/engine';
 import { defaultConfig } from '../src/domain/models';
-import { test, expect, addStarter as starter, readTable, type Page } from './fixtures';
+import { test, expect, addStarter as starter, readTable, writtenText, type Page } from './fixtures';
 import path from 'node:path';
 import type { Attempt, Session, Question } from '../src/domain/models';
 async function sessions(page: Page): Promise<Session[]> {
@@ -161,7 +161,10 @@ test('XLSX spreadsheet preview and transactional import', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit 水', exact: true })).toBeVisible();
   await page.locator('.word-link').filter({ hasText: '水' }).click();
-  await expect(page.getByText('水を飲みます。', { exact: true })).toBeVisible();
+  // The sentence is shown as authored, with furigana over its kanji (v0.14.9).
+  const sentence = page.locator('.word-examples .learning-sentence');
+  await expect(sentence).toBeVisible();
+  expect(await writtenText(sentence)).toBe('水を飲みます。');
 });
 test('matching records attempts per target and completes the round', async ({ page }) => {
   await starter(page);

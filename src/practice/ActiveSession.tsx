@@ -48,6 +48,7 @@ import { SessionHistory } from './SessionHistory';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
+import { SentenceText } from '../furigana/SentenceText';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -588,6 +589,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // After submission the question stays in place with its answer locked; feedback follows it.
   const answerShown = !!feedback && !feedback.reveal && feedback.result !== 'skipped';
   const promptSentence = q.exercise === 'context-meaning' && q.prompt === q.example?.japanese;
+  const contextualPrompt = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
+    q.exercise,
+  );
   const promptTranslation =
     ['sentence-completion', 'sentence-choice'].includes(q.exercise) &&
     q.contextualVariant !== 'japanese-only' &&
@@ -744,7 +748,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           ) : (
             <>
               <div
-                className={`question-prompt ${productionPrompt ? 'english-prompt' : ''} ${['context-meaning', 'sentence-completion', 'sentence-choice'].includes(q.exercise) ? 'contextual-prompt' : ''}`}
+                className={`question-prompt ${productionPrompt ? 'english-prompt' : ''} ${contextualPrompt ? 'contextual-prompt' : ''}`}
                 lang={productionPrompt ? 'en' : 'ja'}
               >
                 {readingVisible &&
@@ -759,9 +763,16 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                   contextParts.map((part, i) => (
                     <Fragment key={i}>
                       {i > 0 && <mark>{contextTarget}</mark>}
-                      {part}
+                      <SentenceText text={part} referenced={q.example?.vocabularyIds} />
                     </Fragment>
                   ))
+                ) : contextualPrompt ? (
+                  // Sentence furigana (D22) never reads the tested word or the blank.
+                  <SentenceText
+                    text={q.prompt}
+                    referenced={q.example?.vocabularyIds}
+                    conceal={q.example?.targetSurface || target.japanese}
+                  />
                 ) : (
                   q.prompt
                 )}

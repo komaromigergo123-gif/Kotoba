@@ -2,6 +2,7 @@ import { contextualAnswers } from '../domain/meanings';
 import { DifficultyButton } from '../components/DifficultyButton';
 import type { ReactNode } from 'react';
 import type { Word, Example } from '../domain/models';
+import { SentenceText } from '../furigana/SentenceText';
 
 const normalized = (text: string) =>
   text
@@ -84,7 +85,12 @@ export function VocabularyFeedback({
         <blockquote>
           {showSentence && (
             <p className="learning-sentence" lang="ja">
-              {example.japanese}
+              {/* The word's reading appears in its sentence only where it is shown above. */}
+              <SentenceText
+                text={example.japanese}
+                referenced={example.vocabularyIds}
+                conceal={showReading ? undefined : example.targetSurface || word.japanese}
+              />
               {sentenceAudio}
             </p>
           )}
