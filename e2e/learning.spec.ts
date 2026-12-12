@@ -89,7 +89,8 @@ test('sentence editor previews authored questions, saves and practices contextua
   const s = await savedSession(page);
   const q = s.questions[0];
   await expect(page.locator('.question-prompt')).toContainText('＿＿＿');
-  await expect(page.locator('.question-prompt rt')).toHaveCount(0);
+  // Only the context is read (D22): 冷たい, never the blank or its answer.
+  await expect(page.locator('.question-prompt rt')).toHaveText(['つめ']);
   await page.getByLabel('Your answer').fill(q.expected[0]);
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.locator('.feedback-correct')).toBeVisible();
