@@ -4138,7 +4138,7 @@ progress::-moz-progress-bar {
   }
   .exercise-progress-label {
     line-height: 20px;
-    margin-bottom: 2px;
+    margin-bottom: 0;
   }
   .exercise-header .exercise-header-finish,
   .exercise-header-details {
