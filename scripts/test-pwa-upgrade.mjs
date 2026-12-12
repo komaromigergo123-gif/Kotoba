@@ -708,6 +708,8 @@ try {
           open.onerror = () => reject(open.error);
         }),
     );
+    // The application reads the library once per page; load the page again to see the example.
+    await page.reload();
     const contextual = async () => {
       await page.goto(url + '#/vocabulary');
       await page.locator('.word-link').filter({ hasText: '食べる' }).click();
