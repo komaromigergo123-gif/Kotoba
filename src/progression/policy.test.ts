@@ -456,14 +456,21 @@ describe('official exam scoring (F01, F04)', () => {
       [0, 5, '0.0'],
     ] as const)
       expect(formatScore((correct * 100) / total)).toBe(shown);
+    // Every score up to 400 questions, collected and asserted once: about 240,000 separate
+    // expect calls exceeded the 5 s test timeout on a loaded CI runner (A67).
+    const violations: string[] = [];
     for (let total = 1; total <= 400; total++)
       for (let correct = 0; correct <= total; correct++) {
         const score = (correct * 100) / total;
         const shown = Number(formatScore(score));
-        expect(shown).toBeLessThanOrEqual(score + 1e-9);
-        expect(score - shown).toBeLessThan(0.1);
-        expect(examGrade(shown)).toBe(examGrade(score));
+        if (
+          !(shown <= score + 1e-9) ||
+          !(score - shown < 0.1) ||
+          examGrade(shown) !== examGrade(score)
+        )
+          violations.push(`${correct}/${total}: ${score} shown as ${shown}`);
       }
+    expect(violations).toEqual([]);
   });
 
   it('never rounds accuracy up to a threshold', () => {
