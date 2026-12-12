@@ -312,10 +312,13 @@ it('reads an operation receipt with the pinned credential (A39)', async () => {
 });
 
 describe('the first upload after a reload (AUD-02)', () => {
+  // One word stamped once (A66): snapshots built in different milliseconds must not differ in
+  // their timestamps, or an unchanged word would rightly be sent as changed.
+  const word = starterWords()[0];
   const current = (ids: string[]): Backup => ({
     ...snapshot(ids[0]),
     version: 16,
-    words: ids.map((id) => ({ ...starterWords()[0], id, packIds: [] })),
+    words: ids.map((id) => ({ ...word, id, packIds: [] })),
   });
   async function reloaded() {
     const { createTransport } = await import('./transport');
@@ -333,7 +336,10 @@ describe('the first upload after a reload (AUD-02)', () => {
   it('builds a delta against the persisted acknowledged base', async () => {
     const { transport, content } = await reloaded();
     const base = current(['one', 'two']);
+    // The changed snapshot is built a moment later (A66): word one is still unchanged.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 5 });
     const changed = current(['one', 'three']);
+    vi.useRealTimers();
     await transport.push(7, changed, null, undefined, {
       revision: 7,
       content: content(base),
