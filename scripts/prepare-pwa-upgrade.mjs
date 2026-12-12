@@ -5,6 +5,8 @@ import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
 const historicalBuilds = {
+  // Production v0.14.8 → the current working tree (the v0.14.9 candidate).
+  v0148: [['v0148-base', 'e9431a0']],
   v0146: [['v0146-base', 'bab98ec']],
   // Production v0.13.5 → the current working tree (the v0.14.0 release candidate).
   v0135: [['v0135-base', '3c66075']],
