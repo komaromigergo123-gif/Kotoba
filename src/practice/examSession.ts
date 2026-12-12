@@ -55,7 +55,7 @@ export function setExamPaused(id: string, revision: number, pause: boolean) {
     const at = Date.now();
     const left = remaining(t, at);
     if (!left) return false;
-    if (t.state === 'running') s.exam.responses = recoverBeforeDeadline(s, t.deadline);
+    if (t.state === 'running') s.exam.responses = recoverDrafts(s);
     const { policy, limitMs } = t;
     s.exam.timing = pause
       ? { policy, limitMs, state: 'paused', remainingMs: left }
@@ -224,16 +224,26 @@ export function submitExam(
   });
 }
 
-function recoverBeforeDeadline(s: ActiveExam, deadline: number, responses = s.exam.responses) {
-  // An inactive tab can win the expiry race. Include eligible journals from every
-  // tab in the same transaction, even before their 700ms autosaves have fired.
+/**
+ * Apply this device's eligible draft journals (A52) to the responses being scored, newest
+ * first, inside the scoring transaction. The rules are those of saving a response: a journal
+ * applies only over the response it was based on (`draftOutcome`), and in a timed exam only if it
+ * was entered strictly before the running deadline it was written under. A conflicting or late
+ * journal is left out and stays on the device, where the results report it. An inactive tab can
+ * win the expiry race, and an exam submitted from the pack card (A65) never reopens its editor, so
+ * both include journals from every tab, even before their 700 ms autosaves have fired.
+ */
+function recoverDrafts(s: ActiveExam, responses = s.exam.responses) {
+  const t = s.exam.timing;
+  if (t && t.state !== 'running') return responses;
   for (const draft of readExamDrafts(s.id).sort(
     (a, b) => (b.enteredAt ?? b.at) - (a.enteredAt ?? a.at),
   )) {
     const enteredAt = draft.enteredAt ?? draft.at;
     if (
-      enteredAt >= deadline ||
-      (draft.deadline !== undefined && draft.deadline !== deadline) ||
+      (t &&
+        (enteredAt >= t.deadline ||
+          (draft.deadline !== undefined && draft.deadline !== t.deadline))) ||
       draftOutcome(draft, responses[draft.questionId]) !== 'apply'
     )
       continue;
@@ -255,12 +265,10 @@ export async function finalizeSectionedExam(
   s: Session & { exam: NonNullable<Session['exam']> },
   responses = s.exam.responses,
 ) {
+  responses = recoverDrafts(s, responses);
   const timing = s.exam.timing;
   if (timing) {
     const left = remaining(timing);
-    if (!left && timing.state === 'running') {
-      responses = recoverBeforeDeadline(s, timing.deadline, responses);
-    }
     s.exam.timing = {
       policy: timing.policy,
       limitMs: timing.limitMs,

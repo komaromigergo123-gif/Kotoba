@@ -188,3 +188,45 @@ test('an exam in progress is submitted only after a confirmation that names the 
   expect(scored[0].answer).toBe('exam meaning 0');
   expect((await active(page))[0].id).toMatch(/^isolated-/);
 });
+
+// A65: an answer kept only in the device's draft journal (the page closed before the autosave or
+// Save & exit committed it) is scored when the interrupted exam is submitted from the pack card,
+// exactly as reopening the exam would restore it.
+test('submitting an interrupted exam from the pack card scores its journaled answer once', async ({
+  page,
+}) => {
+  await seedLearnedPack(page);
+  await page.goto('/packs/synthetic-pack/exam');
+  await page.getByRole('button', { name: 'Begin exam' }).click();
+  await page.locator('.exam-transition').getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByLabel('Your answer')).toBeEditable();
+  // Every database write from this page fails, as if the browser closed before it committed.
+  await page.evaluate(() => {
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('Synthetic closed page', 'AbortError');
+    };
+  });
+  await page.getByLabel('Your answer').fill('exam meaning 0');
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => Object.keys(localStorage).filter((k) => k.startsWith('kotoba-exam-draft:')).length,
+      ),
+    )
+    .toBe(1);
+  await page.goto('/packs/synthetic-pack');
+  const [exam] = await active(page);
+  expect(exam.exam!.responses).toEqual({});
+  await difficultAction(page).click();
+  await page
+    .getByRole('dialog', { name: 'Interrupted final exam' })
+    .getByRole('button', { name: 'Submit interrupted final exam & practice difficult words' })
+    .click();
+  await confirmDialog(page, 'Submit & practice difficult words');
+  await page.locator('.question-area').waitFor();
+  const submitted = (await rows<Session>(page, 'sessions')).find((s) => s.id === exam.id)!;
+  expect(submitted.status).toBe('completed');
+  const scored = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === exam.id);
+  expect(scored.map((a) => a.answer)).toEqual(['exam meaning 0']);
+  expect(submitted.exam!.responses[scored[0].questionId]?.answer).toBe('exam meaning 0');
+});

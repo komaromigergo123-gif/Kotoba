@@ -545,6 +545,153 @@ describe('official exam wall clock', () => {
     expect(unscored.map((d) => d.response?.answer)).toEqual(['older']);
     expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(1);
   });
+  // A65: an interrupted exam submitted outside its screen (the pack card uses finishSession)
+  // recovers this device's eligible journals under the same rules as saving and expiry.
+  const journal = (
+    sessionId: string,
+    tab: string,
+    draft: {
+      questionId: string;
+      answer: string;
+      base?: string;
+      enteredAt: number;
+      deadline?: number;
+    },
+  ) => [
+    `kotoba-exam-draft:${sessionId}:${tab}`,
+    JSON.stringify({
+      sessionId,
+      questionId: draft.questionId,
+      base: draft.base ?? '',
+      response: response(draft.answer),
+      durationMs: 1,
+      at: draft.enteredAt,
+      enteredAt: draft.enteredAt,
+      deadline: draft.deadline,
+      tab,
+    }),
+  ];
+  const stubJournals = (entries: Record<string, string>) =>
+    vi.stubGlobal('localStorage', { ...entries, getItem: (key: string) => entries[key] ?? null });
+  it('finishSession applies eligible journals of a running timed exam once and leaves the rest (A65)', async () => {
+    const { s } = await begin();
+    const deadline = (s.exam!.timing as { deadline: number }).deadline;
+    const [fresh, late, earlier, conflicting] = s.questions;
+    await saveExamResponse(s.id, {
+      questionId: conflicting.id,
+      response: response('saved elsewhere'),
+    });
+    stubJournals(
+      Object.fromEntries([
+        journal(s.id, 'a', {
+          questionId: fresh.id,
+          answer: fresh.expected[0],
+          enteredAt: now + 1,
+          deadline,
+        }),
+        journal(s.id, 'b', {
+          questionId: late.id,
+          answer: 'too late',
+          enteredAt: deadline,
+          deadline,
+        }),
+        journal(s.id, 'c', {
+          questionId: earlier.id,
+          answer: 'other clock',
+          enteredAt: now + 2,
+          deadline: deadline - 1000,
+        }),
+        journal(s.id, 'd', {
+          questionId: conflicting.id,
+          answer: 'stale',
+          enteredAt: now + 3,
+          deadline,
+        }),
+      ]),
+    );
+    now += 1000;
+    await finishSession(s.id);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done.status).toBe('completed');
+    expect(done.exam!.timing).toMatchObject({ state: 'finished', expired: false });
+    expect(
+      Object.fromEntries(Object.entries(done.exam!.responses).map(([id, r]) => [id, r.answer])),
+    ).toEqual({ [fresh.id]: fresh.expected[0], [conflicting.id]: 'saved elsewhere' });
+    const attempts = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(attempts.map((a) => a.answer).sort()).toEqual(
+      [fresh.expected[0], 'saved elsewhere'].sort(),
+    );
+    // A second submission (another tab or click) changes nothing; the journals stay on the
+    // device, where the results report those that were not scored.
+    await finishSession(s.id);
+    await submitExam(s.id);
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(2);
+    expect(readExamDrafts(s.id)).toHaveLength(4);
+  });
+  it('finishSession keeps journals recoverable when submission fails, and applies none to a paused exam', async () => {
+    const { s } = await begin();
+    const deadline = (s.exam!.timing as { deadline: number }).deadline;
+    const [q] = s.questions;
+    stubJournals(
+      Object.fromEntries([
+        journal(s.id, 'a', {
+          questionId: q.id,
+          answer: q.expected[0],
+          enteredAt: now + 1,
+          deadline,
+        }),
+      ]),
+    );
+    vi.spyOn(db.sessions, 'put').mockRejectedValueOnce(new Error('storage full'));
+    await expect(finishSession(s.id)).rejects.toThrow('storage full');
+    expect((await db.sessions.get(s.id))?.status).toBe('active');
+    expect(await db.attempts.count()).toBe(0);
+    expect(readExamDrafts(s.id)).toHaveLength(1);
+    await finishSession(s.id);
+    expect((await db.attempts.toArray()).map((a) => a.answer)).toEqual([q.expected[0]]);
+
+    // A journal written under a clock that has since been paused belongs to an earlier running
+    // period: saving it would be refused, so finishing a paused exam leaves it out.
+    const { s: retake } = await begin();
+    const retakeDeadline = (retake.exam!.timing as { deadline: number }).deadline;
+    expect(await setExamPaused(retake.id, retake.revision ?? 0, true)).toBe(true);
+    stubJournals(
+      Object.fromEntries([
+        journal(retake.id, 'a', {
+          questionId: retake.questions[0].id,
+          answer: 'before the pause',
+          enteredAt: now + 1,
+          deadline: retakeDeadline,
+        }),
+      ]),
+    );
+    await finishSession(retake.id);
+    const paused = (await db.sessions.get(retake.id))!;
+    expect(paused.status).toBe('completed');
+    expect(paused.exam!.responses).toEqual({});
+  });
+  it('finishSession applies a journal to a legacy untimed exam', async () => {
+    const { s } = await begin();
+    await db.sessions.delete('earlier-exam');
+    const backup = await createBackup();
+    delete backup.sessions[0].exam!.timing;
+    await restoreBackup({ ...backup, version: 15 });
+    const [q, conflicting] = s.questions;
+    await saveExamResponse(s.id, { questionId: conflicting.id, response: response('kept') });
+    stubJournals(
+      Object.fromEntries([
+        journal(s.id, 'a', { questionId: q.id, answer: q.expected[0], enteredAt: now + 86400000 }),
+        journal(s.id, 'b', { questionId: conflicting.id, answer: 'stale', enteredAt: now + 1 }),
+      ]),
+    );
+    now += 86400000 * 2;
+    await finishSession(s.id);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done.exam!.timing).toBeUndefined();
+    expect(done.exam!.responses[q.id].answer).toBe(q.expected[0]);
+    expect(done.exam!.responses[conflicting.id].answer).toBe('kept');
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(2);
+  });
   it('leaves a format-15 interrupted exam untimed through restore and completion', async () => {
     const { s } = await begin();
     await db.sessions.delete('earlier-exam');

@@ -8,6 +8,7 @@ No migration, schema, portable-format or synchronization-protocol change. Existi
 
 - **Voice audio:** a slim slider beneath the daily study indicator, on every page that shows the indicator, sets the volume of word and sentence pronunciation from 0% (muted) to 100% (the default and earlier volume). Changes apply at once, also to a recording that is playing, and never request or regenerate audio. The level stays on this device, survives reloads and updates, and is not synchronized or backed up. Official exam audio rules are unchanged.
 - **Matching on short screens:** matching cards are slightly shorter on phones and on desktops up to 780 px tall, so the board, feedback, Undo and Finish session still fit beneath the new row.
+- **Interrupted exams submitted from the pack card:** an answer typed just before the exam was left (still only in this device's unsaved-answer journal) is now scored when the exam is submitted from the pack card, under the same rules as reopening the exam: answers entered after the time limit, answers from a paused clock and answers that conflict with a newer saved answer are not scored. Each answer is scored once, and a failed submission keeps the unsaved answers for the next try.
 
 ## v0.14.7 — Live study time and timed official exams (published 2026-12-12, `f84f368`)
 
