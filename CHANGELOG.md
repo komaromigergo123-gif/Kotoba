@@ -2,12 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.9 — Sentence furigana and sessions completed today (candidate, not published)
+## v0.14.9 — Contextual furigana and sessions completed (candidate, not published)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, sentences, progress, exam results, settings and saved sessions are kept.
 
-- **Furigana in sentences:** example and exercise sentences show small readings over their kanji: Sentence completion, Scaffolded completion, introductions, feedback, session history, vocabulary details and exam answer reviews. Readings come from your library's own words, including conjugated forms (食べました) and known compounds (日本料理); kanji your library doesn't cover stay as written, so a reading is never guessed. The blank and the tested word are never read before you answer, and official exams keep their restrictions. Standalone word prompts and matching cards are unchanged.
-- **Sessions completed:** Home's Today summary now counts the sessions you completed today, next to study time and words practiced: introductions, practice, difficult words and exams, including sessions finished early with answers. It updates as you finish sessions and starts again at midnight.
+- **Furigana in sentences:** example and exercise sentences show small readings over their kanji: Sentence completion, Scaffolded completion, introductions, feedback, session history, vocabulary details and exam answer reviews. Every kanji is read in context by a dictionary analyzer that runs on your device, including words that are not in your library, with counting readings such as 三匹 (さんびき), 一人 (ひとり) and 二十日 (はつか). Words the sentence is about keep the readings you authored. The blank and the tested word are never read before you answer, and official exams keep their restrictions. Standalone word prompts and matching cards are unchanged.
+- **Download once, then offline:** the analyzer (about 14 MB) downloads in the background the first time a sentence is shown, never when Kotoba starts, and is then kept on the device for later sessions, updates and offline use. While it loads, or if it cannot load, sentences show the readings your library's words provide, and nothing moves when the rest arrive.
+- **Sessions completed:** Home's Today summary counts the sessions you completed today, next to study time and words practiced: introductions, practice, difficult words and exams, including sessions finished early with answers. Statistics shows the same count for the selected date range and pack, with today's count beneath. An introduction that continues past midnight counts once, on the day it ends.
 
 ## v0.14.8 — Voice audio volume (published 2026-12-12, `e9431a0`)
 
