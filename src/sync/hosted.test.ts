@@ -20,7 +20,7 @@ import { db, initialize } from '../db/database';
 import { starterWords } from '../domain/starter';
 import { defaultConfig, ISOLATED_SESSION_PREFIX, type Session } from '../domain/models';
 import { registry, seeded } from '../practice/exercises';
-import { sectionedExamAcrossDevices } from './examSyncScenario';
+import { expiredExamAcrossDevices, sectionedExamAcrossDevices } from './examSyncScenario';
 import { startSession } from '../practice/engine';
 import { createBackup, type Backup } from '../backup/snapshot';
 import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
@@ -426,6 +426,20 @@ describe.skipIf(!enabled).sequential('hosted format-16 synchronization (non-prod
     async () => {
       await signIn('b');
       await sectionedExamAcrossDevices({
+        transport: () => createTransport(owner),
+        owner,
+        fresh: freshDevice,
+        stored,
+      });
+    },
+  );
+
+  it(
+    'expires a timed exam on another device, submits it once and refuses a late edit (D20)',
+    { timeout: 120_000 },
+    async () => {
+      await signIn('b');
+      await expiredExamAcrossDevices({
         transport: () => createTransport(owner),
         owner,
         fresh: freshDevice,

@@ -5,7 +5,7 @@
  * other's answers, one submission scores the exam exactly once, and an offline edit made after
  * that submission is preserved as an ordinary conflict instead of reopening or rescoring it.
  */
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { db } from '../db/database';
 import { defaultConfig, type Example, type Word } from '../domain/models';
 import { starterWords } from '../domain/starter';
@@ -14,6 +14,7 @@ import { finalExamConfig, packContents } from '../progression/policy';
 import { previewOfficialExam, startSession } from '../practice/engine';
 import {
   enterExamSection,
+  ExamChangedError,
   saveExamResponse,
   setExamPaused,
   submitExam,
@@ -188,4 +189,95 @@ export async function sectionedExamAcrossDevices(t: {
   expect(await db.attempts.where('sessionId').equals(exam.id).count()).toBe(2);
   expect(await submitExam(exam.id)).toBe(false);
   return { examId: exam.id };
+}
+
+/**
+ * v0.14.7 (D20): a timed exam that runs out on one device. Continues on the account left by
+ * `sectionedExamAcrossDevices`. Device A begins a retake and uploads it; device B downloads it
+ * and, after the deadline, submits it automatically. The answers saved before the deadline are
+ * scored once, the timing travels as expired, and device A's late edit is refused and changes
+ * nothing on the server.
+ */
+export async function expiredExamAcrossDevices(t: {
+  transport: () => Transport;
+  owner: string;
+  fresh: () => Promise<void>;
+  stored: () => Promise<{ revision: number; snapshot: Backup } | undefined>;
+}) {
+  const engine = () => new SyncEngine(t.transport(), t.owner);
+  await t.fresh();
+  await engine().connect();
+  const contents = packContents(words, examples);
+  const plan = await previewOfficialExam(defaultConfig, packId, words, contents);
+  const exam = await startSession(
+    finalExamConfig(defaultConfig, packId, words),
+    false,
+    { packId, contents },
+    plan,
+  );
+  const timing = exam.exam!.timing!;
+  if (timing.state !== 'running') throw new Error('A new exam starts running.');
+  const [q1, q2, q3] = exam.questions;
+  await enterExamSection(exam.id, 0);
+  await saveExamResponse(exam.id, { questionId: q1.id, expected: null, response: answer('A') });
+  await saveExamResponse(exam.id, {
+    questionId: q2.id,
+    expected: null,
+    response: answer(q2.expected[0]),
+  });
+  await engine().sync(true);
+  const deviceA = await saveDevice();
+
+  // Device B downloads the running exam; its clock passes the deadline before anyone submits.
+  await t.fresh();
+  await engine().connect();
+  expect((await db.sessions.get(exam.id))?.exam?.timing).toEqual(timing);
+  const late = vi.spyOn(Date, 'now').mockReturnValue(timing.deadline + 1000);
+  try {
+    await expect(
+      saveExamResponse(exam.id, { questionId: q3.id, expected: null, response: answer('late') }),
+    ).rejects.toThrow(ExamChangedError);
+    expect(await submitExam(exam.id, undefined, undefined, timing.deadline)).toBe(true);
+    expect(await submitExam(exam.id, undefined, undefined, timing.deadline)).toBe(false);
+  } finally {
+    late.mockRestore();
+  }
+  await engine().sync(true);
+  const expired = (await t.stored())!;
+  const synced = expired.snapshot.sessions.find((s) => s.id === exam.id)!;
+  expect(synced.status).toBe('completed');
+  expect(synced.exam?.timing).toEqual({
+    policy: timing.policy,
+    limitMs: timing.limitMs,
+    state: 'finished',
+    elapsedMs: timing.limitMs,
+    expired: true,
+  });
+  const scored = () =>
+    expired.snapshot.attempts
+      .filter((a) => a.sessionId === exam.id)
+      .map((a) => [a.questionId, a.result])
+      .sort();
+  expect(scored()).toEqual(
+    [
+      [q1.id, 'incorrect'],
+      [q2.id, 'correct'],
+    ].sort(),
+  );
+
+  // Device A, with the exam still running locally, cannot add an answer after the deadline.
+  await loadDevice(deviceA);
+  const stale = vi.spyOn(Date, 'now').mockReturnValue(timing.deadline + 2000);
+  try {
+    await expect(
+      saveExamResponse(exam.id, { questionId: q3.id, expected: null, response: answer('late') }),
+    ).rejects.toThrow(ExamChangedError);
+  } finally {
+    stale.mockRestore();
+  }
+  await engine().sync(true);
+  expect((await t.stored())!.revision).toBe(expired.revision);
+  expect((await db.sessions.get(exam.id))?.exam?.timing).toEqual(synced.exam?.timing);
+  expect(await db.attempts.where('sessionId').equals(exam.id).count()).toBe(2);
+  expect(await submitExam(exam.id)).toBe(false);
 }

@@ -6,6 +6,7 @@ Published application changes, newest first. Commit details contain the original
 
 - Today stays visible during study and counts eligible seconds between checkpoints. Goal settings and recording rules are unchanged.
 - New official final exams and retakes share one time limit across sections. Save & exit pauses it. Timeout submits the saved answers and eligible last-second edits. Results and history show time taken. Earlier exams stay untimed and keep their grades and achievements.
+- An answer from another open tab that is kept when the exam pauses or ends no longer shows a false “Not saved” notice. When two tabs hold different unsaved answers for the same question at timeout, one is scored and the results name the other.
 - Backup and sync format 16 protects the timer. Requires the server migration before release and an in-place update on every device. See SETUP.md.
 
 ## v0.14.6 — Daily study indicator (published 2026-12-11, `bab98ec`)

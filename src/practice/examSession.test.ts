@@ -22,7 +22,7 @@ import {
   submitExam,
 } from './examSession';
 import { countdown, examLimit, remaining, timingSummary } from './examTiming';
-import { draftOutcome } from './examDrafts';
+import { draftOutcome, readExamDrafts } from './examDrafts';
 import { answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { packExamHistory } from '../progression/examHistory';
 
@@ -514,6 +514,36 @@ describe('official exam wall clock', () => {
       complete: false,
       unanswered: 11,
     });
+  });
+  it('applies the newest of two conflicting tab journals at expiry and keeps the other for the report', async () => {
+    const { s } = await begin();
+    const [q] = s.questions;
+    const deadline = now + 225000;
+    const draft = (answer: string, at: number) =>
+      JSON.stringify({
+        sessionId: s.id,
+        questionId: q.id,
+        base: '',
+        response: response(answer),
+        durationMs: 1,
+        at,
+        enteredAt: at,
+        deadline,
+      });
+    const entries: Record<string, string> = {
+      ['kotoba-exam-draft:' + s.id + ':older']: draft('older', deadline - 500),
+      ['kotoba-exam-draft:' + s.id + ':newer']: draft(q.expected[0], deadline - 1),
+    };
+    vi.stubGlobal('localStorage', { ...entries, getItem: (key: string) => entries[key] });
+    now = deadline;
+    expect(await submitExam(s.id, undefined, undefined, deadline)).toBe(true);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done.exam!.responses[q.id].answer).toBe(q.expected[0]);
+    const unscored = readExamDrafts(s.id).filter(
+      (d) => draftOutcome(d, done.exam!.responses[d.questionId]) !== 'same',
+    );
+    expect(unscored.map((d) => d.response?.answer)).toEqual(['older']);
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(1);
   });
   it('leaves a format-15 interrupted exam untimed through restore and completion', async () => {
     const { s } = await begin();

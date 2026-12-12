@@ -17,6 +17,8 @@ These synthetic sessions show the live Today indicator and a new official final 
 
 The exam clock uses simulated timestamps. In the active question, Today includes eight seconds of foreground study. The final-minute capture advances the clock while the tracker is suspended. Today remains at eight seconds, while the exam has 37 seconds left. The unanswered questions earn no credit on timeout. A completed retake and the earlier untimed pass appear separately in history. Different generated plans may have different budgets even for the same pack.
 
+The phone captures of ordinary pages (entrance, timeout, passed retake and history) predate a 2 px increase of the space below the Today bar on phones (A64); everything else is unchanged.
+
 ## Desktop
 
 ![Active final exam with Today and remaining time](active-1440-light.png)

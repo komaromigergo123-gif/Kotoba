@@ -528,3 +528,70 @@ test('two tabs share pause and score a last-second composition only once', async
   expect(scored).toHaveLength(1);
   expect(scored[0].result).toBe('correct');
 });
+
+test('a sibling tab whose unsaved answer is kept by another tab’s Save & exit reports no loss', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(instant);
+  const s = await beginExam(page);
+  await open(page, 0);
+  const url = page.url();
+  const other = await context.newPage();
+  await other.clock.setFixedTime(instant);
+  await other.goto(url);
+  const input = other.getByLabel('Your answer');
+  await expect(input).toBeEnabled();
+  // An open composition holds the autosave, so only the device journal has the answer.
+  await input.focus();
+  await input.dispatchEvent('compositionstart');
+  await input.fill('kept by pause');
+  expect((await active(other)).exam!.responses).toEqual({});
+  await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(page.getByRole('timer')).toHaveCount(0);
+  await expect(input).toBeDisabled();
+  const paused = await active(other);
+  expect(paused.exam?.timing?.state).toBe('paused');
+  expect(paused.exam!.responses[s.questions[0].id]).toMatchObject({ answer: 'kept by pause' });
+  await expect(input).toHaveValue('kept by pause');
+  await expect(other.getByRole('alert')).toHaveCount(0);
+});
+
+test('conflicting unsaved answers from two tabs at expiry: one is scored, the other is reported', async ({
+  page,
+  context,
+}) => {
+  await page.clock.setFixedTime(instant);
+  const s = await beginExam(page);
+  await open(page, 0);
+  const url = page.url();
+  const t = s.exam!.timing;
+  if (t?.state !== 'running') throw Error('Missing deadline');
+  const other = await context.newPage();
+  await other.clock.setFixedTime(instant);
+  await other.goto(url);
+  // Open compositions hold both autosaves, so each answer is only in its tab's journal.
+  for (const [tab, answer, at] of [
+    [page, 'first tab', t.deadline - 2000],
+    [other, 'second tab', t.deadline - 1000],
+  ] as const) {
+    await showTime(tab, at);
+    const input = tab.getByLabel('Your answer');
+    await expect(input).toBeEnabled();
+    await input.focus();
+    await input.dispatchEvent('compositionstart');
+    await input.fill(answer);
+  }
+  expect((await active(page)).exam!.responses).toEqual({});
+  await showTime(page, t.deadline);
+  await expect(page.locator('.exam-summary')).toContainText('Time expired');
+  const done = (await rows<Session>(page, 'sessions')).find((row) => row.id === s.id)!;
+  const scored = done.exam!.responses[s.questions[0].id].answer;
+  const lost = scored === 'first tab' ? 'second tab' : 'first tab';
+  await expect(page.getByRole('alert')).toContainText(
+    `A different draft for question 1 was not scored: ${lost}.`,
+  );
+  expect((await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id)).toHaveLength(
+    1,
+  );
+});

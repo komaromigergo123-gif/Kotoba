@@ -3,7 +3,7 @@ import { it } from 'vitest';
 import { db, initialize } from '../db/database';
 import type { Backup } from '../backup/snapshot';
 import type { Transport } from './engine';
-import { sectionedExamAcrossDevices } from './examSyncScenario';
+import { expiredExamAcrossDevices, sectionedExamAcrossDevices } from './examSyncScenario';
 
 // D14 review: an interrupted sectioned exam across two devices through the synchronization engine,
 // against an in-memory server with the revision precondition (the hosted test runs the same steps).
@@ -22,7 +22,7 @@ it('carries an interrupted sectioned exam between devices and submits it exactly
       return remote.revision;
     },
   };
-  await sectionedExamAcrossDevices({
+  const devices = {
     transport: () => transport,
     owner: 'owner',
     fresh: async () => {
@@ -33,5 +33,8 @@ it('carries an interrupted sectioned exam between devices and submits it exactly
     },
     stored: async () =>
       remote.snapshot ? { revision: remote.revision, snapshot: remote.snapshot } : undefined,
-  });
+  };
+  await sectionedExamAcrossDevices(devices);
+  // v0.14.7 (D20): a retake on the same account runs out on the other device.
+  await expiredExamAcrossDevices(devices);
 });

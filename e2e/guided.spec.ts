@@ -158,6 +158,7 @@ async function phase(
       await page.getByRole('button', { name: 'Continue', exact: true }).click();
     } else if (q.choices.length) {
       await page
+        .locator('.question-area')
         .getByRole('button')
         .filter({ hasText: q.choices.find((c) => c.id === q.targets[0].id)!.label })
         .click();
@@ -380,6 +381,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
       q = s.questions[s.index];
     if (q.choices.length)
       await page
+        .locator('.question-area')
         .getByRole('button')
         .filter({ hasText: q.choices.find((c) => c.id !== q.targets[0].id)!.label })
         .click();

@@ -135,6 +135,7 @@ for (const objective of ['comprehension', 'production', 'balanced'])
         await page.getByRole('button', { name: 'Study this word', exact: true }).click();
       else if (q.choices.length) {
         await page
+          .locator('.question-area')
           .getByRole('button')
           .filter({ hasText: q.choices.find((c) => c.id === q.targets[0].id)!.label })
           .click();

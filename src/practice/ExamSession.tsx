@@ -736,7 +736,12 @@ const ExamQuestion = forwardRef<
       base.current = saved;
       return;
     }
-    adopt(saved, change());
+    // A pause or expiry in another tab can commit this editor's journaled answer: nothing was lost.
+    const pending = change();
+    adopt(
+      saved,
+      pending && responseContent(pending.response) !== savedContent ? pending : undefined,
+    );
   }, [savedContent]);
   // A restored draft is saved at once; a draft that no longer applies is reported.
   useEffect(() => {
