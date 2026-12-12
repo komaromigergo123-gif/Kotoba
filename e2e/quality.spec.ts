@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, type Page } from './fixtures';
+import { test, confirmDialog, expect, writtenText, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -795,7 +795,8 @@ test.describe('mobile exercise polish', () => {
     await page.setViewportSize({ width: 412, height: 892 });
     // v0.14.1: the sentence stays as the question with its speaker; feedback adds only the
     // translation instead of repeating the sentence.
-    await expect(prompt).toHaveText(/変更した設定を保存する。/);
+    // Compared as written: the context now carries readings (D22).
+    await expect.poll(() => writtenText(prompt)).toMatch(/変更した設定を保存する。/);
     await expect(prompt.getByRole('button', { name: 'Pronounce sentence' })).toBeVisible();
     await expect(input).toBeDisabled();
     await expect(input).toHaveValue('save');
