@@ -4,7 +4,7 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 ## Resume here
 
-**v0.14.8 candidate (2026-12-12; not released):** Voice audio volume (D21) on `claude/awesome-curie-3lo5wh`, created from `origin/main` `81783f9` (v0.14.7). No migration, schema, portable-format, writer-barrier or synchronization change: the level lives in localStorage `kotoba.voiceVolume`. Owner decision during development: compact matching on short screens (D21). Evidence V120–V125. The release (authorized 2026-12-12) was stopped by A65, a pre-existing exam-answer defect in the pack-card submission path found by the V121 investigation (V124); the owner approved Option A (fix first, reusing the existing journal recovery), done and verified with a clean full browser run (V125). **Next action:** promote v0.14.8 to `main` and verify Pages (authorized). Real-device audio (iOS Safari ignores `HTMLMediaElement.volume`; some Android speech engines ignore utterance volume) is unverified.
+**v0.14.8 released (2026-12-12; `e9431a0`, Pages run 48984360831, deployment 8496666778):** Voice audio volume (D21) and the A65 correction; see the [v0.14.8 production rollout record](#v0148-production-rollout-record). No migration, schema, portable-format, writer-barrier or synchronization change; devices update in place. Evidence V120–V125. Real-device audio (iOS Safari ignores `HTMLMediaElement.volume`; some Android speech engines ignore utterance volume) is unverified and accepted by the owner. **Next action:** v0.14.9 (contextual sentence furigana and Sessions completed today) on a branch restarted from this `main`; not to be merged or deployed before owner review and explicit release authorization.
 
 **v0.14.7 released (2026-12-12; `f84f368`, Pages run 48969054457, deployment 8494594219; production migration applied server first):** see the [v0.14.7 production rollout record](#v0147-production-rollout-record). Production stores format 15 until the owner's first v0.14.7 **Sync now**, which uploads a full format-16 snapshot (4.07 MB, well inside the A45 limits). Never roll the client back or remove the barrier after adoption; fix forward. Owner actions: back up and update every device in place, reload or close every other Kotoba tab (D12/D16, SETUP.md v0.14.7 procedure), sync one device first, then delete the six temporary branches listed in the record. Open items unchanged: L12 (accepted limitation), R15, R16, A41, A45 and the Phase 5 maintenance items.
 
@@ -117,6 +117,20 @@ Owner authorization (2026-12-10) after the independent review of `32cf1aa`, give
 | Audit incorporation | `docs/audit/` (the report, diagnostics and screenshots; 20 files) in `main` is identical to the audit commit `9bd76fe`. |
 | Temporary branches | `claude/focused-carson-h1x5r1` (`49315bb`), `claude/focused-pasteur-630a46` (`9bd76fe`, the audit) and `claude/keen-newton-9fa7rv` (`4d78c8f`) are fully contained in `main`, with 0 commits outside it. All three are safe to delete manually; this environment's git proxy refuses deletion. |
 | Owner actions | Turn off **Allow new users to sign up** (SETUP.md step 5, AUD-04) and verify it as described there. Update each device in place (Settings → Application). There is no adoption step, because the format is unchanged. |
+
+### v0.14.8 production rollout record
+
+Owner authorization (2026-12-12): production deployment of v0.14.8 after the V121 investigation, then (after A65 was found) Option A: fix A65 first, then deploy. No migration.
+
+| Step | Result |
+| --- | --- |
+| Verification | V120–V125: clean full browser run (323 passed, 7 skipped, 0 failed, 0 flaky), unit suite, check, both builds, mocked synchronization journeys. D21 preserved; the 12 gallery links resolve. |
+| Fast-forward check | No open pull request. `origin/main` `81783f9` (v0.14.7 record) is an ancestor of `e9431a0` (five v0.14.8 commits). |
+| Promotion | `main` fast-forwarded `81783f9..e9431a0` (no merge commit; remote verified). |
+| Deployment and gates | Pages run 48984360831 (push, `e9431a0b1a5c2289e2e75f2fcbdae27833f9dfad`) succeeded: `npm ci`, `npm run check`, `npx vitest run`, `npm run build`, artifact upload (build finished 14:17:05 UTC) and `deploy-pages` (14:17:17 UTC). `github-pages` deployment 8496666778 at `e9431a0`, state `success`, `https://komaromigergo123-gif.github.io/Kotoba/`. This environment's proxy refuses the Pages host, so the served page was not fetched. |
+| Production data | Untouched: no server change, no migration and no synchronization format change. |
+| Temporary branches | `claude/awesome-curie-3lo5wh` had 0 commits outside `main` at promotion. It continues as the v0.14.9 development branch (restarted from `main`), so it is not deleted. The six branches listed in the v0.14.7 record remain for the owner to delete. |
+| Owner actions | Update each device in place (reload or reopen the app). No backup or sync order is required beyond the usual habit. Check Voice audio on the phone: iOS Safari may ignore the level for recorded voices. |
 
 ### v0.14.7 production rollout record
 
