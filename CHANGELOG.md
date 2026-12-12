@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.7 — Live study time and timed official exams (unreleased)
+## v0.14.7 — Live study time and timed official exams (published 2026-12-12, `f84f368`)
 
 - Today stays visible during study and counts eligible seconds between checkpoints. Goal settings and recording rules are unchanged.
 - New official final exams and retakes share one time limit across sections. Save & exit pauses it. Timeout submits the saved answers and eligible last-second edits. Results and history show time taken. Earlier exams stay untimed and keep their grades and achievements.

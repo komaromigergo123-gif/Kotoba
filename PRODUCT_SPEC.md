@@ -1,6 +1,6 @@
 # Kotoba product specification
 
-This document describes the v0.14.7 product (candidate; production is v0.14.6) and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
+This document describes the v0.14.7 product and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
 
 ## Purpose and library
 
