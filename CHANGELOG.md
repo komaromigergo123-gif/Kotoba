@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.9 — Contextual furigana and sessions completed (candidate, not published)
+## v0.14.9 — Contextual furigana and sessions completed (published 2026-12-12, `248f75c`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, sentences, progress, exam results, settings and saved sessions are kept.
 
