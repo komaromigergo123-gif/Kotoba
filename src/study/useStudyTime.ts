@@ -1,9 +1,10 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useReducer } from 'react';
 import { db } from '../db/database';
-import { type StudyActivity } from './ledger';
+import { sumStudyTime, type StudyTime, type StudyActivity } from './ledger';
 import { StudyTracker } from './tracker';
-import { readGeneration, StaleGenerationError } from './generation';
+import { readGeneration, StaleGenerationError, type Generation } from './generation';
 
+const observers = new Set<() => void>();
 let tracker: StudyTracker | undefined;
 let activeOwner: object | undefined;
 
@@ -13,6 +14,7 @@ function getTracker() {
   const clock = new StudyTracker({
     clock: () => ({ mono: performance.now(), wall: Date.now() }),
     foreground,
+    changed: () => observers.forEach((refresh) => refresh()),
     lock: async (signal, hold) => {
       if (navigator.locks) await navigator.locks.request('kotoba-study-time', { signal }, hold);
     },
@@ -63,4 +65,26 @@ export function useStudyTime(activity?: StudyActivity) {
       tracker?.setActivity();
     };
   }, []);
+}
+
+/** Only the lock holder needs a repaint between ledger updates. */
+export function useLiveTotal(snapshot?: {
+  day: string;
+  generation: Generation;
+  rows: StudyTime[];
+}) {
+  const [, refresh] = useReducer((n) => n + 1, 0);
+  const ms = snapshot
+    ? (tracker?.preview(snapshot.day, snapshot.generation, snapshot.rows) ??
+      sumStudyTime(snapshot.rows))
+    : 0;
+  useLayoutEffect(() => {
+    observers.add(refresh);
+    const timer = tracker?.running ? setTimeout(refresh, 1000 - (ms % 1000)) : undefined;
+    return () => {
+      observers.delete(refresh);
+      clearTimeout(timer);
+    };
+  });
+  return ms;
 }

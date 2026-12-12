@@ -6,7 +6,7 @@ import {
   dailyGoalOf,
   dailyProgress,
   formatMinutes,
-  indicatorText,
+  indicatorParts,
   minuteMs,
   nextDayCheck,
   parseGoalMinutes,
@@ -14,6 +14,10 @@ import {
 } from './dailyGoal';
 import { localDay, summarizeStudyTime, sumStudyTime, type StudyTime } from './ledger';
 
+function indicatorText(...args: Parameters<typeof indicatorParts>) {
+  const { main, seconds, target } = indicatorParts(...args);
+  return main + ' ' + seconds + target;
+}
 const goal = { enabled: true, minutes: 20 };
 const row = (day: string, durationMs: number, extra: Partial<StudyTime> = {}): StudyTime => ({
   id: crypto.randomUUID(),
@@ -57,18 +61,18 @@ describe('progress and formatting', () => {
     expect(dailyProgress(20 * minuteMs, goal)).toEqual({ state: 'reached', fraction: 1 });
     // The ring stays full after the goal; the actual time keeps counting.
     expect(dailyProgress(34 * minuteMs, goal)).toEqual({ state: 'reached', fraction: 1 });
-    expect(indicatorText(34 * minuteMs, goal)).toBe('34 / 20 min');
+    expect(indicatorText(34 * minuteMs, goal)).toBe('34m 00s / 20 min');
     const off = { enabled: false, minutes: 20 };
     expect(dailyProgress(34 * minuteMs, off)).toEqual({ state: 'open', fraction: 0 });
     expect(dailyProgress(0, off).state).toBe('empty');
-    expect(indicatorText(34 * minuteMs, off)).toBe('34 min');
+    expect(indicatorText(34 * minuteMs, off)).toBe('34m 00s');
   });
 
-  it('shows whole minutes rounded down, never ahead of the ledger', () => {
+  it('shows seconds rounded down, never ahead of the ledger', () => {
     expect(wholeMinutes(59_999)).toBe(0);
     expect(wholeMinutes(14 * minuteMs + 59_999)).toBe(14);
-    expect(indicatorText(14 * minuteMs + 59_999, goal)).toBe('14 / 20 min');
-    expect(indicatorText(19 * minuteMs + 59_999, goal)).toBe('19 / 20 min');
+    expect(indicatorText(14 * minuteMs + 59_999, goal)).toBe('14m 59s / 20 min');
+    expect(indicatorText(19 * minuteMs + 59_999, goal)).toBe('19m 59s / 20 min');
     expect(dailyProgress(19 * minuteMs + 59_999, goal).state).toBe('progress');
   });
 
@@ -78,8 +82,8 @@ describe('progress and formatting', () => {
     expect(formatMinutes(60)).toBe('1h');
     expect(formatMinutes(65)).toBe('1h 5m');
     expect(formatMinutes(185)).toBe('3h 5m');
-    expect(indicatorText(90 * minuteMs, goal)).toBe('1h 30m / 20 min');
-    expect(indicatorText(30 * minuteMs, { enabled: true, minutes: 90 })).toBe('30 min / 1h 30m');
+    expect(indicatorText(90 * minuteMs, goal)).toBe('1h 30m 00s / 20 min');
+    expect(indicatorText(30 * minuteMs, { enabled: true, minutes: 90 })).toBe('30m 00s / 1h 30m');
   });
 });
 

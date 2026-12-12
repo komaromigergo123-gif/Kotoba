@@ -4130,17 +4130,17 @@ progress::-moz-progress-bar {
   .practice-active {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - var(--exercise-top-inset) - var(--exercise-bottom-inset));
+    min-height: calc(100dvh - 48px - var(--exercise-top-inset) - var(--exercise-bottom-inset));
   }
   .exercise-header .exercise-header-finish,
   .exercise-header-details {
     display: none;
   }
   .practice-active .question-area {
-    padding-top: clamp(12px, calc(25dvh - 100px), 104px);
+    padding-top: clamp(12px, calc(25dvh - 148px), 104px);
   }
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: clamp(12px, calc(14dvh - 59px), 58px);
+    padding-top: clamp(12px, calc(14dvh - 107px), 58px);
   }
   .practice-active .question-area {
     --feedback-gap: 14px;
@@ -4782,16 +4782,17 @@ progress::-moz-progress-bar {
   font-size: var(--text-lg);
 }
 
-/* v0.14.6 daily study indicator: one shared top bar at the top-right of every ordinary page.
-   It sits partly in the page's top padding so pages gain only a slim row, and it is not rendered
-   (nor reserves space) during introductions, practice and exams. */
+/* Shared daily study indicator. */
 .study-topbar {
   display: flex;
   justify-content: flex-end;
   margin: -16px 0 6px;
 }
-.main:has(.practice-active) > .study-topbar {
-  display: none;
+.study-seconds {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  display: inline-block;
+  min-width: 2ch;
 }
 .study-indicator {
   display: inline-flex;
@@ -4914,5 +4915,14 @@ progress::-moz-progress-bar {
   .study-topbar {
     margin-top: calc(max(6px, env(safe-area-inset-top, 0px)) - 22px);
     margin-bottom: 8px;
+  }
+}
+
+@media (max-width: 640px) {
+  .main:has(.practice-active) > .study-topbar {
+    margin: 4px 0 0;
+  }
+  .study-indicator {
+    min-height: var(--touch-min);
   }
 }

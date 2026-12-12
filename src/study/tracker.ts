@@ -1,4 +1,10 @@
-import { localDay, type StudyActivity, type StudyTime } from './ledger';
+import {
+  localDay,
+  mergeStudyTime,
+  sumStudyTime,
+  type StudyActivity,
+  type StudyTime,
+} from './ledger';
 import { StaleGenerationError, type Generation } from './generation';
 
 export const checkpointMs = 30_000;
@@ -12,6 +18,7 @@ type Capture = {
 };
 
 type Runtime = {
+  changed?: () => void;
   clock: () => Capture;
   foreground: () => boolean;
   lock: (signal: AbortSignal, hold: () => Promise<void>) => Promise<void>;
@@ -67,6 +74,7 @@ export class StudyTracker {
         await new Promise<void>((release) => {
           this.release = release;
           this.since = this.runtime.clock();
+          this.runtime.changed?.();
           this.schedule();
         });
       })
@@ -87,6 +95,7 @@ export class StudyTracker {
     this.release?.();
     this.release = undefined;
     this.flush();
+    this.runtime.changed?.();
   }
 
   suspend() {
@@ -118,11 +127,33 @@ export class StudyTracker {
     const activity = this.activity;
     if (!start || !activity) return;
     const end = this.runtime.clock();
+    this.since = end;
+    this.split(start, end, (day, ms) => this.add(activity, day, ms));
+  }
+
+  /** Project the same interval as capture without advancing the clock or creating rows.
+   * Keep cumulative checkpoints in the union until the live query catches up. */
+  preview(day: string, generation: Generation, committed: StudyTime[]) {
+    if (generation !== this.generation) return sumStudyTime(committed);
+    const local = [...this.rows.values()].filter((row) => row.day === day);
+    let total = sumStudyTime(mergeStudyTime(committed, local));
+    if (this.since && this.runtime.foreground()) {
+      this.split(this.since, this.runtime.clock(), (date, ms) => {
+        if (date === day) total += ms;
+      });
+    }
+    return total;
+  }
+
+  get running() {
+    return !!this.since;
+  }
+
+  private split(start: Capture, end: Capture, visit: (day: string, ms: number) => void) {
     // Truncate the samples rather than each duration so fractional milliseconds
     // aren't lost on every question transition.
     const duration = Math.floor(end.mono) - Math.floor(start.mono);
     const wallElapsed = end.wall - start.wall;
-    this.since = end;
     if (
       duration <= 0 ||
       duration > checkpointMs + clockToleranceMs ||
@@ -134,8 +165,8 @@ export class StudyTracker {
     const midnight = new Date(start.wall);
     midnight.setHours(24, 0, 0, 0);
     const first = Math.max(0, Math.min(duration, +midnight - start.wall));
-    this.add(activity, localDay(start.wall), first);
-    this.add(activity, localDay(+midnight), duration - first);
+    visit(localDay(start.wall), first);
+    visit(localDay(+midnight), duration - first);
   }
 
   private add(activity: StudyActivity, day: string, durationMs: number) {
@@ -177,6 +208,7 @@ export class StudyTracker {
           this.discard();
           this.generation = error.current;
           if (this.since) this.since = this.runtime.clock();
+          this.runtime.changed?.();
         }
         return;
       }

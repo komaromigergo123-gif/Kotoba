@@ -132,6 +132,8 @@ it('holds one clock across tabs and counts a matching round once through retries
   second.setActivity(round);
   await advance(0);
   await advance(7000);
+  expect(first.preview('2026-12-03', generation, rows)).toBe(7000);
+  expect(second.preview('2026-12-03', generation, rows)).toBe(0);
   first.pause();
   await advance(0);
   await advance(5000);
@@ -152,6 +154,7 @@ it('splits at local midnight and combines a reopened session without replaying p
   await advance(0);
   await advance(9000);
   first.suspend();
+  expect(first.preview('2026-12-01', generation, [])).toBe(6000);
   const backup = structuredClone(rows);
   await advance(100000);
   const reopened = controller();
@@ -223,4 +226,34 @@ it('fences a checkpoint in flight when the ledger is replaced mid-interval (A37)
   await advance(0);
   // Only time after the rejection is kept, now under the restored generation.
   expect(rows).toEqual([expect.objectContaining({ sessionId: 'held', durationMs: 2000 })]);
+});
+
+it('projects only eligible seconds across checkpoint lag, suspension, sync and reset', async () => {
+  const tracker = controller();
+  const day = '2026-12-03';
+  const live = () => tracker.preview(day, generation, rows);
+  tracker.setActivity({ exercise: 'reading' });
+  await advance(0);
+  for (let n = 1; n <= 30; n++) {
+    await advance(1000);
+    expect(live()).toBe(n * 1000);
+  }
+  expect(save).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(checkpointMs);
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(tracker.preview(day, generation, [])).toBe(30000);
+  expect(live()).toBe(30000);
+  rows.push({ ...rows[0], id: 'remote', durationMs: 5000 });
+  await advance(1000);
+  expect(live()).toBe(36000);
+  tracker.suspend();
+  await advance(8000);
+  expect(live()).toBe(36000);
+  tracker.wake();
+  await advance(0);
+  await advance(1000);
+  expect(live()).toBe(37000);
+  generation = 'replacement';
+  rows = [];
+  expect(live()).toBe(0);
 });

@@ -1,3 +1,4 @@
+import { studyTimeParts } from './ledger';
 import { defaultDailyGoal, type DailyGoal, type Settings } from '../domain/models';
 
 export const minuteMs = 60_000;
@@ -26,12 +27,13 @@ export function formatMinutes(minutes: number) {
   return rest ? `${hours}h ${rest}m` : `${hours}h`;
 }
 
-/** The compact indicator text: `14 / 20 min`, `1h 5m / 20 min`, or `14 min` without a goal. */
-export function indicatorText(ms: number, goal: DailyGoal) {
-  const studied = wholeMinutes(ms);
-  if (!goal.enabled) return formatMinutes(studied);
-  if (studied < 60 && goal.minutes < 60) return `${studied} / ${goal.minutes} min`;
-  return `${formatMinutes(studied)} / ${formatMinutes(goal.minutes)}`;
+export function indicatorParts(ms: number, goal: DailyGoal) {
+  const { hours, minutes, seconds } = studyTimeParts(ms);
+  return {
+    main: (hours ? hours + 'h ' : '') + minutes + 'm',
+    seconds: String(seconds).padStart(2, '0') + 's',
+    target: goal.enabled ? ' / ' + formatMinutes(goal.minutes) : '',
+  };
 }
 
 export type DailyState = 'empty' | 'progress' | 'reached' | 'open';

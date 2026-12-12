@@ -4,6 +4,8 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 
 ## Resume here
 
+**v0.14.7 in development (2026-12-12)** on dev/v0.14.7-timers from 3079434. The owner superseded D19’s hiding and whole-minute display only. Stage 1 adds a read-only projection of the existing tracker. Study unit suite passed (33). Browser verification in progress. Next, timed official exams and the approved D20 barrier. No promotion, production migration or branch deletion authorized.
+
 **Project status (2026-12-11):** **the v0.14.0 stabilization project is complete.** `main` is the canonical baseline for all further development. Production is **Kotoba v0.14.6**, released from `bab98ecf0e6479cf873cfa6eb821e8f7e85b8694` (Pages run 48751925588, `github-pages` deployment 8467054222, success; no migration). Previous production: v0.14.5 `49315bb` (Pages run 48630734047). Later documentation-only commits on `main` redeploy the same application. Work on a temporary branch from `origin/main`. Promote by fast-forward only with owner approval, then delete the temporary branch ([continuation procedure](#continuation-procedure-for-a-fresh-session)). All findings, decisions and evidence below stay authoritative. Open items: L12 (owner device acceptance, deferred), R15 (test race, non-blocking, for future investigation), R16 (non-reproduced exam journey failure, monitoring), A41, A45 and the maintenance items listed in Phase 5 (A13, A21, R13, B01, B04). v0.14.6 is released (see its entry below). Owner actions: update every device to v0.14.6 on the same day (D19, SETUP.md), turn off new sign-ups (AUD-04) if not yet done, and delete the four temporary branches, all of which are contained in `main`. The entries that follow are the historical record of each phase and release.
 
 **Current state:** **Kotoba v0.14.0 is released.** `main` was fast-forwarded to the release candidate `fae6392724874965627c019ce1ce0a794d7c7d98` and deployed by Pages run 48069611554 (success, 2026-12-08). The production Supabase migration `20261208120000_study_time_generations_v0140.sql` was applied server first and verified before promotion. The production account is still format 12 until the owner's first v0.14.0 sync adopts format 13. The owner approved Phases 1–4 (including A43 and A44), authorized Phase 5 and the release, approved D08 with the existing timeout, and deferred L12 until after the release. Record: [production rollout record](docs/phase-5-release.md#production-rollout-record). Previous production: v0.13.5 `3c660759b33297572973d0a3288949c26e4445b3` (Pages run 47814051834).
@@ -154,6 +156,8 @@ The owner commissioned a comprehensive audit and remediation of the whole applic
 | S10 | Review the complete diff, reconcile this inventory, rehearse a fresh-session handoff and report hashes, remote status, limitations and next phases. Stop after Phase 1. | Done at the closing commit; remote status is recorded in the commit report. |
 
 ## Owner decisions
+
+D20 (owner approval 2026-12-12). Use format 16 for timed exams and a test-only migration with a guarded pre-adoption revert. The v0.14.6 session parser strips unknown exam fields and its finalizer ignores deadlines. Optional fields risk losing timing, and a device-local timer cannot travel with a backup or synchronized session. D12/D16’s same-device procedure remains in effect. D17 and the D19 goal preference remain unchanged.
 
 | ID | Status | Acceptance or constraint |
 | --- | --- | --- |

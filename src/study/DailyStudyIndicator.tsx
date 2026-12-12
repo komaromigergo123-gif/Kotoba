@@ -5,29 +5,36 @@ import { useApp } from '../app/context';
 import { Button, Dialog } from '../components/ui';
 import { db } from '../db/database';
 import type { DailyGoal } from '../domain/models';
-import { useLearningSurface } from '../practice/useImmersiveLearning';
+import { useLiveTotal } from './useStudyTime';
+import { readGeneration } from './generation';
 import {
   dailyGoalOf,
   dailyProgress,
   formatMinutes,
   goalPresets,
-  indicatorText,
+  indicatorParts,
   parseGoalMinutes,
   wholeMinutes,
 } from './dailyGoal';
-import { sumStudyTime } from './ledger';
+
 import { useLocalDay } from './useLocalDay';
 
 /**
  * Today's recorded study time from the ledger, the same rows Statistics sums for today. The live
  * query follows the tracker's checkpoints, other tabs and synchronized changes.
  */
-export function useTodayStudyTime() {
+function useTodayStudyTime() {
   const day = useLocalDay();
-  return useLiveQuery(
-    async () => sumStudyTime(await db.studyTime.where('day').equals(day).toArray()),
+  const snapshot = useLiveQuery(
+    () =>
+      db.transaction('r', [db.studyTime, db.metadata], async () => ({
+        day,
+        generation: await readGeneration(),
+        rows: await db.studyTime.where('day').equals(day).toArray(),
+      })),
     [day],
   );
+  return useLiveTotal(snapshot?.day === day ? snapshot : undefined);
 }
 
 const RADIUS = 15;
@@ -57,7 +64,7 @@ function ProgressRing({ ms, goal }: { ms: number; goal: DailyGoal }) {
 }
 
 function spokenSummary(ms: number, goal: DailyGoal) {
-  const studied = formatMinutes(wholeMinutes(ms));
+  const studied = formatMinutes(wholeMinutes(ms)) + ' ' + indicatorParts(ms, goal).seconds;
   if (!goal.enabled) return `Today's study time: ${studied}`;
   const reached = ms >= goal.minutes * 60_000 ? ', goal reached' : '';
   return `Today's study time: ${studied} of ${formatMinutes(goal.minutes)}${reached}`;
@@ -152,12 +159,11 @@ function GoalSettings({ ms, goal }: { ms: number; goal: DailyGoal }) {
 /** Today's study time and the optional daily goal, in the shell's top bar (v0.14.6). */
 export function DailyStudyIndicator() {
   const { settings } = useApp();
-  const learning = useLearningSurface();
   const ms = useTodayStudyTime();
   const [open, setOpen] = useState(false);
-  if (learning) return null;
   const goal = dailyGoalOf(settings);
-  const time = ms ?? 0;
+  const time = ms;
+  const parts = indicatorParts(time, goal);
   const { state } = dailyProgress(time, goal);
   return (
     <div className="study-topbar">
@@ -176,7 +182,10 @@ export function DailyStudyIndicator() {
           >
             <ProgressRing ms={time} goal={goal} />
             <span className="study-indicator-text">
-              <span className="study-indicator-time">{indicatorText(time, goal)}</span>
+              <span className="study-indicator-time">
+                {parts.main} <span className="study-seconds">{parts.seconds}</span>
+                {parts.target}
+              </span>
               <span className="study-indicator-label">Today</span>
             </span>
           </button>
