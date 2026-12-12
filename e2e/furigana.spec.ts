@@ -1,6 +1,6 @@
 import { test, confirmDialog, customPractice, expect, readTable, type Page } from './fixtures';
 import { seedPack } from './exam-fixture';
-import { furiganaFixture, ruby } from './furigana-fixture';
+import { furiganaFixture, ruby, smallestReading } from './furigana-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { packContents } from '../src/progression/policy';
 import { defaultConfig, type Attempt, type Example, type Session } from '../src/domain/models';
@@ -101,6 +101,7 @@ test('a long sentence wraps naturally on a phone with its readings attached', as
     if (Math.abs(boxes[i].top - boxes[i - 1].top) < 1)
       expect(boxes[i].left).toBeGreaterThanOrEqual(boxes[i - 1].right - 0.5);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await smallestReading(page, '.question-prompt')).toBeGreaterThanOrEqual(12);
   // Readings never change the line spacing: annotated lines keep the pitch of plain ones, and
   // only the first line's readings take a little room above the sentence.
   const lines = await prompt.evaluate((node) => {
@@ -190,6 +191,8 @@ test('an official exam sentence completion reads the context only', async ({ pag
     '日本[にほん]',
     '料理[りょうり]',
   ]);
+  // The review's smaller sentence text still gets readable readings.
+  expect(await smallestReading(page, '.exam-answer-context')).toBeGreaterThanOrEqual(12);
   expect(await ruby(page, '.exam-answer-context .inline')).toEqual([
     '今日[きょう]',
     '友達[ともだち]',

@@ -1672,14 +1672,15 @@ details > summary {
 .learning-reading-actions .pronunciation-button {
   margin-left: 0;
 }
-/* Sentence furigana (v0.14.9, D22): small muted hiragana over the kanji, inside the half-leading
-   of the sentence's 1.8 line height so annotated and plain lines keep one height. */
+/* Sentence furigana (v0.14.9, D22): muted hiragana at half the sentence size (never under the
+   12 px minimum) over the kanji. Readings sit in the line leading, so line spacing never changes;
+   only the first line's readings take room above a sentence. */
 .sentence-ruby {
   ruby-position: over;
   ruby-align: center;
 }
 .sentence-ruby > rt {
-  font-size: 0.4em;
+  font-size: max(0.5em, 12px);
   font-weight: 400;
   line-height: 1;
   letter-spacing: 0;
@@ -3952,6 +3953,10 @@ progress::-moz-progress-bar {
 .practice-active .question-prompt.contextual-prompt {
   font-size: clamp(23px, 4vw, 38px);
   line-height: 1.55;
+}
+/* Room between lines for sentence furigana (v0.14.9), so its readings keep the spacing even. */
+.practice-active .question-prompt.contextual-prompt:has(.sentence-ruby) {
+  line-height: 1.7;
 }
 .practice-active .question-area > :is(.muted, .context-translation) {
   margin: 6px 0 0;

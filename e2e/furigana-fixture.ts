@@ -82,3 +82,12 @@ export async function ruby(page: Page, scope: string) {
       ),
     );
 }
+
+/** The smallest reading size in px within the scope: readings never drop below 12 px. */
+export async function smallestReading(page: Page, scope: string) {
+  return page
+    .locator(`${scope} ruby.sentence-ruby rt`)
+    .evaluateAll((nodes) =>
+      Math.min(...nodes.map((n) => parseFloat(getComputedStyle(n).fontSize))),
+    );
+}
