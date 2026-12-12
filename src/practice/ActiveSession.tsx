@@ -229,6 +229,21 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     if (matchMedia('(max-width: 640px)').matches) window.scrollTo({ top: 0, behavior: 'instant' });
   }, [s.id, q.id]);
   useEffect(() => {
+    // When a phone keyboard shrinks the viewport, keep the focused answer and, through its
+    // scroll margin, Check answer in view; the top bar with Voice audio may scroll away (v0.14.8).
+    const keepAnswer = () => {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLInputElement &&
+        active.hasAttribute('data-practice-answer') &&
+        matchMedia('(max-width: 640px)').matches
+      )
+        active.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    };
+    addEventListener('resize', keepAnswer);
+    return () => removeEventListener('resize', keepAnswer);
+  }, []);
+  useEffect(() => {
     const awaiting = awaitingRevision.current;
     if (awaiting?.sessionId === s.id && (s.revision ?? 0) < awaiting.revision) return;
     awaitingRevision.current = undefined;
