@@ -1,4 +1,12 @@
-import { test, addStarter, confirmDialog, customPractice, expect, type Page } from './fixtures';
+import {
+  test,
+  addStarter,
+  confirmDialog,
+  customPractice,
+  expect,
+  readTable,
+  type Page,
+} from './fixtures';
 
 // v0.14.9: Home's Today summary counts sessions completed today from the saved records.
 const completed = (page: Page) =>
@@ -138,8 +146,8 @@ test.describe('sessions completed today', () => {
   test('an introduction across midnight counts once, on the day it ended, in Home and Statistics', async ({
     page,
   }) => {
-    await page.clock.install({ time: new Date('2026-12-10T23:57:00+01:00') });
     test.setTimeout(90000);
+    await page.clock.install({ time: new Date('2026-12-10T23:59:40+01:00') });
     await addStarter(page);
     await page.goto('/packs/folders');
     await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
@@ -150,13 +158,26 @@ test.describe('sessions completed today', () => {
         .first()
         .click();
       await ratings.waitFor();
-      // Past midnight halfway through the introduction: time on both days.
-      if (word === 2) await page.clock.fastForward('04:00');
+      // Midnight passes in real time during the introduction (a clock jump would be discarded
+      // as a suspended gap): time on both days.
+      if (word === 2)
+        await expect
+          .poll(() => page.evaluate(() => new Date().getDate()), { timeout: 40_000 })
+          .toBe(11);
       const last = await page.locator('.final-introduction-note').isVisible();
       await ratings.getByRole('button', { name: 'Partially familiar' }).click();
       if (last) break;
     }
     await expect(page.locator('.discovery-question')).toHaveCount(0);
+    // The introduction's time after midnight is saved when practice takes over.
+    await expect
+      .poll(async () =>
+        (await readTable<{ day: string; exercise?: string }>(page, 'studyTime'))
+          .filter((row) => row.exercise === 'introduction')
+          .map((row) => row.day)
+          .sort(),
+      )
+      .toEqual(expect.arrayContaining(['2026-12-10', '2026-12-11']));
     await page.goto('/');
     await expect(completed(page)).toHaveText('1');
     // Statistics shows the same metric: one session in all time, completed today.
