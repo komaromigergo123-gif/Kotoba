@@ -3017,6 +3017,21 @@ progress::-moz-progress-bar {
   gap: clamp(10px, 1.35vw, 18px);
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
+/* Statistics shows five summary metrics (D23): one row on wide screens, then 3 + 2. */
+.statistics-summary {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 1120px) {
+  .statistics-summary {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .statistics-summary > * {
+    grid-column: span 2;
+  }
+  .statistics-summary > :nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
 .activity-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -3408,6 +3423,13 @@ progress::-moz-progress-bar {
   }
   .summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .statistics-summary > *,
+  .statistics-summary > :nth-child(n + 4) {
+    grid-column: auto;
+  }
+  .statistics-summary > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @media (max-width: 640px) {

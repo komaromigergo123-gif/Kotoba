@@ -134,4 +134,64 @@ test.describe('sessions completed today', () => {
       );
     }
   });
+
+  test('an introduction across midnight counts once, on the day it ended, in Home and Statistics', async ({
+    page,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-10T23:57:00+01:00') });
+    test.setTimeout(90000);
+    await addStarter(page);
+    await page.goto('/packs/folders');
+    await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+    const ratings = page.locator('.recall-ratings');
+    for (let word = 0; word < 20; word++) {
+      await page
+        .getByRole('button', { name: /^Continue/ })
+        .first()
+        .click();
+      await ratings.waitFor();
+      // Past midnight halfway through the introduction: time on both days.
+      if (word === 2) await page.clock.fastForward('04:00');
+      const last = await page.locator('.final-introduction-note').isVisible();
+      await ratings.getByRole('button', { name: 'Partially familiar' }).click();
+      if (last) break;
+    }
+    await expect(page.locator('.discovery-question')).toHaveCount(0);
+    await page.goto('/');
+    await expect(completed(page)).toHaveText('1');
+    // Statistics shows the same metric: one session in all time, completed today.
+    await page.goto('/statistics');
+    const metric = page
+      .locator('.statistics-summary .summary-metric')
+      .filter({ hasText: 'Sessions completed' });
+    await expect(metric.locator('strong')).toHaveText('1');
+    await expect(metric.locator('small')).toHaveText('1 today');
+  });
+
+  test('Statistics counts completed sessions by date range and pack', async ({ page }) => {
+    await page.clock.install({ time: new Date('2026-12-10T12:00:00+01:00') });
+    await addStarter(page);
+    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+    await answerOne(page);
+    await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+    await confirmDialog(page, 'Finish session');
+    await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+    // Eight days later the session is outside the last 7 days but within all time.
+    await page.clock.fastForward(8 * 24 * 3600 * 1000);
+    await page.goto('/statistics');
+    const metric = page
+      .locator('.statistics-summary .summary-metric')
+      .filter({ hasText: 'Sessions completed' });
+    await expect(metric.locator('strong')).toHaveText('1');
+    await expect(metric.locator('small')).toHaveText('0 today');
+    await page.getByLabel('Date range').selectOption('7');
+    await expect(metric.locator('strong')).toHaveText('0');
+    await page.getByLabel('Date range').selectOption('all');
+    // Practice over the whole library belongs to no pack, like its study time.
+    const pack = page.getByLabel('Pack');
+    const first = await pack.locator('option').nth(1).getAttribute('value');
+    await pack.selectOption(first!);
+    await expect(metric.locator('strong')).toHaveText('0');
+  });
 });

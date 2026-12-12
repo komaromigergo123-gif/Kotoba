@@ -15,7 +15,7 @@ import { continuePack } from '../guided/continuePack';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
-import { sessionsCompletedOn } from '../study/completedSessions';
+import { useCompletedSessions } from '../study/useCompletedSessions';
 
 function TodayStudyTime({ duration }: { duration?: number }) {
   if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
@@ -37,6 +37,7 @@ export function HomePage() {
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const day = useLocalDay();
   const todayTime = useLiveQuery(() => db.studyTime.where('day').equals(day).toArray(), [day]);
+  const completed = useCompletedSessions();
   const todayAttempts = attempts.filter(
     (attempt) => localDay(Date.parse(attempt.timestamp)) === day,
   );
@@ -138,13 +139,7 @@ export function HomePage() {
             <SummaryMetric label="Words practiced" value={todayWords.size} />
             <SummaryMetric
               label="Sessions completed"
-              value={sessionsCompletedOn(
-                day,
-                sessions,
-                attemptsBySession,
-                journeys,
-                todayTime ?? [],
-              )}
+              value={completed?.filter((session) => session.day === day).length ?? 0}
             />
           </div>
         </section>

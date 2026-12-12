@@ -2,8 +2,11 @@ import type { Attempt, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { localDay, type StudyTime } from './ledger';
 
+/** One completed learning session: the local day it ended and the packs it belongs to. */
+export type CompletedSession = { day: string; packIds: readonly string[] };
+
 /**
- * Sessions completed on a local day (v0.14.9), derived from the persisted records only: nothing
+ * Completed learning sessions (v0.14.9, D23), derived from the persisted records only: nothing
  * is counted or stored separately, so restores, synchronization and conflict resolution are
  * reflected as soon as the records are.
  *
@@ -11,19 +14,20 @@ import { localDay, type StudyTime } from './ledger';
  *   expired, saved answers or not), or completed practice with saved results. A guided group
  *   practice finished early is `abandoned` with the group's `resumeSessionId` and `finishedEarly`;
  *   it counts while it stays so. Resuming it reactivates the same row and clears `endedAt`, so it
- *   counts again only once it ends. Active, paused and other abandoned rows never count.
+ *   counts again only once it ends (the earlier early finish leaves no record; D23 option).
+ *   Active, paused and other abandoned rows never count.
  * - Introductions have no session row and no completion time. A group's introduction counts once
- *   its discovery is over (or finished early), on a day with introduction time recorded for that
- *   group: that time is recorded only while discovery is in progress, so its last day is the day
- *   the introduction ended. `todayTime` holds the ledger rows of `day`.
+ *   its discovery is over (or finished early), on the last local day with introduction time
+ *   recorded for that group: the time is recorded only while discovery is in progress, so its
+ *   last day is the day the introduction ended, also when it spanned midnight or was resumed.
+ *   `introductionTime` holds the ledger's introduction rows of those groups (any day).
  */
-export function sessionsCompletedOn(
-  day: string,
+export function completedSessions(
   sessions: readonly Session[],
   attemptsBySession: ReadonlyMap<string, readonly Attempt[]>,
   journeys: readonly PackLearning[],
-  todayTime: readonly StudyTime[],
-) {
+  introductionTime: readonly StudyTime[],
+): CompletedSession[] {
   const finishedEarly = new Set(
     journeys.flatMap((journey) =>
       journey.groups.flatMap((group) =>
@@ -31,30 +35,42 @@ export function sessionsCompletedOn(
       ),
     ),
   );
-  let count = 0;
+  const completed: CompletedSession[] = [];
   for (const session of sessions) {
-    if (!session.endedAt || localDay(Date.parse(session.endedAt)) !== day) continue;
+    if (!session.endedAt) continue;
     const saved = !!attemptsBySession.get(session.id)?.length;
     if (
       session.status === 'completed'
         ? !!(session.exam || session.officialExam) || saved
         : session.status === 'abandoned' && finishedEarly.has(session.id) && saved
     )
-      count++;
+      completed.push({ day: localDay(Date.parse(session.endedAt)), packIds: packsOf(session) });
   }
-  const introduced = new Set(
-    todayTime
-      .filter(
-        (row) => row.day === day && row.exercise === 'introduction' && row.packId && row.groupId,
-      )
-      .map((row) => `${row.packId}\u0000${row.groupId}`),
-  );
+  const lastDay = new Map<string, string>();
+  for (const row of introductionTime) {
+    if (row.exercise !== 'introduction' || !row.packId || !row.groupId) continue;
+    const key = `${row.packId}\u0000${row.groupId}`;
+    if (row.day > (lastDay.get(key) ?? '')) lastDay.set(key, row.day);
+  }
   for (const journey of journeys)
-    for (const group of journey.groups)
-      if (
-        (group.phase !== 'discover' || group.finishedEarly) &&
-        introduced.has(`${journey.packId}\u0000${group.id}`)
-      )
-        count++;
-  return count;
+    for (const group of journey.groups) {
+      const day = lastDay.get(`${journey.packId}\u0000${group.id}`);
+      if (day && (group.phase !== 'discover' || group.finishedEarly))
+        completed.push({ day, packIds: [journey.packId] });
+    }
+  return completed;
+}
+
+/** The packs a session belongs to, for pack-scoped Statistics. */
+function packsOf(session: Session): readonly string[] {
+  const owner = session.guided?.packId ?? session.officialExam?.packId;
+  return owner ? [owner] : session.config.packIds;
+}
+
+/** The number of sessions completed on a local day. */
+export function sessionsCompletedOn(
+  day: string,
+  ...records: Parameters<typeof completedSessions>
+): number {
+  return completedSessions(...records).filter((session) => session.day === day).length;
 }

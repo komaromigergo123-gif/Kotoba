@@ -20,6 +20,7 @@ import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
+import { useCompletedSessions } from '../study/useCompletedSessions';
 import { exerciseIds, progressionEvidence } from '../domain/models';
 import { introducedInPacks } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
@@ -83,6 +84,10 @@ export function StatisticsPage() {
   const practicable = allowed ? difficult.filter((word) => allowed.has(word.id)) : difficult;
   const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
   const periodTime = sumStudyTime(study?.filter((row) => row.day >= since) ?? []);
+  // Completed learning sessions in the range and pack, like Home's Today summary (D23).
+  const completed = useCompletedSessions()?.filter(
+    (session) => (!packId || session.packIds.includes(packId)) && session.day >= since,
+  );
   const practice = () =>
     void run(async () =>
       navigate(
@@ -125,9 +130,14 @@ export function StatisticsPage() {
           </Field>
         </div>
       </div>
-      <div className="summary-grid">
+      <div className="summary-grid statistics-summary">
         <SummaryMetric label="Study time" value={periodTime ? formatStudyTime(periodTime) : '—'} />
         <SummaryMetric label="Words practiced" value={evidence.words} />
+        <SummaryMetric
+          label="Sessions completed"
+          value={completed?.length ?? 0}
+          detail={`${completed?.filter((session) => session.day === today).length ?? 0} today`}
+        />
         <SummaryMetric
           label="Accuracy"
           value={evidence.total.accuracy === null ? '—' : percent(evidence.total.accuracy)}

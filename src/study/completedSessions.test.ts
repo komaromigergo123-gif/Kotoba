@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Attempt, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
-import { sessionsCompletedOn } from './completedSessions';
+import { completedSessions, sessionsCompletedOn } from './completedSessions';
 import { localDay, type StudyTime } from './ledger';
 import { attempt } from '../test-fixtures';
 
@@ -15,8 +15,9 @@ function session(id: string, overrides: Partial<Session> = {}) {
     status: 'completed',
     startedAt: noon(today),
     endedAt: noon(today),
+    config: { packIds: [] },
     ...overrides,
-  } as Session;
+  } as unknown as Session;
 }
 const answered = (...ids: string[]) =>
   new Map<string, Attempt[]>(ids.map((id) => [id, [attempt(0, { sessionId: id })]]));
@@ -156,5 +157,54 @@ describe('sessions completed today', () => {
     expect(localDay(Date.parse(late))).toBe(yesterday);
     expect(sessionsCompletedOn(yesterday, sessions, attempts, [], [])).toBe(1);
     expect(sessionsCompletedOn(today, sessions, attempts, [], [])).toBe(1);
+  });
+
+  it('counts an introduction across midnight once, on the day it ended (D23)', () => {
+    const journeys = [journey([{ id: 'overnight', phase: 'practice' }])];
+    // Discovery started before midnight and ended after it: time on both days.
+    const time = [introductionTime('overnight', yesterday), introductionTime('overnight')];
+    expect(sessionsCompletedOn(today, [], new Map(), journeys, time)).toBe(1);
+    expect(sessionsCompletedOn(yesterday, [], new Map(), journeys, time)).toBe(0);
+    // Still in discovery after midnight: not counted on either day.
+    const open = [journey([{ id: 'overnight', phase: 'discover' }])];
+    expect(sessionsCompletedOn(yesterday, [], new Map(), open, time)).toBe(0);
+    expect(sessionsCompletedOn(today, [], new Map(), open, time)).toBe(0);
+  });
+
+  it('counts an introduction finished early and resumed on a later day once, when it ends', () => {
+    const time = [introductionTime('g0', yesterday), introductionTime('g0')];
+    const stopped = [journey([{ id: 'g0', phase: 'discover', finishedEarly: true }])];
+    // Finished early yesterday with time only on that day: yesterday.
+    expect(
+      sessionsCompletedOn(yesterday, [], new Map(), stopped, [introductionTime('g0', yesterday)]),
+    ).toBe(1);
+    // Resumed and completed today: one introduction, today.
+    const done = [journey([{ id: 'g0', phase: 'practice' }])];
+    expect(sessionsCompletedOn(today, [], new Map(), done, time)).toBe(1);
+    expect(sessionsCompletedOn(yesterday, [], new Map(), done, time)).toBe(0);
+  });
+
+  it('records each completed session’s packs for pack-scoped Statistics', () => {
+    const sessions = [
+      session('guided', { guided: { packId: 'pack', groupId: 'g0', phase: 'practice' } }),
+      session('exam', {
+        officialExam: { packId: 'other', contents: 'x' },
+        exam: { policy: 'sections-v1', sections: [], responses: {}, entered: [] },
+      }),
+      session('custom', {
+        config: { packIds: ['pack', 'other'] } as Session['config'],
+        endedAt: noon(yesterday),
+      }),
+    ];
+    const journeys = [journey([{ id: 'g1', phase: 'practice' }], 'intro-pack')];
+    const completed = completedSessions(sessions, answered('guided', 'custom'), journeys, [
+      introductionTime('g1', today, 'intro-pack'),
+    ]);
+    expect(completed).toEqual([
+      { day: today, packIds: ['pack'] },
+      { day: today, packIds: ['other'] },
+      { day: yesterday, packIds: ['pack', 'other'] },
+      { day: today, packIds: ['intro-pack'] },
+    ]);
   });
 });
