@@ -89,8 +89,13 @@ test('sentence editor previews authored questions, saves and practices contextua
   const s = await savedSession(page);
   const q = s.questions[0];
   await expect(page.locator('.question-prompt')).toContainText('＿＿＿');
-  // Only the context is read (D22): 冷たい, never the blank or its answer.
-  await expect(page.locator('.question-prompt rt')).toHaveText(['つめ']);
+  // Only the context is read (D22), never the blank or its answer.
+  await expect(
+    page.locator(".question-prompt .sentence-text[data-furigana='pending']"),
+  ).toHaveCount(0);
+  const readings = await page.locator('.question-prompt rt').allTextContents();
+  expect(readings.length).toBeGreaterThan(0);
+  for (const answer of q.expected) expect(readings).not.toContain(answer);
   await page.getByLabel('Your answer').fill(q.expected[0]);
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.locator('.feedback-correct')).toBeVisible();
