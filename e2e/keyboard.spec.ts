@@ -7,6 +7,7 @@ import {
   phoneHeight,
   seed,
   setPhone,
+  voiceAudioHeight,
 } from './exercise-fixture';
 
 test.use({ hasTouch: true });
@@ -431,7 +432,7 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   const question = page.locator('.discovery-question .question-prompt');
   await expect(question).toBeVisible();
   const progress = (await page.locator('.exercise-progress').boundingBox())!;
-  expect(progress.y).toBeLessThan(150);
+  expect(progress.y).toBeLessThan(150 + voiceAudioHeight);
   const before = (await question.boundingBox())!;
   expect(before.y).toBeGreaterThan(progress.y + progress.height);
   expect(before.y + before.height / 2).toBeLessThan(phoneHeight * 0.49);

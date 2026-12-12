@@ -2,6 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.8 — Voice audio volume (candidate, not published)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, saved sessions and study time are kept.
+
+- **Voice audio:** a slim slider beneath the daily study indicator, on every page that shows the indicator, sets the volume of word and sentence pronunciation from 0% (muted) to 100% (the default and earlier volume). Changes apply at once, also to a recording that is playing, and never request or regenerate audio. The level stays on this device, survives reloads and updates, and is not synchronized or backed up. Official exam audio rules are unchanged.
+- **Matching on short screens:** matching cards are slightly shorter on phones and on desktops up to 780 px tall, so the board, feedback, Undo and Finish session still fit beneath the new row.
+
 ## v0.14.7 — Live study time and timed official exams (published 2026-12-12, `f84f368`)
 
 - Today stays visible during study and counts eligible seconds between checkpoints. Goal settings and recording rules are unchanged.

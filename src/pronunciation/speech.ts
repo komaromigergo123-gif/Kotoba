@@ -1,5 +1,6 @@
 import type { PronunciationPreferences } from '../domain/models';
 import { neuralAudio, type AudioSource } from './neural';
+import { readVolume, subscribeVolume } from './volume';
 
 export const localJapaneseVoices = (voices: SpeechSynthesisVoice[]) =>
   voices.filter((voice) => voice.localService && /^ja(?:[-_]|$)/i.test(voice.lang));
@@ -16,6 +17,8 @@ export class PronunciationService {
   private media?: HTMLAudioElement;
   private mediaUrl = '';
   private pendingKey = '';
+  /** Voice audio volume from 0 to 1, applied at playback (v0.14.8); generation is unaffected. */
+  private volume = readVolume() / 100;
   private state = {
     voices: [] as SpeechSynthesisVoice[],
     supported: false,
@@ -52,6 +55,15 @@ export class PronunciationService {
     )
       this.cancel();
     this.update({ voices: localJapaneseVoices(voices) });
+  };
+  /**
+   * Changes the level of the recording that is playing, without restarting it, and of later
+   * playback. Speech synthesis reads an utterance's volume when it starts, so a local voice that
+   * is already speaking keeps its level until the next utterance.
+   */
+  setVolume = (percent: number) => {
+    this.volume = Math.min(100, Math.max(0, percent)) / 100;
+    if (this.media) this.media.volume = this.volume;
   };
   cancelMatching = (key: string) => {
     if (key && this.pendingKey.startsWith(key)) this.cancel();
@@ -124,6 +136,7 @@ export class PronunciationService {
           this.mediaUrl = URL.createObjectURL(blob);
           media.src = this.mediaUrl;
           media.playbackRate = preferences.rate;
+          media.volume = this.volume;
           let began = false;
           media.onplaying = () => {
             if (this.media !== media) return;
@@ -192,6 +205,7 @@ export class PronunciationService {
       utterance.voice = voice;
       utterance.lang = voice.lang;
       utterance.rate = Math.max(0.6, Math.min(1.3, preferences.rate));
+      utterance.volume = this.volume;
     } catch {
       this.update({ error: 'Playback failed. Check the voice in Settings.' });
       return false;
@@ -256,3 +270,4 @@ export const speech = new PronunciationService(
   typeof window !== 'undefined' ? window.speechSynthesis : undefined,
   typeof SpeechSynthesisUtterance !== 'undefined' ? SpeechSynthesisUtterance : undefined,
 );
+subscribeVolume(speech.setVolume);

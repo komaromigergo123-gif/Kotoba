@@ -9,6 +9,8 @@ import type { Shortcuts } from '../src/practice/shortcutPolicy';
 /** Phone geometry and a saved single-exercise session shared by the exercise layout specs. */
 export const phoneHeight = 892;
 export const navigationInset = 24;
+/** Voice audio beneath the study indicator (v0.14.8) moves the phone session header down. */
+export const voiceAudioHeight = 44;
 
 export async function setPhone(page: Page, width = 412) {
   await page.setViewportSize({ width, height: phoneHeight });
@@ -35,7 +37,7 @@ export async function expectBottomAction(control: Locator) {
 export async function expectAnchoredPrompt(page: Page) {
   const bar = (await page.getByRole('progressbar').boundingBox())!;
   const prompt = (await page.locator('.question-prompt').boundingBox())!;
-  expect(bar.y).toBeLessThan(115);
+  expect(bar.y).toBeLessThan(115 + voiceAudioHeight);
   const center = prompt.y + prompt.height / 2;
   expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 8);
   expect(center).toBeLessThan(phoneHeight * 0.49);

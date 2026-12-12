@@ -18,6 +18,7 @@ import {
 } from './dailyGoal';
 
 import { useLocalDay } from './useLocalDay';
+import { VoiceVolume } from '../pronunciation/VoiceVolume';
 
 /**
  * Today's recorded study time from the ledger, the same rows Statistics sums for today. The live
@@ -156,7 +157,10 @@ function GoalSettings({ ms, goal }: { ms: number; goal: DailyGoal }) {
   );
 }
 
-/** Today's study time and the optional daily goal, in the shell's top bar (v0.14.6). */
+/**
+ * Today's study time and the optional daily goal, in the shell's top bar (v0.14.6), with the
+ * device's voice audio volume directly beneath it (v0.14.8).
+ */
 export function DailyStudyIndicator() {
   const { settings } = useApp();
   const ms = useTodayStudyTime();
@@ -167,32 +171,35 @@ export function DailyStudyIndicator() {
   const { state } = dailyProgress(time, goal);
   return (
     <div className="study-topbar">
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title="Today's study time"
-        className="daily-goal-dialog"
-        trigger={
-          <button
-            type="button"
-            className="study-indicator"
-            data-state={state}
-            aria-label={spokenSummary(time, goal)}
-            aria-haspopup="dialog"
-          >
-            <ProgressRing ms={time} goal={goal} />
-            <span className="study-indicator-text">
-              <span className="study-indicator-time">
-                {parts.main} <span className="study-seconds">{parts.seconds}</span>
-                {parts.target}
+      <div className="study-topbar-controls">
+        <Dialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Today's study time"
+          className="daily-goal-dialog"
+          trigger={
+            <button
+              type="button"
+              className="study-indicator"
+              data-state={state}
+              aria-label={spokenSummary(time, goal)}
+              aria-haspopup="dialog"
+            >
+              <ProgressRing ms={time} goal={goal} />
+              <span className="study-indicator-text">
+                <span className="study-indicator-time">
+                  {parts.main} <span className="study-seconds">{parts.seconds}</span>
+                  {parts.target}
+                </span>
+                <span className="study-indicator-label">Today</span>
               </span>
-              <span className="study-indicator-label">Today</span>
-            </span>
-          </button>
-        }
-      >
-        {open && <GoalSettings ms={time} goal={goal} />}
-      </Dialog>
+            </button>
+          }
+        >
+          {open && <GoalSettings ms={time} goal={goal} />}
+        </Dialog>
+        <VoiceVolume />
+      </div>
     </div>
   );
 }

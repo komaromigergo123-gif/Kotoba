@@ -9,6 +9,7 @@ class Media {
   static blocked = false;
   src = '';
   playbackRate = 1;
+  volume = 1;
   ended = false;
   onplaying?: () => void;
   onended?: () => void;
@@ -27,6 +28,7 @@ class Media {
   }
 }
 class Utterance {
+  volume?: number;
   constructor(public text: string) {}
 }
 const speak = vi.fn();
@@ -159,4 +161,51 @@ it('clears neural playback on completion, interruption, failure and cancellation
     active.onplaying?.();
     expect(service.snapshot().active).toBe('');
   }
+});
+
+// v0.14.8: the voice audio volume applies at playback, never to generation or the cache.
+it('plays cached, generated and local fallback audio at the selected volume, 100% by default', async () => {
+  neural.mockResolvedValue(new Blob(['synthetic']));
+  service.play('みず', 'word', defaultPronunciation);
+  await settled();
+  expect(Media.instances[0].volume).toBe(1);
+  service.setVolume(35);
+  service.play('文章。', 'sentence', defaultPronunciation);
+  await settled();
+  expect(Media.instances[1].volume).toBeCloseTo(0.35);
+  neural.mockResolvedValue(undefined);
+  service.play('みず', 'fallback', defaultPronunciation);
+  await settled();
+  expect((speak.mock.calls.at(-1)![0] as Utterance).volume).toBeCloseTo(0.35);
+  service.play('みず', 'local', { ...defaultPronunciation, provider: 'local' });
+  expect((speak.mock.calls.at(-1)![0] as Utterance).volume).toBeCloseTo(0.35);
+  // The neural request never carries the level: only text, voice, signal and source.
+  for (const call of neural.mock.calls) expect(call).not.toContain(0.35);
+});
+
+it('mutes at zero and changes the playing recording without restarting or requesting it again', async () => {
+  neural.mockResolvedValue(new Blob(['synthetic']));
+  const start = vi.fn();
+  service.play('みず', 'question:word', defaultPronunciation, undefined, start);
+  await settled();
+  const media = Media.instances[0];
+  expect(service.snapshot().active).toBe('question:word');
+  service.setVolume(0);
+  expect(media.volume).toBe(0);
+  service.setVolume(100);
+  expect(media.volume).toBe(1);
+  service.setVolume(60);
+  expect(media.volume).toBeCloseTo(0.6);
+  expect(Media.instances).toHaveLength(1);
+  expect(neural).toHaveBeenCalledTimes(1);
+  expect(media.pause).not.toHaveBeenCalled();
+  expect(start).toHaveBeenCalledTimes(1);
+  expect(service.snapshot().active).toBe('question:word');
+  service.setVolume(0);
+  service.play('みず', 'local', { ...defaultPronunciation, provider: 'local' });
+  expect((speak.mock.calls.at(-1)![0] as Utterance).volume).toBe(0);
+  // Out-of-range levels are clamped.
+  service.setVolume(250);
+  service.play('みず', 'local', { ...defaultPronunciation, provider: 'local' });
+  expect((speak.mock.calls.at(-1)![0] as Utterance).volume).toBe(1);
 });

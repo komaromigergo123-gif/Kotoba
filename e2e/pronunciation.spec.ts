@@ -15,6 +15,7 @@ async function mockSpeech(page: Page, available = true) {
   await page.addInitScript((available) => {
     const state = {
       spoken: [] as string[],
+      volumes: [] as number[],
       cancellations: 0,
       fail: false,
       utterance: null as SpeechSynthesisUtterance | null,
@@ -25,6 +26,7 @@ async function mockSpeech(page: Page, available = true) {
       voice: unknown;
       lang = '';
       rate = 1;
+      volume = 1;
       onstart?: (event: Event) => void;
       onend?: (event: Event) => void;
       onerror?: (event: Event) => void;
@@ -64,6 +66,7 @@ async function mockSpeech(page: Page, available = true) {
         speak: (utterance: SpeechSynthesisUtterance) => {
           if (state.fail) throw new Error('Synthetic synthesis failure');
           state.spoken.push(utterance.text);
+          state.volumes.push(utterance.volume);
           state.utterance = utterance;
           queueMicrotask(() => utterance.dispatchEvent(new Event('start')));
         },
@@ -165,8 +168,11 @@ async function answerWordBuilding(page: Page, question: Question) {
 async function audioState(page: Page) {
   return page.evaluate(
     () =>
-      (window as unknown as { audioFixture: { spoken: string[]; cancellations: number } })
-        .audioFixture,
+      (
+        window as unknown as {
+          audioFixture: { spoken: string[]; volumes: number[]; cancellations: number };
+        }
+      ).audioFixture,
   );
 }
 async function attempts(page: Page) {
@@ -515,4 +521,139 @@ test('deferred exams expose no sentence through the sentence audio shortcut', as
   await page.getByLabel('Your answer').fill(s.questions[0].expected[0]);
   await page.keyboard.press('Alt+Shift+P');
   expect((await audioState(page)).spoken).toHaveLength(0);
+});
+
+// v0.14.8: one device-local voice audio volume for word and sentence audio, applied at playback.
+test('voice audio volume applies to cached and fallback word and sentence playback', async ({
+  page,
+}) => {
+  await mockSpeech(page);
+  await page.addInitScript(() => {
+    const media: HTMLMediaElement[] = [];
+    const keys: string[] = [];
+    Object.assign(window, { mediaFixture: { media, keys } });
+    // The synthetic recording is never decoded, so no media error starts the local fallback.
+    const sources = new WeakMap<HTMLMediaElement, string>();
+    Object.defineProperty(HTMLMediaElement.prototype, 'src', {
+      configurable: true,
+      get() {
+        return sources.get(this) ?? '';
+      },
+      set(value: string) {
+        sources.set(this, value);
+      },
+    });
+    HTMLMediaElement.prototype.play = function () {
+      media.push(this);
+      queueMicrotask(() => this.dispatchEvent(new Event('playing')));
+      return Promise.resolve();
+    };
+    // Records the neural cache lookups so the test can store a recording under the real key.
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key: IDBValidKey | IDBKeyRange) {
+      if (this.name === 'recordings' && typeof key === 'string') keys.push(key);
+      return get.call(this, key);
+    };
+  });
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('japanese-audio')) requests.push(request.url());
+  });
+  const media = () =>
+    page.evaluate(() => {
+      const { media, keys } = (
+        window as unknown as { mediaFixture: { media: HTMLMediaElement[]; keys: string[] } }
+      ).mediaFixture;
+      return { volumes: media.map((m) => m.volume), keys: [...keys] };
+    });
+  const cache = (key: string) =>
+    page.evaluate(
+      (key) =>
+        new Promise<void>((resolve, reject) => {
+          const open = indexedDB.open('kotoba-audio');
+          open.onsuccess = () => {
+            const tx = open.result.transaction(['recordings', 'entries'], 'readwrite');
+            const blob = new Blob(['synthetic recording'], { type: 'audio/mpeg' });
+            tx.objectStore('recordings').put({ key, blob, used: 1, bytes: blob.size });
+            tx.objectStore('entries').put({ key, used: 1, bytes: blob.size });
+            tx.oncomplete = () => {
+              open.result.close();
+              resolve();
+            };
+            tx.onerror = () => reject(tx.error);
+          };
+        }),
+      key,
+    );
+  await seed(page, 'ja-en-type');
+  await page.getByLabel('Your answer').fill('incorrect test answer');
+  await page.getByRole('button', { name: 'Check answer' }).click();
+  const feedback = page.locator('.feedback-incorrect');
+  const word = feedback.getByRole('button', { name: 'Pronounce word' });
+  const sentence = feedback.getByRole('button', { name: 'Pronounce sentence' });
+  const slider = page.getByRole('slider', { name: 'Voice audio' });
+  // The default keeps the earlier full volume.
+  await expect(slider).toHaveValue('100');
+  await word.click();
+  await sentence.click();
+  expect((await audioState(page)).volumes).toEqual([1, 1]);
+  await slider.fill('40');
+  await word.click();
+  await sentence.click();
+  expect((await audioState(page)).volumes).toEqual([1, 1, 0.4, 0.4]);
+
+  // Neural provider: an uncached recording falls back to the local voice at the same level,
+  // and the level survives the reload.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('settings', 'readwrite');
+          const store = tx.objectStore('settings');
+          const get = store.get('user');
+          get.onsuccess = () =>
+            store.put({
+              ...get.result,
+              pronunciation: { ...get.result.pronunciation, provider: 'neural' },
+            });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  await expect(slider).toHaveValue('40');
+  // The reload starts a fresh audio fixture.
+  await word.click();
+  await expect.poll(async () => (await audioState(page)).volumes.length).toBe(1);
+  await sentence.click();
+  await expect.poll(async () => (await audioState(page)).volumes.length).toBe(2);
+  expect((await audioState(page)).volumes).toEqual([0.4, 0.4]);
+  const [wordKey, sentenceKey] = (await media()).keys;
+  expect(sentenceKey).toBeDefined();
+
+  // Cached recordings play at the selected level and follow it while they play, without
+  // restarting, another cache lookup or a generation request.
+  await cache(wordKey);
+  await cache(sentenceKey);
+  await word.click();
+  await expect(word).toHaveAttribute('aria-pressed', 'true');
+  expect((await media()).volumes).toEqual([0.4]);
+  const lookups = (await media()).keys.length;
+  await slider.fill('0');
+  expect((await media()).volumes).toEqual([0]);
+  await slider.fill('100');
+  expect((await media()).volumes).toEqual([1]);
+  await slider.fill('65');
+  expect((await media()).volumes).toEqual([0.65]);
+  await expect(word).toHaveAttribute('aria-pressed', 'true');
+  expect((await media()).keys).toHaveLength(lookups);
+  await sentence.click();
+  await expect(sentence).toHaveAttribute('aria-pressed', 'true');
+  expect((await media()).volumes.at(-1)).toBe(0.65);
+  expect((await audioState(page)).volumes).toHaveLength(2);
+  expect(requests).toEqual([]);
 });

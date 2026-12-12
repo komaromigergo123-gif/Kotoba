@@ -380,7 +380,8 @@ for (const viewport of [
     await expect(page.locator('.study-topbar')).toBeVisible();
     // The session header starts at the page's own top spacing, with no empty bar above it.
     const header = (await page.locator('.practice-active > *').first().boundingBox())!;
-    expect(header.y).toBeLessThan(viewport.width < 600 ? 55 : 75);
+    // Voice audio (v0.14.8) sits between them: 44px on phones, 31px with a mouse.
+    expect(header.y).toBeLessThan(viewport.width < 600 ? 55 + 44 : 75 + 31);
     await page.reload();
     await expect(page.locator('.practice-active')).toBeVisible();
     await expect(page.locator('.study-topbar')).toBeVisible();
@@ -485,7 +486,8 @@ test('fits narrow and short phones without overflow, overlap or small targets', 
         });
         expect(report.overflow).toBe(false);
         expect(report.overlaps).toEqual([]);
-        expect(report.headingGap).toBeLessThan(40);
+        // Voice audio's 44px row (v0.14.8) sits in this gap.
+        expect(report.headingGap).toBeLessThan(40 + 44);
       }
       await page.goto('/');
       await indicator(page).click();

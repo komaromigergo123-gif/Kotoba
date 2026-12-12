@@ -4125,12 +4125,16 @@ progress::-moz-progress-bar {
   .main:has(.practice-active) {
     --exercise-top-inset: env(safe-area-inset-top, 0px);
     --exercise-bottom-inset: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    /* The study indicator (4px margin and 44px) and Voice audio beneath it (44px, v0.14.8). */
+    --study-topbar-height: 92px;
     padding-block: var(--exercise-top-inset) var(--exercise-bottom-inset);
   }
   .practice-active {
     display: flex;
     flex-direction: column;
-    min-height: calc(100dvh - 48px - var(--exercise-top-inset) - var(--exercise-bottom-inset));
+    min-height: calc(
+      100dvh - var(--study-topbar-height) - var(--exercise-top-inset) - var(--exercise-bottom-inset)
+    );
   }
   /* Reclaim the progress gaps for the top bar above the mobile keyboard. */
   .exercise-progress {
@@ -4144,11 +4148,21 @@ progress::-moz-progress-bar {
   .exercise-header-details {
     display: none;
   }
+  /* Voice audio's 44px comes out of this space, so the prompt keeps its place where it fits. */
   .practice-active .question-area {
-    padding-top: clamp(12px, calc(25dvh - 148px), 104px);
+    padding-top: clamp(12px, calc(25dvh - 192px), 60px);
   }
+  /* Voice audio's 44px (v0.14.8) comes from this space, slightly shorter cards and row gaps, so
+     revealed feedback, Undo and Finish session still fit as before. */
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: clamp(12px, calc(14dvh - 107px), 58px);
+    padding-top: clamp(12px, calc(14dvh - 151px), 14px);
+  }
+  .practice-active .matching-board > div {
+    gap: 6px;
+  }
+  .practice-active .matching-board .match-card {
+    height: 58px;
+    min-height: 58px;
   }
   .practice-active .question-area {
     --feedback-gap: 14px;
@@ -4868,6 +4882,91 @@ progress::-moz-progress-bar {
   font-size: var(--text-xs);
   color: var(--muted);
 }
+/* Voice audio volume beneath the indicator (v0.14.8): a slim track inside a taller hit area. */
+.study-topbar-controls {
+  display: inline-grid;
+  justify-items: stretch;
+}
+.voice-volume {
+  --hit: 20px;
+  display: grid;
+  min-width: 0;
+  padding: 0 4px;
+}
+/* The label shares the slider's cell, so the hit area reaches up behind it without extra height. */
+.voice-volume > * {
+  grid-area: 1 / 1;
+}
+.voice-volume label {
+  align-self: start;
+  font-size: var(--text-xs);
+  line-height: 14px;
+  color: var(--muted);
+  padding: 0 2px;
+  pointer-events: none;
+}
+.voice-volume input[type='range'] {
+  --track: 4px;
+  --thumb: 14px;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  align-self: start;
+  width: 100%;
+  height: var(--hit);
+  min-height: 0;
+  /* The track's center sits 7px below the label. */
+  margin: max(0px, calc(21px - var(--hit) / 2)) 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.voice-volume input[type='range']:focus-visible {
+  outline: none;
+}
+.voice-volume input[type='range']::-webkit-slider-runnable-track {
+  height: var(--track);
+  border-radius: var(--radius-pill);
+  background: linear-gradient(to right, var(--accent) var(--volume), var(--border) var(--volume));
+}
+.voice-volume input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.voice-volume input[type='range']::-moz-range-track {
+  height: var(--track);
+  border-radius: var(--radius-pill);
+  background: var(--border);
+}
+.voice-volume input[type='range']::-moz-range-progress {
+  height: var(--track);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.voice-volume input[type='range']::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.voice-volume input[type='range']:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.voice-volume input[type='range']:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
 .dialog-content.daily-goal-dialog {
   width: min(
     400px,
@@ -4918,6 +5017,9 @@ progress::-moz-progress-bar {
   .study-indicator {
     min-height: var(--touch-min);
   }
+  .voice-volume {
+    --hit: var(--touch-min);
+  }
 }
 @media (max-width: 600px) {
   .study-topbar {
@@ -4944,12 +5046,17 @@ progress::-moz-progress-bar {
 .exam-clock[data-warning] {
   color: var(--warning, var(--red));
 }
-/* Fit the five-pair board and Reveal answer at 720p without moving the board on click. */
+/* Fit the five-pair board and Reveal answer at 720p without moving the board on click, with
+   slightly shorter cards beneath Voice audio (v0.14.8). */
 @media (min-width: 1000px) and (max-height: 780px) {
   .practice-active .question-area[data-renderer='matching'] {
     padding-top: 8px;
   }
   .practice-active .matching-board > div {
     gap: 7px;
+  }
+  .practice-active .matching-board .match-card {
+    height: 82px;
+    min-height: 82px;
   }
 }

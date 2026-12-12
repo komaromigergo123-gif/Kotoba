@@ -128,7 +128,8 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
     if (exercise.render === 'matching') {
       const cards = page.locator('.match-card');
       const initial = await cards.first().boundingBox();
-      expect(initial!.height).toBe(88);
+      // Short desktops use 82 px cards beneath Voice audio (D21, v0.14.8).
+      expect(initial!.height).toBe(viewports[i % 3].height <= 780 ? 82 : 88);
       await page.locator('.japanese-card').first().click();
       expect(await cards.first().boundingBox()).toEqual(initial);
       await page.locator('.matching-board > div').nth(1).getByRole('button').first().click();
