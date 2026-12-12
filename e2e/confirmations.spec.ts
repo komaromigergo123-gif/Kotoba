@@ -50,6 +50,9 @@ test('a destructive confirmation cancels without changes and runs its action onc
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   dialog = await openPackDeletion(page, name);
+  // Radix starts listening for outside presses one task after the dialog mounts; a person
+  // cannot click sooner, but a synthetic click under load can (V124).
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 0)));
   await page.mouse.click(4, 4);
   await expect(dialog).toHaveCount(0);
   dialog = await openPackDeletion(page, name);
