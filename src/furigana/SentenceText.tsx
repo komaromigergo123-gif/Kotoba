@@ -1,6 +1,17 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FocusEvent,
+  type PointerEvent,
+} from 'react';
 import { useApp } from '../app/context';
-import { wordReadings, type IdentityWord } from './identity';
+import { lexicalGroups, wordReadings, type IdentityWord } from './identity';
+import { readRevealed, subscribeRevealed, toggleRevealed, useFuriganaMode } from './mode';
 import { learnedForms, useLearnedWords } from './learned';
 import { annotate, type ReadingWord, type RubyPart } from './annotate';
 import { analyzedTokens, analyzerState, requestAnalysis, subscribeAnalyzer } from './analyzer';
@@ -76,7 +87,7 @@ export function sentenceRuby(
   return parts;
 }
 
-type ShownPart = RubyPart & { pending?: boolean; known?: boolean; index?: number };
+type ShownPart = RubyPart & { pending?: boolean; known?: boolean; shown?: boolean; group?: number };
 
 /** Placeholder ruby for kanji still waiting for readings, so their arrival moves no line. */
 function withPlaceholders(parts: ShownPart[], hidden: [number, number][]) {
@@ -92,6 +103,15 @@ function withPlaceholders(parts: ShownPart[], hidden: [number, number][]) {
     }
   }
   return out;
+}
+
+/** Keyboard focus only: a tap or click focuses the word too, but toggles it by itself. */
+function focusVisible(element: Element) {
+  try {
+    return element.matches(':focus-visible');
+  } catch {
+    return true;
+  }
 }
 
 const runs = /[㐀-䶿一-鿿豈-﫿々〆ヶ]+|[^㐀-䶿一-鿿豈-﫿々〆ヶ]+/gu;
@@ -119,7 +139,12 @@ export function SentenceText({
 }) {
   const { words } = useApp();
   const learned = useLearnedWords();
-  const [revealed, setRevealed] = useState<{ text: string; parts: ReadonlySet<number> }>();
+  const mode = useFuriganaMode();
+  const owner = `${useId()}\u0000${text}`;
+  const tapped = useSyncExternalStore(subscribeRevealed, readRevealed, readRevealed);
+  const [hovered, setHovered] = useState<{ text: string; group: number }>();
+  const [focused, setFocused] = useState<{ text: string; group: number }>();
+  const pointer = useRef('');
   const tokens = useSyncExternalStore(subscribeAnalyzer, () => analyzedTokens(text));
   const failed = useSyncExternalStore(subscribeAnalyzer, () => analyzerState() === 'failed');
   const wanted = readable(text, conceal);
@@ -128,9 +153,11 @@ export function SentenceText({
   }, [text, wanted, tokens, failed]);
   const pending = wanted && !tokens && !failed;
   const parts = sentenceRuby(text, words, referenced, conceal, tokens);
-  // Readings of fully learned words and of words read beside the sentence are left out; the
-  // learner can still show each one (hover or tap).
+  // Hidden readings (v0.14.12): every reading on demand; with Unlearned words, readings of fully
+  // learned words and of words read beside the sentence (v0.14.11); none when always visible.
   const known = useMemo(() => {
+    if (mode === 'always') return parts.map(() => false);
+    if (mode === 'on-demand') return parts.map((part) => !!part.reading);
     const forms = learnedForms(words, learned);
     const own = (referenced ?? []).flatMap((id) => {
       const word = learned.has(id) ? words.find((w) => w.id === id) : undefined;
@@ -140,13 +167,41 @@ export function SentenceText({
       wordReadings(text, parts, list, tokens),
     );
     return parts.map((_, i) => sets.some((set) => set[i]));
-  }, [text, parts, words, learned, referenced, readingShown, tokens]);
-  const open = revealed?.text === text ? revealed.parts : undefined;
+  }, [mode, text, parts, words, learned, referenced, readingShown, tokens]);
+  const groups = useMemo(() => lexicalGroups(text, parts, tokens), [text, parts, tokens]);
+  // One word's reading at a time: the hovered (mouse), focused (keyboard) or tapped word.
+  const open = new Set(
+    [
+      hovered?.text === text ? hovered.group : undefined,
+      focused?.text === text ? focused.group : undefined,
+      tapped?.owner === owner ? tapped.group : undefined,
+    ].filter((group) => group !== undefined),
+  );
   const marked: ShownPart[] = parts.map((part, i) =>
-    part.reading && known[i] ? { ...part, known: !open?.has(i), index: i } : part,
+    part.reading && known[i]
+      ? { ...part, known: true, shown: open.has(groups[i]), group: groups[i] }
+      : part,
   );
   const shown = pending ? withPlaceholders(marked, hiddenRanges(text, conceal)) : marked;
-  const show = (index: number) => setRevealed({ text, parts: new Set([...(open ?? []), index]) });
+  const reveal = (group: number) => ({
+    tabIndex: 0,
+    onPointerDown: (event: PointerEvent) => (pointer.current = event.pointerType),
+    onPointerEnter: (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') setHovered({ text, group });
+    },
+    onPointerLeave: (event: PointerEvent) => {
+      if (event.pointerType === 'mouse') setHovered(undefined);
+    },
+    // A tap or pen toggles the word; a mouse shows it while hovering only.
+    onClick: () => {
+      if (pointer.current !== 'mouse') toggleRevealed(owner, group);
+      pointer.current = '';
+    },
+    onFocus: (event: FocusEvent) => {
+      if (focusVisible(event.currentTarget)) setFocused({ text, group });
+    },
+    onBlur: () => setFocused(undefined),
+  });
   return (
     <span
       className="sentence-text"
@@ -158,7 +213,8 @@ export function SentenceText({
             key={i}
             className="sentence-ruby"
             data-known=""
-            onClick={() => part.index !== undefined && show(part.index)}
+            data-shown={part.shown ? '' : undefined}
+            {...reveal(part.group!)}
           >
             {part.text}
             <rt>{part.reading}</rt>

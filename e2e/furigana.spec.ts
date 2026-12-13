@@ -7,6 +7,13 @@ import { defaultConfig, type Attempt, type Example, type Session } from '../src/
 
 // v0.14.9 (D22): sentences show contextual furigana from the bundled analyzer, with the
 // sentence's own vocabulary read as authored; the library's readings show while it loads.
+// These cases use the Unlearned words setting (the v0.14.11 behavior); On demand, the default
+// since v0.14.12, and Always visible have their own cases at the end.
+const setMode = (page: Page, mode: string) =>
+  page.addInitScript((mode) => localStorage.setItem('kotoba.sentenceFurigana', mode), mode);
+test.beforeEach(async ({ page }, info) => {
+  if (!info.title.includes('(v0.14.12)')) await setMode(page, 'unlearned');
+});
 
 async function startCompletion(page: Page, word: 'eat' | 'speak') {
   const fixture = furiganaFixture();
@@ -546,4 +553,121 @@ test('feedback readings are prepared with the question and kept on the device (v
   );
   expect(stored.length).toBeGreaterThanOrEqual(2);
   expect(stored.every((url) => url.includes('/furigana/ipadic-7.1.0/'))).toBe(true);
+});
+
+// v0.14.12: On demand (default) hides every reading and shows one word at a time.
+const shownReadings = (page: Page, scope: string) =>
+  ruby(page, scope).then((parts) => parts.filter((p) => p.includes('[')));
+
+test('on demand hides every reading; hover shows one word until the pointer leaves (v0.14.12)', async ({
+  page,
+}) => {
+  await startCompletion(page, 'eat');
+  const prompt = page.locator('.question-prompt');
+  expect(await ruby(page, '.question-prompt')).toEqual([
+    '今日(きょう)',
+    '友達(ともだち)',
+    '日本(にほん)',
+    '料理(りょうり)',
+  ]);
+  const before = await prompt.boundingBox();
+  const lines = await prompt.evaluate((node) => node.getClientRects().length);
+  await prompt.locator('ruby', { hasText: '友達' }).hover();
+  expect(await shownReadings(page, '.question-prompt')).toEqual(['友達[ともだち]']);
+  // Nothing moves or rewraps.
+  expect(await prompt.boundingBox()).toEqual(before);
+  expect(await prompt.evaluate((node) => node.getClientRects().length)).toBe(lines);
+  await prompt.locator('ruby', { hasText: '料理' }).hover();
+  expect(await shownReadings(page, '.question-prompt')).toEqual(['料理[りょうり]']);
+  await page.mouse.move(2, 2);
+  expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+  // A mouse click never pins a reading.
+  await prompt.locator('ruby', { hasText: '今日' }).click();
+  await page.mouse.move(2, 2);
+  expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+  // Answering is unchanged, and feedback follows the same setting.
+  await page.getByLabel('Your answer').fill('たべ');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.locator('.feedback')).toHaveClass(/feedback-correct/);
+  expect(await shownReadings(page, '.feedback .learning-sentence')).toEqual([]);
+  const attempts = await readTable<Attempt>(page, 'attempts');
+  expect(attempts.map((a) => [a.answer, a.result])).toEqual([['たべ', 'correct']]);
+});
+
+test.describe('on demand on a touch phone', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test('a tap toggles one word, another tap switches, an outside tap dismisses (v0.14.12)', async ({
+    page,
+  }) => {
+    await startCompletion(page, 'eat');
+    const prompt = page.locator('.question-prompt');
+    expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+    const before = await prompt.boundingBox();
+    await prompt.locator('ruby', { hasText: '友達' }).tap();
+    expect(await shownReadings(page, '.question-prompt')).toEqual(['友達[ともだち]']);
+    expect(await prompt.boundingBox()).toEqual(before);
+    await prompt.locator('ruby', { hasText: '日本' }).tap();
+    expect(await shownReadings(page, '.question-prompt')).toEqual(['日本[にほん]']);
+    await prompt.locator('ruby', { hasText: '日本' }).tap();
+    expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+    await prompt.locator('ruby', { hasText: '今日' }).tap();
+    expect(await shownReadings(page, '.question-prompt')).toEqual(['今日[きょう]']);
+    // Outside any word: the instruction below the sentence.
+    await page.locator('.question-area > p.muted').first().tap();
+    expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+    expect(await prompt.boundingBox()).toEqual(before);
+  });
+});
+
+test('keyboard focus shows one reading; the answer and shortcuts are unaffected (v0.14.12)', async ({
+  page,
+}) => {
+  await startCompletion(page, 'eat');
+  const answer = page.getByLabel('Your answer');
+  await answer.focus();
+  // The sentence's words come before the answer in the tab order.
+  await page.keyboard.press('Shift+Tab');
+  const focused = await page.evaluate(() => document.activeElement?.textContent ?? '');
+  expect(focused).toMatch(/^料理/);
+  expect(await shownReadings(page, '.question-prompt')).toEqual(['料理[りょうり]']);
+  await page.keyboard.press('Shift+Tab');
+  expect(await shownReadings(page, '.question-prompt')).toEqual(['日本[にほん]']);
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(answer).toBeFocused();
+  expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+  await answer.fill('たべ');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.feedback')).toHaveClass(/feedback-correct/);
+});
+
+test('the setting persists on the device; Always visible shows every reading (v0.14.12)', async ({
+  page,
+}) => {
+  await startCompletion(page, 'eat');
+  await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+  await confirmDialog(page);
+  await page.goto('/settings?section=learning');
+  const select = page.getByLabel('Sentence furigana');
+  await expect(select).toHaveValue('on-demand');
+  await select.selectOption('always');
+  await page.reload();
+  await expect(page.getByLabel('Sentence furigana')).toHaveValue('always');
+  expect(await page.evaluate(() => localStorage.getItem('kotoba.sentenceFurigana'))).toBe('always');
+  // Nothing about the preference reaches settings, backups or sync.
+  const settings = await readTable<Record<string, unknown>>(page, 'settings');
+  expect(JSON.stringify(settings)).not.toContain('always');
+  const setup = await customPractice(page, ['Sentence completion']);
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  expect(await ruby(page, '.question-prompt')).toEqual([
+    '今日[きょう]',
+    '友達[ともだち]',
+    '日本[にほん]',
+    '料理[りょうり]',
+  ]);
+  await expect(page.locator('.question-prompt ruby[data-known]')).toHaveCount(0);
+  await page.getByLabel('Your answer').fill('たべ');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  // Always visible also reads the target beside which its reading is shown.
+  expect(await ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
 });

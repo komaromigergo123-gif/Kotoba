@@ -133,3 +133,33 @@ export function wordReadings(
     }
   return marked;
 }
+
+/**
+ * The lexical word each of `parts` belongs to (v0.14.12), so showing one reading on demand shows
+ * the whole word (引き出し, 日本 and 料理 apart in 日本料理). With the analyzer's tokens a word is
+ * a token; without them each reading stands alone. Parts without a reading get -1.
+ */
+export function lexicalGroups(
+  text: string,
+  parts: readonly RubyPart[],
+  tokens?: readonly AnalyzedToken[],
+): number[] {
+  const ends: number[] = [];
+  if (tokens) {
+    let from = 0;
+    for (const token of tokens) {
+      const found = token.surface ? text.indexOf(token.surface, from) : -1;
+      if (found < 0) continue;
+      from = found + token.surface.length;
+      ends.push(from);
+    }
+  }
+  let at = 0;
+  return parts.map((part, i) => {
+    const start = at;
+    at += part.text.length;
+    if (!part.reading) return -1;
+    const token = ends.findIndex((end) => end > start);
+    return token >= 0 ? token : ends.length + i;
+  });
+}

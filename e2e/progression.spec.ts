@@ -784,22 +784,18 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveText([
-    /Accuracy/,
-    /Words practiced/,
-    /Exam preparation/,
-    /Study time/,
-  ]);
-  await expect(metrics.nth(2).locator('small.result-correct')).toHaveText(
+  await expect(metrics).toHaveText([/Accuracy/, /Exam preparation/, /Study time/]);
+  await expect(metrics.nth(1).locator('small.result-correct')).toHaveText(
     /^\+\d+(?:\.\d{1,2})?% this session$/,
   );
-  const [first, second, third, fourth] = await Promise.all(
-    [0, 1, 2, 3].map((i) => metrics.nth(i).boundingBox()),
-  );
-  expect(first!.y).toBe(second!.y);
-  expect(third!.y).toBe(fourth!.y);
-  expect(third!.y).toBeGreaterThan(first!.y);
-  expect([second, third, fourth].map((box) => box!.width)).toEqual(Array(3).fill(first!.width));
+  // v0.14.12: three equal cards in one row, without Words practiced.
+  const cards = () =>
+    Promise.all([0, 1, 2].map(async (i) => (await metrics.nth(i).boundingBox())!));
+  const [accuracy, preparation, time] = await cards();
+  expect(new Set([accuracy.y, preparation.y, time.y]).size).toBe(1);
+  expect(new Set([accuracy.height, preparation.height, time.height]).size).toBe(1);
+  for (const box of [preparation, time]) expect(box.width).toBeCloseTo(accuracy.width, 0);
+  expect(preparation.x).toBeGreaterThan(accuracy.x + accuracy.width + 8);
 
   const progress = page.locator('.word-progress-row');
   await expect(progress).toHaveCount(12);
@@ -810,6 +806,29 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
     '+24%',
   );
+  // Percentages and changes stay on one line with room between them, up to 100% and +100%
+  // (the widest values, written into the first row to measure the reserved columns).
+  const singleLine = async () => {
+    const values = progress.first().locator('.word-progress-value');
+    const [bar, value, change] = await Promise.all(
+      ['progress', 'span >> nth=0', 'span >> nth=1'].map(
+        async (selector) => (await values.locator(selector).boundingBox())!,
+      ),
+    );
+    for (const span of await values.locator('span').all())
+      expect(await span.evaluate((node) => node.getClientRects().length)).toBe(1);
+    expect(value.height).toBe(change.height);
+    expect(value.x).toBeGreaterThanOrEqual(bar.x + bar.width + 8);
+    expect(change.x).toBeGreaterThanOrEqual(value.x + value.width + 8);
+  };
+  await progress
+    .first()
+    .locator('.word-progress-value span')
+    .evaluateAll((spans) => {
+      spans[0].textContent = '100%';
+      spans[1].textContent = '+100%';
+    });
+  await singleLine();
   const row1 = (await progress.nth(0).boundingBox())!;
   const row2 = (await progress.nth(1).boundingBox())!;
   expect(row1.y).toBe(row2.y);
@@ -817,6 +836,16 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.screenshot({ path: info.outputPath('word-progress-desktop.png') });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(progress).toHaveCount(12);
+  await singleLine();
+  // Phones: Accuracy and Study time side by side, Exam preparation full width below.
+  {
+    const [accuracy, preparation, time] = await cards();
+    expect(accuracy.y).toBe(time.y);
+    expect(accuracy.width).toBeCloseTo(time.width, 0);
+    expect(time.x).toBeGreaterThan(accuracy.x + accuracy.width + 4);
+    expect(preparation.y).toBeGreaterThan(accuracy.y + accuracy.height + 4);
+    expect(preparation.width).toBeCloseTo(time.x + time.width - accuracy.x, 0);
+  }
   const narrow1 = (await progress.nth(0).boundingBox())!;
   const narrow2 = (await progress.nth(1).boundingBox())!;
   expect(narrow1.x).toBe(narrow2.x);
@@ -826,6 +855,9 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   expect(actions.y + actions.height).toBeLessThan(844);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('word-progress-mobile.png') });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await singleLine();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.reload();
   await expect(progress).toHaveCount(12);
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(

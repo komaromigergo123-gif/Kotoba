@@ -317,19 +317,19 @@ function Results({
   return (
     <>
       <ResultHeading />
-      <div className="metrics-grid results-metrics">
+      {/* Accuracy, Exam preparation and Study time (v0.14.12): one row of equal cards on wider
+          screens; on phones Accuracy and Study time side by side, Exam preparation below. */}
+      <div className="metrics-grid results-metrics session-metrics">
         <ResultMetric
           label="Accuracy"
           value={m.accuracy === null ? 'Not assessed' : percent(m.accuracy)}
         />
-        <ResultMetric
-          label="Words practiced"
-          value={
-            new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId)).size
-          }
-        />
         {preparation !== undefined && !unlock && (
-          <ResultMetric label="Exam preparation" value={preparationPercent(preparation.percent)}>
+          <ResultMetric
+            className="session-preparation"
+            label="Exam preparation"
+            value={preparationPercent(preparation.percent)}
+          >
             <small className={sessionGain > 0 ? 'result-correct' : undefined}>
               {sessionGain > 0 ? '+' : ''}
               {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session

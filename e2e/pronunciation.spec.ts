@@ -667,3 +667,70 @@ test('voice audio volume applies to cached and fallback word and sentence playba
   await settings.close();
   expect(requests).toEqual([]);
 });
+
+for (const phone of [false, true])
+  test.describe(phone ? 'touch phone' : 'desktop', () => {
+    if (phone) test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    test('a correct choice plays the target once with automatic audio (v0.14.12)', async ({
+      page,
+    }) => {
+      await mockSpeech(page);
+      for (const exercise of ['en-ja-choice', 'ja-en-choice'] as const) {
+        const s = await seed(page, exercise, {}, true);
+        const q = s.questions[0];
+        expect((await audioState(page)).spoken).toEqual([]);
+        // Listening to an option first (Japanese choices) leaves the automatic playback intact.
+        const before =
+          exercise === 'en-ja-choice'
+            ? [q.choices.find((c) => c.id === q.targets[0].id)!.reading]
+            : [];
+        if (before.length) {
+          const speaker = page
+            .locator('.choice-item')
+            .nth(q.choices.findIndex((c) => c.id === q.targets[0].id))
+            .getByRole('button', { name: 'Pronounce option' });
+          if (phone) await speaker.tap();
+          else await speaker.click();
+          await expect.poll(async () => (await audioState(page)).spoken).toEqual(before);
+        }
+        const correct = page
+          .locator('.answer-card')
+          .nth(q.choices.findIndex((c) => c.id === q.targets[0].id));
+        if (phone) await correct.tap();
+        else await correct.click();
+        await expect(page.locator('.feedback-correct')).toBeVisible();
+        const expected = [...before, q.targets[0].reading];
+        await expect.poll(async () => (await audioState(page)).spoken).toEqual(expected);
+        // Exactly once: no second playback of the same word, at the full default volume.
+        await page.waitForTimeout(300);
+        expect((await audioState(page)).spoken).toEqual(expected);
+        expect((await audioState(page)).volumes).toEqual(expected.map(() => 1));
+        expect((await attempts(page)).at(-1)?.result).toBe('correct');
+        await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+        await confirmDialog(page);
+        await page.reload();
+      }
+    });
+    test('without automatic audio a correct choice stays silent (v0.14.12)', async ({ page }) => {
+      await mockSpeech(page);
+      const s = await seed(page, 'en-ja-choice');
+      const q = s.questions[0];
+      const correct = page
+        .locator('.answer-card')
+        .nth(q.choices.findIndex((c) => c.id === q.targets[0].id));
+      if (phone) await correct.tap();
+      else await correct.click();
+      await expect(page.locator('.feedback-correct')).toBeVisible();
+      await page.waitForTimeout(300);
+      expect((await audioState(page)).spoken).toEqual([]);
+      // The manual speaker still plays the word.
+      await page
+        .locator('.feedback')
+        .getByRole('button', { name: 'Pronounce word', exact: true })
+        .first()
+        .click();
+      await expect
+        .poll(async () => (await audioState(page)).spoken)
+        .toEqual([q.targets[0].reading]);
+    });
+  });

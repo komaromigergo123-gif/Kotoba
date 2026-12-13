@@ -1,3 +1,4 @@
+import { PromptWord } from './PromptWord';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
 import { VocabularyFeedback } from './VocabularyFeedback';
@@ -60,8 +61,9 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
       {word ? (
         <div className="stack">
           <div className="question-prompt ja-with-audio" lang="ja">
-            <h2>{word.japanese}</h2>
-            {audio(vocabularySpeech(word), 'word')}
+            <PromptWord audio={audio(vocabularySpeech(word), 'word')}>
+              <h2>{word.japanese}</h2>
+            </PromptWord>
           </div>
           {revealed ? (
             <>

@@ -32,6 +32,7 @@ import { ProgressLine } from '../components/LearningSummary';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { familiarities } from '../domain/labels';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
+import { PromptWord } from '../practice/PromptWord';
 import {
   finishGroup,
   rateIntroduction,
@@ -324,8 +325,9 @@ export function GuidedLearningPage() {
               <ExerciseStage layoutKey={discovery.id}>
                 <section className="question-area discovery-question" key={discovery.id}>
                   <div className="question-prompt ja-with-audio" lang="ja">
-                    <h2>{discovery.japanese}</h2>
-                    {discoveryAudio(vocabularySpeech(discovery), 'word')}
+                    <PromptWord audio={discoveryAudio(vocabularySpeech(discovery), 'word')}>
+                      <h2>{discovery.japanese}</h2>
+                    </PromptWord>
                   </div>
                   <RecallCard
                     discovery

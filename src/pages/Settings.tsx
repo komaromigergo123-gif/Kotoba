@@ -21,8 +21,22 @@ import { prepareFullBackup, readBackupFile } from '../backup/capacity';
 import { installStarter } from '../domain/starter';
 import { installContextExamples } from '../domain/contextExamples';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
+import {
+  furiganaModeLabels,
+  furiganaModes,
+  useFuriganaMode,
+  writeFuriganaMode,
+  type FuriganaMode,
+} from '../furigana/mode';
+
+const furiganaModeHints: Record<FuriganaMode, string> = {
+  'on-demand': 'Hover, tap or focus a word in a sentence to show its reading.',
+  unlearned: 'Readings of fully learned words stay hidden until you hover or tap them.',
+  always: 'Every reading in a sentence is shown.',
+};
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  const furiganaMode = useFuriganaMode();
   const sections = [
     ['appearance', 'Appearance'],
     ['learning', 'Learning'],
@@ -162,6 +176,19 @@ export function SettingsPage() {
                   <p className="muted">
                     {key('reading') || 'Show reading'} shows eligible readings.
                   </p>
+                  <Field label="Sentence furigana">
+                    <select
+                      value={furiganaMode}
+                      onChange={(e) => writeFuriganaMode(e.target.value as FuriganaMode)}
+                    >
+                      {furiganaModes.map((mode) => (
+                        <option key={mode} value={mode}>
+                          {furiganaModeLabels[mode]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <p className="muted">{furiganaModeHints[furiganaMode]} Saved on this device.</p>
                 </section>
                 <section className="panel stack">
                   <h2>Japanese input</h2>

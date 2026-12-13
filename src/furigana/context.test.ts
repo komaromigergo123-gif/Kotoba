@@ -5,7 +5,7 @@ import { initSync, loadDictionaryFromBytes, Tokenizer } from 'lindera-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { annotate, type RubyPart } from './annotate';
 import { contextRuby, type AnalyzedToken } from './context';
-import { wordReadings } from './identity';
+import { lexicalGroups, wordReadings } from './identity';
 import { dictionary } from './dictionary';
 import { countReading, numberValue } from './numerals';
 import { parseReference, score } from './reference';
@@ -279,5 +279,39 @@ describe('readings of a given word (v0.14.11)', () => {
   it('uses the library alignment without the analyzer', () => {
     expect(library('山に登った。', [word('noboru', '登る', 'のぼる')])).toEqual(['登[のぼ]']);
     expect(library('人生は長い。', [word('sei', '生', 'せい')])).toEqual([]);
+  });
+});
+
+describe('lexical words for readings on demand (v0.14.12)', () => {
+  // The readings shown together when one word is revealed.
+  const words = (text: string) => {
+    const tokens = analyze(text);
+    const parts = contextRuby(text, tokens);
+    const groups = lexicalGroups(text, parts, tokens);
+    const out = new Map<number, string>();
+    parts.forEach((p, i) => {
+      if (groups[i] >= 0) out.set(groups[i], `${out.get(groups[i]) ?? ''}${p.text}[${p.reading}]`);
+    });
+    return [...out.values()];
+  };
+
+  it('groups the readings of one word and keeps neighbouring words apart', () => {
+    expect(words('引き出しを開けた。')).toEqual(['引[ひ]出[だ]', '開[あ]']);
+    expect(words('今日は日本料理を食べました。')).toEqual([
+      '今日[きょう]',
+      '日本[にっぽん]',
+      '料理[りょうり]',
+      '食[た]',
+    ]);
+  });
+
+  it('without the analyzer, each reading stands alone', () => {
+    const parts: RubyPart[] = [
+      { text: '引', reading: 'ひ' },
+      { text: 'き' },
+      { text: '出', reading: 'だ' },
+      { text: 'し' },
+    ];
+    expect(lexicalGroups('引き出し', parts)).toEqual([0, -1, 2, -1]);
   });
 });

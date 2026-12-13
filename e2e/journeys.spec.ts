@@ -173,7 +173,8 @@ test('matching records attempts per target and completes the round', async ({ pa
   await complete(page);
   const metrics = page.locator('.results-metrics > div');
   await expect(metrics.filter({ hasText: 'Accuracy' }).locator('strong')).toHaveText('100%');
-  await expect(metrics.filter({ hasText: 'Words practiced' }).locator('strong')).toHaveText('5');
+  // v0.14.12: session results no longer repeat Words practiced (Statistics keeps it).
+  await expect(metrics.filter({ hasText: 'Words practiced' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
   await page.keyboard.press('Alt+z');
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '4 of 5 completed');
@@ -185,7 +186,7 @@ test('both multiple-choice variants work with keyboard controls', async ({ page 
   await complete(page);
   const metrics = page.locator('.results-metrics > div');
   await expect(metrics.filter({ hasText: 'Accuracy' }).locator('strong')).toHaveText('100%');
-  await expect(metrics.filter({ hasText: 'Words practiced' }).locator('strong')).toHaveText('4');
+  await expect(metrics.filter({ hasText: 'Words practiced' })).toHaveCount(0);
 });
 test('reading accepts kana answers and respects Japanese IME Enter', async ({ page }) => {
   await starter(page);

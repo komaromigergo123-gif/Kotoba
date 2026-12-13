@@ -18,13 +18,15 @@ export function ResultMetric({
   label,
   value,
   children,
+  className,
 }: {
+  className?: string;
   label: string;
   value: ReactNode;
   children?: ReactNode;
 }) {
   return (
-    <div>
+    <div className={className}>
       <span>{label}</span>
       <strong>{value}</strong>
       {children}

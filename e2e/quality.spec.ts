@@ -628,11 +628,12 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await expect(page.getByText('Elapsed session time', { exact: true })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(/self-assess|self-rating/i);
+  // v0.14.12: without Exam preparation, Accuracy and Study time are two equal cards in one row.
   expect(
     await page
       .locator('.results-metrics')
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length),
-  ).toBe(3);
+  ).toBe(2);
   await page.screenshot({ path: 'artifacts/v073-results-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: /New session/ }).locator('kbd')).toBeHidden();

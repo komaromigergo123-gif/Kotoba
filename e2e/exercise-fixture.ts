@@ -51,6 +51,7 @@ export async function seed(
   reading?: string,
   shortcuts?: Shortcuts,
   theme?: 'dark' | 'light',
+  japanese?: string,
 ) {
   const fixture = refinementFixture();
   if (shortcuts) fixture.settings.shortcuts = shortcuts;
@@ -67,6 +68,7 @@ export async function seed(
   };
   const word = words.find((w) => registry[exercise].eligible(w, words, fixture.examples))!;
   if (reading) Object.assign(word, { japanese: '続き', reading, readings: [reading] });
+  if (japanese) Object.assign(word, { japanese });
   const question =
     exercise === 'matching'
       ? generateQuestions(words, config, 2)[0]

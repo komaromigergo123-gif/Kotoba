@@ -818,11 +818,36 @@ mark {
 }
 /* The Japanese heading and its speaker sit side by side; the speaker stays outside the heading
    so the heading's accessible name is only the Japanese (U03). */
-.ja-with-audio > h2 {
+.ja-with-audio h2 {
   display: inline;
   font: inherit;
   letter-spacing: inherit;
   color: inherit;
+}
+/* A prompt word with its speaker (v0.14.12): the word alone is centered; the speaker hangs at its
+   end, vertically centered, with room as wide as the speaker (measured by PromptWord) reserved on
+   both sides so a long word wraps before the speaker could leave the content. */
+.prompt-word {
+  --prompt-audio-room: 52px;
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+}
+.prompt-word:has(> .prompt-audio > *) {
+  max-width: calc(100% - 2 * var(--prompt-audio-room));
+}
+.prompt-audio {
+  position: absolute;
+  inset-inline-start: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  padding-inline-start: 8px;
+}
+.prompt-audio > .pronunciation-button {
+  margin: 0;
 }
 .question-prompt rt {
   font-size: 24px;
@@ -1690,18 +1715,26 @@ details > summary {
   color: var(--muted);
   user-select: none;
 }
-/* A learned word, or one whose reading is shown beside the sentence (v0.14.11): the reading keeps
-   its room, so showing it moves nothing, and appears on hover or tap. */
+/* A hidden reading (on demand, or a learned word or one read beside the sentence, v0.14.11–12):
+   the reading keeps its room, so showing it moves nothing. One word at a time appears while the
+   mouse is over it, while it has keyboard focus, or after a tap until another tap. */
 .sentence-ruby[data-known] {
   cursor: pointer;
+  border-radius: 4px;
+  -webkit-tap-highlight-color: transparent;
 }
 .sentence-ruby[data-known] > rt {
   visibility: hidden;
 }
-@media (hover: hover) {
-  .sentence-ruby[data-known]:hover > rt {
-    visibility: visible;
-  }
+.sentence-ruby[data-known][data-shown] > rt {
+  visibility: visible;
+}
+.sentence-ruby[data-known]:focus {
+  outline: none;
+}
+.sentence-ruby[data-known]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .vocabulary-feedback .learning-sentence {
   font-size: clamp(20px, 2.5vw, 26px);
@@ -1943,6 +1976,35 @@ progress::-moz-progress-bar {
   .metrics-grid > div > small {
     grid-column: 1;
     font-size: var(--text-xs);
+  }
+}
+
+/* Session results (v0.14.12): Accuracy, Exam preparation and Study time as equal cards in one
+   row; on phones Accuracy and Study time side by side with Exam preparation full width below. */
+.results-metrics.session-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.results-metrics.session-metrics:not(:has(> .session-preparation)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.session-metrics > div {
+  min-width: 0;
+}
+.session-metrics strong {
+  overflow-wrap: break-word;
+}
+@media (min-width: 641px) {
+  .results-metrics.session-metrics > div > strong {
+    font-size: 1.5rem;
+  }
+}
+@media (max-width: 600px) {
+  .results-metrics.session-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .results-metrics.session-metrics > .session-preparation {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 
@@ -2693,13 +2755,17 @@ progress::-moz-progress-bar {
 .word-progress-label strong {
   font-size: 1.12em;
 }
+/* Percentage and session change never wrap (v0.14.12): their columns hold 100% and +100%. */
 .word-progress-value {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4ch 7ch;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 5.5ch 6.5ch;
+  gap: 10px;
   align-items: center;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.word-progress-value > span {
+  white-space: nowrap;
 }
 .word-progress-value progress {
   width: 100%;

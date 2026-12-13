@@ -2,6 +2,16 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.12 — On-demand furigana, centered prompts, audio checks and session results (published 2026-12-13)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept; the new furigana preference is stored on each device only.
+
+- **Sentence furigana setting:** Settings → Learning → Sentence furigana offers **On demand** (the new default: sentence readings stay hidden), **Unlearned words** (the v0.14.11 behavior: only fully learned words and the word read beside the sentence are hidden) and **Always visible** (every reading). A hidden reading appears for one word at a time: while the mouse is over the word, after a tap (tap another word to switch, anywhere else to dismiss) or while the word has keyboard focus. Nothing moves or rewraps when a reading appears. The choice is kept on the device, like the Voice audio level.
+- **Centered prompts:** a Japanese prompt word is centered in the exercise area by itself, with its speaker beside it; long words wrap inside the screen, and showing the reading no longer shifts the word sideways.
+- **Session results:** Words practiced is no longer repeated on Session results (Home and Statistics keep it). Accuracy, Exam preparation with this session's change, and Study time are three equal cards in one row; on phones Accuracy and Study time sit side by side with Exam preparation below.
+- **Word progress:** percentages such as 100% and changes such as +100% no longer break across lines.
+- **Automatic pronunciation:** a correct English → Japanese choice was checked to play the word once with automatic audio on desktop and touch phones in Chromium (also after listening to an option, and silent when automatic audio is off). The reported missing playback was not reproduced there; see the release notes in STABILIZATION.md (A68).
+
 ## v0.14.11 — Adaptive furigana, persistent exercise footer and spacing polish (published 2026-12-13, `74a31d0`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept; nothing new is stored with the library.

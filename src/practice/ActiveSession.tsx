@@ -44,6 +44,7 @@ import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
 import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
+import { PromptWord } from './PromptWord';
 import { SessionHistory } from './SessionHistory';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
@@ -594,6 +595,15 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // After submission the question stays in place with its answer locked; feedback follows it.
   const answerShown = !!feedback && !feedback.reveal && feedback.result !== 'skipped';
   const promptSentence = q.exercise === 'context-meaning' && q.prompt === q.example?.japanese;
+  const promptAudio =
+    (!feedback || promptSentence) &&
+    !mentalRevealed &&
+    !productionPrompt &&
+    !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
+    !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
+    (q.exercise === 'context-meaning'
+      ? audio.button(q.prompt, target.id, 'sentence')
+      : audio.button(vocabularySpeech(target)));
   const contextualPrompt = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
     q.exercise,
   );
@@ -775,7 +785,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 {readingVisible &&
                 !q.example?.targetVocabularyId &&
                 q.exercise !== 'reading' &&
-                !q.exercise.startsWith('en-') ? (
+                !q.exercise.startsWith('en-') &&
+                (contextualPrompt || highlighted) ? (
                   <ruby>
                     {q.prompt}
                     <rt>{target.reading}</rt>
@@ -795,16 +806,22 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     conceal={q.example?.targetSurface || target.japanese}
                   />
                 ) : (
-                  q.prompt
+                  // A word prompt is centered on its own; its speaker hangs beside it (v0.14.12).
+                  <PromptWord audio={promptAudio}>
+                    {readingVisible &&
+                    !q.example?.targetVocabularyId &&
+                    q.exercise !== 'reading' &&
+                    !q.exercise.startsWith('en-') ? (
+                      <ruby>
+                        {q.prompt}
+                        <rt>{target.reading}</rt>
+                      </ruby>
+                    ) : (
+                      q.prompt
+                    )}
+                  </PromptWord>
                 )}
-                {(!feedback || promptSentence) &&
-                  !mentalRevealed &&
-                  !productionPrompt &&
-                  !(q.exercise === 'mental' && q.recallDirection !== 'meaning') &&
-                  !['reading', 'sentence-completion', 'sentence-choice'].includes(q.exercise) &&
-                  (q.exercise === 'context-meaning'
-                    ? audio.button(q.prompt, target.id, 'sentence')
-                    : audio.button(vocabularySpeech(target)))}
+                {(contextualPrompt || highlighted) && promptAudio}
               </div>
               {readingControl}
               {readingVisible && q.example?.targetVocabularyId && (

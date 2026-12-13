@@ -965,7 +965,7 @@ test('difficult-word practice before full introduction stays within introduced v
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   const metrics = page.locator('.results-metrics');
   await expect(metrics).toContainText('Accuracy');
-  await expect(metrics).toContainText('Words practiced');
+  await expect(metrics).not.toContainText('Words practiced');
   await expect(metrics).toContainText('Study time');
   await expect(metrics).not.toContainText('Exam preparation');
   await expect(page.locator('.word-progress-row')).toHaveCount(0);
