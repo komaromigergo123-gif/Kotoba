@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.11 — Adaptive furigana, persistent exercise footer and spacing polish (published 2026-12-13)
+## v0.14.11 — Adaptive furigana, persistent exercise footer and spacing polish (published 2026-12-13, `74a31d0`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept; nothing new is stored with the library.
 
