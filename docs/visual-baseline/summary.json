@@ -7443,7 +7443,6 @@
       "screen": "phone/dark/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -7494,7 +7493,6 @@
       "screen": "phone/dark/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -7521,7 +7519,6 @@
       "screen": "phone/dark/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -7547,7 +7544,6 @@
       "screen": "phone/dark/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -7623,7 +7619,6 @@
       "screen": "phone/dark/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -7674,7 +7669,6 @@
       "screen": "phone/dark/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10138,7 +10132,6 @@
       "screen": "phone/light/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10189,7 +10182,6 @@
       "screen": "phone/light/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10216,7 +10208,6 @@
       "screen": "phone/light/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10242,7 +10233,6 @@
       "screen": "phone/light/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10318,7 +10308,6 @@
       "screen": "phone/light/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -10369,7 +10358,6 @@
       "screen": "phone/light/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -12833,7 +12821,6 @@
       "screen": "short/dark/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -12884,7 +12871,6 @@
       "screen": "short/dark/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -12911,7 +12897,6 @@
       "screen": "short/dark/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -12937,7 +12922,6 @@
       "screen": "short/dark/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -13013,7 +12997,6 @@
       "screen": "short/dark/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,
@@ -13064,7 +13047,6 @@
       "screen": "short/dark/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         14,
         15,

@@ -131,6 +131,14 @@ test('U08 (v0.14.5): every introduction keeps the same three familiarity ratings
   await expect(page.locator('.start-practice-label')).toHaveCount(0);
   for (const width of [1440, 1000, 390]) {
     await page.setViewportSize({ width, height: 1000 });
+    // On phones the ratings and note move into the action footer (v0.14.11).
+    await expect(
+      page.locator(
+        width <= 600
+          ? '.exercise-footer .final-introduction-note'
+          : '.question-area .final-introduction-note',
+      ),
+    ).toBeVisible();
     const heights = await ratings.evaluateAll((buttons) =>
       buttons.map((b) => Math.round(b.getBoundingClientRect().height)),
     );
