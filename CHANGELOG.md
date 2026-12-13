@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.14.10 — Desktop header cleanup, phone layout and Today statistics (published 2026-12-12)
+## v0.14.10 — Desktop header cleanup, phone layout and Today statistics (published 2026-12-13, `06e5141`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, the daily goal, the voice audio level and saved sessions are kept.
 
