@@ -97,6 +97,9 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
           const outcome = attempt ? outcomeLabel(attempt) : 'Unanswered';
           // The reading recorded with the answer, else the question's snapshot of the word.
           const reading = attempt?.targetReading || word.reading;
+          // The heading shows the word's reading, so its sentences do not repeat it (v0.14.11).
+          const readWord =
+            reading && reading !== word.japanese ? [{ ...word, reading, readings: [] }] : undefined;
           const expected =
             attempt?.expected ?? (type === 'matching' ? word.meanings : question.expected);
           return (
@@ -126,7 +129,11 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
                 <div className="exam-answer-context">
                   {(!example || question.prompt !== example.japanese) && (
                     <p lang="ja">
-                      <SentenceText text={question.prompt} referenced={example?.vocabularyIds} />
+                      <SentenceText
+                        text={question.prompt}
+                        referenced={example?.vocabularyIds}
+                        readingShown={readWord}
+                      />
                     </p>
                   )}
                   {example && (
@@ -136,6 +143,7 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
                           <SentenceText
                             text={example.japanese}
                             referenced={example.vocabularyIds}
+                            readingShown={readWord}
                           />
                         </span>
                         <PronunciationButton text={example.japanese} label="Pronounce sentence" />

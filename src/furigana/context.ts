@@ -7,8 +7,11 @@
 import { alignReading, annotate, type ReadingWord, type RubyPart } from './annotate';
 import { countReading, isCounter, isNumeral, numberValue, whatCountReading } from './numerals';
 
-/** One analyzed word: its exact surface and its reading in kana, when the analyzer knows it. */
-export type AnalyzedToken = { surface: string; reading?: string };
+/**
+ * One analyzed word: its exact surface, its reading in kana when the analyzer knows it, and its
+ * dictionary form (登っ → 登る) for lexical identity (identity.ts, v0.14.11).
+ */
+export type AnalyzedToken = { surface: string; reading?: string; base?: string };
 
 const kanji = /[㐀-䶿一-鿿豈-﫿々〆ヶ]/u;
 const hasKanji = (s: string) => [...s].some((c) => kanji.test(c));

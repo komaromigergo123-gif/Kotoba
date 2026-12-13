@@ -49,6 +49,7 @@ import { useShortcuts } from './shortcuts';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { WordBuilding } from './WordBuilding';
 import { SentenceText } from '../furigana/SentenceText';
+import { prepareSentences } from '../furigana/analyzer';
 
 type Sectioned = Session & { exam: NonNullable<Session['exam']> };
 type Handle = {
@@ -90,6 +91,8 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const packId = s.officialExam!.packId;
   const pack = packs.find(({ id }) => id === packId);
   const q = s.questions[s.index];
+  // Sentence readings for this question and the next two (v0.14.11).
+  useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
   const section = examSectionAt(s, s.index);
   const entered = s.exam.entered.includes(section.section);
   const timing = s.exam.timing;

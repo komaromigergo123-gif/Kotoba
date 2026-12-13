@@ -49,6 +49,7 @@ import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
 import { SentenceText } from '../furigana/SentenceText';
+import { prepareSentences } from '../furigana/analyzer';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -121,6 +122,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   }, [s.id]);
   const [editing, setEditing] = useState(false);
   const q = s.questions[s.index];
+  // Sentence readings for this question's prompt and feedback and the next two (v0.14.11).
+  useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
   useStudyTime(
     editing
       ? undefined

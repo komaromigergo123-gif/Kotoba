@@ -1,0 +1,123 @@
+/**
+ * Fully learned words for sentence furigana (v0.14.11). A word is fully learned when its
+ * individual progression (preparation, `preparationSkills`) is 100% in any pack that holds it, or
+ * over the whole active library when it belongs to no pack, independent of the pack being studied
+ * and of exam completion. Derived on demand from the attempts; nothing is stored.
+ */
+import { useMemo } from 'react';
+import { useApp, useAttemptHistory } from '../app/context';
+import type { Attempt, Example, Word } from '../domain/models';
+import { packExerciseEligibility, preparationSkills } from '../progression/skills';
+import type { IdentityWord } from './identity';
+
+type Eligibility = ReturnType<typeof packExerciseEligibility>;
+
+// Eligibility per pool, built once per words array, and each word's result per evidence array, so
+// an answer recomputes only the words whose attempts changed.
+const pools = new WeakMap<readonly Word[], Map<string, Eligibility>>();
+const results = new WeakMap<
+  readonly Example[],
+  WeakMap<Eligibility, WeakMap<Attempt[], boolean>>
+>();
+const noAttempts: Attempt[] = [];
+
+export function learnedWords(
+  words: readonly Word[],
+  examples: readonly Example[],
+  attemptsByWord: ReadonlyMap<string, Attempt[]>,
+): Set<string> {
+  let byPool = pools.get(words);
+  if (!byPool) pools.set(words, (byPool = new Map()));
+  const active = words.filter((w) => !w.archived);
+  const members = new Map<string, Word[]>();
+  for (const word of active)
+    for (const pack of word.packIds.length ? word.packIds : ['']) {
+      const list = members.get(pack);
+      if (list) list.push(word);
+      else members.set(pack, [word]);
+    }
+  const eligibility = (pack: string) => {
+    let found = byPool!.get(pack);
+    if (!found)
+      byPool!.set(pack, (found = packExerciseEligibility(members.get(pack) ?? [], false)));
+    return found;
+  };
+  const authored = new Map<string, Example[]>();
+  for (const example of examples)
+    if (example.targetVocabularyId) {
+      const list = authored.get(example.targetVocabularyId);
+      if (list) list.push(example);
+      else authored.set(example.targetVocabularyId, [example]);
+    }
+  const learned = new Set<string>();
+  for (const word of active) {
+    const evidence = attemptsByWord.get(word.id) ?? noAttempts;
+    if (!evidence.length) continue;
+    const done = (word.packIds.length ? word.packIds : ['']).some((pack) => {
+      const eligible = eligibility(pack);
+      let byEligibility = results.get(examples);
+      if (!byEligibility) results.set(examples, (byEligibility = new WeakMap()));
+      let byEvidence = byEligibility.get(eligible);
+      if (!byEvidence) byEligibility.set(eligible, (byEvidence = new WeakMap()));
+      let complete = byEvidence.get(evidence);
+      if (complete === undefined) {
+        const progress = preparationSkills(word, evidence, authored.get(word.id) ?? [], eligible);
+        complete = progress.applicable > 0 && progress.percent >= 100;
+        byEvidence.set(evidence, complete);
+      }
+      return complete;
+    });
+    if (done) learned.add(word.id);
+  }
+  return learned;
+}
+
+// One result shared by every sentence on the page for the same library and history.
+let last:
+  | {
+      words: readonly Word[];
+      examples: readonly Example[];
+      attempts: ReadonlyMap<string, Attempt[]>;
+      learned: Set<string>;
+    }
+  | undefined;
+
+/** The IDs of fully learned words, following answers, edits, restores and synchronization. */
+export function useLearnedWords(): ReadonlySet<string> {
+  const { words, examples } = useApp();
+  const { attemptsByWord } = useAttemptHistory();
+  return useMemo(() => {
+    if (last?.words !== words || last.examples !== examples || last.attempts !== attemptsByWord)
+      last = {
+        words,
+        examples,
+        attempts: attemptsByWord,
+        learned: learnedWords(words, examples, attemptsByWord),
+      };
+    return last.learned;
+  }, [words, examples, attemptsByWord]);
+}
+
+/**
+ * Fully learned words to read without furigana (v0.14.11), resolved per written form and reading:
+ * a form held by several words is plain only when all of them are learned, unless the sentence
+ * names one of them, which then decides.
+ */
+let lastLearned: { words: readonly Word[]; learned: ReadonlySet<string> } | undefined;
+let learnedList: IdentityWord[] = [];
+export function learnedForms(words: readonly Word[], learned: ReadonlySet<string>) {
+  if (lastLearned?.words === words && lastLearned.learned === learned) return learnedList;
+  const byForm = new Map<string, Word[]>();
+  for (const word of words) {
+    if (word.archived) continue;
+    const key = `${word.japanese}\u0000${word.reading}`;
+    const same = byForm.get(key);
+    if (same) same.push(word);
+    else byForm.set(key, [word]);
+  }
+  learnedList = [...byForm.values()].flatMap((same) =>
+    same.every((w) => learned.has(w.id)) ? [same[0]] : [],
+  );
+  lastLearned = { words, learned };
+  return learnedList;
+}

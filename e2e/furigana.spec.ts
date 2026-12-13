@@ -46,14 +46,17 @@ test('sentence completion reads the context, never the blank or the tested word'
   await page.getByLabel('Your answer').fill('たべ');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(page.locator('.feedback')).toHaveClass(/feedback-correct/);
-  // Feedback shows the whole sentence with every authored reading, the tested word included.
+  // Feedback shows the whole sentence with every authored reading; the tested word's reading is
+  // shown beside it, so the sentence leaves it plain until the learner taps it (v0.14.11).
   expect(await ruby(page, '.feedback .learning-sentence')).toEqual([
     '今日[きょう]',
     '友達[ともだち]',
     '日本[にほん]',
     '料理[りょうり]',
-    '食[た]',
+    '食(た)',
   ]);
+  await page.locator('.feedback .learning-sentence ruby[data-known]').click();
+  expect(await ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
   const attempts = await readTable<Attempt>(page, 'attempts');
   expect(attempts.map((a) => [a.answer, a.result])).toEqual([['たべ', 'correct']]);
   // Nothing about readings is stored with the content.
@@ -209,12 +212,13 @@ test('an official exam sentence completion reads the context only', async ({ pag
   ]);
   // The review's smaller sentence text still gets readable readings.
   expect(await smallestReading(page, '.exam-answer-context')).toBeGreaterThanOrEqual(12);
+  // The heading shows the word's reading, so the review's sentence leaves it plain (v0.14.11).
   expect(await ruby(page, '.exam-answer-context .inline')).toEqual([
     '今日[きょう]',
     '友達[ともだち]',
     '日本[にほん]',
     '料理[りょうり]',
-    '食[た]',
+    '食(た)',
   ]);
 });
 
@@ -260,12 +264,13 @@ test('a guided introduction example reads the whole sentence once the word is re
   await expect(discovery.locator('.learning-sentence')).toHaveCount(0);
   await discovery.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(discovery.locator('.learning-sentence')).toBeVisible();
+  // The word's reading is shown above the sentence, so the sentence does not repeat it.
   expect(await ruby(page, '.discovery-question .learning-sentence')).toEqual([
     '今日[きょう]',
     '友達[ともだち]',
     '日本[にほん]',
     '料理[りょうり]',
-    '食[た]',
+    '食(た)',
   ]);
 });
 
@@ -430,7 +435,7 @@ test('readings arriving later never move the sentence vertically', async ({ page
   await expect(prompt.locator('rt[aria-hidden]')).toHaveCount(0);
 });
 
-test('the analyzer is released after a quiet minute and returns for the next sentence', async ({
+test('the analyzer is released after a quiet minute; prepared readings need no restart', async ({
   page,
 }) => {
   await page.clock.install();
@@ -439,8 +444,106 @@ test('the analyzer is released after a quiet minute and returns for the next sen
   expect(page.workers().length).toBe(1);
   await page.clock.runFor(61_000);
   await expect.poll(() => page.workers().length).toBe(0);
-  // Feedback shows a new sentence: the worker starts again from the device copy.
+  // The feedback sentence was prepared with the question (v0.14.11): its readings show at once,
+  // without starting the analyzer again.
   await page.getByLabel('Your answer').fill('たべ');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
-  expect(await ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
+  await expect(page.locator('.feedback .sentence-text')).toHaveAttribute(
+    'data-furigana',
+    'context',
+  );
+  expect(await ruby(page, '.feedback .learning-sentence')).toContain('今日[きょう]');
+  expect(page.workers().length).toBe(0);
+});
+
+test('fully learned words are plain in every pack; others keep their readings (v0.14.11)', async ({
+  page,
+}) => {
+  const fixture = furiganaFixture();
+  fixture.examples = fixture.examples.filter((e) => e.targetVocabularyId === 'synthetic-eat');
+  // 友達 was learned in another pack (100% individual progression there); 日本 only partly.
+  const friend = fixture.words.find((w) => w.id === 'synthetic-friend')!;
+  friend.packIds = ['pack-01'];
+  const learned = (vocabularyId: string, exercises: Attempt['exercise'][]) =>
+    exercises.map((exercise, i): Attempt => ({
+      id: `${vocabularyId}-${exercise}`,
+      sessionId: 'earlier',
+      vocabularyId,
+      questionId: `q-${vocabularyId}-${i}`,
+      exercise,
+      variant: '',
+      skill: registry[exercise].skill,
+      prompt: '',
+      expected: ['answer'],
+      answer: 'answer',
+      result: exercise === 'mental' ? 'self-assessed' : 'correct',
+      ...(exercise === 'mental' ? { assessment: 'knew' as const, readingAssisted: false } : {}),
+      hint: false,
+      reveal: exercise === 'mental',
+      durationMs: 1,
+      timestamp: `2026-01-01T10:00:${String(i).padStart(2, '0')}.000Z`,
+    }));
+  const all = Object.keys(registry).filter(
+    (id) => !['introduction', 'en-ja-type', 'context-meaning'].includes(id),
+  ) as Attempt['exercise'][];
+  fixture.attempts = [
+    ...learned('synthetic-friend', all),
+    ...learned('synthetic-japan', ['mental']),
+  ];
+  await seedPack(page, fixture);
+  const setup = await customPractice(page, ['Sentence completion']);
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  expect(await ruby(page, '.question-prompt')).toEqual([
+    '今日[きょう]',
+    '友達(ともだち)',
+    '日本[にほん]',
+    '料理[りょうり]',
+  ]);
+  // The learned reading stays revealable: a tap shows it without moving the sentence.
+  const prompt = page.locator('.question-prompt');
+  const before = await prompt.boundingBox();
+  await prompt.locator('ruby[data-known]').click();
+  expect(await ruby(page, '.question-prompt')).toContain('友達[ともだち]');
+  expect(await prompt.boundingBox()).toEqual(before);
+  // Answering is unchanged.
+  await page.getByLabel('Your answer').fill('たべ');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.locator('.feedback')).toHaveClass(/feedback-correct/);
+  expect(await ruby(page, '.feedback .learning-sentence')).toEqual([
+    '今日[きょう]',
+    '友達(ともだち)',
+    '日本[にほん]',
+    '料理[りょうり]',
+    '食(た)',
+  ]);
+});
+
+test('feedback readings are prepared with the question and kept on the device (v0.14.11)', async ({
+  page,
+}) => {
+  await startCompletion(page, 'eat');
+  await settled(page, '.question-prompt');
+  // The feedback sentence was analyzed while the question was shown: no waiting state.
+  await page.getByLabel('Your answer').fill('たべ');
+  await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+  await expect(page.locator('.feedback .sentence-text')).toHaveAttribute(
+    'data-furigana',
+    'context',
+  );
+  // A new page offline, without the analyzer's files, reads both sentences from the stored results.
+  await page.evaluate(() => caches.delete('kotoba-furigana'));
+  await page.context().route(/\/furigana\//, (route) => route.abort());
+  await page.context().setOffline(true);
+  await page.reload();
+  await expect(page.locator('.feedback .sentence-text')).toHaveAttribute(
+    'data-furigana',
+    'context',
+  );
+  expect(await ruby(page, '.feedback .learning-sentence')).toContain('今日[きょう]');
+  expect(page.workers().length).toBe(0);
+  const stored = await page.evaluate(async () =>
+    (await (await caches.open('kotoba-furigana-results')).keys()).map((r) => r.url),
+  );
+  expect(stored.length).toBeGreaterThanOrEqual(2);
+  expect(stored.every((url) => url.includes('/furigana/ipadic-7.1.0/'))).toBe(true);
 });

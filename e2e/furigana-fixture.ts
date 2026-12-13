@@ -78,16 +78,21 @@ export async function settled(page: Page, scope: string) {
   await expect(page.locator(`${scope} .sentence-text[data-furigana='pending']`)).toHaveCount(0);
 }
 
-/** Ruby pairs in reading order, as base[reading], once the scope's readings have settled. */
+/**
+ * Ruby pairs in reading order, as base[reading], once the scope's readings have settled. A
+ * reading left plain (a learned word or one read beside the sentence, v0.14.11) is base(reading):
+ * it keeps its room but is not visible until the learner shows it.
+ */
 export async function ruby(page: Page, scope: string) {
   await settled(page, scope);
-  return page
-    .locator(`${scope} ruby.sentence-ruby`)
-    .evaluateAll((nodes) =>
-      nodes.map(
-        (node) => `${node.firstChild?.textContent}[${node.querySelector('rt')?.textContent}]`,
-      ),
-    );
+  return page.locator(`${scope} ruby.sentence-ruby`).evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const rt = node.querySelector('rt');
+      const shown = !rt || getComputedStyle(rt).visibility !== 'hidden';
+      const reading = rt?.textContent;
+      return `${node.firstChild?.textContent}${shown ? `[${reading}]` : `(${reading})`}`;
+    }),
+  );
 }
 
 /** The smallest reading size in px within the scope: readings never drop below 12 px. */

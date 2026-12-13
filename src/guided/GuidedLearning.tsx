@@ -19,6 +19,7 @@ import { summarize, percent } from '../analytics/metrics';
 
 import { ActiveSession } from '../practice/ActiveSession';
 import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/ExerciseHeader';
+import { prepareSentences } from '../furigana/analyzer';
 import { ExerciseStage } from '../practice/ExerciseStage';
 import { RecallCard } from '../practice/RecallCard';
 import { SessionHistory } from '../practice/SessionHistory';
@@ -105,6 +106,14 @@ export function GuidedLearningPage() {
   );
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
   const discoveryExample = examples.find((e) => e.vocabularyIds.includes(discovery?.id ?? ''));
+  // The example's readings are prepared before the answer is revealed (v0.14.11).
+  const discoverySentence = discoveryExample?.japanese;
+  useEffect(() => {
+    if (discoverySentence)
+      prepareSentences([
+        { prompt: '', exercise: 'introduction', example: { japanese: discoverySentence } },
+      ]);
+  }, [discoverySentence]);
   const discoveryAudio = useIntroductionAudio(
     group?.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId && !active
       ? discovery

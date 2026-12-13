@@ -1687,6 +1687,19 @@ details > summary {
   color: var(--muted);
   user-select: none;
 }
+/* A learned word, or one whose reading is shown beside the sentence (v0.14.11): the reading keeps
+   its room, so showing it moves nothing, and appears on hover or tap. */
+.sentence-ruby[data-known] {
+  cursor: pointer;
+}
+.sentence-ruby[data-known] > rt {
+  visibility: hidden;
+}
+@media (hover: hover) {
+  .sentence-ruby[data-known]:hover > rt {
+    visibility: visible;
+  }
+}
 .vocabulary-feedback .learning-sentence {
   font-size: clamp(20px, 2.5vw, 26px);
   line-height: 1.8;

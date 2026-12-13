@@ -5,6 +5,7 @@ import { initSync, loadDictionaryFromBytes, Tokenizer } from 'lindera-wasm';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { annotate, type RubyPart } from './annotate';
 import { contextRuby, type AnalyzedToken } from './context';
+import { wordReadings } from './identity';
 import { dictionary } from './dictionary';
 import { countReading, numberValue } from './numerals';
 import { parseReference, score } from './reference';
@@ -41,6 +42,7 @@ const analyze = (text: string): AnalyzedToken[] =>
     (t) => ({
       surface: t.surface,
       reading: !t.isUnknown && t.details[7] !== '*' ? t.details[7] : undefined,
+      base: !t.isUnknown && t.details[6] !== '*' ? t.details[6] : undefined,
     }),
   );
 const read = (text: string, options?: Parameters<typeof contextRuby>[2]) =>
@@ -202,5 +204,80 @@ describe('reading accuracy on the reference set (D22)', () => {
     const started = performance.now();
     for (let i = 0; i < 100; i++) contextRuby(text, analyze(text));
     expect((performance.now() - started) / 100).toBeLessThan(20);
+  });
+});
+
+describe('readings of a given word (v0.14.11)', () => {
+  const word = (id: string, japanese: string, reading: string, readings: string[] = []) => ({
+    id,
+    japanese,
+    reading,
+    readings,
+  });
+  // The kanji whose readings belong to the words, as the page would leave them plain.
+  const plain = (text: string, words: ReturnType<typeof word>[], own = words) => {
+    const tokens = analyze(text);
+    const parts = contextRuby(text, tokens, {
+      own,
+      authored: annotate(text, own, new Set(own.map((w) => w.id))),
+    });
+    const marked = wordReadings(text, parts, words, tokens);
+    return parts.flatMap((p, i) => (marked[i] ? [`${p.text}[${p.reading}]`] : []));
+  };
+  const library = (text: string, words: ReturnType<typeof word>[]) => {
+    const parts = annotate(text, words);
+    const marked = wordReadings(text, parts, words);
+    return parts.flatMap((p, i) => (marked[i] ? [`${p.text}[${p.reading}]`] : []));
+  };
+
+  it('finds the word by its dictionary form, in every conjugation', () => {
+    const noboru = word('noboru', '登る', 'のぼる');
+    expect(plain('はしごを登る。', [noboru])).toEqual(['登[のぼ]']);
+    expect(plain('山に登った。', [noboru])).toEqual(['登[のぼ]']);
+    expect(plain('山に登りました。', [noboru])).toEqual(['登[のぼ]']);
+    const shoji = word('shoji', '所持', 'しょじ');
+    expect(plain('鍵を所持しているか確認する。', [shoji])).toEqual(['所持[しょじ]']);
+    const kakunin = word('kakunin', '確認', 'かくにん');
+    expect(plain('鍵を所持しているか確認する。', [kakunin])).toEqual(['確認[かくにん]']);
+    expect(plain('確認しました。', [word('k2', '確認する', 'かくにんする')])).toEqual([
+      '確認[かくにん]',
+    ]);
+    expect(plain('日本料理を食べた。', [word('taberu', '食べる', 'たべる')])).toEqual(['食[た]']);
+    expect(plain('足元に気をつけて。', [word('ki', '気をつける', 'きをつける')])).toEqual([
+      '気[き]',
+    ]);
+  });
+
+  it('never matches a substring, a homograph or another reading', () => {
+    // 生 is part of 人生 and 生ビール, which are other words.
+    expect(plain('人生は長い。', [word('sei', '生', 'せい')])).toEqual([]);
+    expect(plain('生ビールを飲む。', [word('nama', '生', 'なま')])).toEqual([]);
+    // 来ない is read こ, not the く of the word's reading.
+    expect(plain('彼は来ない。', [word('kuru', '来る', 'くる')])).toEqual([]);
+    // A word absent from the sentence is never claimed; the sentence's 鍵 is.
+    expect(plain('鍵を所持しているか確認する。', [word('tashika', '確か', 'たしか')])).toEqual([]);
+    expect(plain('鍵を所持しているか確認する。', [word('kagi', '鍵', 'かぎ')], [])).toEqual([
+      '鍵[かぎ]',
+    ]);
+    // Same kanji, another reading: 上手 read じょうず is not the library's うわて.
+    expect(plain('彼は上手に話せる。', [word('uwate', '上手', 'うわて')], [])).toEqual([]);
+    expect(plain('彼は上手に話せる。', [word('jouzu', '上手', 'じょうず')])).toEqual([
+      '上手[じょうず]',
+    ]);
+  });
+
+  it('follows the authored reading the sentence shows', () => {
+    // The analyzer reads 日本 にっぽん; the sentence's own 日本 is read にほん and is the word.
+    const nihon = word('nihon', '日本', 'にほん');
+    expect(plain('日本料理を食べた。', [nihon])).toEqual(['日本[にほん]']);
+    // Another reading of the word counts too.
+    expect(plain('日本料理を食べた。', [word('n2', '日本', 'にっぽん', ['にほん'])], [])).toEqual([
+      '日本[にっぽん]',
+    ]);
+  });
+
+  it('uses the library alignment without the analyzer', () => {
+    expect(library('山に登った。', [word('noboru', '登る', 'のぼる')])).toEqual(['登[のぼ]']);
+    expect(library('人生は長い。', [word('sei', '生', 'せい')])).toEqual([]);
   });
 });

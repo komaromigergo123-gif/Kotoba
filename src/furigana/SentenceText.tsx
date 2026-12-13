@@ -1,5 +1,7 @@
-import { Fragment, useEffect, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useApp } from '../app/context';
+import { wordReadings, type IdentityWord } from './identity';
+import { learnedForms, useLearnedWords } from './learned';
 import { annotate, type ReadingWord, type RubyPart } from './annotate';
 import { analyzedTokens, analyzerState, requestAnalysis, subscribeAnalyzer } from './analyzer';
 import { contextRuby, type AnalyzedToken } from './context';
@@ -74,9 +76,11 @@ export function sentenceRuby(
   return parts;
 }
 
+type ShownPart = RubyPart & { pending?: boolean; known?: boolean; index?: number };
+
 /** Placeholder ruby for kanji still waiting for readings, so their arrival moves no line. */
-function withPlaceholders(parts: RubyPart[], hidden: [number, number][]) {
-  const out: (RubyPart & { pending?: boolean })[] = [];
+function withPlaceholders(parts: ShownPart[], hidden: [number, number][]) {
+  const out: ShownPart[] = [];
   let at = 0;
   for (const part of parts) {
     const pieces = part.reading ? [part.text] : (part.text.match(runs) ?? []);
@@ -89,6 +93,7 @@ function withPlaceholders(parts: RubyPart[], hidden: [number, number][]) {
   }
   return out;
 }
+
 const runs = /[㐀-䶿一-鿿豈-﫿々〆ヶ]+|[^㐀-䶿一-鿿豈-﫿々〆ヶ]+/gu;
 
 /**
@@ -101,12 +106,20 @@ export function SentenceText({
   text,
   referenced,
   conceal,
+  readingShown,
 }: {
   text: string;
   referenced?: readonly string[];
   conceal?: string;
+  /**
+   * Words whose reading is already shown beside the sentence (feedback, introductions, answer
+   * reviews): their readings in the sentence are redundant and stay plain (v0.14.11).
+   */
+  readingShown?: readonly IdentityWord[];
 }) {
   const { words } = useApp();
+  const learned = useLearnedWords();
+  const [revealed, setRevealed] = useState<{ text: string; parts: ReadonlySet<number> }>();
   const tokens = useSyncExternalStore(subscribeAnalyzer, () => analyzedTokens(text));
   const failed = useSyncExternalStore(subscribeAnalyzer, () => analyzerState() === 'failed');
   const wanted = readable(text, conceal);
@@ -115,19 +128,47 @@ export function SentenceText({
   }, [text, wanted, tokens, failed]);
   const pending = wanted && !tokens && !failed;
   const parts = sentenceRuby(text, words, referenced, conceal, tokens);
-  const shown = pending ? withPlaceholders(parts, hiddenRanges(text, conceal)) : parts;
+  // Readings of fully learned words and of words read beside the sentence are left out; the
+  // learner can still show each one (hover or tap).
+  const known = useMemo(() => {
+    const forms = learnedForms(words, learned);
+    const own = (referenced ?? []).flatMap((id) => {
+      const word = learned.has(id) ? words.find((w) => w.id === id) : undefined;
+      return word && !forms.includes(word) ? [word] : [];
+    });
+    const sets = [forms, [...own, ...(readingShown ?? [])]].map((list) =>
+      wordReadings(text, parts, list, tokens),
+    );
+    return parts.map((_, i) => sets.some((set) => set[i]));
+  }, [text, parts, words, learned, referenced, readingShown, tokens]);
+  const open = revealed?.text === text ? revealed.parts : undefined;
+  const marked: ShownPart[] = parts.map((part, i) =>
+    part.reading && known[i] ? { ...part, known: !open?.has(i), index: i } : part,
+  );
+  const shown = pending ? withPlaceholders(marked, hiddenRanges(text, conceal)) : marked;
+  const show = (index: number) => setRevealed({ text, parts: new Set([...(open ?? []), index]) });
   return (
     <span
       className="sentence-text"
       data-furigana={pending ? 'pending' : tokens ? 'context' : 'library'}
     >
       {shown.map((part, i) =>
-        part.reading ? (
+        part.reading && part.known ? (
+          <ruby
+            key={i}
+            className="sentence-ruby"
+            data-known=""
+            onClick={() => part.index !== undefined && show(part.index)}
+          >
+            {part.text}
+            <rt>{part.reading}</rt>
+          </ruby>
+        ) : part.reading ? (
           <ruby key={i} className="sentence-ruby">
             {part.text}
             <rt>{part.reading}</rt>
           </ruby>
-        ) : 'pending' in part && part.pending ? (
+        ) : part.pending ? (
           <ruby key={i} className="sentence-ruby">
             {part.text}
             <rt aria-hidden="true">{' '}</rt>

@@ -102,9 +102,11 @@ self.onmessage = async ({ data }: MessageEvent<AnalyzerRequest>) => {
       (analyzer.tokenize(text) as LinderaToken[]).map((token) => {
         // IPADIC: part of speech (4), conjugation (2), base form, reading, pronunciation.
         const reading = token.details?.[7];
+        const base = token.details?.[6];
         return {
           surface: token.surface,
           reading: !token.isUnknown && reading && reading !== '*' ? reading : undefined,
+          base: !token.isUnknown && base && base !== '*' ? base : undefined,
         };
       }),
     );

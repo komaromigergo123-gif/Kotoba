@@ -1,6 +1,6 @@
 import { contextualAnswers } from '../domain/meanings';
 import { DifficultyButton } from '../components/DifficultyButton';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { Word, Example } from '../domain/models';
 import { SentenceText } from '../furigana/SentenceText';
 
@@ -66,6 +66,7 @@ export function VocabularyFeedback({
   // The written form stays when it is the only Japanese shown beside its audio.
   const written = showWritten && !(prompt === word.japanese && readings.length);
   const meaning = meanings.join(' / ');
+  const shownWord = useMemo(() => [word], [word]);
   const extraAnswers = expected?.filter(
     (a) => ![word.japanese, ...readings, ...meanings].includes(a),
   );
@@ -85,11 +86,13 @@ export function VocabularyFeedback({
         <blockquote>
           {showSentence && (
             <p className="learning-sentence" lang="ja">
-              {/* The word's reading appears in its sentence only where it is shown above. */}
+              {/* The word's reading is shown above, so its sentence never repeats it; without
+                  the reading it is not read at all. */}
               <SentenceText
                 text={example.japanese}
                 referenced={example.vocabularyIds}
                 conceal={showReading ? undefined : example.targetSurface || word.japanese}
+                readingShown={readings.length ? shownWord : undefined}
               />
               {sentenceAudio}
             </p>
