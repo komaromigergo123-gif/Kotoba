@@ -733,10 +733,8 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   await expect(page.locator('.discovery-question .question-prompt')).toBeVisible();
   await clockHeld(page);
   await tick(page, 5000);
-  await page
-    .locator('.discovery-question')
-    .getByRole('button', { name: 'Continue', exact: true })
-    .click();
+  // The introduction's Continue sits in the action footer on phones (v0.14.11).
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
   await tick(page, 6000, 'freeze');
   await expect(page.locator('.study-indicator')).toContainText('0m 11s');

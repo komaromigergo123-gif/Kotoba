@@ -283,6 +283,8 @@ hr {
     border-color 0.16s,
     transform 0.16s;
   white-space: normal;
+  /* A wrapped label stays centered (v0.14.11). */
+  text-align: center;
   max-width: 100%;
 }
 @media (hover: hover) {
@@ -958,9 +960,10 @@ kbd {
   border-color: var(--accent);
 }
 /* Secondary feedback actions match the other secondary actions of active learning (Show reading,
-   question actions): --text-sm, aligned with the text (U12). */
+   question actions): --text-sm (U12), with balanced padding so a label, wrapped or not, is
+   centered in its button (v0.14.11). */
 .feedback .btn-ghost {
-  padding-left: 0;
+  padding-inline: 10px;
   font-size: var(--text-sm);
 }
 @media (pointer: coarse) {
@@ -2257,6 +2260,7 @@ progress::-moz-progress-bar {
   }
   .settings-nav .btn {
     justify-content: flex-start;
+    text-align: start;
     font-size: var(--text-lg);
     padding: 14px 16px;
   }
@@ -3924,9 +3928,13 @@ progress::-moz-progress-bar {
   white-space: nowrap;
 }
 /* Desktop centers the exercise block below the header (ExerciseStage); smaller layouts keep
-   the block in the page's own flow. */
-.exercise-stage {
+   the block in the page's own flow. The action footer is a box only on phones (v0.14.11). */
+.exercise-stage,
+.exercise-footer {
   display: contents;
+}
+.exercise-footer-slot:empty {
+  display: none;
 }
 @media (min-width: 1000px) {
   .exercise-stage {
@@ -3940,7 +3948,7 @@ progress::-moz-progress-bar {
   }
   /* Undo loads after the question renders; its row keeps its height so it never shifts the
      centered block. */
-  .exercise-stage > .exercise-actions {
+  .exercise-stage .exercise-actions {
     min-height: var(--touch-min);
   }
   .exercise-stage:has(> .question-area[data-exercise='sentence-completion']) {
@@ -4022,7 +4030,7 @@ progress::-moz-progress-bar {
   --answer-column: 640px;
   --feedback-gap: 18px;
   text-align: center;
-  padding: clamp(14px, 3vh, 30px) 0 0;
+  padding: max(12px, calc(clamp(14px, 3vh, 30px) - var(--stage-lift, 0px))) 0 0;
 }
 .practice-active .question-area[data-renderer='choice'] {
   --answer-column: 740px;
@@ -4281,14 +4289,15 @@ progress::-moz-progress-bar {
   .exercise-header-details {
     display: none;
   }
-  /* Voice audio's 44px comes out of this space, so the prompt keeps its place where it fits. */
+  /* Voice audio's 44px comes out of this space, so the prompt keeps its place where it fits.
+     Feedback that would not fit lifts the question by `--stage-lift` (ExerciseStage, v0.14.11). */
   .practice-active .question-area {
-    padding-top: clamp(12px, calc(25dvh - 192px), 60px);
+    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 192px), 60px) - var(--stage-lift, 0px)));
   }
   /* Voice audio's 44px (v0.14.8) comes from this space, slightly shorter cards and row gaps, so
      revealed feedback, Undo and Finish session still fit as before. */
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: clamp(12px, calc(14dvh - 151px), 14px);
+    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 151px), 14px) - var(--stage-lift, 0px)));
   }
   .practice-active .matching-board > div {
     gap: 6px;
@@ -4308,10 +4317,10 @@ progress::-moz-progress-bar {
     --study-topbar-height: 0px;
   }
   .practice-active .question-area {
-    padding-top: clamp(12px, calc(25dvh - 100px), 104px);
+    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px)));
   }
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: clamp(12px, calc(14dvh - 59px), 58px);
+    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 59px), 58px) - var(--stage-lift, 0px)));
   }
   /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
      Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
@@ -4321,16 +4330,57 @@ progress::-moz-progress-bar {
   .practice-active .feedback.matching-complete {
     --feedback-gap: 14px;
   }
+  /* The action footer (v0.14.11): the primary action, Reveal answer beneath it, then Undo and
+     Finish session, kept at the bottom of the screen above the system controls while the
+     exercise scrolls under the sticky header and above the footer. It ends the page, so the last
+     content always scrolls clear of it. */
+  .main:has(.practice-active) {
+    padding-bottom: 0;
+  }
+  .practice-active {
+    min-height: calc(100dvh - var(--exercise-top-inset));
+  }
+  .practice-active .exercise-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    /* Reveal answer and Undo are ghost buttons: their labels sit well clear of the filled
+       primary action even with this small gap, which keeps the footer short above a keyboard. */
+    gap: 4px;
+    width: 100%;
+    margin-block-start: auto;
+    padding-block: 8px var(--exercise-bottom-inset);
+    background: var(--bg);
+  }
+  .practice-active .exercise-footer-slot:not(:empty) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .practice-active .exercise-footer-slot > .btn {
+    width: 100%;
+    min-height: 48px;
+  }
+  .practice-active .exercise-footer-slot > :is(.reveal-action, .recall-ratings) {
+    margin: 0;
+  }
+  .practice-active .exercise-footer-slot > .introduction-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
   .practice-active .exercise-actions {
     display: flex;
     width: 100%;
-    margin-block-start: auto;
-    padding-block-start: 10px;
+    margin: 0;
   }
   .practice-active .exercise-actions > .mobile-finish-session {
     display: inline-flex;
     margin-inline-start: auto;
   }
+
   .practice-active .recall-answer {
     margin-top: 10px;
   }
@@ -4357,7 +4407,8 @@ progress::-moz-progress-bar {
     min-height: 54px;
   }
   .practice-active input {
-    scroll-margin-block: 54px 60px;
+    /* An answer field scrolled into view stops above the action footer (v0.14.11). */
+    scroll-margin-block: 54px calc(var(--footer-height, 160px) + 8px);
   }
 }
 /* Touch layouts: every control offers at least --touch-min of usable area. Inline links and

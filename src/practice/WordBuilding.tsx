@@ -1,6 +1,7 @@
 import { ShortcutKey } from './ShortcutKey';
 import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../components/ui';
+import { FooterSlot } from './ExerciseFooter';
 
 const tileLabel = (tile: string) => (tile.trim() ? tile : 'Space');
 const tileText = (tile: string) => (tile.trim() ? tile : '␣');
@@ -100,15 +101,18 @@ export function WordBuilding({
         })}
       </div>
       <div className="word-building-actions">
+        {/* On phones Check answer sits in the action footer (v0.14.11). */}
         {onCheck && (
-          <Button
-            type="button"
-            data-practice-primary
-            disabled={disabled || !selected.length}
-            onClick={onCheck}
-          >
-            {submitLabel} <ShortcutKey action="submit" active={!disabled && !!selected.length} />
-          </Button>
+          <FooterSlot>
+            <Button
+              type="button"
+              data-practice-primary
+              disabled={disabled || !selected.length}
+              onClick={onCheck}
+            >
+              {submitLabel} <ShortcutKey action="submit" active={!disabled && !!selected.length} />
+            </Button>
+          </FooterSlot>
         )}
         <Button
           type="button"

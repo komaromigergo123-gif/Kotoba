@@ -68,6 +68,17 @@ function expectAnsweredBalance(before: Geometry, after: Geometry, height: number
   expect(before.offset).toBeLessThan(before.below);
 }
 
+/** v0.14.11 (D26): feedback moves the question up only by what would otherwise run past the
+ * bottom of the screen, down to no offset; when it fits, the question stays in place. */
+function expectLiftAsNeeded(before: Geometry, after: Geometry) {
+  const lift = before.promptTop - after.promptTop;
+  expect(lift).toBeGreaterThanOrEqual(0);
+  if (lift === 0) return;
+  expect(after.below + lift).toBeLessThan(1);
+  if (after.below < -1) expect(after.offset).toBe(0);
+  else expect(after.below).toBeLessThanOrEqual(1);
+}
+
 async function submit(page: Page, exercise: ExerciseId) {
   if (exercise === 'matching') await page.getByRole('button', { name: /^Reveal answer/ }).click();
   else if (exercise === 'ja-en-choice') await page.locator('.answer-card').first().click();
@@ -116,7 +127,7 @@ for (const [i, exercise] of exercises.entries())
       });
       await submit(page, exercise);
       const after = await geometry(page);
-      expect(after.promptTop).toBe(before.promptTop);
+      expectLiftAsNeeded(before, after);
       expectCentered(after);
       if (viewport.height >= 1080 && !['matching', 'mental'].includes(exercise))
         expectAnsweredBalance(before, after, viewport.height);

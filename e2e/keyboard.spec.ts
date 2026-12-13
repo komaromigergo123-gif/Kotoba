@@ -312,17 +312,20 @@ for (const exercise of [
     const finishBox = (await finish.boundingBox())!;
     const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
     if (await reveal.count()) {
-      // v0.14.1: Reveal answer sits directly below the answering control, in view and above
-      // the bottom session controls.
+      // v0.14.11: on phones Reveal answer is in the action footer, in view directly above the
+      // bottom session controls and directly below Check answer where the exercise has one.
       await expectAction(reveal);
       await expect(reveal).toBeInViewport({ ratio: 1 });
+      await expect(page.locator('.exercise-footer').getByText('Reveal answer')).toBeVisible();
       const revealBox = (await reveal.boundingBox())!;
       expect(revealBox.y + revealBox.height).toBeLessThanOrEqual(finishBox.y);
-      const answering = (await page
-        .locator('.answer-form, .word-building-actions, .answer-options, .matching-board')
-        .boundingBox())!;
-      expect(revealBox.y - answering.y - answering.height).toBeGreaterThanOrEqual(-1);
-      expect(revealBox.y - answering.y - answering.height).toBeLessThan(24);
+      expect(finishBox.y - revealBox.y - revealBox.height).toBeLessThan(24);
+      const check = page.getByRole('button', { name: 'Check answer', exact: true });
+      if (await check.count()) {
+        const checkBox = (await check.boundingBox())!;
+        expect(revealBox.y - checkBox.y - checkBox.height).toBeGreaterThanOrEqual(-1);
+        expect(revealBox.y - checkBox.y - checkBox.height).toBeLessThan(24);
+      }
     }
     for (const control of [finish, ...((await reveal.count()) ? [reveal] : [])]) {
       const covered = await control.evaluate((element) => {

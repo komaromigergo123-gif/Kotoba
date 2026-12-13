@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
+import { FooterTargets } from './ExerciseFooter';
 
 export type ExerciseDetails = {
   packName: string;
@@ -104,18 +105,23 @@ export function ExerciseActions({
   finishLabel?: string;
   onFinish: () => void;
 }) {
+  // On phones the footer stays at the bottom of the screen: the exercise's primary action and
+  // Reveal answer (FooterSlot) above Undo and Finish session (v0.14.11).
   return (
-    <div className="question-actions exercise-actions">
-      {children}
-      <Button
-        type="button"
-        variant="ghost"
-        className="mobile-finish-session"
-        disabled={busy}
-        onClick={onFinish}
-      >
-        {finishLabel}
-      </Button>
+    <div className="exercise-footer">
+      <FooterTargets />
+      <div className="question-actions exercise-actions">
+        {children}
+        <Button
+          type="button"
+          variant="ghost"
+          className="mobile-finish-session"
+          disabled={busy}
+          onClick={onFinish}
+        >
+          {finishLabel}
+        </Button>
+      </div>
     </div>
   );
 }

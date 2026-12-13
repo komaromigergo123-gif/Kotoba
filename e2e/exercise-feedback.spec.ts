@@ -4,7 +4,9 @@ import { expectAction, expectBottomAction, phoneHeight, seed, setPhone } from '.
 
 // v0.14.1: every answerable exercise keeps its question after submission, locks the answer
 // and shows feedback beneath it. Reveal answer follows the answering control directly, and a
-// completed matching board waits for Continue.
+// completed matching board waits for Continue. v0.14.11: on phones the primary action (Check
+// answer, Continue) and Reveal answer beneath it sit in the action footer above Undo and Finish
+// session, and feedback lifts the question only as far as needed to fit.
 const layouts = [
   { name: 'phone dark', phone: true, theme: 'dark' },
   { name: 'phone light', phone: true, theme: 'light' },
@@ -31,7 +33,59 @@ async function open(page: Page, layout: Layout, exercise: Question['exercise'], 
   return question;
 }
 
-/** The control that submits or chooses an answer; Reveal answer must follow it directly. */
+/**
+ * Reveal answer follows the answering control directly. On phones (v0.14.11) it is in the action
+ * footer: directly below Check answer when the exercise has one, otherwise the footer's first
+ * action, and directly above Undo and Finish session.
+ */
+async function expectRevealPlacement(page: Page, exercise: Question['exercise'], phone: boolean) {
+  const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
+  const revealBox = (await reveal.boundingBox())!;
+  const typed = !exercise.endsWith('-choice') && exercise !== 'matching';
+  if (!phone || typed) {
+    const control = (await answeringControl(page, exercise).boundingBox())!;
+    expect(revealBox.y).toBeGreaterThanOrEqual(control.y + control.height - 1);
+    expect(revealBox.y - (control.y + control.height)).toBeLessThan(24);
+  }
+  if (!phone) return;
+  const footer = page.locator('.exercise-footer');
+  await expect(footer.getByRole('button', { name: 'Reveal answer', exact: true })).toBeVisible();
+  if (typed)
+    await expect(footer.getByRole('button', { name: 'Check answer', exact: true })).toBeVisible();
+  const finish = (await page.getByRole('button', { name: 'Finish session' }).boundingBox())!;
+  expect(finish.y - (revealBox.y + revealBox.height)).toBeLessThan(24);
+  expect(finish.y).toBeGreaterThan(revealBox.y);
+}
+
+/**
+ * v0.14.11: feedback lifts the question only when the question with its feedback would not fit
+ * above the action footer (phones) or the bottom of the screen; the lift never exceeds what is
+ * needed and keeps a small top spacing.
+ */
+async function expectLiftAsNeeded(page: Page, before: number, phone: boolean) {
+  const after = (await page.locator('.question-prompt').boundingBox())!.y;
+  expect(after).toBeLessThanOrEqual(before + 0.5);
+  if (after >= before - 0.5) return;
+  const { bottom, limit, top } = await page.evaluate((phone) => {
+    const area = document.querySelector('.question-area')!;
+    const footer = document.querySelector('.exercise-footer')!;
+    const main = document.querySelector('.main')!;
+    const actions = phone ? [] : [...document.querySelectorAll('.exercise-actions')];
+    return {
+      bottom: Math.max(...[area, ...actions].map((e) => e.getBoundingClientRect().bottom)),
+      limit: phone
+        ? footer.getBoundingClientRect().top
+        : innerHeight - parseFloat(getComputedStyle(main).paddingBottom),
+      top: parseFloat(getComputedStyle(area).paddingTop),
+    };
+  }, phone);
+  // Without the lift it would have run past the limit; with it, it fits or the top is minimal.
+  expect(bottom + (before - after)).toBeGreaterThan(limit - 1);
+  if (bottom > limit + 1)
+    expect(phone ? top : before - after).toBeLessThanOrEqual(phone ? 12.5 : before);
+}
+
+/** The control that submits or chooses an answer. */
 function answeringControl(page: Page, exercise: Question['exercise']) {
   if (exercise.endsWith('-choice')) return page.locator('.answer-options');
   if (exercise === 'matching') return page.locator('.matching-board');
@@ -92,11 +146,8 @@ for (const layout of layouts)
         const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
         await expect(reveal).toHaveClass(/btn-ghost/);
         await expect(page.locator('.exercise-actions').getByText('Reveal answer')).toHaveCount(0);
-        const control = (await answeringControl(page, exercise).boundingBox())!;
+        await expectRevealPlacement(page, exercise, layout.phone);
         const revealBox = (await reveal.boundingBox())!;
-        // Directly below: nothing else sits between the answering control and Reveal answer.
-        expect(revealBox.y).toBeGreaterThanOrEqual(control.y + control.height - 1);
-        expect(revealBox.y - (control.y + control.height)).toBeLessThan(24);
         if (layout.phone) {
           await expectAction(reveal);
           await expectBottomAction(page.getByRole('button', { name: 'Finish session' }));
@@ -108,8 +159,9 @@ for (const layout of layouts)
         const feedback = page.locator('.feedback-incorrect');
         await expect(feedback).toBeVisible();
         await expect(prompt).toBeVisible();
-        expect((await prompt.boundingBox())!.y).toBeCloseTo(promptBox.y, 0);
-        expect((await feedback.boundingBox())!.y).toBeGreaterThan(promptBox.y + promptBox.height);
+        await expectLiftAsNeeded(page, promptBox.y, layout.phone);
+        const lifted = (await prompt.boundingBox())!;
+        expect((await feedback.boundingBox())!.y).toBeGreaterThan(lifted.y + lifted.height);
         await expect(reveal).toHaveCount(0);
         await expect(page.getByRole('button', { name: 'Check answer' })).toHaveCount(0);
         await expect(feedback).not.toContainText('Your answer');
@@ -129,7 +181,13 @@ for (const layout of layouts)
         }
         await expectAnswerColumn(page, exercise, '.feedback-incorrect');
         const next = page.getByRole('button', { name: 'Continue', exact: true });
-        if (layout.phone) await expectAction(next);
+        if (layout.phone) {
+          // Continue is in the footer: reachable without scrolling.
+          await expectAction(next);
+          await expect(
+            page.locator('.exercise-footer').getByRole('button', { name: 'Continue' }),
+          ).toBeInViewport({ ratio: 1 });
+        }
         await page.screenshot({
           path: info.outputPath(`${exercise}-incorrect.png`),
           fullPage: true,
@@ -202,10 +260,7 @@ for (const layout of layouts)
           }),
         });
       const reveal = page.getByRole('button', { name: 'Reveal answer', exact: true });
-      const board = (await page.locator('.matching-board').boundingBox())!;
-      const revealBox = (await reveal.boundingBox())!;
-      expect(revealBox.y).toBeGreaterThanOrEqual(board.y + board.height - 1);
-      expect(revealBox.y - (board.y + board.height)).toBeLessThan(24);
+      await expectRevealPlacement(page, 'matching', layout.phone);
       await expect(page.locator('.exercise-actions').getByText('Reveal answer')).toHaveCount(0);
 
       const [first, second] = q.targets;

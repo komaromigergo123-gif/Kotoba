@@ -738,9 +738,14 @@ test.describe('mobile exercise polish', () => {
     await expect(page.locator('.learning-meaning')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
     await page.screenshot({ path: info.outputPath('mental-long-light.png'), fullPage: true });
+    // The long content scrolls; the ratings stay in the action footer (v0.14.11).
     const knew = page.getByRole('button', { name: 'Knew it', exact: true });
-    await knew.scrollIntoViewIfNeeded();
-    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    ).toBeGreaterThan(0);
+    await expect(knew).toBeInViewport({ ratio: 1 });
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(knew).toBeInViewport({ ratio: 1 });
     await knew.tap();
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   });

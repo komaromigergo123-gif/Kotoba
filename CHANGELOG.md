@@ -2,6 +2,16 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.14.11 — Adaptive furigana, persistent exercise footer and spacing polish (published 2026-12-13)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept; nothing new is stored with the library.
+
+- **Furigana you no longer need:** a sentence no longer repeats the reading of the word whose reading is already shown beside it (feedback after a correct, incorrect or revealed answer in every exercise, introductions and exam answer reviews), and words you have fully learned (100% individual progression in any pack) are shown without furigana in every pack, whether or not that pack or its exam is complete. Conjugated forms count (登った for 登る, 所持している for 所持); a different word or another reading of the same kanji keeps its reading. Hover or tap a word to show its reading. Words you are still learning keep their furigana.
+- **Readings without pop-in:** the reading analyzer starts when an exercise session with sentences opens, the sentences of the current and next questions and their feedback are read ahead, and results are kept on the device (about 2,000 sentences, replaced when the dictionary changes), so a sentence seen before shows its readings at once, also offline and in a new window. Accuracy and the dictionary are unchanged.
+- **Phone action footer:** on phones Check answer, Continue, the Mental recall and introduction choices, and Reveal answer beneath them stay at the bottom of the screen with Undo and Finish session while the exercise scrolls above, so continuing never needs scrolling. Edit, audio, flag and manual acceptance stay in the feedback. Tablets and desktops keep their layout.
+- **Feedback that fits:** when feedback would not fit below the question, the question moves up just enough (down to a small top margin) instead of leaving empty space above it; when everything fits nothing moves. Long content still scrolls naturally.
+- **Spacing and buttons:** wrapped button labels, such as Accept & save alternative, are centered with balanced padding, and the spacing rule that unrelated controls never touch is now a standing guideline.
+
 ## v0.14.10 — Desktop header cleanup, phone layout and Today statistics (published 2026-12-13, `06e5141`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, the daily goal, the voice audio level and saved sessions are kept.

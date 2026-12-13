@@ -1,5 +1,6 @@
 import { ShortcutKey } from './ShortcutKey';
 import { Button } from '../components/ui';
+import { FooterSlot } from './ExerciseFooter';
 import type { Example, RecallDirection, Word } from '../domain/models';
 import type { ReactNode } from 'react';
 import { VocabularyFeedback } from './VocabularyFeedback';
@@ -54,10 +55,13 @@ export function RecallCard({
                 : 'Recall the meaning and reading.'}
         </p>
       )}
+      {/* On phones the reveal and the ratings sit in the action footer (v0.14.11). */}
       {!revealed ? (
-        <Button data-practice-primary disabled={busy} onClick={onReveal}>
-          {discovery ? 'Continue' : 'Check answer'} <ShortcutKey action="next" active={!busy} />
-        </Button>
+        <FooterSlot>
+          <Button data-practice-primary disabled={busy} onClick={onReveal}>
+            {discovery ? 'Continue' : 'Check answer'} <ShortcutKey action="next" active={!busy} />
+          </Button>
+        </FooterSlot>
       ) : (
         <>
           <VocabularyFeedback
@@ -74,25 +78,29 @@ export function RecallCard({
             sentenceAudio={example && audio?.(example.japanese, 'sentence')}
           />
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
-          <div className="inline recall-ratings">
-            {(discovery
-              ? familiarities.map((value) => familiarityLabels[value])
-              : mentalRatings.map((value) => mentalRatingLabels[value])
-            ).map((label, i) => (
-              <Button
-                key={label}
-                variant="secondary"
-                disabled={busy}
-                onClick={() => onRate(i as 0 | 1 | 2)}
-              >
-                {label}
-                <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
-              </Button>
-            ))}
-          </div>
-          {discovery && finalIntroduction && (
-            <p className="muted final-introduction-note">Practice begins after this word.</p>
-          )}
+          <FooterSlot>
+            <>
+              <div className="inline recall-ratings">
+                {(discovery
+                  ? familiarities.map((value) => familiarityLabels[value])
+                  : mentalRatings.map((value) => mentalRatingLabels[value])
+                ).map((label, i) => (
+                  <Button
+                    key={label}
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => onRate(i as 0 | 1 | 2)}
+                  >
+                    {label}
+                    <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
+                  </Button>
+                ))}
+              </div>
+              {discovery && finalIntroduction && (
+                <p className="muted final-introduction-note">Practice begins after this word.</p>
+              )}
+            </>
+          </FooterSlot>
         </>
       )}
     </div>

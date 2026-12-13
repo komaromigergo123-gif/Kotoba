@@ -50,6 +50,7 @@ import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
 import { SentenceText } from '../furigana/SentenceText';
 import { prepareSentences } from '../furigana/analyzer';
+import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -121,6 +122,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     if (packId) void run(() => touchPackActivity([packId]));
   }, [s.id]);
   const [editing, setEditing] = useState(false);
+  const phoneFooter = usePhoneFooter();
   const q = s.questions[s.index];
   // Sentence readings for this question's prompt and feedback and the next two (v0.14.11).
   useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
@@ -606,17 +608,31 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     q.targets.every(({ id }) => s.resolved.includes(id));
   const allMatched = q.targets.every(({ id }) => s.matchingResults?.[id]?.result === 'correct');
   const builtAnswer = selectedTiles.map((i) => tiles[i]);
+  const formId = `answer-${q.id}`;
+  const checkButton = (
+    <Button
+      type="submit"
+      form={formId}
+      data-practice-primary={!feedback || undefined}
+      disabled={busy || !!feedback || !answer.trim()}
+    >
+      {submitLabel} {shortcut('submit')}
+    </Button>
+  );
+  // On phones Reveal answer sits in the action footer below the primary action (v0.14.11).
   const revealAction = canRevealOrSkip && !assessment && !deferred && (
-    <div className="reveal-action">
-      <Button
-        variant="ghost"
-        disabled={busy || !nextTarget}
-        onClick={() => submit('', nextTarget?.id, 'revealed')}
-      >
-        <Eye size={16} />
-        Reveal answer {shortcut('reveal', available && !!nextTarget)}
-      </Button>
-    </div>
+    <FooterSlot slot="secondary">
+      <div className="reveal-action">
+        <Button
+          variant="ghost"
+          disabled={busy || !nextTarget}
+          onClick={() => submit('', nextTarget?.id, 'revealed')}
+        >
+          <Eye size={16} />
+          Reveal answer {shortcut('reveal', available && !!nextTarget)}
+        </Button>
+      </div>
+    </FooterSlot>
   );
   return (
     <div className="practice-active">
@@ -667,22 +683,24 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     q.example && audio.button(q.example.japanese, target.id, 'sentence')
                   }
                 />
-                <div className="inline">
-                  <Button
-                    disabled={busy}
-                    aria-label="Study this word"
-                    onClick={() => submit('', target.id, undefined, undefined, false)}
-                  >
-                    Study this word {shortcut('study')}
-                  </Button>
-                  <Button
-                    disabled={busy}
-                    variant="secondary"
-                    onClick={() => submit('', target.id, undefined, undefined, true)}
-                  >
-                    I already know this word {shortcut('alreadyKnown')}
-                  </Button>
-                </div>
+                <FooterSlot>
+                  <div className="inline introduction-actions">
+                    <Button
+                      disabled={busy}
+                      aria-label="Study this word"
+                      onClick={() => submit('', target.id, undefined, undefined, false)}
+                    >
+                      Study this word {shortcut('study')}
+                    </Button>
+                    <Button
+                      disabled={busy}
+                      variant="secondary"
+                      onClick={() => submit('', target.id, undefined, undefined, true)}
+                    >
+                      I already know this word {shortcut('alreadyKnown')}
+                    </Button>
+                  </div>
+                </FooterSlot>
               </div>
             )
           ) : exercise.render === 'matching' ? (
@@ -907,6 +925,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               ) : !feedback || answerShown ? (
                 <>
                   <form
+                    id={formId}
                     className="answer-form"
                     data-answered={!!feedback || undefined}
                     data-result={feedback && !deferred ? feedback.result : undefined}
@@ -953,15 +972,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                         composing.current = false;
                       }}
                     />
-                    {/* Hidden, not removed, after submission so the answer keeps its width. */}
-                    <Button
-                      type="submit"
-                      data-practice-primary={!feedback || undefined}
-                      disabled={busy || !!feedback || !answer.trim()}
-                    >
-                      {submitLabel} {shortcut('submit')}
-                    </Button>
+                    {/* Hidden, not removed, after submission so the answer keeps its width; on
+                        phones it sits in the action footer until submission (v0.14.11). */}
+                    {!phoneFooter && checkButton}
                   </form>
+                  {phoneFooter && !feedback && <FooterSlot>{checkButton}</FooterSlot>}
                   {revealAction}
                 </>
               ) : null}
@@ -986,9 +1001,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               role="status"
             >
               <strong>{allMatched ? 'All pairs matched' : 'All pairs completed'}</strong>
-              <Button data-practice-primary disabled={busy} onClick={() => next()}>
-                Continue {shortcut('next', !busy && !editing)}
-              </Button>
+              <FooterSlot>
+                <Button data-practice-primary disabled={busy} onClick={() => next()}>
+                  Continue {shortcut('next', !busy && !editing)}
+                </Button>
+              </FooterSlot>
             </div>
           ) : feedback && feedbackWord ? (
             <PracticeFeedback
@@ -1027,9 +1044,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                   onOpenChange={setEditing}
                 />
               )}
-              <Button data-practice-primary disabled={busy} onClick={() => next()}>
-                Continue {shortcut('next', !busy && !editing)}
-              </Button>
+              <FooterSlot>
+                <Button data-practice-primary disabled={busy} onClick={() => next()}>
+                  Continue {shortcut('next', !busy && !editing)}
+                </Button>
+              </FooterSlot>
             </PracticeFeedback>
           ) : null}
         </section>

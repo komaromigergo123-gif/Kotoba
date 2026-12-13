@@ -445,7 +445,8 @@ for (const width of [360, 390, 430, 1440])
         path: info.outputPath('matching-complete-' + width + '.png'),
         fullPage: true,
       });
-      await done.getByRole('button', { name: /^Continue/ }).click();
+      // Continue sits in the action footer on phones (v0.14.11).
+      await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(
         page.getByRole('heading', { name: 'Session results', exact: true }),
       ).toBeVisible();
