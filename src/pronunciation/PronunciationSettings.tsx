@@ -6,11 +6,13 @@ import { defaultPronunciation, type PronunciationPreferences } from '../domain/m
 import { useSpeech } from './Pronunciation';
 import { speech } from './speech';
 import { AudioStorage } from './AudioStorage';
+import { useVoiceVolume, writeVolume } from './volume';
 
 export function PronunciationSettings() {
   const { settings, run } = useApp();
   const value = settings.pronunciation ?? defaultPronunciation;
   const state = useSpeech();
+  const volume = useVoiceVolume();
   useEffect(() => {
     speech.refresh();
   }, []);
@@ -79,6 +81,18 @@ export function PronunciationSettings() {
               </option>
             ))}
           </select>
+        </Field>
+        {/* The same device-local level as the Voice audio slider in the top bar (v0.14.10). */}
+        <Field label={`Voice audio volume · ${volume}%`}>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={volume}
+            aria-valuetext={`${volume}%`}
+            onChange={(e) => writeVolume(Number(e.target.value))}
+          />
         </Field>
         <Field label={`Playback speed · ${value.rate.toFixed(1)}×`}>
           <input

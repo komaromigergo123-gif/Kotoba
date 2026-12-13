@@ -215,4 +215,93 @@ test.describe('sessions completed today', () => {
     await pack.selectOption(first!);
     await expect(metric.locator('strong')).toHaveText('0');
   });
+
+  // v0.14.10: Statistics' Today section comes first, is global and agrees with Home and the
+  // study indicator; the history filters below it never change it.
+  test('Statistics Today is first, ignores the history filters and agrees with Home', async ({
+    page,
+  }, info) => {
+    await page.clock.install({ time: new Date('2026-12-10T23:30:00+01:00') });
+    await addStarter(page);
+    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+    await answerOne(page);
+    await page.clock.runFor(4000);
+    await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+    await confirmDialog(page, 'Finish session');
+    await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+    await page.goto('/');
+    const homeMetric = (label: string) =>
+      page.locator('.today-panel .summary-metric').filter({ hasText: label }).locator('strong');
+    await expect(homeMetric('Sessions completed')).toHaveText('1');
+    const homeWords = await homeMetric('Words practiced').textContent();
+    expect(Number(homeWords)).toBeGreaterThan(0);
+    const time = (await page.locator('.study-indicator-time').textContent())!.split(' / ')[0];
+
+    await page.goto('/statistics');
+    const today = page.locator('.today-statistics');
+    const metric = (label: string) =>
+      today.locator('.summary-metric').filter({ hasText: label }).locator('strong');
+    // First section, above the filters and the history.
+    await expect(page.locator('.study-statistics')).toBeVisible();
+    const order = await page.evaluate(() =>
+      ['.today-statistics', '.statistics-filters', '.statistics-summary', '.study-statistics'].map(
+        (selector) => document.querySelector(selector)!.getBoundingClientRect().top,
+      ),
+    );
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    await expect(today.locator('.today-statistics-time strong')).toHaveText(time);
+    await expect(today).toContainText('Daily goal 20 min');
+    await expect(
+      today.getByRole('progressbar', { name: 'Progress toward the daily goal' }),
+    ).toBeVisible();
+    await expect(metric('Sessions completed')).toHaveText('1');
+    await expect(metric('Words practiced')).toHaveText(homeWords!);
+
+    // The pack and date range filters change the history only.
+    const pack = page.getByLabel('Pack');
+    await pack.selectOption((await pack.locator('option').nth(1).getAttribute('value'))!);
+    await page.getByLabel('Date range').selectOption('7');
+    await expect(
+      page
+        .locator('.statistics-summary .summary-metric')
+        .filter({ hasText: 'Sessions completed' })
+        .locator('strong'),
+    ).toHaveText('0');
+    await expect(metric('Sessions completed')).toHaveText('1');
+    await expect(metric('Words practiced')).toHaveText(homeWords!);
+    await expect(today.locator('.today-statistics-time strong')).toHaveText(time);
+
+    // Layout: two secondary metrics side by side without overlap or overflow, in both themes.
+    for (const theme of ['dark', 'light'] as const)
+      for (const width of [1440, 820, 390, 320]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
+        const [a, b] = await Promise.all(
+          [0, 1].map((i) => today.locator('.summary-metric').nth(i).boundingBox()),
+        );
+        expect(Math.abs(a!.y - b!.y)).toBeLessThan(1);
+        expect(b!.x).toBeGreaterThanOrEqual(a!.x + a!.width);
+        // Today's study time is the most prominent value on the page.
+        const sizes = await page.evaluate(() =>
+          [...document.querySelectorAll('.main strong')].map((node) =>
+            parseFloat(getComputedStyle(node).fontSize),
+          ),
+        );
+        const big = await today
+          .locator('.today-statistics-time strong')
+          .evaluate((node) => parseFloat(getComputedStyle(node).fontSize));
+        expect(big).toBe(Math.max(...sizes));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+          width,
+        );
+        await page.screenshot({ path: info.outputPath(`today-${theme}-${width}.png`) });
+      }
+
+    // Local midnight renews Today without reload; the history keeps the session.
+    await page.clock.fastForward('31:00');
+    await expect(metric('Sessions completed')).toHaveText('0');
+    await expect(metric('Words practiced')).toHaveText('0');
+    await expect(today.locator('.today-statistics-time strong')).toHaveText('0m 00s');
+  });
 });

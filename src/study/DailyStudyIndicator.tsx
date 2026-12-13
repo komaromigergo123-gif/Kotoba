@@ -1,12 +1,9 @@
-import { useEffect, useId, useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
+import { useEffect, useId, useState, type ReactElement } from 'react';
 import { Check, Clock } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Dialog } from '../components/ui';
 import { db } from '../db/database';
 import type { DailyGoal } from '../domain/models';
-import { useLiveTotal } from './useStudyTime';
-import { readGeneration } from './generation';
 import {
   dailyGoalOf,
   dailyProgress,
@@ -16,27 +13,8 @@ import {
   parseGoalMinutes,
   wholeMinutes,
 } from './dailyGoal';
-
-import { useLocalDay } from './useLocalDay';
+import { useTodayStudyTime } from './useToday';
 import { VoiceVolume } from '../pronunciation/VoiceVolume';
-
-/**
- * Today's recorded study time from the ledger, the same rows Statistics sums for today. The live
- * query follows the tracker's checkpoints, other tabs and synchronized changes.
- */
-function useTodayStudyTime() {
-  const day = useLocalDay();
-  const snapshot = useLiveQuery(
-    () =>
-      db.transaction('r', [db.studyTime, db.metadata], async () => ({
-        day,
-        generation: await readGeneration(),
-        rows: await db.studyTime.where('day').equals(day).toArray(),
-      })),
-    [day],
-  );
-  return useLiveTotal(snapshot?.day === day ? snapshot : undefined);
-}
 
 const RADIUS = 15;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -157,14 +135,38 @@ function GoalSettings({ ms, goal }: { ms: number; goal: DailyGoal }) {
   );
 }
 
+/** The themed Today's study time dialog, opened by the indicator and by Statistics' Today. */
+export function DailyGoalDialog({
+  ms,
+  goal,
+  trigger,
+}: {
+  ms: number;
+  goal: DailyGoal;
+  trigger: ReactElement;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      title="Today's study time"
+      className="daily-goal-dialog"
+      trigger={trigger}
+    >
+      {open && <GoalSettings ms={ms} goal={goal} />}
+    </Dialog>
+  );
+}
+
 /**
  * Today's study time and the optional daily goal, in the shell's top bar (v0.14.6), with the
- * device's voice audio volume directly beneath it (v0.14.8).
+ * device's voice audio volume 12px beneath it (v0.14.8, gap v0.14.10). The bar is desktop and tablet only:
+ * phones show neither (v0.14.10); Home and Statistics carry today's time and Settings the volume.
  */
 export function DailyStudyIndicator() {
   const { settings } = useApp();
-  const ms = useTodayStudyTime();
-  const [open, setOpen] = useState(false);
+  const { ms } = useTodayStudyTime();
   const goal = dailyGoalOf(settings);
   const time = ms;
   const parts = indicatorParts(time, goal);
@@ -172,11 +174,9 @@ export function DailyStudyIndicator() {
   return (
     <div className="study-topbar">
       <div className="study-topbar-controls">
-        <Dialog
-          open={open}
-          onOpenChange={setOpen}
-          title="Today's study time"
-          className="daily-goal-dialog"
+        <DailyGoalDialog
+          ms={time}
+          goal={goal}
           trigger={
             <button
               type="button"
@@ -186,18 +186,13 @@ export function DailyStudyIndicator() {
               aria-haspopup="dialog"
             >
               <ProgressRing ms={time} goal={goal} />
-              <span className="study-indicator-text">
-                <span className="study-indicator-time">
-                  {parts.main} <span className="study-seconds">{parts.seconds}</span>
-                  {parts.target}
-                </span>
-                <span className="study-indicator-label">Today</span>
+              <span className="study-indicator-time">
+                {parts.main} <span className="study-seconds">{parts.seconds}</span>
+                {parts.target}
               </span>
             </button>
           }
-        >
-          {open && <GoalSettings ms={time} goal={goal} />}
-        </Dialog>
+        />
         <VoiceVolume />
       </div>
     </div>

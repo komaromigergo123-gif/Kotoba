@@ -1,22 +1,6 @@
 {
   "consoleErrors": 0,
-  "missingScreens": [
-    "dialog-exam-previous",
-    "dialog-exam-previous",
-    "dialog-exam-previous",
-    "dialog-exam-previous",
-    "dialog-exam-previous",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary"
-  ],
+  "missingScreens": [],
   "screens": [
     {
       "screen": "desktop/dark/daily-study-disabled",
@@ -1049,6 +1033,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -1209,6 +1194,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -1263,6 +1249,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -1477,6 +1464,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -1543,6 +1531,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -1609,6 +1598,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -1833,6 +1823,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         16.8,
@@ -2774,9 +2765,11 @@
         16,
         23.04,
         27,
+        28.16,
         29.52,
         32,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2802,9 +2795,11 @@
         16,
         23.04,
         27,
+        28.16,
         29.52,
         32,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3903,6 +3898,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -4063,6 +4059,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -4117,6 +4114,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         21,
@@ -4331,6 +4329,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -4397,6 +4396,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -4463,6 +4463,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         20,
@@ -4687,6 +4688,7 @@
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
         16.8,
@@ -5628,9 +5630,11 @@
         16,
         23.04,
         27,
+        28.16,
         29.52,
         32,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5656,9 +5660,11 @@
         16,
         23.04,
         27,
+        28.16,
         29.52,
         32,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5731,13 +5737,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5757,13 +5766,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5783,13 +5795,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5809,13 +5824,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5835,12 +5853,15 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        25.6,
-        32
+        19.36,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5913,7 +5934,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -5939,7 +5959,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -6040,10 +6059,14 @@
         13,
         14,
         15,
+        16,
+        19.2,
+        19.36,
         20,
         20.8,
         28,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6143,7 +6166,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -6273,7 +6295,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -6450,7 +6471,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -6477,7 +6497,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -7126,12 +7145,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"家6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"家6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -7157,12 +7176,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"家\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"家\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -7186,12 +7205,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -7217,12 +7236,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -7246,12 +7265,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -7424,6 +7443,7 @@
       "screen": "phone/dark/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -7474,6 +7494,7 @@
       "screen": "phone/dark/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -7500,6 +7521,7 @@
       "screen": "phone/dark/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -7525,6 +7547,7 @@
       "screen": "phone/dark/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -7600,6 +7623,7 @@
       "screen": "phone/dark/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -7650,6 +7674,7 @@
       "screen": "phone/dark/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -8114,7 +8139,6 @@
       "overflowX": false,
       "fontSizes": [
         12,
-        14,
         15,
         21,
         26
@@ -8309,8 +8333,10 @@
         15,
         16,
         19.2,
+        19.36,
         20.8,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8335,8 +8361,10 @@
         15,
         16,
         19.2,
+        19.36,
         20.8,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8357,7 +8385,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         21.6,
@@ -8405,13 +8432,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8431,13 +8461,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8457,13 +8490,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8483,13 +8519,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8509,12 +8548,15 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        25.6,
-        32
+        19.36,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8587,7 +8629,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -8613,7 +8654,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -8714,10 +8754,14 @@
         13,
         14,
         15,
+        16,
+        19.2,
+        19.36,
         20,
         20.8,
         28,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8817,7 +8861,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -8947,7 +8990,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -9124,7 +9166,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -9151,7 +9192,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -9800,12 +9840,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"家6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"家6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -9831,12 +9871,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"家\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"家\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -9860,12 +9900,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -9891,12 +9931,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -9920,12 +9960,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 174x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 174x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 174x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 174x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -10098,6 +10138,7 @@
       "screen": "phone/light/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10148,6 +10189,7 @@
       "screen": "phone/light/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10174,6 +10216,7 @@
       "screen": "phone/light/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10199,6 +10242,7 @@
       "screen": "phone/light/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10274,6 +10318,7 @@
       "screen": "phone/light/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10324,6 +10369,7 @@
       "screen": "phone/light/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -10788,7 +10834,6 @@
       "overflowX": false,
       "fontSizes": [
         12,
-        14,
         15,
         21,
         26
@@ -10983,8 +11028,10 @@
         15,
         16,
         19.2,
+        19.36,
         20.8,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11009,8 +11056,10 @@
         15,
         16,
         19.2,
+        19.36,
         20.8,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11031,7 +11080,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         21.6,
@@ -11079,13 +11127,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11105,13 +11156,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11131,13 +11185,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11157,13 +11214,16 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        19.456,
-        25.6,
-        32
+        19.36,
+        20,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11183,12 +11243,15 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
-        25.6,
-        32
+        19.36,
+        20.8,
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11261,7 +11324,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -11287,7 +11349,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -11388,10 +11449,14 @@
         13,
         14,
         15,
+        16,
+        19.2,
+        19.36,
         20,
         20.8,
         28,
-        32
+        32,
+        35.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11491,7 +11556,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -11621,7 +11685,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -11798,7 +11861,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -11825,7 +11887,6 @@
       "fontSizes": [
         12,
         13,
-        14,
         15,
         16,
         20,
@@ -12474,12 +12535,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"花2\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"装備3\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"空4\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"確認5\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"家6\" 159x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"花2\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"装備3\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"空4\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"確認5\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"家6\" 159x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -12505,12 +12566,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"家\" 159x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"家\" 159x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -12534,12 +12595,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 159x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 159x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -12565,12 +12626,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水Answer revealed\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"花\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"装備\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"空\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"確認\" 159x64 × button \"Pronounce word\" 44x44"
+          "button \"水Answer revealed\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"花\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"装備\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"空\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"確認\" 159x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -12594,12 +12655,12 @@
       "overlappingTargets": {
         "count": 6,
         "examples": [
-          "button \"水1\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"食べる2\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"花3\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"装備4\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"空5\" 159x64 × button \"Pronounce word\" 44x44",
-          "button \"確認6\" 159x64 × button \"Pronounce word\" 44x44"
+          "button \"水1\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"食べる2\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"花3\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"装備4\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"空5\" 159x58 × button \"Pronounce word\" 44x44",
+          "button \"確認6\" 159x58 × button \"Pronounce word\" 44x44"
         ]
       },
       "brokenWords": [],
@@ -12772,6 +12833,7 @@
       "screen": "short/dark/exercise-sentence-choice-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -12822,6 +12884,7 @@
       "screen": "short/dark/exercise-sentence-choice-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -12848,6 +12911,7 @@
       "screen": "short/dark/exercise-sentence-completion-correct",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -12873,6 +12937,7 @@
       "screen": "short/dark/exercise-sentence-completion-incorrect",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -12948,6 +13013,7 @@
       "screen": "short/dark/exercise-sentence-completion-long-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -12998,6 +13064,7 @@
       "screen": "short/dark/exercise-sentence-completion-revealed",
       "overflowX": false,
       "fontSizes": [
+        12,
         13,
         14,
         15,
@@ -13312,7 +13379,6 @@
       "overflowX": false,
       "fontSizes": [
         12,
-        14,
         15,
         21,
         26

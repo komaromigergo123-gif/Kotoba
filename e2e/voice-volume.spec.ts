@@ -3,18 +3,20 @@ import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { StudyTime } from '../src/study/ledger';
 
 // v0.14.8: a device-local Voice audio volume directly beneath the daily study indicator on every
-// page that shows the indicator. It only sets the playback level.
+// page that shows the indicator. It only sets the playback level. v0.14.10: 12px below the
+// indicator; phones (up to 600px) show neither, and Settings → Audio holds the same level.
 
 const indicator = (page: Page) => page.locator('.study-indicator');
-const slider = (page: Page) => page.getByRole('slider', { name: 'Voice audio' });
+const slider = (page: Page) => page.getByRole('slider', { name: 'Voice audio', exact: true });
+const setting = (page: Page) => page.getByRole('slider', { name: /^Voice audio volume/ });
 
-/** The slider sits directly under the indicator, aligned with it and about as wide. */
+/** The slider sits 12px under the indicator, aligned with it and about as wide. */
 async function expectBeneathIndicator(page: Page) {
   await expect(slider(page)).toBeVisible();
   const own = (await indicator(page).boundingBox())!;
   const block = (await page.locator('.voice-volume').boundingBox())!;
   const label = (await page.locator('.voice-volume label').boundingBox())!;
-  expect(Math.abs(block.y - (own.y + own.height))).toBeLessThan(2);
+  expect(Math.abs(block.y - (own.y + own.height) - 12)).toBeLessThan(2);
   expect(Math.abs(block.x - own.x)).toBeLessThan(1);
   expect(Math.abs(block.width - own.width)).toBeLessThan(1);
   expect(label.y).toBeLessThan((await slider(page).boundingBox())!.y + 30);
@@ -29,12 +31,13 @@ const ordinaryRoutes = [
   ['/settings', 'Settings'],
 ] as const;
 
-test('sits beneath the study indicator on every ordinary page at every width', async ({ page }) => {
+test('sits beneath the study indicator on every ordinary desktop and tablet page', async ({
+  page,
+}) => {
   await addStarter(page);
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 820, height: 1180 },
-    { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
     for (const [route, heading] of ordinaryRoutes) {
@@ -47,6 +50,47 @@ test('sits beneath the study indicator on every ordinary page at every width', a
       await expect(slider(page)).toHaveAttribute('aria-valuetext', '100%');
     }
   }
+  // Phones show no slider in the top bar (v0.14.10).
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [route, heading] of ordinaryRoutes) {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(slider(page)).toBeHidden();
+  }
+});
+
+test('Settings → Audio holds the same level as the top bar, both ways (v0.14.10)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  const settingsBefore = await rows<Record<string, unknown>>(page, 'settings');
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/settings?section=audio');
+    await expect(setting(page)).toBeVisible();
+    await setting(page).fill('30');
+    await expect(setting(page)).toHaveAttribute('aria-valuetext', '30%');
+    await expect(page.locator('.field', { has: setting(page) })).toContainText(
+      'Voice audio volume · 30%',
+    );
+    expect(await page.evaluate(() => localStorage.getItem('kotoba.voiceVolume'))).toBe('30');
+    if (viewport.width > 600) {
+      // The top bar follows Settings, and Settings follows the top bar.
+      await expect(slider(page)).toHaveValue('30');
+      await slider(page).fill('80');
+      await expect(setting(page)).toHaveValue('80');
+    } else await expect(slider(page)).toBeHidden();
+    await page.reload();
+    await expect(setting(page)).toHaveValue(viewport.width > 600 ? '80' : '30');
+    await setting(page).focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(setting(page)).toHaveValue(viewport.width > 600 ? '75' : '25');
+  }
+  // Still device-local: the synchronized settings row is unchanged.
+  expect(await rows<Record<string, unknown>>(page, 'settings')).toEqual(settingsBefore);
 });
 
 test('stays beneath the indicator in introductions, practice, feedback and results', async ({
@@ -203,7 +247,7 @@ test('works from the keyboard and mouse without taking over exercise shortcuts',
 });
 
 test.describe('touch', () => {
-  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
   test('a tap sets the level on a full-size touch target', async ({ page }) => {
     await addStarter(page);

@@ -4,7 +4,8 @@ import type { StudyTime } from '../src/study/ledger';
 
 // v0.14.7: the daily study indicator reads today's ledger total in the shared top bar of every
 // page including introductions, practice and exams, and its optional goal is a
-// synchronized setting that never changes recorded time.
+// synchronized setting that never changes recorded time. v0.14.10: phones (up to 600px) show
+// neither the indicator nor Voice audio, and Statistics' Today section also opens the goal.
 
 const indicator = (page: Page) => page.locator('.study-indicator');
 const minute = 60_000;
@@ -101,7 +102,6 @@ test('shows today’s time at the same top-right place on every ordinary page', 
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 820, height: 1180 },
-    { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
     let position: { x: number; y: number } | undefined;
@@ -109,6 +109,21 @@ test('shows today’s time at the same top-right place on every ordinary page', 
       await page.goto(route);
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
       await expect(indicator(page)).toHaveCount(1);
+      // The time is one line, vertically centered beside the ring, with no 'Today' label (v0.14.10).
+      await expect(indicator(page)).not.toContainText('Today');
+      const centers = await indicator(page).evaluate((button) => {
+        const middle = (element: Element) => {
+          const box = element.getBoundingClientRect();
+          return box.top + box.height / 2;
+        };
+        return [
+          button,
+          button.querySelector('.study-ring')!,
+          button.querySelector('.study-indicator-time')!,
+        ].map(middle);
+      });
+      expect(Math.abs(centers[1] - centers[0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(centers[2] - centers[0])).toBeLessThanOrEqual(1);
       await expect(indicator(page)).toContainText('14m 12s / 20 min');
       const box = (await indicator(page).boundingBox())!;
       expect(box.x + box.width).toBeGreaterThan(viewport.width - 60);
@@ -123,11 +138,30 @@ test('shows today’s time at the same top-right place on every ordinary page', 
     await expect(indicator(page)).toBeVisible();
     await page.screenshot({ path: info.outputPath(`routes-${viewport.width}.png`) });
   }
+  // Phones show no indicator and keep no space for it: each page starts at the top padding.
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [route, heading] of ordinaryRoutes) {
+    await page.goto(route);
+    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+    await expect(page.locator('.study-topbar')).toHaveCount(1);
+    await expect(page.locator('.study-topbar')).toBeHidden();
+    const gap = await page.locator('.main').evaluate((main) => {
+      const first = [...main.children].find((child) => child.getClientRects().length)!;
+      return (
+        first.getBoundingClientRect().top -
+        main.getBoundingClientRect().top -
+        parseFloat(getComputedStyle(main).paddingTop)
+      );
+    });
+    expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+  }
+  await page.screenshot({ path: info.outputPath('routes-390.png') });
   // The indicator agrees with Statistics' Today value (including seconds).
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/statistics');
   const today = page.locator('.study-statistics').getByText('Today', { exact: true }).locator('..');
   await expect(today).toContainText('14m 12s');
+  await expect(page.locator('.today-statistics-time')).toContainText('14m 12s');
   await expect(indicator(page)).toHaveAccessibleName("Today's study time: 14 min 12s of 20 min");
 });
 
@@ -138,7 +172,6 @@ test('represents no time, progress, a reached and exceeded goal, and no goal', a
   await page.goto('/');
   await expect(indicator(page)).toHaveAttribute('data-state', 'empty');
   await expect(indicator(page)).toContainText('0m 00s / 20 min');
-  await expect(indicator(page)).toContainText('Today');
   await page.screenshot({ path: info.outputPath('state-empty.png') });
   await addStudyTime(page, 14);
   await expect(indicator(page)).toHaveAttribute('data-state', 'progress');
@@ -351,10 +384,16 @@ for (const viewport of [
   { width: 1440, height: 1000 },
   { width: 390, height: 844 },
 ])
-  test(`stays visible during introductions and practice (${viewport.width}px)`, async ({
+  test(`${viewport.width < 600 ? 'stays hidden' : 'stays visible'} during introductions and practice (${viewport.width}px)`, async ({
     page,
   }) => {
-    await watchForMissing(page);
+    // Phones show neither the indicator nor Voice audio anywhere, learning included (v0.14.10).
+    const phone = viewport.width < 600;
+    const bar = async () =>
+      phone
+        ? await expect(page.locator('.study-topbar')).toBeHidden()
+        : await expect(page.locator('.study-topbar')).toBeVisible();
+    if (!phone) await watchForMissing(page);
     await page.setViewportSize(viewport);
     await addStarter(page);
     await addStudyTime(page, 5);
@@ -366,31 +405,33 @@ for (const viewport of [
       .getByRole('button', { name: 'Start learning', exact: true })
       .click();
     await expect(page.locator('.practice-active')).toBeVisible();
-    await expect(page.locator('.study-topbar')).toBeVisible();
+    await bar();
     await page.reload();
     await expect(page.locator('.practice-active')).toBeVisible();
-    await expect(page.locator('.study-topbar')).toBeVisible();
+    await bar();
     await page.getByRole('button', { name: 'Save & exit' }).click();
-    await expect(indicator(page)).toBeVisible();
+    await bar();
 
     // Ordinary practice.
     const setup = await customPractice(page, ['Meaning recall'], { count: 2 });
     await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     await expect(page.locator('.practice-active')).toBeVisible();
-    await expect(page.locator('.study-topbar')).toBeVisible();
+    await bar();
     // The session header starts at the page's own top spacing, with no empty bar above it.
     const header = (await page.locator('.practice-active > *').first().boundingBox())!;
-    // Voice audio (v0.14.8) sits between them: 44px on phones, 31px with a mouse.
-    expect(header.y).toBeLessThan(viewport.width < 600 ? 55 + 44 : 75 + 31);
+    // On desktop Voice audio (v0.14.8, 31px with a mouse) and a 12px gap (v0.14.10) sit between.
+    expect(header.y).toBeLessThan(phone ? 24 : 75 + 31 + 12);
     await page.reload();
     await expect(page.locator('.practice-active')).toBeVisible();
-    await expect(page.locator('.study-topbar')).toBeVisible();
+    await bar();
     await page.getByRole('button', { name: 'Save & exit' }).click();
-    await expect(indicator(page)).toBeVisible();
-    expect(await missingDuringLearning(page)).toBe(false);
+    await bar();
+    if (!phone) expect(await missingDuringLearning(page)).toBe(false);
   });
 
-test('stays visible during an official final exam', async ({ page }) => {
+test('stays visible during an official final exam on desktop and hidden on phones', async ({
+  page,
+}) => {
   await watchForMissing(page);
   await seedPack(page, examReadyFixture(8));
   await page.goto('/packs/synthetic-pack/exam');
@@ -398,13 +439,15 @@ test('stays visible during an official final exam', async ({ page }) => {
   await page.getByRole('button', { name: 'Begin exam' }).click();
   await expect(page.locator('.exam-session')).toBeVisible();
   await expect(page.locator('.study-topbar')).toBeVisible();
+  expect(await missingDuringLearning(page)).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(page.locator('.exam-session')).toBeVisible();
-  await expect(page.locator('.study-topbar')).toBeVisible();
+  await expect(page.locator('.study-topbar')).toBeHidden();
   await page.getByRole('button', { name: 'Save & exit' }).click();
+  await expect(page.locator('.study-topbar')).toBeHidden();
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await expect(indicator(page)).toBeVisible();
-  expect(await missingDuringLearning(page)).toBe(false);
 });
 
 test('the indicator itself records no study time', async ({ page }) => {
@@ -444,7 +487,7 @@ test('works from the keyboard without taking over other keys', async ({ page }) 
   expect(page.url()).toMatch(/\/$/);
 });
 
-test('fits narrow and short phones without overflow, overlap or small targets', async ({
+test('phones keep no indicator space and edit the goal from Statistics (v0.14.10)', async ({
   page,
 }, info) => {
   await addStarter(page);
@@ -462,35 +505,34 @@ test('fits narrow and short phones without overflow, overlap or small targets', 
         await page.goto(route);
         await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
         await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-        const box = (await indicator(page).boundingBox())!;
-        expect(box.height).toBeGreaterThanOrEqual(44);
-        expect(box.x).toBeGreaterThanOrEqual(0);
-        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+        await expect(page.locator('.study-topbar')).toBeHidden();
+        await expect(page.locator('.voice-volume')).toBeHidden();
         const report = await page.evaluate(() => {
-          const own = document.querySelector('.study-indicator')!.getBoundingClientRect();
-          const controls = [
-            ...document.querySelectorAll('.main a, .main button, .main input, .main select'),
-          ].filter((el) => !el.closest('.study-topbar') && el.getClientRects().length);
-          const overlaps = controls.filter((el) => {
-            const r = el.getBoundingClientRect();
-            return (
-              r.left < own.right && r.right > own.left && r.top < own.bottom && r.bottom > own.top
-            );
-          });
+          const main = document.querySelector('.main')!;
           const heading = document.querySelector('.main h1')!.getBoundingClientRect();
           return {
             overflow: document.documentElement.scrollWidth > innerWidth,
-            overlaps: overlaps.map((el) => el.outerHTML.slice(0, 80)),
-            headingGap: heading.top - own.bottom,
+            headingOffset:
+              heading.top -
+              main.getBoundingClientRect().top -
+              parseFloat(getComputedStyle(main).paddingTop),
           };
         });
         expect(report.overflow).toBe(false);
-        expect(report.overlaps).toEqual([]);
-        // Voice audio's 44px row (v0.14.8) sits in this gap.
-        expect(report.headingGap).toBeLessThan(40 + 44);
+        expect(report.headingOffset).toBeLessThan(12);
       }
-      await page.goto('/');
-      await indicator(page).click();
+      // Statistics' Today section opens the same goal dialog the indicator opens elsewhere.
+      await page.goto('/statistics');
+      await page.evaluate((theme) => (document.documentElement.dataset.theme = theme), theme);
+      const today = page.locator('.today-statistics');
+      await expect(today).toContainText('1h 15m');
+      await expect(today).toContainText('Daily goal 1h 30m');
+      const edit = today.getByRole('button', { name: 'Edit goal' });
+      expect((await edit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await page.screenshot({
+        path: info.outputPath(`phone-${theme}-${viewport.width}x${viewport.height}-statistics.png`),
+      });
+      await edit.click();
       const dialog = page.getByRole('dialog', { name: "Today's study time" });
       await expect(dialog).toBeVisible();
       const fits = await dialog.evaluate(
@@ -501,5 +543,14 @@ test('fits narrow and short phones without overflow, overlap or small targets', 
         path: info.outputPath(`phone-${theme}-${viewport.width}x${viewport.height}-dialog.png`),
       });
       await page.keyboard.press('Escape');
+      await expect(edit).toBeFocused();
     }
+  // The goal changed from Statistics is the same setting the indicator shows.
+  await page.goto('/statistics');
+  await page.locator('.today-statistics').getByRole('button', { name: 'Edit goal' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '45 min' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.today-statistics')).toContainText('Daily goal 45 min · reached');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(indicator(page)).toContainText('1h 15m 12s / 45 min');
 });

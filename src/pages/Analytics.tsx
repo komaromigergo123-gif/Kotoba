@@ -18,6 +18,7 @@ import { registry } from '../practice/exercises';
 import { difficultPracticeConfig } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
 import { StudyStatistics } from '../study/StudyStatistics';
+import { TodayStatistics } from '../study/TodayStatistics';
 import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
 import { useCompletedSessions } from '../study/useCompletedSessions';
@@ -106,8 +107,12 @@ export function StatisticsPage() {
 
   return (
     <div className="dashboard stack">
-      <div className="page-heading heading-actions">
+      <div className="page-heading">
         <h1>Statistics</h1>
+      </div>
+      <TodayStatistics />
+      <div className="heading-actions statistics-history-heading">
+        <h2>History</h2>
         <div className="inline statistics-filters">
           <Field label="Pack">
             <select value={packId} onChange={(event) => setPackId(event.target.value)}>

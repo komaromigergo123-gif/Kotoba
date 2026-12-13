@@ -13,9 +13,8 @@ import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '..
 import { packProgression, startsOrdinaryPackSession } from '../guided/progression';
 import { continuePack } from '../guided/continuePack';
 import { usePackLaunch } from '../guided/PackLaunch';
-import { formatStudyTime, localDay, studyTimeParts, sumStudyTime } from '../study/ledger';
-import { useLocalDay } from '../study/useLocalDay';
-import { useCompletedSessions } from '../study/useCompletedSessions';
+import { formatStudyTime, studyTimeParts } from '../study/ledger';
+import { useToday } from '../study/useToday';
 
 function TodayStudyTime({ duration }: { duration?: number }) {
   if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
@@ -35,17 +34,7 @@ export function HomePage() {
   const { busy, launch, launchPack, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const day = useLocalDay();
-  const todayTime = useLiveQuery(() => db.studyTime.where('day').equals(day).toArray(), [day]);
-  const completed = useCompletedSessions();
-  const todayAttempts = attempts.filter(
-    (attempt) => localDay(Date.parse(attempt.timestamp)) === day,
-  );
-  const todayWords = new Set(
-    todayAttempts
-      .filter((attempt) => !attempt.preparationSupport && attempt.exercise !== 'introduction')
-      .map((attempt) => attempt.vocabularyId),
-  );
+  const today = useToday();
   const active = sessions.find((session) => session.status === 'active' && !session.guided);
   const interrupted = active && !packSessionId(active) ? active : undefined;
   const available = words.filter((word) => !word.archived);
@@ -130,17 +119,10 @@ export function HomePage() {
           <div className="today-metrics">
             <SummaryMetric
               label="Study time"
-              value={
-                <TodayStudyTime
-                  duration={todayTime?.length ? sumStudyTime(todayTime) : undefined}
-                />
-              }
+              value={<TodayStudyTime duration={today.recorded ? today.ms : undefined} />}
             />
-            <SummaryMetric label="Words practiced" value={todayWords.size} />
-            <SummaryMetric
-              label="Sessions completed"
-              value={completed?.filter((session) => session.day === day).length ?? 0}
-            />
+            <SummaryMetric label="Words practiced" value={today.words} />
+            <SummaryMetric label="Sessions completed" value={today.sessions} />
           </div>
         </section>
       </div>

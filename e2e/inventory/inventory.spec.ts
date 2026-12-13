@@ -182,6 +182,7 @@ for (const device of Object.keys(devices) as Device[])
 
       test('daily study indicator', async ({ page }) => {
         rec = new Recorder(`${device}-${theme}-daily-study`, device, theme);
+        const phone = device !== 'desktop';
         rec.watch(page);
         await addStarter(page);
         await setTheme(page, theme);
@@ -222,15 +223,23 @@ for (const device of Object.keys(devices) as Device[])
           ['disabled', 34, { enabled: false, minutes: 20 }],
         ] as const) {
           await write(minutes, goal);
-          await page.goto('/');
+          // Phones have no indicator (v0.14.10): Statistics' Today shows the same states.
+          await page.goto(phone ? '/statistics' : '/');
           await settled(page);
-          await page.locator('.study-indicator').waitFor();
+          await page.locator(phone ? '.today-statistics' : '.study-indicator').waitFor();
           await rec.audit(page, `daily-study-${name}`, { fullPage: false });
         }
         await write(14);
-        await page.goto('/packs');
+        await page.goto(phone ? '/statistics' : '/packs');
         await settled(page);
-        await dialog(page, rec, 'daily-goal', page.locator('.study-indicator'));
+        await dialog(
+          page,
+          rec,
+          'daily-goal',
+          phone
+            ? page.locator('.today-statistics').getByRole('button', { name: 'Edit goal' })
+            : page.locator('.study-indicator'),
+        );
       });
 
       test('dialogs', async ({ page }) => {

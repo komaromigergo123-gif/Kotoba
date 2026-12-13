@@ -591,7 +591,7 @@ test('voice audio volume applies to cached and fallback word and sentence playba
   const feedback = page.locator('.feedback-incorrect');
   const word = feedback.getByRole('button', { name: 'Pronounce word' });
   const sentence = feedback.getByRole('button', { name: 'Pronounce sentence' });
-  const slider = page.getByRole('slider', { name: 'Voice audio' });
+  const slider = page.getByRole('slider', { name: 'Voice audio', exact: true });
   // The default keeps the earlier full volume.
   await expect(slider).toHaveValue('100');
   await word.click();
@@ -655,5 +655,15 @@ test('voice audio volume applies to cached and fallback word and sentence playba
   await expect(sentence).toHaveAttribute('aria-pressed', 'true');
   expect((await media()).volumes.at(-1)).toBe(0.65);
   expect((await audioState(page)).volumes).toHaveLength(2);
+  // Settings → Audio (v0.14.10) changes the same level: the playing recording and the top bar
+  // follow it.
+  const settings = await page.context().newPage();
+  await settings.goto('/settings?section=audio');
+  const setting = settings.getByRole('slider', { name: /^Voice audio volume/ });
+  await expect(setting).toHaveValue('65');
+  await setting.fill('25');
+  await expect(slider).toHaveValue('25');
+  await expect.poll(async () => (await media()).volumes.at(-1)).toBe(0.25);
+  await settings.close();
   expect(requests).toEqual([]);
 });

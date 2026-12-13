@@ -3339,6 +3339,65 @@ progress::-moz-progress-bar {
 .statistics-filters .field {
   min-width: 10rem;
 }
+/* Statistics' Today section (v0.14.10): first and largest, independent of the filters below.
+   Study time and the goal on the left, two secondary metrics side by side on the right; phones
+   stack the time above the two metrics. */
+.today-statistics {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 14px clamp(18px, 3vw, 40px);
+  align-items: center;
+  padding: clamp(18px, 2.2vw, 30px);
+}
+.today-statistics-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.today-statistics-heading > .btn {
+  width: auto;
+}
+.today-statistics-time {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.today-statistics-time > span {
+  font-size: var(--text-md);
+}
+.today-statistics-time > strong {
+  font-size: clamp(2.2rem, 4.4vw, 3.2rem);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.today-statistics-time > strong > small {
+  display: inline;
+  color: var(--muted);
+  font-size: 0.55em;
+  font-weight: 500;
+}
+.today-statistics-time > progress {
+  width: 100%;
+  margin-top: 4px;
+}
+.today-statistics-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 1.35vw, 18px);
+}
+.statistics-history-heading {
+  align-items: end;
+  margin-top: 8px;
+}
+@media (max-width: 640px) {
+  .today-statistics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .exercise-stat-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4185,8 +4244,9 @@ progress::-moz-progress-bar {
   .main:has(.practice-active) {
     --exercise-top-inset: env(safe-area-inset-top, 0px);
     --exercise-bottom-inset: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
-    /* The study indicator (4px margin and 44px) and Voice audio beneath it (44px, v0.14.8). */
-    --study-topbar-height: 92px;
+    /* The study indicator (4px margin and 44px), a 12px gap (v0.14.10) and Voice audio beneath
+       it (44px, v0.14.8). Phones up to 600px show neither and reserve nothing (below). */
+    --study-topbar-height: 104px;
     padding-block: var(--exercise-top-inset) var(--exercise-bottom-inset);
   }
   .practice-active {
@@ -4226,6 +4286,19 @@ progress::-moz-progress-bar {
   }
   .practice-active .question-area {
     --feedback-gap: 14px;
+  }
+}
+/* Phones show neither the study indicator nor Voice audio (v0.14.10), so active learning reserves
+   no top bar and the question area returns to its spacing without one (v0.14.6). */
+@media (max-width: 600px) {
+  .main:has(.practice-active) {
+    --study-topbar-height: 0px;
+  }
+  .practice-active .question-area {
+    padding-top: clamp(12px, calc(25dvh - 100px), 104px);
+  }
+  .practice-active .question-area[data-renderer='matching'] {
+    padding-top: clamp(12px, calc(14dvh - 59px), 58px);
   }
   /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
      Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
@@ -4925,10 +4998,6 @@ progress::-moz-progress-bar {
 .study-ring[data-state='reached'] .study-ring-value {
   stroke: var(--success-line);
 }
-.study-indicator-text {
-  display: grid;
-  text-align: start;
-}
 .study-indicator-time {
   font-size: var(--text-md);
   font-weight: 600;
@@ -4938,14 +5007,12 @@ progress::-moz-progress-bar {
 .study-indicator[data-state='empty'] .study-indicator-time {
   color: var(--muted);
 }
-.study-indicator-label {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-/* Voice audio volume beneath the indicator (v0.14.8): a slim track inside a taller hit area. */
+/* Voice audio volume beneath the indicator (v0.14.8), 12px apart (v0.14.10): a slim track inside
+   a taller hit area. */
 .study-topbar-controls {
   display: inline-grid;
   justify-items: stretch;
+  row-gap: 12px;
 }
 .voice-volume {
   --hit: 20px;
@@ -5081,11 +5148,10 @@ progress::-moz-progress-bar {
     --hit: var(--touch-min);
   }
 }
+/* Phones show neither the indicator nor Voice audio and keep no space for them (v0.14.10). */
 @media (max-width: 600px) {
   .study-topbar {
-    margin-top: calc(max(6px, env(safe-area-inset-top, 0px)) - 22px);
-    /* The wider live-seconds hit area must clear the enlarged breadcrumb links below (A64). */
-    margin-bottom: 10px;
+    display: none;
   }
 }
 
@@ -5109,8 +5175,12 @@ progress::-moz-progress-bar {
 /* Fit the five-pair board and Reveal answer at 720p without moving the board on click, with
    slightly shorter cards beneath Voice audio (v0.14.8). */
 @media (min-width: 1000px) and (max-height: 780px) {
+  /* The 12px between the indicator and Voice audio (v0.14.10) comes from these two spaces. */
+  .main:has(.question-area[data-renderer='matching']) > .study-topbar {
+    margin-bottom: 2px;
+  }
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: 8px;
+    padding-top: 0;
   }
   .practice-active .matching-board > div {
     gap: 7px;
