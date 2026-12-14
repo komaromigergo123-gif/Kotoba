@@ -193,6 +193,10 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
       // Answer, move on, return through the marker and edit the draft.
       await page.getByLabel('Your answer').fill('first try');
       await page.getByRole('button', { name: 'Next question' }).click();
+      await expect(page.getByRole('button', { name: /^Question 2,/ })).toHaveAttribute(
+        'aria-current',
+        'step',
+      );
       await openExamQuestion(page, 0);
       await expect(page.getByLabel('Your answer')).toHaveValue('first try');
     }
@@ -855,27 +859,24 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
     '+24%',
   );
   // Percentages and changes stay on one line with room between them, up to 100% and +100%
-  // (the widest values, written into the first row to measure the reserved columns).
+  // (the widest values, measured in a row that renders a positive change).
+  const measuredValues = progress.filter({ hasText: 'As it is' }).locator('.word-progress-value');
   const singleLine = async () => {
-    const values = progress.first().locator('.word-progress-value');
     const [bar, value, change] = await Promise.all(
       ['progress', 'span >> nth=0', 'span >> nth=1'].map(
-        async (selector) => (await values.locator(selector).boundingBox())!,
+        async (selector) => (await measuredValues.locator(selector).boundingBox())!,
       ),
     );
-    for (const span of await values.locator('span').all())
+    for (const span of await measuredValues.locator('span').all())
       expect(await span.evaluate((node) => node.getClientRects().length)).toBe(1);
     expect(value.height).toBe(change.height);
     expect(value.x).toBeGreaterThanOrEqual(bar.x + bar.width + 8);
     expect(change.x).toBeGreaterThanOrEqual(value.x + value.width + 8);
   };
-  await progress
-    .first()
-    .locator('.word-progress-value span')
-    .evaluateAll((spans) => {
-      spans[0].textContent = '100%';
-      spans[1].textContent = '+100%';
-    });
+  await measuredValues.locator('span').evaluateAll((spans) => {
+    spans[0].textContent = '100%';
+    spans[1].textContent = '+100%';
+  });
   await singleLine();
   const row1 = (await progress.nth(0).boundingBox())!;
   const row2 = (await progress.nth(1).boundingBox())!;

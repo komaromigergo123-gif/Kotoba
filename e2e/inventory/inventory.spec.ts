@@ -457,7 +457,14 @@ for (const device of Object.keys(devices) as Device[])
         let index = 0;
         for (const section of exam.exam!.sections) {
           await openExamQuestion(page, index);
+          if (section.exercise === 'word-building') {
+            const tiles = page.getByRole('group', { name: 'Character tiles' }).getByRole('button');
+            await tiles.nth(0).click();
+            await tiles.nth(1).click();
+          }
           await rec.audit(page, `official-exam-${section.exercise}`);
+          if (section.exercise === 'word-building')
+            await page.getByRole('button', { name: 'Clear answer', exact: true }).click();
           index += section.count;
         }
         await openExamQuestion(page, 0);

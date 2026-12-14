@@ -128,5 +128,18 @@ for (const viewport of [
     await expect(navigator.getByRole('group')).toHaveCount(4);
     await expect(navigator.locator('.exam-marker')).toHaveCount(12);
     await page.screenshot({ path: info.outputPath('all-questions.png'), fullPage: true });
+    const footer = page.locator('.exam-submit-footer');
+    for (const marker of await navigator.locator('.exam-marker').all()) {
+      await marker.scrollIntoViewIfNeeded();
+      const tile = (await marker.boundingBox())!;
+      const submit = (await footer.boundingBox())!;
+      expect(tile.y + tile.height + 4).toBeLessThanOrEqual(submit.y);
+      // A tile that passes the bounds check must also receive a real pointer action.
+      await marker.click({ trial: true });
+    }
+    await footer.scrollIntoViewIfNeeded();
+    await expect(footer.getByRole('button', { name: 'Submit exam' })).toBeInViewport({
+      ratio: 1,
+    });
   });
 }
