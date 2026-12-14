@@ -141,7 +141,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.getByLabel('Search vocabulary').fill('synthetic meaning 0');
   await page.getByRole('button', { name: 'Archive 試験語0', exact: true }).click();
   await confirmDialog(page);
-  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByRole('button', { name: 'Permanently delete 試験語0', exact: true }).click();
   await expect(page.locator('.confirm-dialog')).toContainText(
     'All recorded attempts and historical session/question snapshots',
@@ -203,10 +203,10 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   const after = await readTable<Word>(page, 'words');
   for (const word of before) expect(after.find((w) => w.id === word.id)).toEqual(word);
   expect(await readTable<Example>(page, 'examples')).toHaveLength(220);
-  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Select all visible').check();
   await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
-  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('original meaning');
   await expect(page.locator('.word-link')).toHaveCount(2);
   await page.getByLabel('Select all visible').check();

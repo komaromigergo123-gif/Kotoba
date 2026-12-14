@@ -1,5 +1,6 @@
 import { continuePack } from '../guided/continuePack';
 import {
+  EXAM_READINESS_LABEL,
   difficultScope,
   introducedInPacks,
   packProgression,
@@ -17,7 +18,7 @@ import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, ClipboardCheck, Play, RotateCcw, Settings2, Target } from 'lucide-react';
+import { BookOpen, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import {
@@ -34,11 +35,13 @@ import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize } from '../analytics/metrics';
 import { packSessionId, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
+import { ReviewMistakes } from '../practice/SessionHistory';
 import { ExamResults } from '../practice/ExamResults';
 import { ExamSession } from '../practice/ExamSession';
 import { sectionedExam } from '../practice/examSession';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
+import { usePackLaunch } from '../guided/PackLaunch';
 export function PracticePage() {
   const { sessions, settings, packs, words, examples, run } = useApp();
   const navigate = useNavigate();
@@ -65,11 +68,10 @@ export function PracticePage() {
   );
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const session =
+    // The Practice navigation always opens the hub; a paused session is resumed from its hero
+    // (PA-01). Direct session links keep opening the session.
     sessions.find((s) => s.id === requestedId) ??
-    (requested?.id === requestedId ? requested.session : undefined) ??
-    (!requestedId && !params.has('paused') && interrupted && !packSessionId(interrupted)
-      ? interrupted
-      : undefined);
+    (requested?.id === requestedId ? requested.session : undefined);
   const { attempts, attemptsBySession, metrics } = useAttemptHistory(session?.status !== 'active');
   const [error, setError] = useState('');
   const sessionPackId = session && packSessionId(session);
@@ -92,11 +94,21 @@ export function PracticePage() {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [activeId]);
+  const { conflictDialog, switchActivity } = usePackLaunch();
   async function launch(next: Config) {
+    // A paused practice or exam is never overwritten: the interrupted-activity dialog offers
+    // resume, keep paused or finish it first (PA-03); Start practice is never silently disabled.
+    if (interrupted) {
+      setSetup(undefined);
+      switchActivity('practice', async () => sessionHref(await startSession(next)));
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const s = await startSession(next);
+      // The setup dialog closes with the launch, so returning to the hub never reopens it.
+      setSetup(undefined);
       navigate(sessionHref(s));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not start session');
@@ -232,7 +244,6 @@ export function PracticePage() {
             [
               ['difficult', Target, 'Practice words that need more work'],
               ['custom', Settings2, 'Choose vocabulary and exercises'],
-              ['exam', ClipboardCheck, 'Check your recall'],
               ['review', BookOpen, 'Review meanings and mark familiarity'],
             ] as const
           ).map(([id, Icon, description]) => (
@@ -249,12 +260,12 @@ export function PracticePage() {
           ))}
         </div>
       </section>
+      {conflictDialog}
       {setup && (
         <PracticeSetup
           key={setup}
           activity={setup}
           initialPack={setup === 'preferences' ? undefined : initialPack}
-          interrupted={!!interrupted}
           busy={busy}
           error={error}
           onClose={() => open()}
@@ -317,8 +328,9 @@ function Results({
   return (
     <>
       <ResultHeading />
-      {/* Accuracy, Exam preparation and Study time (v0.14.12): one row of equal cards on wider
-          screens; on phones Accuracy and Study time side by side, Exam preparation below. */}
+      {/* Accuracy, Exam readiness and Study time (v0.14.12, renamed v0.15.0): one row of equal
+          cards on wider screens; on phones Accuracy and Study time side by side, Exam readiness
+          below. */}
       <div className="metrics-grid results-metrics session-metrics">
         <ResultMetric
           label="Accuracy"
@@ -327,7 +339,7 @@ function Results({
         {preparation !== undefined && !unlock && (
           <ResultMetric
             className="session-preparation"
-            label="Exam preparation"
+            label={EXAM_READINESS_LABEL}
             value={preparationPercent(preparation.percent)}
           >
             <small className={sessionGain > 0 ? 'result-correct' : undefined}>
@@ -366,6 +378,7 @@ function Results({
         <ButtonLink variant="ghost" to={back}>
           {back.startsWith('/packs') ? 'Return to pack' : 'Return to Practice'}
         </ButtonLink>
+        <ReviewMistakes sessionId={session.id} />
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}

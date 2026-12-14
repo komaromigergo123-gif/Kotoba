@@ -38,6 +38,11 @@ export function formatStudyTime(ms: number) {
   return seconds ? `${seconds}s` : '<1s';
 }
 
+/** A summary total: no recorded time reads 0m everywhere (PA-23). */
+export function formatTotalTime(ms: number | undefined) {
+  return ms && ms >= 1000 ? formatStudyTime(ms) : '0m';
+}
+
 export function localDay(timestamp: number) {
   const date = new Date(timestamp);
   const month = String(date.getMonth() + 1).padStart(2, '0');

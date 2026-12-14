@@ -1,5 +1,5 @@
 import { continuePack } from './continuePack';
-import { packProgression } from './progression';
+import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
@@ -22,7 +22,7 @@ import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/E
 import { prepareSentences } from '../furigana/analyzer';
 import { ExerciseStage } from '../practice/ExerciseStage';
 import { RecallCard } from '../practice/RecallCard';
-import { SessionHistory } from '../practice/SessionHistory';
+import { ReviewMistakes, SessionHistory } from '../practice/SessionHistory';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { orderedMembers } from './policy';
@@ -230,24 +230,29 @@ export function GuidedLearningPage() {
         row.groupId === resultGroup && (!row.sessionId || introductionIds.has(row.sessionId)),
     );
     const accuracy = summarize(evidence).accuracy;
+    const lastPractice = practice
+      .filter((session) => session.status !== 'active')
+      .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
     return (
       <div className="guided-results stack">
-        <ResultHeading title={pack.name} subtitle={`Group ${stage.groupNumber} · Introduction`} />
-        <div className="metrics-grid results-metrics">
+        {/* Introduction-and-practice results use the ordinary results' metrics (PA-04). */}
+        <ResultHeading
+          title={pack.name}
+          subtitle={`Group ${stage.groupNumber} · ${practice.length ? 'Introduction and practice' : 'Introduction'}`}
+        />
+        <div className="metrics-grid results-metrics session-metrics">
           <ResultMetric
-            label="Words introduced"
-            value={current.filter((word) => group.introduced[word.id]).length}
+            label="Accuracy"
+            value={accuracy === null ? 'Not assessed' : percent(accuracy)}
           />
-          <ResultMetric label="Words practiced" value={practiced.size} />
           <ResultMetric
-            label="Introduction study time"
+            label="Study time"
             value={time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded'}
           />
-          {accuracy !== null && <ResultMetric label="Accuracy" value={percent(accuracy)} />}
         </div>
         {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
         {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
-          <ProgressLine label="Exam preparation" value={stage.preparation.percent} />
+          <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
         )}
         <div className="results-actions">
           {stage.next !== 'empty' && (
@@ -255,6 +260,7 @@ export function GuidedLearningPage() {
               {stage.action} <ShortcutKey action="next" active={canContinue} />
             </Button>
           )}
+          {lastPractice && <ReviewMistakes sessionId={lastPractice.id} />}
           <Button variant="ghost" onClick={leave}>
             Return to pack
           </Button>

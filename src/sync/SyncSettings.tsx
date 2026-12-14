@@ -218,7 +218,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       <h2>Account & synchronization</h2>
       {!cloud ? (
         <p>
-          Cloud sync is not configured. Local practice and backups work offline. Setup: SETUP.md.
+          Synchronization isn’t available in this build. Local practice and backups work offline.
         </p>
       ) : (
         <>

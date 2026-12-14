@@ -364,3 +364,28 @@ it('uses exact eligibility and only completes the displayed bar after access is 
   }
   expect(nextGroupUnlockPercent(17, true)).toBe(100);
 });
+
+it('names stages plainly and measures a group introduction by the group, not the pack (PA-05, PA-06)', async () => {
+  await saveGuidedPreferences(packId, { groupSize: 5 });
+  const stageNow = async () =>
+    packProgression(
+      packId,
+      fixture.words,
+      await journey(),
+      await db.sessions.toArray(),
+      await db.attempts.toArray(),
+      fixture.examples,
+    );
+  expect((await stageNow()).label).toBe('Not started');
+  await continuePack(packId);
+  const group = (await journey()).groups[0];
+  for (const id of group.wordIds.slice(0, 4)) {
+    await revealIntroduction(packId, group.id, id);
+    await rateIntroduction(packId, group.id, id, 'partial');
+  }
+  const introducing = await stageNow();
+  expect(introducing.label).toBe('Introducing group 1');
+  // 4 of the group's 5 words, not 4 of the pack's 12.
+  expect(introducing.percent).toBe(80);
+  expect(introducing.detail).toBe('4 of 5 words introduced');
+});

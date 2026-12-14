@@ -114,7 +114,10 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await page.setViewportSize({ width: 1440, height: 1000 });
   await studyLink.click();
   const folderUrl = page.url();
-  const folders = page.getByRole('link', { name: 'Folders', exact: true });
+  // The breadcrumb root is Packs, like the navigation (PA-15).
+  const folders = page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Packs', exact: true });
   await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Study library');
   await expect(page.getByLabel('Search packs')).toBeVisible();
 
@@ -208,8 +211,11 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await page.getByRole('button', { name: 'Delete folder Study library' }).click();
   await confirmDialog(page);
   await expect(studyLink).toBeHidden();
+  // PA-21: the word list for pack authors moved to Vocabulary → Export.
+  await page.goto('/vocabulary');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
   const exclusion = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export vocabulary exclusion list' }).click();
+  await page.getByRole('button', { name: 'Export word list', exact: true }).click();
   expect((await exclusion).suggestedFilename()).toMatch(/exclusion/);
   await page.goto(folderUrl);
   await expect(page).toHaveURL(/\/packs$/);

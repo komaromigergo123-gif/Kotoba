@@ -646,7 +646,7 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect(
-    page.locator('.results-metrics').getByText('Exam preparation', { exact: true }),
+    page.locator('.results-metrics').getByText('Exam readiness', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
   const gain = page.locator('.results-metrics small.result-correct');
@@ -661,6 +661,11 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await expect(page.locator('.word-progress-row')).toHaveCount(1);
   await expect(page.locator('.word-progress-row')).toContainText(first.japanese);
   await expect(page.locator('.word-progress-row .result-correct')).toBeVisible();
+  // PA-24: column captions once at the top; Review mistakes is offered on pack results (PA-09).
+  await expect(page.locator('.word-progress-head > :visible').first()).toHaveText(
+    /Progress\s*This session/,
+  );
+  await expect(page.getByRole('button', { name: 'Review mistakes', exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Return to pack' })).toHaveAttribute(
     'href',
     '/packs/synthetic-pack',
@@ -784,7 +789,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveText([/Accuracy/, /Exam preparation/, /Study time/]);
+  await expect(metrics).toHaveText([/Accuracy/, /Exam readiness/, /Study time/]);
   await expect(metrics.nth(1).locator('small.result-correct')).toHaveText(
     /^\+\d+(?:\.\d{1,2})?% this session$/,
   );

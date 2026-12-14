@@ -448,7 +448,7 @@ test('guided backup restore, archive/restore, membership edits and permanent del
     (await active(page))!.questions.every((q) => q.targets.every((w) => w.id !== f.words[0].id)),
   ).toBe(true);
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
-  await page.getByRole('button', { name: 'Archived', exact: true }).click();
+  await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('water');
   await page.getByRole('button', { name: 'Restore 水', exact: true }).click();
   await confirmDialog(page);
@@ -756,12 +756,12 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   await expect(page.getByText('Words introduced', { exact: true })).toBeVisible();
   await expect(page.getByText('Accuracy', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Word preparation', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Word readiness', exact: true })).toHaveCount(0);
   await expect(page.locator('.word-progress-row')).toHaveCount(10);
   await expect(
     page.locator('.word-progress [aria-label^="Session change"]').first(),
   ).toHaveAttribute('aria-label', /Session change \+[1-9]\d*%/);
-  await expect(page.getByRole('progressbar', { name: 'Next group unlock' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Next group' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);
   expect((await journey(page)).groups[0].finishedEarly).toBe(false);
@@ -870,7 +870,7 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
     page.locator('.group-card').filter({
       has: page.getByRole('heading', { name: `Group ${number}`, exact: true }),
     });
-  const unlock = page.getByRole('progressbar', { name: 'Next group unlock' });
+  const unlock = page.getByRole('progressbar', { name: 'Next group' });
   await put(page, 'packLearning', learning);
   await page.goto(overview);
   await expect(unlock).toBeVisible();
@@ -967,7 +967,7 @@ test('difficult-word practice before full introduction stays within introduced v
   await expect(metrics).toContainText('Accuracy');
   await expect(metrics).not.toContainText('Words practiced');
   await expect(metrics).toContainText('Study time');
-  await expect(metrics).not.toContainText('Exam preparation');
+  await expect(metrics).not.toContainText('Exam readiness');
   await expect(page.locator('.word-progress-row')).toHaveCount(0);
   await expect(page.locator('.next-group-unlock')).toHaveCount(0);
   await expect(page.getByText('Difficult-word practice does not change progress')).toBeVisible();

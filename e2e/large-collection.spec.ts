@@ -236,7 +236,7 @@ for (const cpu of [1, 4]) {
     await peer.getByLabel('Reset confirmation').fill('RESET');
     await clear();
     const replaceStart = performance.now();
-    await confirmDialog(peer, 'Delete everything');
+    await confirmDialog(peer, 'Reset all data');
     await expect(page.getByText(/^50000 checked answers/)).toHaveCount(0);
     samples.push({
       stage: 'cross-tab reset',

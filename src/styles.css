@@ -426,7 +426,8 @@ footer {
   border-radius: var(--radius-md);
   color: var(--muted);
 }
-input:not([type='checkbox']):not([type='file']),
+/* Radios and sliders keep their own styles (PA-13, PA-14). */
+input:not([type='checkbox']):not([type='file']):not([type='radio']):not([type='range']),
 textarea,
 select {
   background: var(--input);
@@ -451,7 +452,8 @@ select {
   background: transparent;
   outline-offset: 0;
 }
-input[type='checkbox'] {
+input[type='checkbox'],
+input[type='radio'] {
   accent-color: var(--accent-fill);
   width: 16px;
   height: 16px;
@@ -1757,6 +1759,14 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
+/* Keyboard settings grouped in workflow order (PA-22). */
+.shortcut-group.stack {
+  gap: 0;
+}
+.shortcut-group > h3 {
+  margin: 8px 0 0;
+  font-size: var(--text-base);
+}
 .shortcut-row {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
@@ -2298,7 +2308,7 @@ progress::-moz-progress-bar {
 .settings-content .check-line {
   font-size: var(--text-md);
 }
-.settings-content :is(input:not([type='checkbox']), select) {
+.settings-content :is(input:not([type='checkbox'], [type='radio'], [type='range']), select) {
   min-height: 46px;
   font-size: var(--text-lg);
 }
@@ -2337,7 +2347,7 @@ progress::-moz-progress-bar {
   .settings-content .field > label {
     font-size: var(--text-base);
   }
-  .settings-content :is(input:not([type='checkbox']), select) {
+  .settings-content :is(input:not([type='checkbox'], [type='radio'], [type='range']), select) {
     min-height: 48px;
     font-size: var(--text-lg);
   }
@@ -2736,7 +2746,7 @@ progress::-moz-progress-bar {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 24px;
   padding: 0;
-  margin: 6px 0 0;
+  margin: 2px 0 0;
   list-style: none;
 }
 .word-progress-row {
@@ -2755,10 +2765,19 @@ progress::-moz-progress-bar {
 .word-progress-label strong {
   font-size: 1.12em;
 }
-/* Percentage and session change never wrap (v0.14.12): their columns hold 100% and +100%. */
+/* Percentage and session change never wrap (v0.14.12): their columns hold 100% and +100%,
+   and their captions (PA-24). */
+.word-progress-head {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
 .word-progress-value {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 5.5ch 6.5ch;
+  grid-template-columns: minmax(0, 1fr) 4rem 5.5rem;
   gap: 10px;
   align-items: center;
   text-align: right;
@@ -2866,8 +2885,12 @@ progress::-moz-progress-bar {
   .practice-active .word-building {
     margin-block-start: var(--exercise-gap);
   }
-  .word-progress-list {
+  .word-progress-list,
+  .word-progress-head {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .word-progress-head > :nth-child(2) {
+    display: none;
   }
   .results-metrics {
     gap: 6px;
@@ -3277,12 +3300,13 @@ progress::-moz-progress-bar {
 }
 .tag-editor {
   display: grid;
-  gap: 8px;
+  gap: 7px;
   min-width: 0;
 }
+/* The shared field-label style (PA-32). */
 .tag-editor > label {
-  font-size: var(--text-md);
-  font-weight: 600;
+  font-size: var(--text-xs);
+  color: var(--muted);
 }
 .tag-chips {
   display: flex;
@@ -3348,6 +3372,24 @@ progress::-moz-progress-bar {
 .setup-packs {
   max-height: 180px;
   overflow: auto;
+}
+/* All vocabulary / Selected packs (PA-13): the pack list follows directly, without a gap. */
+.setup-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setup-scope-choice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.setup-scope .check-line,
+.setup-scope .checks {
+  margin: 0;
+}
+.field-hint {
+  font-size: var(--text-xs);
 }
 .setup-exercises,
 .setup-packs {
@@ -4922,8 +4964,22 @@ progress::-moz-progress-bar {
     font-weight: 600;
     color: var(--muted);
   }
-  .exam-entrance-actions > .btn-primary {
+  /* Begin exam and Return to pack in a footer at the bottom of the screen (PA-18); the global
+     navigation is hidden on the entrance like other learning screens. */
+  .exam-entrance-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin-top: auto;
+    padding-block: 8px max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+    background: var(--bg);
+  }
+  .exam-entrance-actions > .btn {
     width: 100%;
+    min-height: 48px;
   }
 }
 /* Final exam history (D14): each exam opens a read-only review of its recorded answers. */
@@ -5162,18 +5218,26 @@ progress::-moz-progress-bar {
   padding: 0 2px;
   pointer-events: none;
 }
-.voice-volume input[type='range'] {
+.voice-volume .range-slider {
+  align-self: start;
+  height: var(--hit);
+  /* The track's center sits 7px below the label. */
+  margin: max(0px, calc(21px - var(--hit) / 2)) 0 0;
+}
+/* The shared slider (PA-14): top bar Voice audio, Settings volume and playback speed. The fill
+   ends at the thumb's center (--fill is 0–1), and the thumb travels inside the track, so the
+   endpoints are flush: no unfilled sliver at 100%, no filled sliver at 0%, no overhang. */
+input.range-slider {
   --track: 4px;
-  --thumb: 14px;
+  --thumb: 12px;
+  --fill-end: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--fill, 0));
   appearance: none;
   -webkit-appearance: none;
   display: block;
-  align-self: start;
   width: 100%;
-  height: var(--hit);
+  height: var(--touch-min);
   min-height: 0;
-  /* The track's center sits 7px below the label. */
-  margin: max(0px, calc(21px - var(--hit) / 2)) 0 0;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -5181,15 +5245,23 @@ progress::-moz-progress-bar {
   cursor: pointer;
   touch-action: pan-y;
 }
-.voice-volume input[type='range']:focus-visible {
+input.range-slider:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+input.range-slider:focus-visible {
   outline: none;
 }
-.voice-volume input[type='range']::-webkit-slider-runnable-track {
+input.range-slider::-webkit-slider-runnable-track {
   height: var(--track);
   border-radius: var(--radius-pill);
-  background: linear-gradient(to right, var(--accent) var(--volume), var(--border) var(--volume));
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill-end),
+    var(--border) var(--fill-end)
+  );
 }
-.voice-volume input[type='range']::-webkit-slider-thumb {
+input.range-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
   width: var(--thumb);
@@ -5199,30 +5271,33 @@ progress::-moz-progress-bar {
   border-radius: 50%;
   background: var(--accent);
 }
-.voice-volume input[type='range']::-moz-range-track {
+input.range-slider::-moz-range-track {
   height: var(--track);
   border-radius: var(--radius-pill);
   background: var(--border);
 }
-.voice-volume input[type='range']::-moz-range-progress {
+input.range-slider::-moz-range-progress {
   height: var(--track);
   border-radius: var(--radius-pill);
   background: var(--accent);
 }
-.voice-volume input[type='range']::-moz-range-thumb {
+input.range-slider::-moz-range-thumb {
   width: var(--thumb);
   height: var(--thumb);
   border: 0;
   border-radius: 50%;
   background: var(--accent);
 }
-.voice-volume input[type='range']:focus-visible::-webkit-slider-thumb {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+/* The focus ring hugs the thumb so it stays inside the slider's own box at either end. */
+input.range-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
 }
-.voice-volume input[type='range']:focus-visible::-moz-range-thumb {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+input.range-slider:focus-visible::-moz-range-thumb {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--accent);
 }
 .dialog-content.daily-goal-dialog {
   width: min(

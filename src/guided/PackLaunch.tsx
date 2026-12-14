@@ -9,7 +9,7 @@ import { packSessionId, sessionHref, sessionResumeAction } from './activity';
 import { finishGroup } from './service';
 
 /** What a confirmed switch starts, named in the dialog's action and question. */
-export type SwitchTarget = 'pack' | 'difficult' | 'exam';
+export type SwitchTarget = 'pack' | 'difficult' | 'exam' | 'practice';
 const targetText: Record<SwitchTarget, { action: string; question: string }> = {
   pack: { action: 'start pack', question: 'start this pack' },
   difficult: {
@@ -17,6 +17,7 @@ const targetText: Record<SwitchTarget, { action: string; question: string }> = {
     question: 'practice this pack’s difficult words',
   },
   exam: { action: 'open exam', question: 'open the final exam' },
+  practice: { action: 'start practice', question: 'start this practice' },
 };
 
 const examSession = (session: Session) =>

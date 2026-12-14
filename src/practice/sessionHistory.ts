@@ -84,8 +84,11 @@ const byTime = (a: Attempt, b: Attempt) =>
  */
 export function sessionHistory(session: Session, attempts: Attempt[]): SessionHistoryEntry[] {
   const current = session.questions[session.index];
-  const completed = session.questions.slice(0, session.index);
-  if (current && session.feedback?.questionId === current.id) completed.push(current);
+  // A finished session's history is every question with a saved attempt (Review mistakes, PA-09).
+  const completed =
+    session.status === 'active' ? session.questions.slice(0, session.index) : session.questions;
+  if (session.status === 'active' && current && session.feedback?.questionId === current.id)
+    completed.push(current);
   const byQuestion = new Map<string, Attempt[]>();
   for (const a of [...attempts].filter((a) => a.sessionId === session.id).sort(byTime)) {
     const list = byQuestion.get(a.questionId);
@@ -165,4 +168,18 @@ export function introductionHistory(
     });
   }
   return entries;
+}
+
+/**
+ * Review mistakes (PA-09): completed exercises whose first saved answer was not a clean success:
+ * incorrect, skipped, revealed, a partial or failed self-rating, or a board with unmatched pairs.
+ * Introductions and valid equivalents are not mistakes. Read-only, like Session history.
+ */
+export function sessionMistakes(entries: SessionHistoryEntry[]) {
+  return entries.filter((entry) => {
+    const first = entry.attempts[0];
+    if (entry.question.exercise === 'introduction' || first.known !== undefined) return false;
+    if (entry.pairs) return entry.outcome.tone !== 'correct';
+    return !first.equivalent && entry.outcome.tone !== 'correct';
+  });
 }

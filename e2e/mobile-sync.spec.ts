@@ -20,7 +20,9 @@ test('empty create-account action does not request anonymous authentication', as
   await page.goto('/settings?section=account');
   await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
   test.skip(
-    (await page.getByText('Cloud sync is not configured.', { exact: false }).count()) > 0,
+    (await page
+      .getByText('Synchronization isn’t available in this build.', { exact: false })
+      .count()) > 0,
     'Requires configured Supabase public build variables.',
   );
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
@@ -90,14 +92,16 @@ for (const missing of ['any', 'timeout'] as const) {
     await page.goto('/settings?section=account');
     await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
     test.skip(
-      await page.getByText('Cloud sync is not configured.', { exact: false }).isVisible(),
+      await page
+        .getByText('Synchronization isn’t available in this build.', { exact: false })
+        .isVisible(),
       'Requires configured Supabase public build variables.',
     );
     await page.getByRole('button', { name: 'Connect device / download existing library' }).click();
     await expect(page.getByText(/A recovery copy is saved on this device/)).toBeVisible();
     expect(remoteReads).toBeGreaterThan(0);
     await page.goto('/settings?section=audio');
-    await page.getByLabel('Neural Japanese voice').selectOption('ja-JP-KeitaNeural');
+    await page.getByLabel('Neural voice').selectOption('ja-JP-KeitaNeural');
     await page.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => neuralCalls).toBe(1);
   });
@@ -117,7 +121,9 @@ test('an authenticated account without Web Locks explains unavailable sync and s
   await page.goto('/settings?section=account');
   await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
   test.skip(
-    await page.getByText('Cloud sync is not configured.', { exact: false }).isVisible(),
+    await page
+      .getByText('Synchronization isn’t available in this build.', { exact: false })
+      .isVisible(),
     'Requires configured Supabase public build variables.',
   );
   await expect(
@@ -397,7 +403,9 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.goto('/settings?section=account');
     await pc.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
     test.skip(
-      (await pc.getByText('Cloud sync is not configured.', { exact: false }).count()) > 0,
+      (await pc
+        .getByText('Synchronization isn’t available in this build.', { exact: false })
+        .count()) > 0,
       'Requires the documented synthetic Supabase build configuration.',
     );
     await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
@@ -590,7 +598,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.addInitScript(instrumentAudio);
     await pc.evaluate(instrumentAudio);
     await pc.goto('/settings?section=audio');
-    await pc.getByLabel('Neural Japanese voice').selectOption('ja-JP-KeitaNeural');
+    await pc.getByLabel('Neural voice').selectOption('ja-JP-KeitaNeural');
     await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => generations).toBe(1);
     await expect

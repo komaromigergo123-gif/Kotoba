@@ -155,7 +155,7 @@ for (const mobile of [false, true]) {
       await page.goto('/packs/' + packId + '/overview');
       await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
       await expect(
-        page.getByRole('progressbar', { name: 'Next group unlock', exact: true }),
+        page.getByRole('progressbar', { name: 'Next group', exact: true }),
       ).toBeVisible();
       await shot(page, info, 'overview-practice');
       await page.getByRole('button', { name: 'View words', exact: true }).click();
@@ -165,10 +165,10 @@ for (const mobile of [false, true]) {
       await shot(page, info, 'group-vocabulary');
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: 'View words', exact: true })).toBeFocused();
-      await page.getByRole('button', { name: 'Word preparation', exact: true }).click();
-      const wordPreparation = page.getByRole('dialog', { name: 'Word preparation' });
+      await page.getByRole('button', { name: 'Word readiness', exact: true }).click();
+      const wordPreparation = page.getByRole('dialog', { name: 'Word readiness' });
       await expect(
-        wordPreparation.getByRole('progressbar', { name: 'Exam preparation', exact: true }),
+        wordPreparation.getByRole('progressbar', { name: 'Exam readiness', exact: true }),
       ).toBeVisible();
       await expect(
         wordPreparation.locator('.preparation-list').getByRole('progressbar'),

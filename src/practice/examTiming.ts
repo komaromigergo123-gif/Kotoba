@@ -29,11 +29,16 @@ export function countdown(ms: number) {
   return fields.map((n) => String(n).padStart(2, '0')).join(':');
 }
 
-export function examDuration(ms: number) {
+/** A time limit in words: 3 min, 1 h 5 min, 2 min 30 s (PA-18). */
+export function examLimitText(ms: number) {
   const seconds = Math.floor(ms / 1000);
   const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor(seconds / 60) % 60;
+  const rest = seconds % 60;
   return (
-    (hours ? hours + 'h ' : '') + (Math.floor(seconds / 60) % 60) + 'm ' + (seconds % 60) + 's'
+    [hours && `${hours} h`, minutes && `${minutes} min`, rest && `${rest} s`]
+      .filter(Boolean)
+      .join(' ') || '0 min'
   );
 }
 
@@ -43,8 +48,8 @@ export function timingSummary(t?: ExamTiming) {
   return (
     (t.expired ? 'Time expired · ' : '') +
     'Time taken: ' +
-    examDuration(t.elapsedMs) +
+    examLimitText(t.elapsedMs) +
     ' / ' +
-    examDuration(t.limitMs)
+    examLimitText(t.limitMs)
   );
 }

@@ -8,7 +8,8 @@ describe('word progress session change', () => {
     expect(sessionChange(-5)).toBe('-5%');
     expect(sessionChange(24.4)).toBe('+24%');
     expect(sessionChange(-4.6)).toBe('-5%');
-    expect(sessionChange(0)).toBe('0%');
-    expect(sessionChange(-0.4)).toBe('0%');
+    // PA-24: no change is a dash, not 0%.
+    expect(sessionChange(0)).toBe('—');
+    expect(sessionChange(-0.4)).toBe('—');
   });
 });

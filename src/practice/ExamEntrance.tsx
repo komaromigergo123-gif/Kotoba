@@ -11,7 +11,8 @@ import { startOfficialExam } from '../guided/continuePack';
 import { orderedMembers } from '../guided/policy';
 import { packProgression } from '../guided/progression';
 import { EXAM_PASS_PERCENT, examSectionNames } from '../progression/policy';
-import { examLimit, examDuration } from './examTiming';
+import { examLimit, examLimitText } from './examTiming';
+import { useImmersiveLearning } from './useImmersiveLearning';
 import { previewOfficialExam } from './engine';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
@@ -36,6 +37,9 @@ export function ExamEntrancePage() {
   const { attemptsBySession, attemptsByWord } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const navigate = useNavigate();
+  // Phones hide the global navigation here like other learning screens; Begin exam and Return to
+  // pack stay in a footer at the bottom of the screen (PA-18).
+  useImmersiveLearning();
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');
   const [previewError, setPreviewError] = useState('');
@@ -126,7 +130,7 @@ export function ExamEntrancePage() {
                 <>
                   <strong>{total}</strong> {total === 1 ? 'question' : 'questions'} ·{' '}
                   {shown.sections.length} {shown.sections.length === 1 ? 'section' : 'sections'} ·
-                  Time limit: <strong>{examDuration(examLimit(shown.sections))}</strong>
+                  Time limit: <strong>{examLimitText(examLimit(shown.sections))}</strong>
                 </>
               ) : previewError ? (
                 'The exam could not be prepared.'

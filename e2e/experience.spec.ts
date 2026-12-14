@@ -1,4 +1,11 @@
-import { test, confirmDialog, expect, customPractice, examSetup, type Page } from './fixtures';
+import {
+  test,
+  confirmDialog,
+  expect,
+  customPractice,
+  seedPracticeExam,
+  type Page,
+} from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
 async function rows<T>(page: Page, table: string): Promise<T[]> {
@@ -33,7 +40,7 @@ async function bodyFocus(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   await page.goto('/settings?section=data');
-  await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
+  await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
 
@@ -53,7 +60,7 @@ test('readings default to introductions only, reveal per question and keep meani
   // Navigate only after the finish committed, or Practice still offers the active session.
   await expect.poll(async () => !!(await current(page))).toBe(false);
   await page.goto('/settings?section=learning');
-  await expect(page.getByLabel('Reading display', { exact: true })).toHaveValue('introductions');
+  await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('introductions');
   await setup(page, 'Meaning recall', 2);
   await start(page);
   s = await current(page);
@@ -204,8 +211,7 @@ test('matching evaluates immediately, survives reload and finishes with Continue
 test('immediate matching exams mark wrong pairs honestly and continue without confirmations', async ({
   page,
 }) => {
-  await examSetup(page, ['Matching pairs'], { count: 3, feedback: 'immediate' });
-  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await seedPracticeExam(page, ['Matching pairs'], { count: 3, feedback: 'immediate' });
   await expect(page.locator('.question-area')).toBeVisible();
   const q = (await current(page)).questions[0];
   await page.locator('.japanese-card').nth(0).click();
@@ -259,8 +265,7 @@ test('deferred matching and reading assessment protect answers and do not alter 
   page,
 }) => {
   const before = (await rows<Settings>(page, 'settings'))[0].config;
-  await examSetup(page, ['Matching pairs'], { count: 3, feedback: 'deferred' });
-  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await seedPracticeExam(page, ['Matching pairs'], { count: 3, feedback: 'deferred' });
   await expect(page.locator('.question-area')).toBeVisible();
   const s = await current(page);
   const q = s.questions[0];
@@ -280,11 +285,14 @@ test('deferred matching and reading assessment protect answers and do not alter 
       await expect(page.getByRole('button', { name: /Show reading|Reveal answer/ })).toHaveCount(0);
     }
   }
-  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Practice exam results', exact: true }),
+  ).toBeVisible();
+  // PA-17: an earlier Practice exam stays readable but can no longer be retaken.
+  await expect(page.getByRole('button', { name: /Retake exam/ })).toHaveCount(0);
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
   // Explicit reading-only deferred exam.
-  await examSetup(page, ['Kanji reading'], { count: 2, feedback: 'deferred' });
-  await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+  await seedPracticeExam(page, ['Kanji reading'], { count: 2, feedback: 'deferred' });
   await expect(page.locator('.question-area')).toBeVisible();
   await page.keyboard.press('Alt+Shift+f');
   await expect(page.locator('rt')).toHaveCount(0);

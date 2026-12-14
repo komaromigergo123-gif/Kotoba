@@ -10,13 +10,12 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field, ActionDialog } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
 import { freshGeneration } from '../study/generation';
 import { restoreBackup } from '../backup/snapshot';
 import { download } from '../transfer/download';
-import { exportVocabulary } from '../transfer/files';
 import { prepareFullBackup, readBackupFile } from '../backup/capacity';
 import { installStarter } from '../domain/starter';
 import { installContextExamples } from '../domain/contextExamples';
@@ -34,9 +33,23 @@ const furiganaModeHints: Record<FuriganaMode, string> = {
   unlearned: 'Readings of fully learned words stay hidden until you hover or tap them.',
   always: 'Every reading in a sentence is shown.',
 };
+// Word readings beside vocabulary prompts (synchronized with the other settings).
+const readingDisplays = ['hidden', 'introductions', 'always'] as const satisfies ReadingDisplay[];
+const readingDisplayLabels: Record<ReadingDisplay, string> = {
+  hidden: 'On demand',
+  introductions: 'Introductions only',
+  always: 'Always visible',
+};
+const readingDisplayHints: Record<ReadingDisplay, string> = {
+  hidden: 'Show reading reveals a word’s reading when you need it.',
+  introductions: 'Readings are shown when a word is introduced; otherwise on request.',
+  always: 'Readings are shown wherever they do not give away the answer.',
+};
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const furiganaMode = useFuriganaMode();
+  // Keyboard shortcuts are mentioned only where a keyboard is likely (PA-11).
+  const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const sections = [
     ['appearance', 'Appearance'],
     ['learning', 'Learning'],
@@ -113,45 +126,8 @@ export function SettingsPage() {
             <>
               <div className="settings-group">
                 <section className="panel stack">
-                  <h2>Practice preferences</h2>
-                  <Field label="Session length">
-                    <input
-                      type="number"
-                      min={1}
-                      max={100}
-                      value={settings.config.count}
-                      onChange={(e) =>
-                        void run(() =>
-                          db.settings.update('user', {
-                            config: {
-                              ...settings.config,
-                              count: Math.max(1, Math.min(100, Number(e.target.value) || 20)),
-                            },
-                          }),
-                        )
-                      }
-                    />
-                  </Field>
-                  <Field label="Practice objective">
-                    <select
-                      value={settings.config.objective ?? 'balanced'}
-                      onChange={(e) =>
-                        void run(() =>
-                          db.settings.update('user', {
-                            config: {
-                              ...settings.config,
-                              objective: e.target.value as typeof settings.config.objective,
-                            },
-                          }),
-                        )
-                      }
-                    >
-                      <option value="balanced">Balanced</option>
-                      <option value="comprehension">Comprehension</option>
-                      <option value="production">Production</option>
-                    </select>
-                  </Field>
-                  <Field label="Reading display">
+                  <h2>Readings</h2>
+                  <Field label="Word readings">
                     <select
                       value={
                         settings.config.readingDisplay ?? settings.readingDisplay ?? 'introductions'
@@ -168,15 +144,22 @@ export function SettingsPage() {
                         )
                       }
                     >
-                      <option value="hidden">Hidden until requested</option>
-                      <option value="introductions">Introductions only</option>
-                      <option value="always">Always, where allowed</option>
+                      {readingDisplays.map((value) => (
+                        <option key={value} value={value}>
+                          {readingDisplayLabels[value]}
+                        </option>
+                      ))}
                     </select>
                   </Field>
                   <p className="muted">
-                    {key('reading') || 'Show reading'} shows eligible readings.
+                    {
+                      readingDisplayHints[
+                        settings.config.readingDisplay ?? settings.readingDisplay ?? 'introductions'
+                      ]
+                    }
+                    {!coarsePointer && key('reading') && ` ${key('reading')} shows a reading.`}
                   </p>
-                  <Field label="Sentence furigana">
+                  <Field label="Sentence furigana · this device">
                     <select
                       value={furiganaMode}
                       onChange={(e) => writeFuriganaMode(e.target.value as FuriganaMode)}
@@ -188,7 +171,7 @@ export function SettingsPage() {
                       ))}
                     </select>
                   </Field>
-                  <p className="muted">{furiganaModeHints[furiganaMode]} Saved on this device.</p>
+                  <p className="muted">{furiganaModeHints[furiganaMode]}</p>
                 </section>
                 <section className="panel stack">
                   <h2>Japanese input</h2>
@@ -323,37 +306,13 @@ export function SettingsPage() {
                     Clearing site data removes this browser’s library. Keep a backup.
                   </p>
                 </section>
+                {/* Import help lives in Vocabulary → Import (PA-20). */}
                 <section className="panel stack">
-                  <h2>Import & starter content</h2>
-                  <p>Import CSV or XLSX from Vocabulary.</p>
-                  <Button
-                    variant="secondary"
-                    onClick={() => run(() => exportVocabulary('xlsx', true))}
-                  >
-                    Download Excel template
-                  </Button>
-                  <ActionDialog title="Vocabulary import format" label="Import format">
-                    <p>
-                      Required: japanese, reading, meanings. Optional: id, accepted_japanese, tags,
-                      packs, notes, source, readings.
-                    </p>
-                    <p>
-                      meanings, accepted_japanese, tags, packs, and readings use JSON arrays:
-                      ["water","drinking water"]. Packs use names. Preserve stable IDs when updating
-                      existing words. Rows without IDs are conservatively checked for duplicates;
-                      you choose whether to skip, update, or create a distinct entry.
-                    </p>
-                    <p>
-                      Sentences worksheet: id, japanese, translation, vocabulary_ids (JSON array),
-                      segments (JSON array of objects with text, blank, acceptedAnswers), tiles
-                      (JSON string array). Blank segmentation is always explicit.
-                    </p>
-                    <p>
-                      Limits: 10 MB, 10,000 vocabulary rows. XLSX formulas are rejected. CSV exports
-                      prefix formula-like cells with an apostrophe; importing removes that
-                      protective prefix. All content is plain text.
-                    </p>
-                  </ActionDialog>
+                  <h2>Starter content</h2>
+                  <p className="muted">
+                    Optional examples, added beside your own words. Existing words and progress are
+                    kept.
+                  </p>
                   <Button
                     variant="ghost"
                     onClick={() =>
@@ -367,8 +326,16 @@ export function SettingsPage() {
                   >
                     Add optional starter collection · 60 words
                   </Button>
-                  <Button variant="ghost" onClick={() => run(installContextExamples)}>
-                    Add optional contextual examples
+                  <Button
+                    variant="ghost"
+                    onClick={() =>
+                      run(async () => {
+                        await installContextExamples();
+                        notify('Contextual example sentences added.');
+                      })
+                    }
+                  >
+                    Add contextual example sentences · 3 sentences
                   </Button>
                 </section>
                 <section className="panel stack danger-panel">
@@ -396,9 +363,9 @@ export function SettingsPage() {
       {restoreConfirmation}
       <ConfirmDialog
         open={reset}
-        title="Delete all local data?"
-        message="This cannot be undone without a backup. Type RESET to confirm."
-        confirmLabel="Delete everything"
+        title="Reset all application data?"
+        message="This deletes this browser’s library, progress and preferences. If sync is connected, the synchronized library is replaced too, so your other devices receive the empty library. This cannot be undone without a backup. Type RESET to confirm."
+        confirmLabel="Reset all data"
         destructive
         confirmDisabled={confirmation !== 'RESET'}
         onCancel={() => setReset(false)}

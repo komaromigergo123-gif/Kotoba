@@ -27,6 +27,7 @@ import { familiarities, familiarityLabels } from '../domain/labels';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { PackImportDialog } from '../transfer/PackImportDialog';
+import { exportExclusionList } from '../transfer/packFormat';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
 import { useNavigate } from 'react-router-dom';
@@ -198,17 +199,23 @@ export function VocabularyPage() {
             aria-pressed={archived}
             onClick={() => setArchived(!archived)}
           >
-            Archived
+            Show archived
           </Button>
         </div>
       </div>
+      {/* Bulk selection appears once something is selected (PA-28); the row checkboxes and
+          Select all visible start a selection. */}
       <div className="inline selection-controls">
-        <Button variant="ghost" onClick={() => setSelected(filtered.map((w) => w.id))}>
-          Select all {filtered.length} matching entries
-        </Button>
-        <Button variant="ghost" onClick={() => setSelected(words.map((w) => w.id))}>
-          Select entire library ({words.length}, including archived)
-        </Button>
+        {selected.length > 0 && (
+          <>
+            <Button variant="ghost" onClick={() => setSelected(filtered.map((w) => w.id))}>
+              Select all {filtered.length} matching entries
+            </Button>
+            <Button variant="ghost" onClick={() => setSelected(words.map((w) => w.id))}>
+              Select entire library ({words.length}, including archived)
+            </Button>
+          </>
+        )}
         <Button
           variant="secondary"
           disabled={!filtered.length || archived}
@@ -397,7 +404,8 @@ export function VocabularyPage() {
                       <td className="vocab-japanese">
                         <button className="word-link" onClick={() => setDetail(w)} lang="ja">
                           {w.japanese}
-                          <small>{w.reading}</small>
+                          {/* A reading equal to the written form is not repeated (PA-29). */}
+                          {w.reading !== w.japanese && <small>{w.reading}</small>}
                         </button>
                         <PronunciationButton
                           text={vocabularySpeech(w)}
@@ -534,20 +542,22 @@ export function VocabularyPage() {
                 source={{ text: detail.japanese, reading: detail.reading }}
               />
             </div>
-            <p>
-              {detail.reading}
-              {detail.readings.map((reading) => (
-                <span key={reading}>
-                  {' '}
-                  / {reading}
-                  <PronunciationButton
-                    text={reading}
-                    source={{ text: detail.japanese, reading }}
-                    label={`Pronounce ${reading}`}
-                  />
-                </span>
-              ))}
-            </p>
+            {(detail.reading !== detail.japanese || detail.readings.length > 0) && (
+              <p>
+                {detail.reading !== detail.japanese && detail.reading}
+                {detail.readings.map((reading, index) => (
+                  <span key={reading}>
+                    {detail.reading !== detail.japanese || index > 0 ? ' / ' : ''}
+                    {reading}
+                    <PronunciationButton
+                      text={reading}
+                      source={{ text: detail.japanese, reading }}
+                      label={`Pronounce ${reading}`}
+                    />
+                  </span>
+                ))}
+              </p>
+            )}
             <div className="stack">
               {meaningsOf(detail).map((sense, index) => (
                 <div key={sense.id ?? index}>
@@ -613,6 +623,7 @@ export function VocabularyPage() {
         )}
       </Dialog>
       <Dialog open={exporting} onOpenChange={setExporting} title="Export vocabulary">
+        <p className="muted">Your words, sentences and tags as a spreadsheet.</p>
         <div className="inline">
           {(['xlsx', 'csv'] as const).map((format) => (
             <Button
@@ -629,6 +640,24 @@ export function VocabularyPage() {
             </Button>
           ))}
         </div>
+        {/* Moved from Packs (PA-21): a list of known words for writing new packs elsewhere. */}
+        <h3>Export word list for pack authors</h3>
+        <p className="muted">
+          A JSON list of every word in your library, so a new pack can leave out words you already
+          have.
+        </p>
+        <Button
+          variant="secondary"
+          className="pack-exclusion-export"
+          onClick={() =>
+            void run(async () => {
+              await exportExclusionList();
+              setExporting(false);
+            })
+          }
+        >
+          <Download size={16} /> Export word list
+        </Button>
       </Dialog>
       <Dialog open={showFilters} onOpenChange={setShowFilters} title="Vocabulary filters">
         {filters}

@@ -1,4 +1,5 @@
-import { useId, useRef, type CSSProperties } from 'react';
+import { useId } from 'react';
+import { RangeSlider } from '../components/RangeSlider';
 import { useVoiceVolume, writeVolume } from './volume';
 
 /**
@@ -8,42 +9,18 @@ import { useVoiceVolume, writeVolume } from './volume';
 export function VoiceVolume() {
   const volume = useVoiceVolume();
   const id = useId();
-  const previous = useRef<HTMLElement | null>(null);
   return (
-    <div className="voice-volume" style={{ '--volume': `${volume}%` } as CSSProperties}>
+    <div className="voice-volume">
       <label htmlFor={id}>Voice audio</label>
-      <input
+      <RangeSlider
         id={id}
-        type="range"
         min={0}
         max={100}
         step={5}
         value={volume}
         aria-valuetext={`${volume}%`}
-        onChange={(event) => writeVolume(Number(event.target.value))}
-        onPointerDown={(event) => {
-          // A mouse adjustment returns focus to where it was (an answer field, for example) or
-          // releases it, so the keyboard workflow and exercise shortcuts continue. Touch and
-          // keyboard keep native focus behavior.
-          if (event.pointerType !== 'mouse') return;
-          const slider = event.currentTarget;
-          const active = document.activeElement;
-          previous.current =
-            active instanceof HTMLElement && active !== document.body && active !== slider
-              ? active
-              : null;
-          window.addEventListener(
-            'pointerup',
-            () => {
-              const target = previous.current;
-              previous.current = null;
-              if (document.activeElement !== slider) return;
-              if (target?.isConnected) target.focus({ preventScroll: true });
-              else slider.blur();
-            },
-            { once: true },
-          );
-        }}
+        restoreFocus
+        onValue={writeVolume}
       />
     </div>
   );

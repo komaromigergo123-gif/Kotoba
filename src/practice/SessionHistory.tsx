@@ -10,6 +10,7 @@ import {
   attemptOutcome,
   introductionHistory,
   sessionHistory,
+  sessionMistakes,
   type HistoryEntry,
   type HistoryOutcome,
   type SessionHistoryEntry,
@@ -62,7 +63,30 @@ export function SessionHistory({
   );
 }
 
-function HistoryContent({ source }: { source: HistorySource }) {
+/**
+ * Review mistakes on Session results (PA-09): the read-only history of a finished session limited
+ * to its mistakes. It reads saved attempts and question snapshots only and changes nothing.
+ */
+export function ReviewMistakes({ sessionId }: { sessionId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        Review mistakes
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Review mistakes"
+        className="session-history-dialog"
+      >
+        {open && <HistoryContent source={{ kind: 'session', sessionId }} mistakes />}
+      </Dialog>
+    </>
+  );
+}
+
+function HistoryContent({ source, mistakes }: { source: HistorySource; mistakes?: boolean }) {
   const sessionId = source.kind === 'session' ? source.sessionId : '';
   const packId = source.kind === 'introduction' ? source.packId : '';
   const groupId = source.kind === 'introduction' ? source.groupId : '';
@@ -72,25 +96,41 @@ function HistoryContent({ source }: { source: HistorySource }) {
         db.sessions.get(sessionId),
         db.attempts.where('sessionId').equals(sessionId).toArray(),
       ]);
-      return session ? sessionHistory(session, attempts) : [];
+      if (!session) return [];
+      const entries = sessionHistory(session, attempts);
+      return mistakes ? sessionMistakes(entries) : entries;
     }
     const learning = await db.packLearning.get(packId);
     const ids = learning?.groups.find((group) => group.id === groupId)?.wordIds ?? [];
     const words = (await db.words.bulkGet(ids)).filter((word) => word !== undefined);
     return introductionHistory(learning, groupId, words);
-  }, [sessionId, packId, groupId]);
+  }, [sessionId, packId, groupId, mistakes]);
   const [selected, setSelected] = useState<string>();
   if (!entries) return <p role="status">Opening history…</p>;
   const entry = entries.find((item) => item.key === selected);
-  if (entry) return <HistoryDetail entry={entry} onBack={() => setSelected(undefined)} />;
+  if (entry)
+    return (
+      <HistoryDetail
+        entry={entry}
+        back={mistakes ? 'All mistakes' : 'All exercises'}
+        onBack={() => setSelected(undefined)}
+      />
+    );
   if (!entries.length)
     return (
       <p className="muted session-history-empty">
-        {source.kind === 'introduction' ? 'No words introduced yet' : 'No completed exercises yet'}
+        {source.kind === 'introduction'
+          ? 'No words introduced yet'
+          : mistakes
+            ? 'No mistakes in this session'
+            : 'No completed exercises yet'}
       </p>
     );
   return (
-    <ol className="session-history-list" aria-label="Completed exercises, newest first">
+    <ol
+      className="session-history-list"
+      aria-label={mistakes ? 'Mistakes, newest first' : 'Completed exercises, newest first'}
+    >
       {[...entries].reverse().map((item) => (
         <li key={item.key} value={item.number}>
           <button
@@ -122,11 +162,19 @@ function Outcome({ outcome }: { outcome: HistoryOutcome }) {
   return <span className={`session-history-outcome tone-${outcome.tone}`}>{outcome.label}</span>;
 }
 
-function HistoryDetail({ entry, onBack }: { entry: HistoryEntry; onBack: () => void }) {
+function HistoryDetail({
+  entry,
+  back,
+  onBack,
+}: {
+  entry: HistoryEntry;
+  back: string;
+  onBack: () => void;
+}) {
   return (
     <div className="session-history-detail stack">
       <Button variant="ghost" className="session-history-back" onClick={onBack} autoFocus>
-        <ChevronLeft size={17} aria-hidden="true" /> All exercises
+        <ChevronLeft size={17} aria-hidden="true" /> {back}
       </Button>
       <div className="session-history-heading">
         <h3>

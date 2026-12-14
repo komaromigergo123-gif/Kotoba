@@ -1,5 +1,5 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { ArrowRight, BookOpen, Layers3, Play, Plus, Target } from 'lucide-react';
+import { ArrowRight, BookOpen, Play, Plus, Settings2, Target } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
@@ -13,17 +13,18 @@ import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '..
 import { packProgression, startsOrdinaryPackSession } from '../guided/progression';
 import { continuePack } from '../guided/continuePack';
 import { usePackLaunch } from '../guided/PackLaunch';
-import { formatStudyTime, studyTimeParts } from '../study/ledger';
+import { studyTimeParts } from '../study/ledger';
 import { useToday } from '../study/useToday';
 
+/** Today's time like Statistics' Today: 0m with nothing recorded, seconds small (PA-23). */
 function TodayStudyTime({ duration }: { duration?: number }) {
-  if (duration === undefined) return navigator.locks ? '—' : 'Unavailable';
-  const { hours, minutes, seconds } = studyTimeParts(duration);
-  if (!hours && !minutes) return <small>{formatStudyTime(duration)}</small>;
+  if (duration === undefined && !navigator.locks) return 'Unavailable';
+  const { hours, minutes, seconds } = studyTimeParts(duration ?? 0);
   return (
     <>
       {hours > 0 && <span>{hours}h </span>}
-      <span>{minutes}m</span> <small>{seconds}s</small>
+      <span>{minutes}m</span>
+      {(duration ?? 0) >= 1000 && <small> {String(seconds).padStart(2, '0')}s</small>}
     </>
   );
 }
@@ -31,7 +32,7 @@ function TodayStudyTime({ duration }: { duration?: number }) {
 export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
   const { attempts, attemptsByWord, attemptsBySession } = useAttemptHistory();
-  const { busy, launch, launchPack, conflictDialog } = usePackLaunch();
+  const { busy, launch, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const today = useToday();
@@ -50,6 +51,14 @@ export function HomePage() {
         .map((journey) => journey.packId),
     ),
   )[0];
+  // First run (PA-07): with no practiced pack yet, suggest the first pack that has words.
+  const suggested = pack
+    ? undefined
+    : recentPacks(
+        packs.filter(({ id }) => packIds.has(id)),
+        sessions,
+        attempts,
+      )[0];
   const members = pack ? available.filter((word) => word.packIds.includes(pack.id)) : [];
   const stage =
     pack &&
@@ -97,10 +106,34 @@ export function HomePage() {
             </>
           ) : (
             <>
-              <p className="muted">Choose a pack to start learning.</p>
-              <ButtonLink to="/packs">
-                Browse packs <ArrowRight size={17} />
-              </ButtonLink>
+              {suggested ? (
+                <>
+                  <div className="hero-identity">
+                    <h3>{suggested.name}</h3>
+                    <p>
+                      {available.filter((word) => word.packIds.includes(suggested.id)).length} words
+                    </p>
+                  </div>
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      launchPack(suggested.id, false, () => continuePack(suggested.id))
+                    }
+                  >
+                    <Play size={16} /> Start learning
+                  </Button>
+                  <ButtonLink variant="ghost" to="/packs">
+                    Browse packs <ArrowRight size={17} />
+                  </ButtonLink>
+                </>
+              ) : (
+                <>
+                  <p className="muted">Choose a pack to start learning.</p>
+                  <ButtonLink to="/packs">
+                    Browse packs <ArrowRight size={17} />
+                  </ButtonLink>
+                </>
+              )}
               {!available.length && (
                 <Button variant="ghost" onClick={() => run(installStarter)}>
                   Add starter collection
@@ -133,26 +166,39 @@ export function HomePage() {
             <Button
               variant="secondary"
               disabled={busy || !available.length}
-              onClick={() =>
-                void launch(async () =>
-                  active
-                    ? '/practice?paused=1'
-                    : sessionHref(await startSession(quickPractice(settings.config))),
-                )
-              }
+              onClick={() => {
+                // A paused activity is never overwritten; the learner chooses (PA-03).
+                const start = async () =>
+                  sessionHref(await startSession(quickPractice(settings.config)));
+                if (active) switchActivity('practice', start);
+                else void launch(start);
+              }}
             >
-              {active ? 'Open Practice' : 'Start practice'}
+              Start practice
             </Button>
           </ActivityCard>
           <ActivityCard icon={<Target size={19} />} title="Difficult words">
-            <ButtonLink variant="secondary" to="/practice?activity=difficult">
-              Set up practice
-            </ButtonLink>
+            {/* Disabled like Quick practice while the library is empty (PA-30). */}
+            {available.length ? (
+              <ButtonLink variant="secondary" to="/practice?activity=difficult">
+                Set up practice
+              </ButtonLink>
+            ) : (
+              <Button variant="secondary" disabled>
+                Set up practice
+              </Button>
+            )}
           </ActivityCard>
-          <ActivityCard icon={<Layers3 size={19} />} title="Browse packs">
-            <ButtonLink variant="secondary" to="/packs">
-              Open packs
-            </ButtonLink>
+          <ActivityCard icon={<Settings2 size={19} />} title="Custom practice">
+            {available.length ? (
+              <ButtonLink variant="secondary" to="/practice?activity=custom">
+                Set up practice
+              </ButtonLink>
+            ) : (
+              <Button variant="secondary" disabled>
+                Set up practice
+              </Button>
+            )}
           </ActivityCard>
           <ActivityCard icon={<BookOpen size={19} />} title="Add vocabulary">
             <Button variant="secondary" onClick={() => openQuickCapture()}>

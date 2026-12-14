@@ -31,7 +31,7 @@ export function TodayStatistics() {
       <div className="today-statistics-time">
         <span className="muted">Study time</span>
         <strong>
-          {parts.main} <small>{parts.seconds}</small>
+          {parts.main} {today.ms >= 1000 && <small>{parts.seconds}</small>}
         </strong>
         <span className="muted">
           {goal.enabled
@@ -49,8 +49,9 @@ export function TodayStatistics() {
         )}
       </div>
       <div className="today-statistics-metrics">
-        <SummaryMetric label="Sessions completed" value={today.sessions} />
+        {/* One metric order everywhere: Study time, Words practiced, Sessions completed. */}
         <SummaryMetric label="Words practiced" value={today.words} />
+        <SummaryMetric label="Sessions completed" value={today.sessions} />
       </div>
     </section>
   );

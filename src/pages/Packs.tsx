@@ -4,12 +4,12 @@ import { addStudyTime } from '../study/ledger';
 import { recentPacks } from '../guided/activity';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { PackImportDialog } from '../transfer/PackImportDialog';
-import { exportPack, exportExclusionList } from '../transfer/packFormat';
+import { exportPack } from '../transfer/packFormat';
 import { deleteFolder, movePack, saveFolder } from '../db/folders';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Pencil, Trash2, Download, FolderPlus, Folder, ChevronRight } from 'lucide-react';
+import { Plus, Pencil, Trash2, FolderPlus, Folder, ChevronRight } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -104,7 +104,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
     <>
       {!overview && (
         <nav className="folder-breadcrumb" aria-label="Breadcrumb">
-          <Link to="/packs">Folders</Link>
+          <Link to="/packs">Packs</Link>
           <ChevronRight size={14} aria-hidden="true" />
           {packId && directPack ? (
             <Link to={folderHref(directFolder?.id)}>{directFolder?.name ?? unfiledName}</Link>
@@ -116,12 +116,8 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
       {!directPack && (
         <div className="page-heading heading-actions packs-heading">
           <h1>{overview ? 'Packs' : insideFolder ? title : 'Pack unavailable'}</h1>
-          {overview && (
-            <Button onClick={() => setFolderEditor('new')}>
-              <FolderPlus size={16} /> New folder
-            </Button>
-          )}
-          {insideFolder && (
+          {/* New pack and Import pack are also offered at the top level (PA-15). */}
+          {(overview || insideFolder) && (
             <div className="pack-primary-actions">
               <Button onClick={() => setEdit('new')}>
                 <Plus size={17} /> New pack
@@ -129,6 +125,11 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               <Button variant="secondary" onClick={() => setParams({ import: 'pack' })}>
                 Import pack
               </Button>
+              {overview && (
+                <Button variant="secondary" onClick={() => setFolderEditor('new')}>
+                  <FolderPlus size={16} /> New folder
+                </Button>
+              )}
             </div>
           )}
         </div>
@@ -190,13 +191,6 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
           ) : (
             <Empty title="No matching folders" />
           )}
-          <Button
-            className="pack-exclusion-export"
-            variant="ghost"
-            onClick={() => run(exportExclusionList)}
-          >
-            <Download size={16} /> Export vocabulary exclusion list
-          </Button>
         </>
       )}
       {insideFolder && <div className="packs-search">{searchField('Search packs')}</div>}

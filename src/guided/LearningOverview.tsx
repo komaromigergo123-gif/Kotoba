@@ -8,12 +8,17 @@ import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
-import { groupPreparation, packProgression, startsOrdinaryPackSession } from './progression';
+import {
+  EXAM_READINESS_LABEL,
+  groupPreparation,
+  packProgression,
+  startsOrdinaryPackSession,
+} from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { continuePack } from './continuePack';
 import { usePackLaunch } from './PackLaunch';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
-import { formatStudyTime, sumStudyTime } from '../study/ledger';
+import { formatTotalTime, sumStudyTime } from '../study/ledger';
 import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
@@ -90,7 +95,7 @@ export function LearningOverviewPage() {
         />
         <SummaryMetric
           label="Study time"
-          value={time?.length ? formatStudyTime(sumStudyTime(time)) : '—'}
+          value={formatTotalTime(time?.length ? sumStudyTime(time) : 0)}
         />
         <SummaryMetric
           label="Introduced"
@@ -104,22 +109,20 @@ export function LearningOverviewPage() {
       </div>
       {!!members.length && (
         <section className="panel overview-preparation stack">
-          {stage.nextGroupUnlock ? (
-            <NextGroupUnlock {...stage.nextGroupUnlock} />
-          ) : (
-            <ProgressLine label="Exam preparation" value={preparation.percent} />
-          )}
-          <div className="heading-actions">
+          {/* Exam readiness and Next group are separate measures with their own labels (PA-06). */}
+          <div className="stack overview-readiness">
+            <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
             <span className="muted">
               {preparation.ready} of {members.length} words ready
             </span>
+          </div>
+          {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
+          <div className="heading-actions">
             <div className="inline">
-              <ActionDialog title="Word preparation">
+              <ActionDialog title="Word readiness">
                 {() => (
                   <>
-                    {stage.nextGroupUnlock && (
-                      <ProgressLine label="Exam preparation" value={preparation.percent} />
-                    )}
+                    <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
                     <WordPreparation progress={preparation} />
                   </>
                 )}
@@ -172,7 +175,7 @@ export function LearningOverviewPage() {
                       ? 'Introduction paused'
                       : 'Introduction in progress'
                     : next
-                      ? 'Next group'
+                      ? 'Up next'
                       : seen || item.resumeSessionId
                         ? 'Introduction paused'
                         : 'Upcoming';
@@ -192,7 +195,7 @@ export function LearningOverviewPage() {
                       {progress.entries.length} words · {status}
                     </span>
                   </div>
-                  {showPreparation && <ProgressLine label="Preparation" value={progress.percent} />}
+                  {showPreparation && <ProgressLine label="Readiness" value={progress.percent} />}
                   {showWords && (
                     <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
                       {() => (
@@ -201,7 +204,7 @@ export function LearningOverviewPage() {
                             {progress.entries.length} words ·{' '}
                             {item.phase === 'complete' ? 'Introduction complete' : status}
                           </p>
-                          <ProgressLine label="Exam preparation" value={progress.percent} />
+                          <ProgressLine label="Readiness" value={progress.percent} />
                           <WordPreparation progress={progress} />
                         </>
                       )}
@@ -215,7 +218,7 @@ export function LearningOverviewPage() {
                 <h3>Group {groups.length + index + 1}</h3>
                 <p>
                   {Math.min(size, upcoming.length - index * size)} words ·{' '}
-                  {groups.length + index === nextGroupIndex ? 'Next group' : 'Upcoming'}
+                  {groups.length + index === nextGroupIndex ? 'Up next' : 'Upcoming'}
                 </p>
               </article>
             ))}

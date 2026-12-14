@@ -4,8 +4,8 @@ import { defaultConfig, defaultSettings, type Config } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { guidedFixture } from '../guided/fixture';
 import { rateIntroduction, revealIntroduction, startLearning } from '../guided/service';
-import { advance, startSession, submitAnswer } from './engine';
-import { introductionHistory, sessionHistory } from './sessionHistory';
+import { advance, finishSession, startSession, submitAnswer } from './engine';
+import { introductionHistory, sessionHistory, sessionMistakes } from './sessionHistory';
 import { undoAnswer } from './undo';
 
 const words = starterWords().slice(0, 12);
@@ -141,5 +141,33 @@ describe('Session history', () => {
     expect(
       introductionHistory(await db.packLearning.get('guided-pack'), group.id, f.words),
     ).toEqual([]);
+  });
+
+  it('Review mistakes (PA-09) lists a finished session’s mistakes read-only', async () => {
+    const session = await startSession({ ...config, maxRetries: 0, count: 4 });
+    const wrong = await answer(session.id, 'synthetic wrong answer');
+    await advance(session.id);
+    const right = await answer(session.id);
+    await advance(session.id);
+    // A revealed answer is a mistake too.
+    const s = (await db.sessions.get(session.id))!;
+    const revealed = s.questions[s.index];
+    await submitAnswer(s.id, revealed.targets[0].id, '', {
+      ...options,
+      result: 'revealed',
+      questionId: revealed.id,
+      revision: s.revision ?? 0,
+    });
+    await advance(session.id);
+    await finishSession(session.id);
+    const finished = (await db.sessions.get(session.id))!;
+    expect(finished.status).toBe('completed');
+    const entries = await history(session.id);
+    expect(entries.map((entry) => entry.question.id)).toEqual([wrong.id, right.id, revealed.id]);
+    const mistakes = sessionMistakes(entries);
+    expect(mistakes.map((entry) => entry.question.id)).toEqual([wrong.id, revealed.id]);
+    expect(mistakes.map((entry) => entry.outcome.label)).toEqual(['Incorrect', 'Answer revealed']);
+    // Building the review changes nothing.
+    expect(await db.sessions.get(session.id)).toEqual(finished);
   });
 });

@@ -172,7 +172,7 @@ for (const exercise of [
       await expect(content.locator('.learning-sentence')).toHaveCount(0);
     if (exercise === 'reading') await expect(content).not.toContainText('— eat / to eat.');
     if (exercise === 'context-meaning')
-      await expect(content).toContainText('authored surface form');
+      await expect(content).toContainText('the form used in this sentence');
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
       expect(
@@ -922,7 +922,7 @@ test.describe('mobile exercise polish', () => {
           ? page.locator('.match-card').first()
           : exercise === 'sentence-choice'
             ? page.locator('.answer-card').first()
-            : page.getByRole('button', { name: 'Study this word' });
+            : page.getByRole('button', { name: /^Continue/ });
       const start = (await primary.boundingBox())!;
       expect(start.height).toBeGreaterThanOrEqual(44);
       expect(start.y + start.height).toBeLessThan(844 - 24);
@@ -946,7 +946,9 @@ test.describe('mobile exercise polish', () => {
         await expect(page.locator('.feedback-correct')).toBeVisible();
         expect((await prompt.boundingBox())!.y).toBe(top);
       } else {
+        // PA-08: Continue reveals the word, then a familiarity rating records it.
         await primary.tap();
+        await page.getByRole('button', { name: /^Unfamiliar/ }).tap();
         await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);

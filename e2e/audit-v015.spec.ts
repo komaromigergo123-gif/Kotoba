@@ -1,0 +1,388 @@
+import {
+  test,
+  addStarter,
+  customPractice,
+  expect,
+  readTable,
+  type Locator,
+  type Page,
+} from './fixtures';
+import { examReadyFixture, seedPack } from './exam-fixture';
+import { decodePng, hexColor, near } from './png';
+import type { Attempt, Session, Settings } from '../src/domain/models';
+
+// v0.15.0: the owner-approved product audit (issue #9, audit PA-01–PA-34).
+
+const sessions = (page: Page) => readTable<Session>(page, 'sessions');
+const settingsRow = async (page: Page) => (await readTable<Settings>(page, 'settings'))[0];
+
+async function pauseCustomPractice(page: Page) {
+  const setup = await customPractice(page, ['Meaning recall'], { count: 3 });
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.getByLabel('Your answer')).toBeVisible();
+  await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
+  const active = (await sessions(page)).filter((s) => s.status === 'active');
+  expect(active).toHaveLength(1);
+  return active[0];
+}
+
+test('Practice always opens its hub, and a paused practice is never silently blocked (PA-01, PA-03)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  const paused = await pauseCustomPractice(page);
+  // The navigation tab opens the hub with Resume practice, not the paused exercise.
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Practice', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Practice', exact: true })).toBeVisible();
+  await expect(page.locator('.question-area')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Resume practice', exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.question-area')).toHaveCount(0);
+  // Starting another practice stays enabled and asks: Keep paused changes nothing.
+  await page
+    .locator('.activity-card')
+    .filter({ hasText: 'Custom practice' })
+    .getByRole('button', { name: 'Set up', exact: true })
+    .click();
+  const setup = page.getByRole('dialog', { name: 'Custom practice' });
+  const start = setup.getByRole('button', { name: 'Start practice', exact: true });
+  await expect(start).toBeEnabled();
+  await start.click();
+  const conflict = page.getByRole('dialog', { name: 'Interrupted practice' });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole('button', { name: 'Keep paused', exact: true }).click();
+  await expect(conflict).toBeHidden();
+  expect((await sessions(page)).filter((s) => s.status === 'active')).toEqual([paused]);
+  // Resume returns to the exact paused question.
+  await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
+  await expect(page.getByLabel('Your answer')).toBeVisible();
+  expect(page.url()).toContain(paused.id);
+  // Home's Quick practice asks the same way instead of a disabled button.
+  await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
+  await page.goto('/');
+  const quick = page
+    .locator('.activity-card')
+    .filter({ hasText: 'Quick practice' })
+    .getByRole('button', { name: 'Start practice', exact: true });
+  await expect(quick).toBeEnabled();
+  await quick.click();
+  await expect(page.getByRole('dialog', { name: 'Interrupted practice' })).toBeVisible();
+});
+
+test('Quick practice preferences hold the count and objective, edited without fighting the keyboard (PA-02, PA-10, PA-13)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  // Settings no longer duplicates them; Readings groups both reading settings (PA-11).
+  await page.goto('/settings?section=learning');
+  await expect(page.getByRole('heading', { name: 'Readings', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('introductions');
+  await expect(page.getByLabel('Sentence furigana · this device', { exact: true })).toHaveValue(
+    'on-demand',
+  );
+  await expect(page.getByLabel('Session length')).toHaveCount(0);
+  await expect(page.getByLabel('Practice objective')).toHaveCount(0);
+
+  await page.goto('/practice?activity=preferences');
+  const dialog = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  const count = dialog.getByLabel('Question count', { exact: true });
+  const save = dialog.getByRole('button', { name: 'Save preferences', exact: true });
+  // An empty draft is allowed while typing; it is validated, not replaced.
+  await count.fill('');
+  await expect(count).toHaveValue('');
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByText(/Enter a whole number/)).toHaveCount(0);
+  await count.pressSequentially('5');
+  await expect(count).toHaveValue('5');
+  await count.fill('0');
+  await expect(dialog.getByText('Enter a whole number from 1 to 10,000.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await count.fill('250');
+  await dialog.getByLabel('Practice objective', { exact: true }).selectOption('production');
+  // All vocabulary or Selected packs; the pack list appears only for a selection.
+  await expect(dialog.getByLabel('All vocabulary', { exact: true })).toBeChecked();
+  await expect(dialog.getByRole('group', { name: 'Packs' })).toHaveCount(0);
+  await dialog.getByLabel('Selected packs', { exact: true }).check();
+  await expect(dialog.getByRole('group', { name: 'Packs' })).toBeVisible();
+  await expect(dialog.getByText('Choose at least one pack.')).toBeVisible();
+  await expect(save).toBeDisabled();
+  await dialog.getByLabel('All vocabulary', { exact: true }).check();
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => {
+      const { config } = await settingsRow(page);
+      return [config.count, config.objective, config.packIds.length];
+    })
+    .toEqual([250, 'production', 0]);
+  await page.goto('/practice');
+  await page.getByRole('button', { name: 'Preferences', exact: true }).click();
+  await expect(dialog.getByLabel('Question count', { exact: true })).toHaveValue('250');
+  await expect(dialog.getByLabel('Practice objective', { exact: true })).toHaveValue('production');
+});
+
+test('the unofficial Practice exam is gone; Review mistakes reads a finished session (PA-17, PA-09)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/practice');
+  await expect(page.locator('.activity-card')).toHaveText([
+    /Difficult words/,
+    /Custom practice/,
+    /Vocabulary review/,
+  ]);
+  // An old link to the removed activity opens the hub without a dialog.
+  await page.goto('/practice?activity=exam');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const setup = await customPractice(page, ['Meaning recall'], { count: 2 });
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page.getByLabel('Your answer').fill('synthetic wrong answer');
+  await page.getByRole('button', { name: /^Check answer/ }).click();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await page.getByRole('button', { name: /^Reveal answer/ }).click();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  const before = [await sessions(page), await readTable<Attempt>(page, 'attempts')];
+  await page.getByRole('button', { name: 'Review mistakes', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Review mistakes' });
+  await expect(review.locator('.session-history-row')).toHaveCount(2);
+  await expect(review).toContainText('Incorrect');
+  await expect(review).toContainText('Answer revealed');
+  await review.locator('.session-history-row').last().click();
+  await expect(review).toContainText('synthetic wrong answer');
+  await review.getByRole('button', { name: 'Close', exact: true }).click();
+  // Read-only: nothing changed.
+  expect([await sessions(page), await readTable<Attempt>(page, 'attempts')]).toEqual(before);
+});
+
+test('first run offers Start learning, and quick actions match the library (PA-07, PA-30, PA-15)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  for (const title of ['Quick practice', 'Difficult words', 'Custom practice'])
+    await expect(
+      page.locator('.activity-card').filter({ hasText: title }).getByRole('button'),
+    ).toBeDisabled();
+  await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  const hero = page.locator('.learning-hero');
+  await expect(hero.getByRole('button', { name: 'Start learning', exact: true })).toBeVisible();
+  await expect(hero.getByRole('link', { name: /Browse packs/ })).toBeVisible();
+  await expect(
+    page.locator('.activity-card').filter({ hasText: 'Custom practice' }).getByRole('link'),
+  ).toBeVisible();
+  await hero.getByRole('button', { name: 'Start learning', exact: true }).click();
+  await expect(page).toHaveURL(/\/packs\/[^/]+\/learn$/);
+  // Packs: New pack and Import pack at the top level; the folder list stays (owner override).
+  await page.goto('/packs');
+  await expect(page.locator('.folder-card')).not.toHaveCount(0);
+  for (const name of ['New pack', 'Import pack', 'New folder'])
+    await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
+  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
+  await expect(
+    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Packs' }),
+  ).toBeVisible();
+});
+
+test('Settings: audio order and dependencies, keyboard groups, data wording (PA-12, PA-19, PA-20, PA-22)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/settings?section=audio');
+  const panel = page.locator('.pronunciation-settings');
+  const enable = panel.getByLabel('Enable pronunciation audio', { exact: true });
+  // The master switch comes first; everything below it follows it.
+  const first = await panel.locator('input, select, button').first().getAttribute('type');
+  expect(first).toBe('checkbox');
+  const dependents = [
+    panel.getByLabel('Voice source', { exact: true }),
+    panel.getByLabel('Neural voice', { exact: true }),
+    panel.getByRole('slider', { name: /^Voice audio volume/ }),
+    panel.getByRole('slider', { name: /^Playback speed/ }),
+    panel.getByRole('button', { name: 'Test voice', exact: true }),
+    panel.getByLabel('Autoplay words after reveal', { exact: true }),
+  ];
+  for (const control of dependents) await expect(control).toBeEnabled();
+  await enable.click();
+  await expect(enable).not.toBeChecked();
+  for (const control of dependents) await expect(control).toBeDisabled();
+  await enable.click();
+  await expect(enable).toBeChecked();
+  await page.goto('/settings?section=keyboard');
+  await expect(page.locator('.shortcut-group > h3')).toHaveText([
+    'Answering',
+    'Ratings',
+    'Audio & readings',
+    'Choices',
+    'Matching',
+    'Tiles',
+  ]);
+  await page.goto('/settings?section=data');
+  await expect(page.getByRole('button', { name: 'Import format' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
+  const reset = page.getByRole('dialog', { name: 'Reset all application data?' });
+  await expect(reset).toContainText('synchronized library is replaced too');
+  await reset.getByRole('button', { name: 'Cancel', exact: true }).click();
+  // Import help sits beside the import in Vocabulary.
+  await page.goto('/vocabulary');
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Import format', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Vocabulary import format' })).toContainText(
+    'Required: japanese, reading, meanings',
+  );
+});
+
+test('Vocabulary shows bulk selection after the first selection (PA-28, PA-29)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/vocabulary');
+  await expect(page.getByRole('button', { name: /^Select all \d+ matching/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Show archived', exact: true })).toBeVisible();
+  await page.locator('tbody input[type="checkbox"]').first().check();
+  await expect(page.getByRole('button', { name: /^Select all \d+ matching/ })).toBeVisible();
+  // A reading equal to the written form is not repeated.
+  for (const row of await page.locator('.vocab-japanese .word-link').all()) {
+    const written = await row.evaluate((node) => node.firstChild?.textContent ?? '');
+    const reading = await row.locator('small').allTextContents();
+    expect(reading).not.toContain(written);
+  }
+});
+
+test('Statistics lists only assessed exercises and shows no repeated time cards (PA-16, PA-23)', async ({
+  page,
+}) => {
+  await addStarter(page);
+  await page.goto('/statistics');
+  await expect(page.locator('.today-statistics-time')).toContainText('0m');
+  await expect(page.locator('.today-statistics-time')).not.toContainText('00s');
+  await expect(page.locator('.exercise-stat')).toHaveCount(0);
+  await expect(page.locator('.exercise-unassessed')).toContainText('Not yet assessed:');
+  await expect(page.locator('.statistics-summary')).toContainText('Study time0m');
+  await expect(page.locator('.today-statistics-metrics .summary-metric')).toHaveText([
+    /Words practiced/,
+    /Sessions completed/,
+  ]);
+  await page.goto('/');
+  await expect(
+    page.locator('.today-panel').getByText('Study time', { exact: true }).locator('..'),
+  ).toContainText('0m');
+});
+
+test('the final exam entrance keeps Begin exam in a phone footer and states the limit in words (PA-18)', async ({
+  page,
+}) => {
+  await seedPack(page, examReadyFixture(8));
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto('/packs/synthetic-pack/exam');
+    const begin = page.getByRole('button', { name: /^Begin exam/ });
+    await expect(begin).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('link', { name: 'Return to pack' })).toBeInViewport({ ratio: 1 });
+    // The global navigation is hidden on the entrance, like other learning screens.
+    await expect(page.locator('.sidebar')).toBeHidden();
+    await expect(page.locator('.exam-plan-total')).toContainText(/Time limit: \d+ (h|min)/);
+    await expect(page.locator('.exam-plan-total')).not.toContainText(/\d+m \d+s/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
+  }
+});
+
+/** Pixel check of a slider's track row: flush endpoints, no sliver, no overhang (PA-14). */
+async function expectSliderEnd(page: Page, slider: Locator, value: 0 | 50 | 100) {
+  // Each key waits for the saved value: Playback speed is a synchronized setting.
+  const [min, max, step] = await slider.evaluate((input: HTMLInputElement) => [
+    Number(input.min),
+    Number(input.max),
+    Number(input.step || 1),
+  ]);
+  const target =
+    value === 0 ? min : value === 100 ? max : min + Math.round((max - min) / 2 / step) * step;
+  await slider.focus();
+  await page.keyboard.press(value === 100 ? 'End' : 'Home');
+  await expect
+    .poll(async () => Number(await slider.inputValue()))
+    .toBeCloseTo(value === 100 ? max : min, 5);
+  while (Number(await slider.inputValue()) < target - step / 2) {
+    const before = Number(await slider.inputValue());
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(before);
+  }
+  await slider.evaluate((input) => input.blur());
+  await page.mouse.move(0, 0);
+  const accent = hexColor(
+    await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--accent'),
+    ),
+  );
+  const box = (await slider.boundingBox())!;
+  const margin = 8;
+  const clip = {
+    x: Math.max(0, Math.floor(box.x) - margin),
+    y: Math.floor(box.y),
+    width: Math.ceil(box.width) + 2 * margin,
+    height: Math.ceil(box.height),
+  };
+  const image = decodePng(await page.screenshot({ clip }));
+  const left = Math.round(box.x) - clip.x;
+  const right = left + Math.round(box.width);
+  const middle = Math.round(box.height / 2);
+  const isAccent = (x: number, y = middle) => near(image.pixel(x, y), accent, 48);
+  // Nothing of the slider is drawn outside its own box, on the track or the thumb rows.
+  for (const y of [middle - 4, middle, middle + 4])
+    for (let x = 0; x < image.width; x++)
+      if (x < left - 1 || x > right + 1)
+        expect(isAccent(x, y), `overhang at ${x},${y}`).toBe(false);
+  const accentColumns = Array.from({ length: right - left }, (_, i) => left + i).filter((x) =>
+    isAccent(x),
+  );
+  if (value === 100) {
+    // Filled to the very end: no unfilled sliver beside the thumb.
+    expect(accentColumns.length).toBeGreaterThanOrEqual(right - left - 2);
+  } else if (value === 0) {
+    // Only the thumb at the start: no filled sliver before it, and it starts at the track's end.
+    expect(Math.max(...accentColumns) - left).toBeLessThanOrEqual(13);
+    expect(Math.min(...accentColumns) - left).toBeLessThanOrEqual(1);
+  } else {
+    // The fill ends at the thumb's center, at the value's share of the thumb's travel.
+    const share = (target - min) / (max - min);
+    const thumb = 12;
+    const center = thumb / 2 + (right - left - thumb) * share;
+    const end = Math.max(...accentColumns) - left;
+    expect(Math.abs(end - (center + thumb / 2))).toBeLessThanOrEqual(3);
+  }
+}
+
+for (const theme of ['dark', 'light'] as const)
+  for (const viewport of [
+    { width: 1440, height: 1000 },
+    { width: 390, height: 844 },
+  ])
+    test(`one shared slider with flush endpoints: ${theme} ${viewport.width}px (PA-14)`, async ({
+      page,
+    }) => {
+      await addStarter(page);
+      await page.setViewportSize(viewport);
+      await page.goto('/settings?section=appearance');
+      await page.getByLabel('Theme', { exact: true }).selectOption(theme);
+      await page.goto('/settings?section=audio');
+      const sliders = [
+        page.getByRole('slider', { name: /^Voice audio volume/ }),
+        page.getByRole('slider', { name: /^Playback speed/ }),
+        ...(viewport.width > 600
+          ? [page.getByRole('slider', { name: 'Voice audio', exact: true })]
+          : []),
+      ];
+      for (const slider of sliders) {
+        await expect(slider).toHaveClass(/range-slider/);
+        for (const value of [0, 50, 100] as const) await expectSliderEnd(page, slider, value);
+      }
+      // Actual values and ranges are unchanged.
+      await expect(sliders[1]).toHaveAttribute('min', '0.6');
+      await expect(sliders[1]).toHaveAttribute('max', '1.3');
+      await expect(sliders[0]).toHaveAttribute('max', '100');
+    });

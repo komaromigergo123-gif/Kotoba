@@ -79,7 +79,7 @@ test('busy confirmations block closing and repeat until the action settles', asy
   await page.goto('/settings?section=data');
   await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
-  const confirm = dialog.getByRole('button', { name: 'Delete everything' });
+  const confirm = dialog.getByRole('button', { name: 'Reset all data' });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel('Reset confirmation').fill('RESET');
   // Hold the backup lock that reset waits for, so the action stays in progress.

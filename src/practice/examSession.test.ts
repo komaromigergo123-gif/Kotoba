@@ -21,7 +21,7 @@ import {
   saveExamResponse,
   submitExam,
 } from './examSession';
-import { countdown, examLimit, remaining, timingSummary } from './examTiming';
+import { countdown, examLimit, examLimitText, remaining, timingSummary } from './examTiming';
 import { draftOutcome, readExamDrafts } from './examDrafts';
 import { answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { packExamHistory } from '../progression/examHistory';
@@ -481,7 +481,9 @@ describe('official exam wall clock', () => {
     const attempts = await db.attempts.where('sessionId').equals(s.id).toArray();
     expect(attempts).toHaveLength(12);
     expect(examResult(done, attempts)).toMatchObject({ complete: true, correct: 12 });
-    expect(timingSummary(done.exam?.timing)).toBe('Time expired · Time taken: 3m 45s / 3m 45s');
+    expect(timingSummary(done.exam?.timing)).toBe(
+      'Time expired · Time taken: 3 min 45 s / 3 min 45 s',
+    );
   });
   it('rolls back failed automatic scoring and recovers another tab’s eligible journal after restart', async () => {
     const { s } = await begin();
@@ -707,6 +709,10 @@ describe('official exam wall clock', () => {
     const done = (await db.sessions.get(s.id))!;
     expect(done.exam!.timing).toBeUndefined();
     expect(timingSummary(done.exam!.timing)).toBe('Untimed');
+    // PA-18: limits read in words.
+    expect(examLimitText(180_000)).toBe('3 min');
+    expect(examLimitText(3_900_000)).toBe('1 h 5 min');
+    expect(examLimitText(150_000)).toBe('2 min 30 s');
     expect(await db.attempts.count()).toBe(1);
   });
 });

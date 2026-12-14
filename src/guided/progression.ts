@@ -115,7 +115,9 @@ export function nextGroupUnlockPercent(preparation: number, unlocked: boolean) {
     : Math.min(99, Math.max(0, Math.round((preparation * 100) / NEXT_GROUP_THRESHOLD)));
 }
 
-export const NEXT_GROUP_UNLOCK_LABEL = 'Next group unlock';
+// Learner-facing progress names (v0.15.0, PA-06): Exam readiness and Next group.
+export const NEXT_GROUP_UNLOCK_LABEL = 'Next group';
+export const EXAM_READINESS_LABEL = 'Exam readiness';
 
 export function introducedThrough(learning: PackLearning, group: LearningGroup) {
   return new Set(
@@ -316,19 +318,26 @@ export function packProgression(
     );
   }
   if (!members.length) return stage('empty', 'Not started', 'Add word');
-  if (group && group.phase !== 'complete')
+  if (group && group.phase !== 'complete') {
+    if (group.phase !== 'discover')
+      return stage('finish-intro', `Practicing group ${groupNumber}`, groupAction(group));
+    // The introduction's percentage is the group's own, never the pack's (PA-05).
+    const live = new Set(members.map((word) => word.id));
+    const groupWords = group.wordIds.filter((id) => live.has(id));
+    const groupIntroduced = groupWords.filter((id) => group.introduced[id]).length;
     return stage(
       'finish-intro',
-      `Group ${groupNumber} ${group.phase === 'discover' ? 'introduction' : 'practice'}`,
+      `Introducing group ${groupNumber}`,
       groupAction(group),
-      (100 * allowed.length) / members.length,
-      `${allowed.length} of ${members.length} words introduced`,
+      groupWords.length ? (100 * groupIntroduced) / groupWords.length : 0,
+      `${groupIntroduced} of ${groupWords.length} words introduced`,
     );
+  }
   if (!group) return stage('introduce', 'Not started', 'Start learning');
   if (frontier?.ready || nextGroupUnlock) {
     return stage(
       frontier?.ready ? 'introduce' : 'group-practice',
-      frontier?.ready ? `Group ${nextNumber} ready` : `Group ${groupNumber} preparation`,
+      frontier?.ready ? `Group ${nextNumber} ready` : `Practicing group ${groupNumber}`,
       frontier?.ready ? (interrupted ? groupAction(nextGroup) : 'Learn new words') : 'Practice',
       nextGroupUnlock?.percent,
       nextGroupUnlock?.detail,
@@ -341,7 +350,7 @@ export function packProgression(
       : stage('exam', 'Ready for exam', 'Take exam');
   return stage(
     'prepare',
-    'Exam preparation',
+    EXAM_READINESS_LABEL,
     'Practice',
     preparation.percent,
     `${preparation.ready} of ${members.length} words ready`,

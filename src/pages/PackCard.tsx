@@ -91,7 +91,7 @@ export function PackCard({
   const canRetake = stage.canRetake;
   const learningActions: Action[] = [];
   if (members.length)
-    learningActions.push({ label: 'Word preparation', run: () => setDialog('preparation') });
+    learningActions.push({ label: 'Word readiness', run: () => setDialog('preparation') });
   if (exams.history.length)
     learningActions.push({ label: 'Final exam history', run: () => setDialog('history') });
   const PrimaryIcon = stage.next === 'empty' ? Plus : Play;
@@ -123,7 +123,7 @@ export function PackCard({
           onOpenChange={(open) => setDialog(open ? 'actions' : undefined)}
           title={
             dialog === 'preparation'
-              ? 'Word preparation'
+              ? 'Word readiness'
               : dialog === 'history'
                 ? 'Final exam history'
                 : pack.name

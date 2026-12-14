@@ -159,8 +159,6 @@ test('shows today’s time at the same top-right place on every ordinary page', 
   // The indicator agrees with Statistics' Today value (including seconds).
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/statistics');
-  const today = page.locator('.study-statistics').getByText('Today', { exact: true }).locator('..');
-  await expect(today).toContainText('14m 12s');
   await expect(page.locator('.today-statistics-time')).toContainText('14m 12s');
   await expect(indicator(page)).toHaveAccessibleName("Today's study time: 14 min 12s of 20 min");
 });
@@ -330,8 +328,8 @@ test.describe('local midnight', () => {
   // navigating or reloading.
   const homeTime = (page: Page) =>
     page.locator('.home-overview').getByText('Study time', { exact: true }).locator('..');
-  const statisticsToday = (page: Page) =>
-    page.locator('.study-statistics').getByText('Today', { exact: true }).locator('..');
+  // Statistics' Today section (the Study time panel no longer repeats it, PA-16).
+  const statisticsToday = (page: Page) => page.locator('.today-statistics-time');
 
   test('Home renews its Today study time at midnight while it stays open (A60)', async ({
     page,
@@ -346,8 +344,8 @@ test.describe('local midnight', () => {
     await page.clock.fastForward('02:00');
     await expect(indicator(page)).toContainText('0m 00s / 20 min');
     await expect(homeTime(page)).not.toContainText('25m');
-    // Home's existing display for a day without recorded time.
-    await expect(homeTime(page)).toContainText('—');
+    // A day without recorded time reads 0m (PA-23).
+    await expect(homeTime(page)).toContainText('0m');
     expect(page.url()).toBe(url);
     // Both keep agreeing as today's time is recorded.
     await page.clock.fastForward('01:00');
@@ -370,8 +368,8 @@ test.describe('local midnight', () => {
     await expect(indicator(page)).toContainText('0m 00s / 20 min');
     await expect(statisticsToday(page)).not.toContainText('25m');
     // Yesterday stays in the totals: the ledger is unchanged.
-    await expect(page.locator('.study-statistics')).toContainText('Total recorded');
-    await expect(page.locator('.study-statistics')).toContainText('32m 24s');
+    await expect(page.locator('.statistics-summary')).toContainText('Study time');
+    await expect(page.locator('.statistics-summary')).toContainText('32m 24s');
     // The last bar of the daily chart is the new day.
     await expect(
       page.locator('.study-statistics .recharts-cartesian-axis-tick-value').last(),

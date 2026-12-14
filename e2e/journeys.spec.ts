@@ -289,7 +289,7 @@ test('full backup, explicit reset, and restore recover actual progress', async (
   const buffer = await (await import('node:fs/promises')).readFile(filepath);
   await page.getByRole('button', { name: 'Reset all application data' }).click();
   await page.getByLabel('Reset confirmation').fill('RESET');
-  await page.getByRole('button', { name: 'Delete everything', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset all data', exact: true }).click();
   await expect(page.getByText('Application data reset.', { exact: true })).toBeVisible();
   await page
     .getByLabel('Restore backup file')

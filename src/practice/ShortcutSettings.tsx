@@ -3,7 +3,6 @@ import { useApp } from '../app/context';
 import { IconButton, Button } from '../components/ui';
 import { db } from '../db/database';
 import {
-  actionIds,
   actionLabel,
   bindings,
   canCaptureBinding,
@@ -12,6 +11,7 @@ import {
   eventBinding,
   keyLabel,
   shortcutConflicts,
+  shortcutGroups,
 } from './shortcutPolicy';
 
 export function ShortcutSettings() {
@@ -72,83 +72,88 @@ export function ShortcutSettings() {
         typing an answer. Browser and text-editing keys keep priority.
       </p>
       {error && <p role="alert">{error}</p>}
-      <div className="shortcut-rows">
-        {actionIds.map((action) => (
-          <div className="shortcut-row" key={action}>
-            <span>{actionLabel(action)}</span>
-            <div className="inline">
-              {bindings(value, action).map((key, index) => (
-                <span className="inline" key={key}>
+      {shortcutGroups.map((group) => (
+        <div className="shortcut-group stack" key={group.title}>
+          <h3>{group.title}</h3>
+          <div className="shortcut-rows">
+            {group.actions.map((action) => (
+              <div className="shortcut-row" key={action}>
+                <span>{actionLabel(action)}</span>
+                <div className="inline">
+                  {bindings(value, action).map((key, index) => (
+                    <span className="inline" key={key}>
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setEditing({ action, index });
+                          setError('');
+                        }}
+                        onKeyDown={(e) => capture(e, action, index)}
+                      >
+                        {editing?.action === action && editing.index === index
+                          ? 'Press keys…'
+                          : keyLabel(key)}
+                      </Button>
+                      <IconButton
+                        variant="ghost"
+                        tooltip="Remove binding"
+                        aria-label={`Remove ${keyLabel(key)} from ${actionLabel(action)}`}
+                        onClick={() => {
+                          save({
+                            ...value,
+                            [action]: bindings(value, action).filter((b) => b !== key),
+                          });
+                          setEditing(undefined);
+                          setError('');
+                        }}
+                      >
+                        ×
+                      </IconButton>
+                    </span>
+                  ))}
+                  <Button
+                    variant="secondary"
+                    aria-label={`Edit ${actionLabel(action)}`}
+                    disabled={bindings(value, action).length >= 8}
+                    onClick={() => {
+                      setEditing({ action });
+                      setError('');
+                    }}
+                    onKeyDown={(e) => capture(e, action)}
+                  >
+                    {editing?.action === action && editing.index === undefined
+                      ? 'Press keys…'
+                      : 'Add binding'}
+                  </Button>
                   <Button
                     variant="ghost"
+                    aria-label={`Reset ${actionLabel(action)}`}
                     onClick={() => {
-                      setEditing({ action, index });
+                      const defaults = defaultShortcuts[action] ?? [];
+                      for (const key of defaults) {
+                        const actions = conflictingActions(value, action, key);
+                        if (actions.length) {
+                          setError(
+                            `Conflicting actions. ${keyLabel(key)} is already assigned to ${actions.join(', ')}.`,
+                          );
+                          return;
+                        }
+                      }
+                      // Without a saved list the action follows the defaults, including later ones.
+                      const { [action]: _reset, ...rest } = value;
+                      save(rest);
                       setError('');
-                    }}
-                    onKeyDown={(e) => capture(e, action, index)}
-                  >
-                    {editing?.action === action && editing.index === index
-                      ? 'Press keys…'
-                      : keyLabel(key)}
-                  </Button>
-                  <IconButton
-                    variant="ghost"
-                    tooltip="Remove binding"
-                    aria-label={`Remove ${keyLabel(key)} from ${actionLabel(action)}`}
-                    onClick={() => {
-                      save({
-                        ...value,
-                        [action]: bindings(value, action).filter((b) => b !== key),
-                      });
                       setEditing(undefined);
-                      setError('');
                     }}
                   >
-                    ×
-                  </IconButton>
-                </span>
-              ))}
-              <Button
-                variant="secondary"
-                aria-label={`Edit ${actionLabel(action)}`}
-                disabled={bindings(value, action).length >= 8}
-                onClick={() => {
-                  setEditing({ action });
-                  setError('');
-                }}
-                onKeyDown={(e) => capture(e, action)}
-              >
-                {editing?.action === action && editing.index === undefined
-                  ? 'Press keys…'
-                  : 'Add binding'}
-              </Button>
-              <Button
-                variant="ghost"
-                aria-label={`Reset ${actionLabel(action)}`}
-                onClick={() => {
-                  const defaults = defaultShortcuts[action] ?? [];
-                  for (const key of defaults) {
-                    const actions = conflictingActions(value, action, key);
-                    if (actions.length) {
-                      setError(
-                        `Conflicting actions. ${keyLabel(key)} is already assigned to ${actions.join(', ')}.`,
-                      );
-                      return;
-                    }
-                  }
-                  // Without a saved list the action follows the defaults, including later ones.
-                  const { [action]: _reset, ...rest } = value;
-                  save(rest);
-                  setError('');
-                  setEditing(undefined);
-                }}
-              >
-                Reset
-              </Button>
-            </div>
+                    Reset
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </div>
+      ))}
       {!!conflicts.length && (
         <p role="alert">
           Conflicting actions: {conflicts.join('; ')}. Conflicting keys are inactive when both

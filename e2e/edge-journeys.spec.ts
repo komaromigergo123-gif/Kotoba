@@ -144,7 +144,8 @@ test('small collections keep mixed practice usable and CSV import resolves dupli
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.question-area')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Study this word', exact: true })).toBeVisible();
+  // PA-08: an unseen word is introduced reveal-first, like pack introductions.
+  await expect(page.getByRole('button', { name: /^Continue/ })).toBeVisible();
 });
 test('light theme and mobile navigation retain usable layout', async ({ page }) => {
   await starter(page);

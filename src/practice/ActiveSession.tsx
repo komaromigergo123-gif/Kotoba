@@ -14,7 +14,6 @@ import {
 } from './ExerciseHeader';
 import { ExerciseStage } from './ExerciseStage';
 import { useApp } from '../app/context';
-import { VocabularyFeedback } from './VocabularyFeedback';
 import { useShortcuts } from './shortcuts';
 import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
@@ -196,6 +195,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       ? Object.values(s.matchingResults ?? {}).find((a) => a.choiceId === id)?.result
       : s.matchingResults?.[id]?.result;
   const mentalRevealed = !!s.mentalRevealedIds?.includes(q.id);
+  // An introduction's reveal is presentation only, so it is not saved (PA-08).
+  const [revealedIntroduction, setRevealedIntroduction] = useState<string>();
+  const introductionRevealed = exercise.render === 'introduction' && revealedIntroduction === q.id;
   // Matching support never counts as a planned question (A18); derive it from the saved
   // questions so sessions saved with an older planned total display consistently.
   const planned = plannedCount(s.questions);
@@ -334,6 +336,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     }, s.config.autoAdvanceMs);
     return () => clearTimeout(timer);
   }, [feedback?.id, s.config.autoAdvanceMs, editing]);
+  const rateIntroduction = (rating: 0 | 1 | 2) =>
+    void submit('', target.id, undefined, undefined, rating === 2);
   const revealMental = () =>
     void run(() =>
       db.transaction('rw', db.sessions, async () => {
@@ -438,7 +442,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           ? () => void next()
           : available && exercise.render === 'mental' && !mentalRevealed
             ? revealMental
-            : undefined,
+            : available && exercise.render === 'introduction' && !introductionRevealed
+              ? () => setRevealedIntroduction(q.id)
+              : undefined,
       submit: !available
         ? undefined
         : exercise.render === 'typing'
@@ -469,23 +475,22 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       unknown:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'did-not-know')
-          : undefined,
+          : available && introductionRevealed
+            ? () => rateIntroduction(0)
+            : undefined,
       partial:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'partial')
-          : undefined,
+          : available && introductionRevealed
+            ? () => rateIntroduction(1)
+            : undefined,
       known:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'knew')
-          : undefined,
-      study:
-        available && exercise.render === 'introduction'
-          ? () => void submit('', target.id, undefined, undefined, false)
-          : undefined,
-      alreadyKnown:
-        available && exercise.render === 'introduction'
-          ? () => void submit('', target.id, undefined, undefined, true)
-          : undefined,
+          : available && introductionRevealed
+            ? () => rateIntroduction(2)
+            : undefined,
+
       reading:
         available &&
         !mentalRevealed &&
@@ -647,7 +652,15 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   return (
     <div className="practice-active">
       <ExerciseHeader
-        activity={initialGroup ? `Group ${initialGroup.number}` : exam ? 'Exam' : 'Practice'}
+        activity={
+          initialGroup
+            ? `Group ${initialGroup.number}`
+            : exam
+              ? s.officialExam
+                ? 'Final exam'
+                : 'Practice exam'
+              : 'Practice'
+        }
         details={details}
         step={initialGroup ? 'practice' : undefined}
         busy={busy || editing}
@@ -682,35 +695,30 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           key={q.id}
         >
           {exercise.render === 'introduction' ? (
+            // Reveal first, then the shared familiarity ratings, like pack introductions (PA-08).
+            // The stored attempt is unchanged: Already familiar records the word as known;
+            // Unfamiliar and Partially familiar record it as studied.
             !feedback && (
-              <div className="word-detail">
-                <VocabularyFeedback
+              <div className="discovery-question">
+                <div className="question-prompt ja-with-audio" lang="ja">
+                  <PromptWord audio={audio.button(vocabularySpeech(target))}>
+                    <h2>{target.japanese}</h2>
+                  </PromptWord>
+                </div>
+                <RecallCard
+                  discovery
                   word={target}
                   example={q.example}
-                  showReading={readingVisible}
-                  wordAudio={audio.button(vocabularySpeech(target))}
-                  sentenceAudio={
-                    q.example && audio.button(q.example.japanese, target.id, 'sentence')
+                  audio={(text, kind) =>
+                    kind === 'sentence'
+                      ? audio.button(text, target.id, 'sentence')
+                      : audio.button(text)
                   }
+                  revealed={introductionRevealed}
+                  busy={busy}
+                  onReveal={() => setRevealedIntroduction(q.id)}
+                  onRate={rateIntroduction}
                 />
-                <FooterSlot>
-                  <div className="inline introduction-actions">
-                    <Button
-                      disabled={busy}
-                      aria-label="Study this word"
-                      onClick={() => submit('', target.id, undefined, undefined, false)}
-                    >
-                      Study this word {shortcut('study')}
-                    </Button>
-                    <Button
-                      disabled={busy}
-                      variant="secondary"
-                      onClick={() => submit('', target.id, undefined, undefined, true)}
-                    >
-                      I already know this word {shortcut('alreadyKnown')}
-                    </Button>
-                  </div>
-                </FooterSlot>
               </div>
             )
           ) : exercise.render === 'matching' ? (

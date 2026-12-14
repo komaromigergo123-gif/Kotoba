@@ -3,7 +3,8 @@ import type { packPreparation } from './policy';
 /** Display only: the change is in percentage points and shown with a percent sign. */
 export const sessionChange = (change: number) => {
   const rounded = Math.round(change) || 0;
-  return `${rounded > 0 ? '+' : ''}${rounded}%`;
+  // An unchanged word shows a dash rather than 0% (PA-24).
+  return rounded ? `${rounded > 0 ? '+' : ''}${rounded}%` : '—';
 };
 
 export function WordProgress({
@@ -16,6 +17,16 @@ export function WordProgress({
   return (
     <section className="word-progress">
       <h2>Word progress</h2>
+      {/* Column captions once at the top of each list column (PA-24). */}
+      <div className="word-progress-head" aria-hidden="true">
+        {[0, 1].map((column) => (
+          <div className="word-progress-value" key={column}>
+            <span />
+            <span>Progress</span>
+            <span>This session</span>
+          </div>
+        ))}
+      </div>
       <ul className="word-progress-list">
         {entries.map(({ word, percent, change, introducedOnly }) => (
           <li key={word.id} className="word-progress-row">
@@ -25,17 +36,13 @@ export function WordProgress({
               {introducedOnly && <small className="muted">Introduced only</small>}
             </div>
             <div className="word-progress-value">
-              <progress
-                max={100}
-                value={percent}
-                aria-label={`${word.japanese} exam preparation`}
-              />
+              <progress max={100} value={percent} aria-label={`${word.japanese} exam readiness`} />
               <span>{Math.round(percent)}%</span>
               <span
                 className={
                   change > 0 ? 'result-correct' : change < 0 ? 'result-incorrect' : 'muted'
                 }
-                aria-label={`Session change ${sessionChange(change)}`}
+                aria-label={`This session ${Math.round(change) ? sessionChange(change) : 'unchanged'}`}
               >
                 {sessionChange(change)}
               </span>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Dialog, Field } from '../components/ui';
+import { ActionDialog, Button, Dialog, Field } from '../components/ui';
 import { useApp } from '../app/context';
 import {
   readImport,
@@ -44,13 +44,38 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         UTF-8 CSV or XLSX · up to 10 MB / 10,000 rows. Multiple values use JSON arrays, for example
         ["eat","to eat"]. Stable IDs preserve your practice history.
       </p>
-      <Button
-        variant="secondary"
-        disabled={busy}
-        onClick={() => run(() => exportVocabulary('xlsx', true))}
-      >
-        Download Excel template
-      </Button>
+      {/* Template and format help live beside the import itself (PA-20). */}
+      <div className="inline">
+        <Button
+          variant="secondary"
+          disabled={busy}
+          onClick={() => run(() => exportVocabulary('xlsx', true))}
+        >
+          Download Excel template
+        </Button>
+        <ActionDialog title="Vocabulary import format" label="Import format">
+          <p>
+            Required: japanese, reading, meanings. Optional: id, accepted_japanese, tags, packs,
+            notes, source, readings.
+          </p>
+          <p>
+            meanings, accepted_japanese, tags, packs, and readings use JSON arrays:
+            ["water","drinking water"]. Packs use names. Preserve stable IDs when updating existing
+            words. Rows without IDs are conservatively checked for duplicates; you choose whether to
+            skip, update, or create a distinct entry.
+          </p>
+          <p>
+            Sentences worksheet: id, japanese, translation, vocabulary_ids (JSON array), segments
+            (JSON array of objects with text, blank, acceptedAnswers), tiles (JSON string array).
+            Blank segmentation is always explicit.
+          </p>
+          <p>
+            Limits: 10 MB, 10,000 vocabulary rows. XLSX formulas are rejected. CSV exports prefix
+            formula-like cells with an apostrophe; importing removes that protective prefix. All
+            content is plain text.
+          </p>
+        </ActionDialog>
+      </div>
       <label className="upload-zone">
         Choose a vocabulary file
         <input

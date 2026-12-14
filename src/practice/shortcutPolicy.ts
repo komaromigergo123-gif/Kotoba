@@ -26,6 +26,22 @@ export const actionIds = [
   'removeTile',
 ] as const;
 export type ShortcutAction = (typeof actionIds)[number];
+/**
+ * Keyboard settings in workflow order (PA-22). Study introduction and Introduction already known
+ * are retired (PA-08: introductions use Continue and the familiarity ratings); their saved
+ * bindings are kept but no longer shown.
+ */
+export const shortcutGroups: { title: string; actions: ShortcutAction[] }[] = [
+  { title: 'Answering', actions: ['submit', 'next', 'reveal', 'skip', 'undo', 'repeat'] },
+  { title: 'Ratings', actions: ['unknown', 'partial', 'known'] },
+  { title: 'Audio & readings', actions: ['audio', 'sentenceAudio', 'reading'] },
+  { title: 'Choices', actions: numbered('choice', 4) as ShortcutAction[] },
+  {
+    title: 'Matching',
+    actions: [...numbered('left', 6), ...numbered('right', 6)] as ShortcutAction[],
+  },
+  { title: 'Tiles', actions: [...wordTileActions, 'removeTile'] as ShortcutAction[] },
+];
 export const shortcutSchema = z.record(z.string(), z.array(z.string().min(1).max(80)).max(8));
 export type Shortcuts = z.infer<typeof shortcutSchema>;
 export const defaultShortcuts: Shortcuts = {

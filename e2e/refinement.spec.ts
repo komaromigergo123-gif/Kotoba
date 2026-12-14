@@ -1,4 +1,4 @@
-import { customPractice, expect, test, type Page } from './fixtures';
+import { customPractice, expect, seedPracticeExam, test, type Page } from './fixtures';
 import type { Attempt, Session, Settings, Word } from '../src/domain/models';
 import { refinementFixture } from './refinement-fixture';
 
@@ -88,8 +88,11 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await saveConfig(page, { retrieval: 'mental' });
-    await page.goto('/settings?section=learning');
-    await page.getByLabel('Practice objective', { exact: true }).selectOption(objective);
+    // PA-10: the objective is a Quick practice preference.
+    await page.goto('/practice?activity=preferences');
+    const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
+    await preferences.getByLabel('Practice objective', { exact: true }).selectOption(objective);
+    await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
     await expect
       .poll(async () => (await rows<Settings>(page, 'settings'))[0].config.objective)
       .toBe(objective);
@@ -132,8 +135,11 @@ for (const objective of ['comprehension', 'production', 'balanced'])
         await page.getByRole('button', { name: /^Check answer/ }).click();
         await page.getByRole('button', { name: 'Continue', exact: true }).click();
       } else if (q.exercise === 'introduction')
-        await page.getByRole('button', { name: 'Study this word', exact: true }).click();
-      else if (q.choices.length) {
+      // PA-08: Continue reveals, then a familiarity rating.
+      {
+        await page.getByRole('button', { name: /^Continue/ }).click();
+        await page.getByRole('button', { name: /^Unfamiliar/ }).click();
+      } else if (q.choices.length) {
         await page
           .locator('.question-area')
           .getByRole('button')
@@ -210,6 +216,9 @@ test('library filters, full-filter selection and familiarization keep objective 
   await page.getByLabel('Search vocabulary', { exact: true }).fill('soubi');
   await expect(page.locator('tbody tr')).toHaveCount(1);
   await expect(page.locator('tbody')).toContainText('装備');
+  // PA-28: bulk selection appears after the first selection.
+  await expect(page.getByRole('button', { name: 'Select all 1 matching entries' })).toHaveCount(0);
+  await page.getByLabel('Select all visible', { exact: true }).check();
   await page.getByRole('button', { name: 'Select all 1 matching entries' }).click();
   await page.getByRole('button', { name: 'Familiarize selected', exact: true }).click();
   const next = page.getByRole('button', { name: 'Continue', exact: true });
@@ -242,14 +251,12 @@ test('library filters, full-filter selection and familiarization keep objective 
   expect((await rows<Settings>(page, 'settings'))[0]).toEqual(settings);
 });
 
-test('distinct deferred assessments resume, retake and retain both results', async ({ page }) => {
-  await page.goto('/practice?activity=exam');
-  const dialog = page.getByRole('dialog');
-  // "Meaning in context" is no longer offered for exams.
-  for (const name of ['Word building', 'Kanji reading', 'Sentence completion'])
-    await dialog.getByLabel(name, { exact: true }).uncheck();
-  await dialog.getByLabel('Question count').fill('50');
-  await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();
+test('distinct earlier practice exams resume and retain both results without a retake', async ({
+  page,
+}) => {
+  // The Practice exam activity was removed in v0.15.0 (PA-17); saved ones resume and their
+  // results stay readable, but they are never retaken.
+  await seedPracticeExam(page, ['Meaning recall'], { count: 7, id: 'practice-exam-1' });
   await expect(page.getByLabel('Your answer')).toBeVisible();
   for (let run = 0; run < 2; run++) {
     const session = (await active(page))!;
@@ -263,10 +270,15 @@ test('distinct deferred assessments resume, retake and retain both results', asy
         await expect(page.getByLabel('Your answer')).toHaveValue('');
       }
     }
-    await expect(page.getByRole('heading', { name: 'Exam results' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Practice exam results' })).toBeVisible();
     await expect(page.locator('.exam-score-line')).toContainText(run ? '100.0%' : '0.0%');
+    await expect(page.getByRole('button', { name: /Retake exam/ })).toHaveCount(0);
     if (!run) {
-      await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
+      await seedPracticeExam(page, ['Meaning recall'], {
+        count: 7,
+        id: 'practice-exam-2',
+        seed: 8,
+      });
       await expect(page.getByLabel('Your answer')).toBeVisible();
     }
   }

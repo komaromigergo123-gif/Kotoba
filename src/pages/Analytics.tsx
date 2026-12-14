@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
@@ -17,9 +16,10 @@ import { startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
 import { difficultPracticeConfig } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
+import { usePackLaunch } from '../guided/PackLaunch';
 import { StudyStatistics } from '../study/StudyStatistics';
 import { TodayStatistics } from '../study/TodayStatistics';
-import { formatStudyTime, localDay, sumStudyTime } from '../study/ledger';
+import { formatTotalTime, localDay, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
 import { useCompletedSessions } from '../study/useCompletedSessions';
 import { exerciseIds, progressionEvidence } from '../domain/models';
@@ -27,11 +27,11 @@ import { introducedInPacks } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
-  const { words, packs, sessions, settings, run } = useApp();
+  const { words, packs, settings } = useApp();
   const { attempts, attemptsByWord, metrics } = useAttemptHistory();
   const [packId, setPackId] = useState('');
   const [range, setRange] = useState('all');
-  const navigate = useNavigate();
+  const { busy, switchActivity, conflictDialog } = usePackLaunch();
   const active = useMemo(
     () => words.filter((word) => !word.archived && (!packId || word.packIds.includes(packId))),
     [words, packId],
@@ -78,30 +78,30 @@ export function StatisticsPage() {
         ),
     };
   }, [filtered]);
+  const assessed = evidence.exercises.filter(({ result }) => result.objectiveTotal > 0);
+  const unassessed = evidence.exercises.filter(({ result }) => !result.objectiveTotal);
   const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));
   const journey = useLiveQuery(() => (packId ? db.packLearning.get(packId) : undefined), [packId]);
   // A pack's difficult-word practice never includes its words that are not introduced yet (D10).
   const allowed = packId ? introducedInPacks(difficult, [journey], [packId]) : undefined;
   const practicable = allowed ? difficult.filter((word) => allowed.has(word.id)) : difficult;
-  const interrupted = sessions.find((session) => session.status === 'active' && !session.guided);
   const periodTime = sumStudyTime(study?.filter((row) => row.day >= since) ?? []);
   // Completed learning sessions in the range and pack, like Home's Today summary (D23).
   const completed = useCompletedSessions()?.filter(
     (session) => (!packId || session.packIds.includes(packId)) && session.day >= since,
   );
+  // A paused activity opens the interrupted-activity dialog instead of a disabled button (PA-03).
   const practice = () =>
-    void run(async () =>
-      navigate(
-        sessionHref(
-          await startSession({
-            ...difficultPracticeConfig(
-              settings.config,
-              packId ? [packId] : [],
-              practicable.map((word) => word.id),
-            ),
-            unlimited: settings.config.unlimited,
-          }),
-        ),
+    switchActivity('difficult', async () =>
+      sessionHref(
+        await startSession({
+          ...difficultPracticeConfig(
+            settings.config,
+            packId ? [packId] : [],
+            practicable.map((word) => word.id),
+          ),
+          unlimited: settings.config.unlimited,
+        }),
       ),
     );
 
@@ -136,7 +136,7 @@ export function StatisticsPage() {
         </div>
       </div>
       <div className="summary-grid statistics-summary">
-        <SummaryMetric label="Study time" value={periodTime ? formatStudyTime(periodTime) : '—'} />
+        <SummaryMetric label="Study time" value={formatTotalTime(periodTime)} />
         <SummaryMetric label="Words practiced" value={evidence.words} />
         <SummaryMetric
           label="Sessions completed"
@@ -164,22 +164,28 @@ export function StatisticsPage() {
           <h2>Accuracy by exercise</h2>
           <p className="muted">First answers checked without assistance.</p>
         </div>
-        <div className="exercise-stat-grid">
-          {evidence.exercises.map(({ id, result }) => (
-            <div className="exercise-stat" key={id}>
-              <ProgressLine
-                label={registry[id].name}
-                value={(result.accuracy ?? 0) * 100}
-                detail={result.accuracy === null ? 'Not assessed' : percent(result.accuracy)}
-              />
-              <small>
-                {result.objectiveTotal
-                  ? `${result.correct} / ${result.objectiveTotal} correct`
-                  : 'No checked answers'}
-              </small>
-            </div>
-          ))}
-        </div>
+        {/* Only exercises with checked answers; the rest are named on one line (PA-16). */}
+        {assessed.length ? (
+          <div className="exercise-stat-grid">
+            {assessed.map(({ id, result }) => (
+              <div className="exercise-stat" key={id}>
+                <ProgressLine
+                  label={registry[id].name}
+                  value={(result.accuracy ?? 0) * 100}
+                  detail={result.accuracy === null ? 'Not assessed' : percent(result.accuracy)}
+                />
+                <small>{`${result.correct} / ${result.objectiveTotal} correct`}</small>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">No checked answers{packId ? ' for this pack' : ''} yet.</p>
+        )}
+        {!!unassessed.length && (
+          <p className="muted exercise-unassessed">
+            Not yet assessed: {unassessed.map(({ id }) => registry[id].name).join(', ')}
+          </p>
+        )}
         {!!evidence.total.self.total && (
           <div className="mental-summary">
             <h3>Mental recall ratings</h3>
@@ -206,7 +212,7 @@ export function StatisticsPage() {
             <h2>Difficult words</h2>
             <p className="muted">Current vocabulary · all recorded practice</p>
           </div>
-          <Button disabled={!practicable.length || !!interrupted} onClick={practice}>
+          <Button disabled={!practicable.length || busy} onClick={practice}>
             Practice difficult words
           </Button>
         </div>
@@ -218,7 +224,7 @@ export function StatisticsPage() {
           <div className="review-row" key={word.id}>
             <div lang="ja">
               <strong>{word.japanese}</strong>
-              <small>{word.reading}</small>
+              {word.reading !== word.japanese && <small>{word.reading}</small>}
             </div>
             <div>
               {word.meanings.join(' / ')}
@@ -233,6 +239,7 @@ export function StatisticsPage() {
         ))}
         {difficult.length > 50 && <p className="muted">Showing 50 of {difficult.length} words.</p>}
       </section>
+      {conflictDialog}
     </div>
   );
 }

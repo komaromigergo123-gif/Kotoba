@@ -73,38 +73,27 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   await page.reload();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light');
   await nav.getByRole('button', { name: 'Learning', exact: true }).click();
-  await persist(page, () => page.getByLabel('Session length', { exact: true }).fill('13'));
-  await persist(page, () =>
-    page.getByLabel('Practice objective', { exact: true }).selectOption('production'),
-  );
   await persist(
     page,
     () => page.getByLabel('Words per group', { exact: true }).selectOption('15'),
     'packLearning',
   );
   await persist(page, () =>
-    page.getByLabel('Reading display', { exact: true }).selectOption('hidden'),
+    page.getByLabel('Word readings', { exact: true }).selectOption('hidden'),
   );
   await page.reload();
-  await expect(page.getByLabel('Session length', { exact: true })).toHaveValue('13');
   await expect(page.getByLabel('Words per group', { exact: true })).toHaveValue('15');
-  await expect(page.getByLabel('Practice objective', { exact: true })).toHaveValue('production');
+  await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('hidden');
   await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
   await nav.getByRole('button', { name: 'Audio', exact: true }).click();
   await persist(page, () =>
-    page.getByLabel('Neural Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
+    page.getByLabel('Neural voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
   );
   await page.reload();
-  await expect(page.getByLabel('Neural Japanese voice', { exact: true })).toHaveValue(
-    'ja-JP-KeitaNeural',
-  );
+  await expect(page.getByLabel('Neural voice', { exact: true })).toHaveValue('ja-JP-KeitaNeural');
   await nav.getByRole('button', { name: 'Data & backups', exact: true }).click();
-  await page.getByRole('button', { name: 'Import format', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('Required: japanese, reading, meanings');
-  await contained(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Delete everything', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Reset all data', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
@@ -122,8 +111,8 @@ test('pack preparation and evidence dialogs replace disclosures without changing
     .first()
     .getByRole('button', { name: /More actions for/ })
     .click();
-  await page.getByRole('button', { name: 'Word preparation', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Word preparation' })).toContainText(
+  await page.getByRole('button', { name: 'Word readiness', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Word readiness' })).toContainText(
     /水\s*water\s*0%/,
   );
   await contained(page);

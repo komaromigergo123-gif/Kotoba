@@ -114,7 +114,7 @@ export function refinementFixture() {
         { text: '。', blank: false, acceptedAnswers: [] },
       ],
       distractors: ['飲みます'],
-      explanation: '食べる is the dictionary form; 食べます is the authored surface form.',
+      explanation: '食べる is the dictionary form; 食べます is the form used in this sentence.',
     },
   ];
   return {

@@ -1,4 +1,12 @@
-import { test, confirmDialog, expect, customPractice, writtenText, type Page } from './fixtures';
+import {
+  test,
+  confirmDialog,
+  expect,
+  customPractice,
+  seedPracticeExam,
+  writtenText,
+  type Page,
+} from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
@@ -36,7 +44,7 @@ async function rows(page: Page, table: string): Promise<unknown[]> {
 }
 async function contextContent(page: Page) {
   await page.goto('/settings?section=data');
-  await page.getByRole('button', { name: 'Add optional contextual examples' }).click();
+  await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 }
 async function selectExercise(page: Page, name: string) {
@@ -131,12 +139,8 @@ test('knowledge assessment defers feedback, samples distinct words and retains s
       }),
     starterWords().slice(0, 3),
   );
-  await page.goto('/practice?activity=exam');
-  const dialog = page.getByRole('dialog');
-  for (const name of ['Word building', 'Kanji reading', 'Sentence completion'])
-    await dialog.getByLabel(name, { exact: true }).uncheck();
-  await dialog.getByLabel('Question count', { exact: true }).fill('10');
-  await dialog.getByRole('button', { name: 'Start exam', exact: true }).click();
+  // An earlier Practice exam (the activity was removed in v0.15.0, PA-17) keeps its rules.
+  await seedPracticeExam(page, ['Meaning recall'], { count: 3 });
   await expect(page.getByLabel('Your answer')).toBeVisible();
   const s = await savedSession(page);
   expect(s.questions).toHaveLength(3);
@@ -167,10 +171,10 @@ test('quick practice introduces words, respects preferences and can finish immed
     .filter({ hasText: 'Quick practice' })
     .getByRole('button', { name: 'Start practice', exact: true })
     .click();
-  await expect(
-    page.getByRole('button', { name: 'I already know this word', exact: true }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'I already know this word', exact: true }).click();
+  // PA-08: reveal first, then the shared familiarity ratings.
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.getByRole('button', { name: /^Already familiar/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Already familiar/ }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();

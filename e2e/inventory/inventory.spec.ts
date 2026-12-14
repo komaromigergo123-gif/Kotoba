@@ -2,7 +2,7 @@
 // exercise state and result screen, on phones and desktop in both themes.
 // Run through `node scripts/inspect-browser.mjs` (see docs/visual-baseline/README.md).
 // Synthetic, isolated profiles only; audio is mocked by the shared fixtures.
-import { test, expect, addStarter, examSetup, type Page, type Locator } from '../fixtures';
+import { test, expect, addStarter, seedPracticeExam, type Page, type Locator } from '../fixtures';
 import { refinementFixture } from '../refinement-fixture';
 import { examReadyFixture, seedPack } from '../exam-fixture';
 import { registry, exercises, seeded } from '../../src/practice/exercises';
@@ -278,7 +278,7 @@ for (const device of Object.keys(devices) as Device[])
         await page.goto('/packs');
         await settled(page);
         await dialog(page, rec, 'create-folder', button('New folder'));
-        for (const activity of ['custom', 'exam', 'difficult', 'review', 'preferences']) {
+        for (const activity of ['custom', 'difficult', 'review', 'preferences']) {
           await page.goto(`/practice?activity=${activity}`);
           const open = page.getByRole('dialog');
           if (!(await shown(open, 5000))) {
@@ -458,8 +458,8 @@ for (const device of Object.keys(devices) as Device[])
         rec.watch(page);
         await addStarter(page);
         await setTheme(page, theme);
-        await examSetup(page, ['Meaning recall'], { count: 2, feedback: 'deferred' });
-        await page.getByRole('button', { name: 'Start exam', exact: true }).click();
+        // An earlier Practice exam (PA-17: the activity is removed, saved ones still resume).
+        await seedPracticeExam(page, ['Meaning recall'], { count: 2, feedback: 'deferred' });
         await page.locator('.question-area').waitFor();
         await rec.audit(page, 'exam-question');
         for (let i = 0; i < 2; i++) {

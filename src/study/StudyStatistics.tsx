@@ -118,21 +118,8 @@ export function StudyStatistics({
     <section className="panel stack study-statistics">
       <h2>Study time</h2>
       {unavailable}
-      <dl className="study-metrics">
-        {(
-          [
-            ['Total recorded', summary.total],
-            ['Today', summary.today],
-            ['This week', summary.week],
-            ['This month', summary.month],
-          ] as const
-        ).map(([label, duration]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{duration ? formatStudyTime(duration) : '—'}</dd>
-          </div>
-        ))}
-      </dl>
+      {/* Today and the History summary already show these totals (PA-16); the chart and
+          breakdowns stay. */}
       <div className="study-chart stack">
         <div className="study-chart-heading">
           <h3>{recent.title}</h3>

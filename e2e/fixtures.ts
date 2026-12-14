@@ -8,6 +8,17 @@ import {
 } from '@playwright/test';
 export { expect, chromium } from '@playwright/test';
 export type { Page, BrowserContext, TestInfo, Locator } from '@playwright/test';
+import {
+  defaultConfig,
+  plannedCount,
+  type Config,
+  type Example,
+  type Session,
+  type Word,
+} from '../src/domain/models';
+import { exercises as exerciseList } from '../src/practice/exercises';
+import { generateQuestions } from '../src/practice/engine';
+import { assessmentPreset } from '../src/practice/assessmentPolicy';
 export async function mockAudio(context: BrowserContext) {
   await context.route('**/functions/v1/japanese-audio', (route) =>
     route.fulfill({ status: 503, body: 'Mocked audio unavailable' }),
@@ -107,24 +118,80 @@ export async function readTable<T>(page: Page, table: string): Promise<T[]> {
   );
 }
 
-/** Opens Practice → Exam with exactly the named exercises and the chosen feedback timing. */
-export async function examSetup(
+/**
+ * Opens an unofficial Practice exam saved by an earlier version. The Practice "Exam" activity was
+ * removed in v0.15.0 (PA-17), but a saved one keeps resuming and its results stay readable, so
+ * these journeys seed one with the removed setup's configuration and open it.
+ */
+export async function seedPracticeExam(
   page: Page,
   exercises: string[],
   {
     count = 1,
     feedback = 'deferred',
-  }: { count?: number; feedback?: 'deferred' | 'immediate' } = {},
+    id = 'practice-exam',
+    seed = 7,
+  }: { count?: number; feedback?: 'deferred' | 'immediate'; id?: string; seed?: number } = {},
 ) {
-  await page.goto('/practice?activity=exam');
-  const setup = page.getByRole('dialog', { name: 'Exam' });
-  await setup.locator('.setup-exercises input').first().waitFor();
-  const checked = setup.locator('.setup-exercises input:checked');
-  while (await checked.count()) await checked.first().uncheck();
-  for (const name of exercises) await setup.getByLabel(name, { exact: true }).check();
-  await setup.getByLabel('Question count').fill(String(count));
-  await setup.getByLabel('Answer feedback').selectOption(feedback);
-  return setup;
+  await page.goto('/');
+  await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  const { words, examples } = await page.evaluate(
+    () =>
+      new Promise<{ words: Word[]; examples: Example[] }>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(['words', 'examples'], 'readonly');
+          const words = tx.objectStore('words').getAll();
+          const examples = tx.objectStore('examples').getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({ words: words.result, examples: examples.result });
+          };
+        };
+      }),
+  );
+  const ids = exercises.map((name) => exerciseList.find((e) => e.name === name)!.id);
+  const config: Config = {
+    ...assessmentPreset({ ...defaultConfig, packIds: [] }, 'balanced'),
+    exercises: ids,
+    count,
+    feedbackMode: feedback,
+  };
+  const active = words.filter((word) => !word.archived);
+  const questions = generateQuestions(active, config, seed, undefined, { examples });
+  const session: Session = {
+    id,
+    config,
+    seed,
+    startedAt: new Date().toISOString(),
+    status: 'active',
+    index: 0,
+    resolved: [],
+    hintedQuestionIds: [],
+    questions,
+    planned: plannedCount(questions),
+  };
+  await page.evaluate(
+    (session) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction(['sessions'], 'readwrite');
+          tx.objectStore('sessions').put(session);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    session,
+  );
+  await page.goto(`/practice?session=${session.id}`);
+  return session;
 }
 
 /** Captures the same open dialog at the representative phone and desktop layouts. */

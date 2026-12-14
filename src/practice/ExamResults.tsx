@@ -22,7 +22,7 @@ import {
   formatScore,
 } from '../progression/policy';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
-import { practiceExamMistakes, startSession } from './engine';
+import { practiceExamMistakes } from './engine';
 import { AnswerCards, ExamBreakdown, answerRows, examBreakdown, mistakeRows } from './ExamAnswers';
 import { examMistakePlan } from './examMistakes';
 import { ShortcutKey } from './ShortcutKey';
@@ -96,12 +96,14 @@ export function ExamResults({
     [session.id],
   );
   const time = timing?.length ? formatStudyTime(sumStudyTime(timing)) : 'Not recorded';
+  // Only the official Final exam can be retaken; the unofficial Practice exam was removed in
+  // v0.15.0 (PA-17) and its earlier results stay readable here.
   const canRetake =
     !blocked &&
-    (!official ||
-      (!!pack &&
-        packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession)
-          .unlocked));
+    !!official &&
+    !!pack &&
+    packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession)
+      .unlocked;
   const launch = async (action: () => Promise<Session>) => {
     if (launching.current) return false;
     launching.current = true;
@@ -116,15 +118,12 @@ export function ExamResults({
     }
   };
   // A new final exam opens its entrance first, which shows the generated plan (D14).
-  const retake = () =>
-    official
-      ? navigate(examEntranceHref(official.packId))
-      : launch(() => startSession(session.config));
+  const retake = () => official && navigate(examEntranceHref(official.packId));
   useShortcuts({ repeat: canRetake && !busy ? () => void retake() : undefined });
   return (
     <div className="exam-results stack">
       <header className="page-heading">
-        <h1>{official ? 'Final exam results' : 'Exam results'}</h1>
+        <h1>{official ? 'Final exam results' : 'Practice exam results'}</h1>
       </header>
       <section className="exam-summary panel" aria-label="Exam summary">
         <div className="exam-summary-score">
@@ -187,7 +186,8 @@ export function ExamResults({
               <Metric label="Incorrect" value={status.incorrect} tone="incorrect" />
             </>
           )}
-          <Metric label="Words tested" value={tested} />
+          {/* Each Final exam question is one word, so Words tested repeats the total (PA-27). */}
+          {!official && <Metric label="Words tested" value={tested} />}
           <Metric label="Study time" value={time} />
           {status.skipped > 0 && <Metric label="Skipped" value={status.skipped} />}
           {status.unanswered > 0 && <Metric label="Unanswered" value={status.unanswered} />}
