@@ -46,7 +46,7 @@ async function putLearning(page: Page, row: PackLearning) {
 async function seed(
   page: Page,
   blocker: Blocker,
-  options: { firstExam?: boolean; samePack?: boolean } = {},
+  options: { firstExam?: boolean; samePack?: boolean; examResults?: boolean } = {},
 ) {
   const fixture = examReadyFixture(6);
   fixture.words[0].manuallyDifficult = true;
@@ -67,6 +67,17 @@ async function seed(
     // A historical mistake makes the exam's separate Practice mistakes action available.
     evidence.result = 'incorrect';
     evidence.answer = 'synthetic wrong answer';
+    if (options.examResults) {
+      // The base fixture uses exam metadata for unlock history. A result route also
+      // needs the practice mode and feedback policy of a saved Final exam.
+      history.config = {
+        ...history.config,
+        packIds: [packId],
+        mode: 'exam',
+        packActivity: 'exam',
+        feedbackMode: 'deferred',
+      };
+    }
   }
   fixture.sessions.push({
     ...ordinary,
@@ -189,6 +200,7 @@ type Entry = {
   entrance?: boolean;
   firstExam?: boolean;
   samePack?: boolean;
+  examResults?: boolean;
 };
 
 const entries: Entry[] = [
@@ -275,7 +287,13 @@ const entries: Entry[] = [
   {
     title: 'Exam results Practice mistakes',
     prepare: at(historyHref, 'Practice mistakes'),
-    expected: { mode: 'practice', wordIds: ['exam-word-0'] },
+    expected: {
+      mode: 'practice',
+      packIds: [packId],
+      packActivity: 'practice',
+      wordIds: ['exam-word-0'],
+    },
+    examResults: true,
   },
   {
     title: 'Pack card Take exam',
@@ -295,6 +313,7 @@ const entries: Entry[] = [
     prepare: at(historyHref, 'Retake exam'),
     expected: { packActivity: 'exam' },
     entrance: true,
+    examResults: true,
   },
   {
     title: 'Final exam entrance Begin exam',
