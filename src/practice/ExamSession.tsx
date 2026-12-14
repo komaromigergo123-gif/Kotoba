@@ -18,7 +18,7 @@ import { touchPackActivity } from '../guided/activity';
 import { examSectionNames } from '../progression/policy';
 import { useStudyTime } from '../study/useStudyTime';
 import { countdown, remaining } from './examTiming';
-import { examSectionTasks } from './ExamEntrance';
+import { ExamNavigator } from './ExamNavigator';
 import {
   clearExamDraft,
   draftOutcome,
@@ -33,7 +33,6 @@ import {
 } from './examDrafts';
 import {
   ExamChangedError,
-  enterExamSection,
   examSectionAt,
   responseContent,
   saveExamResponse,
@@ -41,8 +40,8 @@ import {
   submitExam,
   type ExamResponseChange,
 } from './examSession';
-import { ExerciseActions, ExerciseHeader } from './ExerciseHeader';
-import { ExerciseStage } from './ExerciseStage';
+import { ExerciseHeader } from './ExerciseHeader';
+import { useExerciseKeyboard } from './useExerciseKeyboard';
 import { wordTileActions } from './shortcutPolicy';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
@@ -75,8 +74,8 @@ export function lostAnswerNotice(response: ExamResponseChange['response'] | Exam
 }
 
 /**
- * A sectioned final exam (D14): four consecutive sections, each introduced once, with editable
- * draft responses until Submit exam. Nothing is checked or shown as correct before submission.
+ * A sectioned final exam with editable responses until Submit exam. Answers are scored
+ * and reviewed only after submission.
  *
  * Every write of this tab runs in one queue, and each response save names the response it
  * replaces, so an autosave, navigation, a skip and Submit exam never overtake one another, and
@@ -94,7 +93,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   // Sentence readings for this question and the next two (v0.14.11).
   useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
   const section = examSectionAt(s, s.index);
-  const entered = s.exam.entered.includes(section.section);
+  const keyboardOpen = useExerciseKeyboard();
   const timing = s.exam.timing;
   const deadline = timing?.state === 'running' ? timing.deadline : undefined;
   const paused = timing?.state === 'paused';
@@ -336,15 +335,14 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
       navigate(`/packs/${packId}`);
     });
   }
-  useShortcuts({
-    next:
-      !entered && !busy ? () => void act(() => enterExamSection(s.id, section.section)) : undefined,
-    skip: entered && !busy ? skip : undefined,
-  });
+  useShortcuts({ skip: busy ? undefined : skip });
   const total = s.questions.length;
-  const answeredCount = Object.keys(s.exam.responses).length;
   return (
-    <div className="practice-active exam-session">
+    <div
+      className="practice-active exam-session"
+      data-keyboard-open={keyboardOpen || undefined}
+      data-last-question={last || undefined}
+    >
       <ExerciseHeader
         activity="Final exam"
         history={
@@ -372,187 +370,81 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           {retry ? <Button onClick={expire}>Retry submission</Button> : 'Submitting exam…'}
         </p>
       )}
-      <div className="exam-progress">
-        <div className="exercise-progress-label">
-          <h2>{examSectionNames[section.exercise]}</h2>
-          <span className="muted">
-            Section {section.section + 1} of {s.exam.sections.length}
-          </span>
-          <span className="exercise-count">
-            {answeredCount} / {total} saved
-          </span>
+      <header className="exam-progress">
+        <h2>{examSectionNames[section.exercise]}</h2>
+        <span className="muted">
+          Section {section.section + 1} of {s.exam.sections.length}
+        </span>
+        <span className="exercise-count" aria-label="Question position">
+          {s.index + 1} / {total}
+        </span>
+      </header>
+      <div className="exam-workspace">
+        <ExamQuestion
+          key={q.id}
+          ref={current}
+          session={s}
+          question={q}
+          saved={s.exam.responses[q.id]}
+          busy={busy}
+          onNext={next}
+          onAutosave={() => void run(() => write(take))}
+          onLeave={(change) =>
+            void run(() =>
+              enqueue(async () => {
+                try {
+                  if (!(await saveExamResponse(s.id, change))) return;
+                } catch (error) {
+                  if (!(error instanceof ExamChangedError)) throw error;
+                  setNotice(lostAnswerNotice(change.response));
+                }
+                clearExamDraft(s.id, change.questionId);
+              }),
+            )
+          }
+          onNotice={setNotice}
+        />
+        {notice && (
+          <p className="exam-conflict" role="alert">
+            {notice}
+          </p>
+        )}
+        <div className="exam-navigation">
+          <Button data-practice-primary disabled={busy} onClick={next}>
+            {last ? 'Submit exam' : 'Next question'}{' '}
+            {!last && <ArrowRight size={16} aria-hidden="true" />}
+            <ShortcutKey
+              action="submit"
+              active={!busy}
+              answerInput={q.exercise !== 'word-building'}
+              submitActive={!busy}
+            />
+          </Button>
+          <div className="exam-navigation-secondary">
+            <Button
+              variant="secondary"
+              disabled={busy || s.index === 0}
+              onClick={() => void go(s.index - 1)}
+            >
+              <ArrowLeft size={16} aria-hidden="true" /> Previous
+            </Button>
+            <Button variant="secondary" disabled={busy} onClick={skip}>
+              <SkipForward size={16} aria-hidden="true" /> Skip{' '}
+              <ShortcutKey action="skip" active={!busy} />
+            </Button>
+          </div>
         </div>
       </div>
-      <ExerciseStage layoutKey={entered ? q.id : `section-${section.section}`}>
-        {entered ? (
-          <>
-            <ExamQuestion
-              key={q.id}
-              ref={current}
-              session={s}
-              question={q}
-              saved={s.exam.responses[q.id]}
-              busy={busy}
-              onNext={next}
-              onAutosave={() => void run(() => write(take))}
-              onLeave={(change) =>
-                void run(() =>
-                  enqueue(async () => {
-                    try {
-                      if (!(await saveExamResponse(s.id, change))) return;
-                    } catch (error) {
-                      if (!(error instanceof ExamChangedError)) throw error;
-                      setNotice(lostAnswerNotice(change.response));
-                    }
-                    clearExamDraft(s.id, change.questionId);
-                  }),
-                )
-              }
-              onNotice={setNotice}
-            />
-            {notice && (
-              <p className="exam-conflict" role="alert">
-                {notice}
-              </p>
-            )}
-            <div className="exam-navigation">
-              <Button
-                variant="secondary"
-                disabled={busy || s.index === 0}
-                onClick={() => void go(s.index - 1)}
-              >
-                <ArrowLeft size={16} aria-hidden="true" /> Previous
-              </Button>
-              <Button variant="ghost" disabled={busy} onClick={skip}>
-                <SkipForward size={16} aria-hidden="true" /> Skip{' '}
-                <ShortcutKey action="skip" active={!busy} />
-              </Button>
-              <Button data-practice-primary disabled={busy} onClick={next}>
-                {last ? 'Submit exam' : 'Next question'}{' '}
-                {!last && <ArrowRight size={16} aria-hidden="true" />}
-                <ShortcutKey
-                  action="submit"
-                  active={!busy}
-                  answerInput={q.exercise !== 'word-building'}
-                  submitActive={!busy}
-                />
-              </Button>
-            </div>
-          </>
-        ) : (
-          <section
-            className="question-area exam-transition"
-            data-renderer="transition"
-            data-deferred
-            aria-labelledby="exam-section-title"
-          >
-            <p className="muted">
-              Section {section.section + 1} of {s.exam.sections.length}
-            </p>
-            <h2 id="exam-section-title">{examSectionNames[section.exercise]}</h2>
-            <p>{examSectionTasks[section.exercise]}</p>
-            <p className="muted">
-              {section.count} {section.count === 1 ? 'question' : 'questions'}
-            </p>
-            {notice && (
-              <p className="exam-conflict" role="alert">
-                {notice}
-              </p>
-            )}
-            <Button
-              data-practice-primary
-              disabled={busy}
-              onClick={() => void act(() => enterExamSection(s.id, section.section))}
-            >
-              Continue <ShortcutKey action="next" active={!busy} />
-            </Button>
-          </section>
-        )}
-        <ExamMarkers session={s} busy={busy} onSelect={(index) => void go(index)} />
-        <ExerciseActions busy={busy} finishLabel="Submit exam" onFinish={() => void submit()} />
-      </ExerciseStage>
+      <ExamNavigator session={s} busy={busy} onSelect={(index) => void go(index)} />
+      {!last && (
+        <footer className="exam-submit-footer">
+          <Button variant="secondary" disabled={busy} onClick={() => void submit()}>
+            Submit exam
+          </Button>
+        </footer>
+      )}
       {!expired && !paused && confirmation}
     </div>
-  );
-}
-
-/** One marker per question, grouped by section; each opens its question. */
-function ExamMarkers({
-  session: s,
-  busy,
-  onSelect,
-}: {
-  session: Sectioned;
-  busy: boolean;
-  onSelect: (index: number) => void;
-}) {
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const scroller = row.current;
-    if (!scroller) return;
-    // Keep the current marker in view on phones without scrolling the page, also after a resize.
-    const center = () => {
-      const marker = scroller.querySelector<HTMLElement>('[aria-current="step"]');
-      if (!marker || scroller.scrollWidth <= scroller.clientWidth) return;
-      const offset = marker.getBoundingClientRect().left - scroller.getBoundingClientRect().left;
-      const left = scroller.scrollLeft + offset - scroller.clientWidth / 2 + marker.offsetWidth / 2;
-      scroller.scrollTo({ left, behavior: 'instant' });
-    };
-    center();
-    const observer = new ResizeObserver(center);
-    observer.observe(scroller);
-    return () => observer.disconnect();
-  }, [s.index]);
-  let start = 0;
-  return (
-    <nav className="exam-markers" aria-label="Exam questions">
-      <div className="exam-markers-row" ref={row}>
-        {s.exam.sections.map((section, sectionIndex) => {
-          const first = start;
-          start += section.count;
-          const name = examSectionNames[section.exercise];
-          return (
-            <div
-              key={section.exercise}
-              className="exam-marker-section"
-              role="group"
-              aria-label={name}
-              data-current={s.index >= first && s.index < start ? true : undefined}
-            >
-              <span className="exam-marker-name" aria-hidden="true">
-                {sectionIndex + 1}. {name}
-              </span>
-              <div className="exam-marker-list">
-                {s.questions.slice(first, start).map((question, offset) => {
-                  const index = first + offset;
-                  const response = s.exam.responses[question.id];
-                  const state = response
-                    ? response.kind === 'skip'
-                      ? 'skipped'
-                      : 'answered'
-                    : 'unanswered';
-                  return (
-                    <button
-                      key={question.id}
-                      type="button"
-                      className="exam-marker"
-                      data-state={state}
-                      aria-current={index === s.index ? 'step' : undefined}
-                      aria-label={`Question ${index + 1}, ${state}`}
-                      title={`Question ${index + 1} · ${state}`}
-                      disabled={busy}
-                      onClick={() => index !== s.index && onSelect(index)}
-                    >
-                      <span className="exam-marker-number">{index + 1}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </nav>
   );
 }
 
@@ -824,15 +716,6 @@ const ExamQuestion = forwardRef<
           {q.example.translation}
         </p>
       )}
-      <p className="muted">
-        {q.exercise === 'reading'
-          ? 'Type the kana reading.'
-          : contextual
-            ? 'Type the missing expression.'
-            : building
-              ? 'Build the word from the tiles.'
-              : 'Type the English meaning.'}
-      </p>
       {building ? (
         <WordBuilding
           tiles={tiles}
@@ -845,6 +728,7 @@ const ExamQuestion = forwardRef<
       ) : (
         <form
           className="answer-form"
+          autoComplete="off"
           onSubmit={(e) => {
             e.preventDefault();
             proceed();
@@ -869,7 +753,9 @@ const ExamQuestion = forwardRef<
             }}
             aria-label="Your answer"
             data-practice-answer
+            type="text"
             autoComplete="off"
+            autoCorrect="off"
             autoCapitalize="off"
             spellCheck={false}
             lang={category ? 'ja' : 'en'}
@@ -890,9 +776,6 @@ const ExamQuestion = forwardRef<
             }}
           />
         </form>
-      )}
-      {saved?.kind === 'skip' && !text && !selected.length && (
-        <p className="muted exam-skipped-note">Skipped. Answer it to replace the skip.</p>
       )}
     </section>
   );

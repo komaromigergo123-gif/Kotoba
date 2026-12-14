@@ -118,8 +118,8 @@ function withResponse(
 }
 
 /**
- * Save the current question's response and optionally move to another question. Moving into a
- * section for the first time leaves its transition pending (`entered` does not include it yet).
+ * Save the current question's response and optionally move to another question. The legacy
+ * section-entry record stays readable for exams saved with earlier clients.
  */
 export function saveExamResponse(
   sessionId: string,
@@ -146,7 +146,7 @@ export function saveExamResponse(
   });
 }
 
-/** Record that the learner passed the transition screen of a section. */
+/** Record a section transition for the earlier-client synchronization verification. */
 export function enterExamSection(sessionId: string, section: number) {
   return db.transaction('rw', db.sessions, async () => {
     const s = await activeExam(sessionId);

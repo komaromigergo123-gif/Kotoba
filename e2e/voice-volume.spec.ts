@@ -137,9 +137,8 @@ test('official exams keep their audio restrictions and countdown while the volum
   await expectBeneathIndicator(page);
   await page.getByRole('button', { name: 'Begin exam' }).click();
   await expect(page.locator('.exam-session')).toBeVisible();
-  // The section transition, then the first question.
-  await expectBeneathIndicator(page);
-  await page.getByRole('button', { name: /^Continue/ }).click();
+  // Begin opens the first question directly beneath the indicator.
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   await expectBeneathIndicator(page);
   const clock = page.getByLabel('Time remaining');
   const before = await clock.textContent();

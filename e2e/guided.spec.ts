@@ -1,7 +1,13 @@
 import { characters } from '../src/domain/characters';
 import { chromium, confirmDialog, expect, mockAudio, test, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
-import type { Attempt, Session, Settings, Word } from '../src/domain/models';
+import {
+  plannedCount,
+  type Attempt,
+  type Session,
+  type Settings,
+  type Word,
+} from '../src/domain/models';
 import type { PackLearning } from '../src/guided/models';
 import { guidedFixture } from '../src/guided/fixture';
 import { groupPreparation, NEXT_GROUP_THRESHOLD } from '../src/guided/progression';
@@ -200,15 +206,25 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
     .filter({ has: page.getByRole('heading', { name: 'Synthetic 50-word pack', exact: true }) });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Group 1', exact: true })).toBeVisible();
-  expect((await journey(page)).groups[0].wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
+  const firstGroup = (await journey(page)).groups[0];
+  expect(firstGroup.wordIds).toEqual(f.words.slice(0, 10).map((w) => w.id));
+  const introduced = Object.keys(firstGroup.introduced).length;
+  const introductionProgress = page.getByRole('progressbar', {
+    name: 'Vocabulary introduction progress',
+  });
+  await expect(page.locator('.exercise-count')).toHaveText(`${introduced + 1} / 10`);
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced));
   // Before reveal and after reveal must both survive a full reload.
   await page.reload();
   await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
   await expect(page.locator('.question-area')).not.toContainText('water');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('I drink water.', { exact: true })).toBeVisible();
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced));
   await page.reload();
   await page.getByRole('button', { name: /Unfamiliar/ }).click();
+  await expect(page.locator('.exercise-count')).toHaveText(`${introduced + 2} / 10`);
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced + 1));
   const steps = page.getByRole('list', { name: 'Group learning steps' });
   await expect(steps.locator('[aria-current=step]')).toHaveText('Introduction');
   expect(await discover(page)).toBe(7);
@@ -217,6 +233,7 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
   const before = (await active(page))!;
   await page.reload();
   expect((await active(page))!.id).toBe(before.id);
+  await expect(page.locator('.exercise-count')).toHaveText(`1 / ${plannedCount(before.questions)}`);
   await phase(page, 'practice');
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await expect(steps).toHaveCount(0);

@@ -173,7 +173,7 @@ export function HomePage() {
           <ActivityCard icon={<Target size={19} />} title="Difficult words">
             {/* Disabled like Quick practice while the library is empty (PA-30). */}
             {available.length ? (
-              <ButtonLink variant="secondary" to="/practice?activity=difficult">
+              <ButtonLink variant="secondary" to="/practice?activity=difficult&from=home">
                 Set up practice
               </ButtonLink>
             ) : (

@@ -9,7 +9,7 @@ import type { Config, Word } from '../domain/models';
 import { Familiarization } from './Familiarization';
 import { exercises } from './exercises';
 import { selectPool } from './engine';
-import { difficultPracticeConfig, quickPractice } from './quickPractice';
+import { DIFFICULT_PRACTICE_COUNT, difficultPracticeConfig, quickPractice } from './quickPractice';
 
 // The unofficial Practice "Exam" activity was removed in v0.15.0 (PA-17); its earlier results
 // stay readable through ExamResults, and the pack's official Final exam is unaffected.
@@ -87,8 +87,8 @@ export function PracticeSetup({
         onSubmit={(event) => {
           event.preventDefault();
           if (noPackChosen) return;
-          const count = config.unlimited || review ? config.count : Number(countDraft);
-          if (!review && !config.unlimited && !validQuestionCount(count)) return;
+          const count = config.unlimited || review || difficult ? config.count : Number(countDraft);
+          if (!review && !difficult && !config.unlimited && !validQuestionCount(count)) return;
           if (review) setReviewWords(pool);
           else if (preferences) onSave({ ...config, count });
           else onLaunch({ ...launch, count });
@@ -182,7 +182,7 @@ export function PracticeSetup({
                   </select>
                 </Field>
               )}
-              {!config.unlimited && (
+              {!difficult && !config.unlimited && (
                 <Field label="Question count">
                   <input
                     type="number"
@@ -201,19 +201,23 @@ export function PracticeSetup({
                   />
                 </Field>
               )}
-              {!config.unlimited && countDraft !== '' && !countValid && (
+              {!difficult && !config.unlimited && countDraft !== '' && !countValid && (
                 <p className="muted field-hint full" id={countHintId}>
                   Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
                 </p>
               )}
-              <label className="check-line">
-                <input
-                  type="checkbox"
-                  checked={config.unlimited}
-                  onChange={(event) => setConfig({ ...config, unlimited: event.target.checked })}
-                />{' '}
-                Unlimited session
-              </label>
+              {difficult ? (
+                <span className="muted">{DIFFICULT_PRACTICE_COUNT} questions</span>
+              ) : (
+                <label className="check-line">
+                  <input
+                    type="checkbox"
+                    checked={config.unlimited}
+                    onChange={(event) => setConfig({ ...config, unlimited: event.target.checked })}
+                  />{' '}
+                  Unlimited session
+                </label>
+              )}
             </div>
             <fieldset className="stack">
               <legend>Exercises</legend>

@@ -37,7 +37,7 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   const checked = setup.locator('.setup-exercises input:checked');
   while (await checked.count()) await checked.first().uncheck();
   await setup.getByLabel('Kanji reading', { exact: true }).check();
-  await setup.getByLabel('Question count').fill('12');
+  await setup.getByLabel('Question count').fill('10');
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.practice-active')).toBeVisible();
   const [session] = (await readTable<Session>(page, 'sessions')).filter(
@@ -46,4 +46,17 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   const exercises = new Set(session.questions.map((q) => q.exercise));
   expect([...exercises]).toEqual(['reading']);
   expect(session.questions.some((q) => q.recallDirection)).toBe(false);
+  expect(session.questions).toHaveLength(10);
+  const bar = page.getByRole('progressbar', { name: 'Kanji reading progress' });
+  const position = page.locator('.exercise-count');
+  for (const [index, question] of session.questions.entries()) {
+    await expect(position).toHaveText(`${index + 1} / 10`);
+    await expect(bar).toHaveAttribute('value', String(index));
+    await page.getByRole('textbox', { name: 'Your answer' }).fill(question.expected[0]);
+    await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+    await expect(position).toHaveText(`${index + 1} / 10`);
+    await expect(bar).toHaveAttribute('value', String(index + 1));
+    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
 });

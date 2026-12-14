@@ -511,8 +511,9 @@ test('the final exam entrance keeps Begin exam in a phone footer and states the 
     await expect(page.getByRole('link', { name: 'Return to pack' })).toBeInViewport({ ratio: 1 });
     // The global navigation is hidden on the entrance, like other learning screens.
     await expect(page.locator('.sidebar')).toBeHidden();
-    await expect(page.locator('.exam-plan-total')).toContainText(/Time limit: \d+ (h|min)/);
-    await expect(page.locator('.exam-plan-total')).not.toContainText(/\d+m \d+s/);
+    const timeLimit = page.locator('.exam-plan-metrics > div').filter({ hasText: 'Time limit' });
+    await expect(timeLimit.locator('dd')).toHaveText(/^\d+ (h|min)/);
+    await expect(timeLimit).not.toContainText(/\d+m \d+s/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(viewport.width);
   }
 });

@@ -92,17 +92,12 @@ export function StatisticsPage() {
   );
   // A paused activity opens the interrupted-activity dialog instead of a disabled button (PA-03).
   const practice = () =>
-    switchActivity('difficult', async () =>
-      sessionHref(
-        await startSession({
-          ...difficultPracticeConfig(
-            settings.config,
-            packId ? [packId] : [],
-            practicable.map((word) => word.id),
-          ),
-          unlimited: settings.config.unlimited,
-        }),
-      ),
+    switchActivity(
+      'difficult',
+      async () =>
+        `${sessionHref(
+          await startSession(difficultPracticeConfig(settings.config, packId ? [packId] : [])),
+        )}&from=statistics`,
     );
 
   return (

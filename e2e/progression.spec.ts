@@ -1,10 +1,16 @@
 import { starterWords } from '../src/domain/starter';
 import { characters } from '../src/domain/characters';
-import { currentOfficialExam, finalExamConfig, packContents } from '../src/progression/policy';
+import {
+  currentOfficialExam,
+  examSectionNames,
+  finalExamConfig,
+  packContents,
+} from '../src/progression/policy';
+import { examLimit, examLimitText } from '../src/practice/examTiming';
 import { packExercises } from '../src/progression/skills';
 import { test, captureDialog, confirmDialog, expect } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
-import { examReadyFixture, rows, seedPack } from './exam-fixture';
+import { examReadyFixture, openExamQuestion, rows, seedPack } from './exam-fixture';
 import { generateQuestions } from '../src/practice/engine';
 import { registry, seeded } from '../src/practice/exercises';
 import {
@@ -75,20 +81,22 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.goto('/packs/folders');
   await expect(page.getByText('Learned', { exact: true })).toBeVisible();
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
-  await page
-    .getByRole('button', { name: 'More actions for Synthetic refinement collection' })
-    .click();
-  await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
+  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
-  await captureDialog(page, 'Final exam history', 'final-exam-history', testInfo);
-  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await captureDialog(page, 'Exam history', 'final-exam-history', testInfo);
+  await page.getByRole('dialog', { name: 'Exam history' }).getByRole('link').first().click();
+  await expect(page.getByRole('heading', { name: 'Final exam results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Performance by exercise' })).toBeVisible();
+  await expect(page.getByLabel('Grade S')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Return to pack' }).click();
   await page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })
     .getByRole('link', { name: 'Overview', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
-  await captureDialog(page, 'Final exam history', 'overview-exam-history', testInfo);
+  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
+  await captureDialog(page, 'Exam history', 'overview-exam-history', testInfo);
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   // D14: the entrance shows the generated plan before anything is saved.
@@ -97,13 +105,23 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const plan = page.getByRole('region', { name: 'Exam plan' });
   await expect(plan.locator('.exam-plan-sections li').first()).toBeVisible();
   expect(await rows<Session>(page, 'sessions')).toHaveLength(2);
-  const planCounts = await plan.locator('.exam-plan-count').allInnerTexts();
-  expect(planCounts.reduce((sum, text) => sum + parseInt(text), 0)).toBe(count);
+  const shownTypes = await plan
+    .getByRole('list', { name: 'Exercise types' })
+    .getByRole('listitem')
+    .allInnerTexts();
+  const shownLimit = await plan.locator('.exam-plan-metrics dd').nth(1).innerText();
+  await expect(plan.locator('.exam-plan-metrics > div').first().locator('dd')).toHaveText(
+    String(count),
+  );
+  await expect(plan.getByRole('button', { name: 'Exam rules' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: testInfo.outputPath('exam-entrance-desktop.png') });
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Begin exam' }).click();
-  await expect(page.locator('.exam-transition')).toBeVisible();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   await expect(
     page.locator('.exercise-header').getByRole('heading', { name: 'Final exam' }),
   ).toBeVisible();
@@ -113,14 +131,15 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     (session) => session.status === 'active',
   )!;
   expect(currentOfficialExam(exam)).toBe(true);
-  expect(exam.exam!.sections.map((section) => section.count)).toEqual(
-    planCounts.map((text) => parseInt(text)),
+  expect(exam.exam!.sections.map((section) => examSectionNames[section.exercise])).toEqual(
+    shownTypes,
   );
+  expect(shownLimit).toBe(examLimitText(examLimit(exam.exam!.sections)));
   expect(exam.questions.some((q) => q.exercise === 'word-building')).toBe(true);
   expect(new Set(exam.questions.flatMap((q) => q.targets.map((word) => word.id)))).toEqual(
     new Set(fixture.words.map((word) => word.id)),
   );
-  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Your answer')).toBeVisible();
   await expect(page.locator('.exam-transition')).toHaveCount(0);
   await page.setViewportSize({ width: 2560, height: 1440 });
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
@@ -147,7 +166,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   await page.getByRole('button', { name: 'Begin exam' }).click();
-  await expect(page.locator('.exam-transition')).toBeVisible();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   const retake = (await rows<Session>(page, 'sessions')).find(
     (session) => session.status === 'active',
   )!;
@@ -165,18 +184,16 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     } else await page.getByLabel('Your answer').fill(q.expected[0]);
   };
   for (const [index, q] of retake.questions.entries()) {
-    // Each section opens with its transition the first time it is entered. Wait for it rather
-    // than sampling it: it renders after Next question, so an instant check could miss it (R16).
-    if (index === 0 || q.exercise !== retake.questions[index - 1].exercise) {
-      await expect(page.locator('.exam-transition')).toBeVisible();
-      await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    }
+    await expect(page.locator('.question-area')).toHaveAttribute('data-exercise', q.exercise);
+    await expect(
+      page.getByRole('heading', { name: examSectionNames[q.exercise], exact: true }),
+    ).toBeVisible();
     await expect(page.locator('.feedback')).toHaveCount(0);
     if (index === 0) {
       // Answer, move on, return through the marker and edit the draft.
       await page.getByLabel('Your answer').fill('first try');
       await page.getByRole('button', { name: 'Next question' }).click();
-      await page.getByRole('button', { name: 'Question 1, answered' }).click();
+      await openExamQuestion(page, 0);
       await expect(page.getByLabel('Your answer')).toHaveValue('first try');
     }
     await answer(q);
@@ -197,7 +214,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
       expect(target.width).toBeGreaterThanOrEqual(44);
       expect(target.height).toBeGreaterThanOrEqual(44);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-      await expect(page.locator('button.mobile-finish-session')).toHaveText('Submit exam');
+      await expect(page.locator('.exam-submit-footer button')).toHaveText('Submit exam');
       await page.screenshot({ path: testInfo.outputPath('exam-active-mobile.png') });
       await page.setViewportSize({ width: 1440, height: 1000 });
     }
@@ -245,39 +262,46 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })
     .getByRole('link', { name: 'Overview', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Final exam history', exact: true }).click();
-  const historyDialog = page.getByRole('dialog', { name: 'Final exam history' });
+  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
+  const historyDialog = page.getByRole('dialog', { name: 'Exam history' });
   const entries = historyDialog.locator('.exam-history-entry');
   await expect(entries).toHaveCount(3);
+  const dates = await entries
+    .locator('time')
+    .evaluateAll((times) => times.map((item) => item.getAttribute('datetime')!));
+  expect(dates).toEqual([...dates].sort().reverse());
   await expect(entries.first()).toContainText('100.0%');
-  await expect(entries.first()).toContainText(`${count} / ${count} correct`);
+  await expect(entries.first()).toContainText('Grade S');
+  await expect(entries.first().locator('time')).toBeVisible();
   await expect(entries.first()).toContainText('Personal best');
   await expect(entries.last()).toContainText('Earlier best');
   await expect(entries.last()).not.toContainText('Personal best');
-  await captureDialog(page, 'Final exam history', 'exam-history-best', testInfo);
+  await captureDialog(page, 'Exam history', 'exam-history-best', testInfo);
+  const tables = ['sessions', 'attempts', 'packLearning', 'studyTime'] as const;
+  const beforeReview = await Promise.all(tables.map((table) => rows(page, table)));
   await entries.nth(1).click();
-  // An unfinished exam reviews its recorded answers read-only, from the saved snapshot.
-  await expect(historyDialog.getByRole('button', { name: 'Mistakes (1)' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(historyDialog.locator('article')).toHaveCount(1);
-  await expect(historyDialog.locator('article')).toContainText('draft answer');
-  // The historical results by section, from the exam's own plan and attempts.
-  await expect(historyDialog.getByRole('heading', { name: 'Results by section' })).toBeVisible();
-  await expect(historyDialog.locator('.exam-performance-row')).toHaveCount(
-    retake.exam!.sections.length,
-  );
-  await expect(historyDialog.locator('.exam-answer-reading').first()).toHaveText(
+  await expect(page.getByRole('heading', { name: 'Final exam results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Submitted incomplete' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Results by section' })).toBeVisible();
+  await expect(page.locator('.exam-performance-row')).toHaveCount(exam.exam!.sections.length);
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Practice mistakes' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Review mistakes' }).click();
+  const mistakes = page.getByRole('dialog', { name: 'Mistakes' });
+  await expect(mistakes.locator('article')).toHaveCount(1);
+  await expect(mistakes.locator('article')).toContainText('draft answer');
+  await expect(mistakes.locator('.exam-answer-reading').first()).toHaveText(
     fixture.words[0].reading,
   );
-  await historyDialog.getByRole('button', { name: `All answers (${count})` }).click();
-  await expect(historyDialog.locator('article')).toHaveCount(Math.min(count, 8));
-  await expect(historyDialog.getByRole('textbox')).toHaveCount(0);
-  await captureDialog(page, 'Final exam history', 'exam-history-review', testInfo);
-  await historyDialog.getByRole('button', { name: 'All exams' }).click();
-  await expect(entries).toHaveCount(3);
+  await captureDialog(page, 'Mistakes', 'exam-history-mistakes', testInfo);
   await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Review all answers' }).click();
+  const answers = page.getByRole('dialog', { name: 'All answers' });
+  await expect(answers.locator('article')).toHaveCount(Math.min(count, 8));
+  await expect(answers.getByRole('textbox')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.screenshot({ path: testInfo.outputPath('exam-history-results.png'), fullPage: true });
+  expect(await Promise.all(tables.map((table) => rows(page, table)))).toEqual(beforeReview);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack\/session/);
@@ -289,6 +313,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     selection: 'random',
     unlimited: true,
   });
+  await expect(page.locator('.exercise-count')).toHaveText('0 completed');
   expect(new Set(practice.questions.flatMap((q) => q.targets.map((word) => word.id))).size).toBe(
     10,
   );
@@ -1034,7 +1059,7 @@ test('A24: Enter after a pointer Skip submits the next Word building answer in a
 test.describe('touch Word building', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
 
-  test('keeps tile geometry stable through selection, removal and clearing', async ({
+  test('keeps tile columns stable and expands only to wrap the constructed answer', async ({
     page,
   }, info) => {
     const fixture = refinementFixture();
@@ -1060,6 +1085,7 @@ test.describe('touch Word building', () => {
     const first = tiles.first();
     await expect(first).toBeVisible();
     const tileBox = (await first.boundingBox())!;
+    const emptyAnswer = (await answer.boundingBox())!;
     expect(tileBox.height).toBeGreaterThanOrEqual(44);
     expect(tileBox.width).toBeGreaterThanOrEqual(44);
     await expect(check).toBeDisabled();
@@ -1073,7 +1099,13 @@ test.describe('touch Word building', () => {
     }
     await expect(answer.locator('.word-building-character')).toHaveText(characters(word.japanese));
     await expect(page.locator('.practice-active kbd:visible')).toHaveCount(0);
-    expect((await first.boundingBox())!).toEqual(tileBox);
+    const wrappedAnswer = (await answer.boundingBox())!;
+    expect(wrappedAnswer.height).toBeGreaterThan(emptyAnswer.height);
+    const wrappedTileBox = (await first.boundingBox())!;
+    expect(wrappedTileBox).toEqual({
+      ...tileBox,
+      y: tileBox.y + wrappedAnswer.height - emptyAnswer.height,
+    });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -1086,6 +1118,7 @@ test.describe('touch Word building', () => {
     await page.getByRole('button', { name: 'Clear answer' }).tap();
     await expect(answer.getByRole('button')).toHaveCount(0);
     await expect(check).toBeDisabled();
+    expect((await first.boundingBox())!).toEqual(tileBox);
     await first.tap();
     await check.tap();
     await expect(page.locator('.feedback-incorrect')).toBeVisible();

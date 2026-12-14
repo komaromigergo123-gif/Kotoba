@@ -117,7 +117,7 @@ export function LearningOverviewPage() {
                 )}
               </ActionDialog>
               {!!exams.history.length && (
-                <ActionDialog title="Final exam history">
+                <ActionDialog title="Exam history">
                   {() => (
                     <ExamHistory
                       history={exams.history}

@@ -1,6 +1,11 @@
 import { confirmDialog, expect, readTable, test, type Page } from './fixtures';
 import { examReadyFixture, seedPack } from './exam-fixture';
-import type { Attempt, Config, Session } from '../src/domain/models';
+import {
+  ISOLATED_SESSION_PREFIX,
+  type Attempt,
+  type Config,
+  type Session,
+} from '../src/domain/models';
 import { sessionHref } from '../src/guided/activity';
 import { packLearningSchema, type PackLearning } from '../src/guided/models';
 import { timingPolicy } from '../src/practice/examTiming';
@@ -15,6 +20,7 @@ const examHref = `${packHref}/exam`;
 const historyHref = `${packHref}/session?session=evidence-0`;
 const ordinaryResult = '/practice?session=evidence-1';
 const packResult = `${packHref}/session?session=pack-result`;
+const difficultResultId = `${ISOLATED_SESSION_PREFIX}result`;
 
 const blockers = ['none', 'practice', 'pack practice', 'guided practice', 'Final exam'] as const;
 type Blocker = (typeof blockers)[number];
@@ -83,6 +89,11 @@ async function seed(
     ...ordinary,
     id: 'pack-result',
     config: { ...ordinary.config, packIds: [packId], packActivity: 'practice' },
+  });
+  fixture.sessions.push({
+    ...ordinary,
+    id: difficultResultId,
+    config: { ...ordinary.config, isolated: true, selection: 'weak' },
   });
   const ownerPack = options.samePack ? packId : otherPack;
   const guided = blocker === 'guided practice';
@@ -191,7 +202,7 @@ const at = (route: string, label: string) => async (page: Page) => {
 };
 
 const quick: Partial<Config> = { count: 5, packIds: [], packActivity: undefined };
-const weak: Partial<Config> = { isolated: true, selection: 'weak' };
+const weak: Partial<Config> = { isolated: true, selection: 'weak', count: 10, unlimited: false };
 const pack: Partial<Config> = { packIds: [packId], packActivity: 'practice' };
 type Entry = {
   title: string;
@@ -283,6 +294,11 @@ const entries: Entry[] = [
     title: 'Pack results difficult words',
     prepare: at(packResult, 'Practice difficult words'),
     expected: { ...weak, packIds: [packId], packActivity: 'difficult' },
+  },
+  {
+    title: 'Difficult words results repeat',
+    prepare: at(`/practice?session=${difficultResultId}`, 'Practice difficult words again (2)'),
+    expected: weak,
   },
   {
     title: 'Exam results Practice mistakes',

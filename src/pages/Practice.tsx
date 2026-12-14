@@ -41,12 +41,16 @@ import { sectionedExam } from '../practice/examSession';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { usePackLaunch } from '../guided/PackLaunch';
+
+const practiceOriginKey = (id: string) => `kotoba.practiceOrigin.${id}`;
+
 export function PracticePage() {
   const { sessions, settings, packs, words, examples, run } = useApp();
   const location = useLocation();
   const [params] = useSearchParams();
   const initialPack = params.get('pack') ?? undefined;
   const requestedSetup = params.get('activity');
+  const from = params.get('from');
   const [setup, setSetup] = useState<Setup | undefined>(() =>
     requestedSetup && Object.hasOwn(setupTitles, requestedSetup)
       ? (requestedSetup as Setup)
@@ -55,6 +59,24 @@ export function PracticePage() {
         : undefined,
   );
   const requestedId = params.get('session');
+  let storedOrigin: string | null = null;
+  if (requestedId) {
+    try {
+      storedOrigin = sessionStorage.getItem(practiceOriginKey(requestedId));
+    } catch {
+      // Private contexts can still use the origin carried by the current link.
+    }
+  }
+  const knownOrigin = from ?? storedOrigin;
+  const origin = knownOrigin === 'home' || knownOrigin === 'statistics' ? knownOrigin : undefined;
+  useEffect(() => {
+    if (!requestedId || !isolatedSessionId(requestedId) || !origin || from !== origin) return;
+    try {
+      sessionStorage.setItem(practiceOriginKey(requestedId), origin);
+    } catch {
+      // The current link still carries the return route.
+    }
+  }, [from, origin, requestedId]);
   // Navigation can precede the app-wide session subscription's next update.
   const requested = useLiveQuery(
     async () => ({
@@ -92,19 +114,26 @@ export function PracticePage() {
     return () => window.removeEventListener('beforeunload', handler);
   }, [activeId]);
   const { busy, conflictDialog, launchPack, switchActivity } = usePackLaunch();
+  const isHistorical = (item: Session) =>
+    params.get('review') === 'history' && !!item.officialExam && item.status !== 'active';
+  const hrefFor = (item: Session) => {
+    const href = sessionHref(item);
+    if (isHistorical(item)) return `${href}&review=history`;
+    return origin && isolatedSessionId(item.id) ? `${href}&from=${origin}` : href;
+  };
   function launch(next: Config) {
     setSetup(undefined);
     setError('');
     switchActivity(
-      'practice',
-      async () => sessionHref(await startSession(next)),
+      next.isolated ? 'difficult' : 'practice',
+      async () => hrefFor(await startSession(next)),
       undefined,
       (e) => setError(e instanceof Error ? e.message : 'Could not start session'),
     );
   }
   if (requestedId && !session && requested?.id !== requestedId) return <p>Opening session…</p>;
   if (session) {
-    const href = sessionHref(session);
+    const href = hrefFor(session);
     if (location.pathname + location.search !== href) return <Navigate to={href} replace />;
     if (session.status === 'active')
       return sectionedExam(session) ? (
@@ -115,8 +144,15 @@ export function PracticePage() {
 
     const packId = packSessionId(session);
     const pack = packs.find((p) => p.id === packId);
-    if (session.config.mode && session.config.mode !== 'practice')
-      return <ExamResults key={session.id} session={session} pack={pack} />;
+    if (session.officialExam || (session.config.mode && session.config.mode !== 'practice'))
+      return (
+        <ExamResults
+          key={session.id}
+          session={session}
+          pack={pack}
+          historical={isHistorical(session)}
+        />
+      );
 
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
     const isolated = isolatedSessionId(session.id);
@@ -137,10 +173,15 @@ export function PracticePage() {
         examples,
       );
     // Pack difficult-word practice is limited to introduced vocabulary at every stage (D10).
-    const scope = pack ? difficultScope(journey, stage?.group?.id) : undefined;
+    const groupId = isolated ? session.config.preparationGroupId : stage?.group?.id;
+    const scope = pack ? difficultScope(journey, groupId) : undefined;
     const difficultConfig: Config = pack
       ? packDifficultConfig(settings.config, pack.id, scope?.groupId)
-      : difficultPracticeConfig(settings.config, session.config.packIds, session.config.wordIds);
+      : difficultPracticeConfig(
+          isolated ? session.config : settings.config,
+          session.config.packIds,
+          session.config.wordIds,
+        );
     const allowed = scope
       ? scope.introduced
       : selectedPacks.length
@@ -152,7 +193,15 @@ export function PracticePage() {
       difficultConfig,
       metrics,
     );
-    const back = pack ? `/packs/${pack.id}` : packId ? '/packs' : '/practice';
+    const back = pack
+      ? `/packs/${pack.id}`
+      : packId
+        ? '/packs'
+        : isolated && origin === 'home'
+          ? '/'
+          : isolated && origin === 'statistics'
+            ? '/statistics'
+            : '/practice';
     return (
       <>
         <Results
@@ -175,11 +224,13 @@ export function PracticePage() {
             if (pack && stage) launchPack(pack.id, stage.next, stage.active);
             else launch(session.config);
           }}
-          difficultWords={!packId || pack ? difficultPool.length : 0}
+          difficultWords={
+            (!packId || pack) && (!selectedPacks.length || selectedLearning)
+              ? difficultPool.length
+              : 0
+          }
           onDifficult={() =>
-            switchActivity('difficult', async () =>
-              sessionHref(await startSession(difficultConfig)),
-            )
+            switchActivity('difficult', async () => hrefFor(await startSession(difficultConfig)))
           }
         />
         {error && <p role="alert">{error}</p>}
@@ -311,8 +362,10 @@ function Results({
     [session.id],
   );
   const studyTime = time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded';
-  const primaryShortcut = continuation ? 'next' : 'repeat';
-  useShortcuts({ [primaryShortcut]: canRestart && !busy ? onNew : undefined });
+  const primaryShortcut = !isolated && continuation ? 'next' : 'repeat';
+  const primaryEnabled = !busy && (isolated ? difficultWords > 0 : canRestart);
+  const primaryAction = isolated ? onDifficult : onNew;
+  useShortcuts({ [primaryShortcut]: primaryEnabled ? primaryAction : undefined });
   return (
     <>
       <ResultHeading />
@@ -343,20 +396,34 @@ function Results({
         <p className="muted results-note">Difficult-word practice does not change progress</p>
       )}
       <div className="results-actions">
-        <Button data-practice-primary disabled={!canRestart || busy} onClick={onNew}>
+        <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
           <RotateCcw size={16} />
-          {continuation ?? 'New session'}{' '}
-          <ShortcutKey action={primaryShortcut} active={canRestart && !busy} />
+          {isolated ? (
+            <span>
+              Practice difficult words again{' '}
+              <span className="pack-action-count">({difficultWords})</span>
+            </span>
+          ) : (
+            (continuation ?? 'New session')
+          )}{' '}
+          <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
         </Button>
-        {difficultWords > 0 ? (
+        {!isolated && difficultWords > 0 && (
           <Button variant="secondary" disabled={busy} onClick={onDifficult}>
             Practice difficult words
           </Button>
-        ) : (
-          <p className="muted results-note">No difficult words to practice</p>
         )}
+        {!difficultWords && <p className="muted results-note">No difficult words to practice</p>}
         <ButtonLink variant="ghost" to={back}>
-          {back.startsWith('/packs') ? 'Return to pack' : 'Return to Practice'}
+          {back === '/packs'
+            ? 'Return to Packs'
+            : back.startsWith('/packs/')
+              ? 'Return to pack'
+              : back === '/'
+                ? 'Return to Home'
+                : back === '/statistics'
+                  ? 'Return to Statistics'
+                  : 'Return to Practice'}
         </ButtonLink>
         <ReviewMistakes sessionId={session.id} />
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}

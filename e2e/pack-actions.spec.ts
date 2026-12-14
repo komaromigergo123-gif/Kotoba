@@ -148,7 +148,7 @@ test('an exam in progress is submitted only after a confirmation that names the 
   await seedLearnedPack(page);
   await page.goto('/packs/synthetic-pack/exam');
   await page.getByRole('button', { name: 'Begin exam' }).click();
-  await page.locator('.exam-transition').getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   await page.getByLabel('Your answer').fill('exam meaning 0');
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await page.goto('/packs/synthetic-pack');
@@ -190,7 +190,7 @@ test('submitting an interrupted exam from the pack card scores its journaled ans
   await seedLearnedPack(page);
   await page.goto('/packs/synthetic-pack/exam');
   await page.getByRole('button', { name: 'Begin exam' }).click();
-  await page.locator('.exam-transition').getByRole('button', { name: 'Continue' }).click();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   await expect(page.getByLabel('Your answer')).toBeEditable();
   // Every database write from this page fails, as if the browser closed before it committed.
   await page.evaluate(() => {

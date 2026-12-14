@@ -4,7 +4,7 @@
 // Synthetic, isolated profiles only; audio is mocked by the shared fixtures.
 import { test, expect, addStarter, seedPracticeExam, type Page, type Locator } from '../fixtures';
 import { refinementFixture } from '../refinement-fixture';
-import { examReadyFixture, seedPack } from '../exam-fixture';
+import { examReadyFixture, openExamQuestion, rows, seedPack } from '../exam-fixture';
 import { registry, exercises, seeded } from '../../src/practice/exercises';
 import type { ExerciseId, Session } from '../../src/domain/models';
 import { Recorder, devices, type Device } from './audit';
@@ -435,18 +435,41 @@ for (const device of Object.keys(devices) as Device[])
       test('official final exam', async ({ page }) => {
         rec = new Recorder(`${device}-${theme}-official-exam`, device, theme);
         rec.watch(page);
-        await seedPack(page, examReadyFixture(12));
+        const fixture = examReadyFixture(12, true);
+        fixture.words[0].manuallyDifficult = true;
+        fixture.settings.config.exercises = ['ja-en-type'];
+        await seedPack(page, fixture);
         await setTheme(page, theme);
         await page.goto('/packs/synthetic-pack/exam');
-        await page.getByRole('button', { name: 'Begin exam' }).waitFor();
+        await expect(page.getByRole('button', { name: 'Begin exam' })).toBeEnabled();
         await rec.audit(page, 'official-exam-entrance');
         await page.getByRole('button', { name: 'Begin exam' }).click();
-        const transition = page.locator('.exam-transition');
-        await transition.waitFor();
-        await rec.audit(page, 'official-exam-section-start');
-        await transition.getByRole('button', { name: 'Continue', exact: true }).click();
-        await page.locator('.question-area').waitFor();
+        await page.locator('.question-area[data-exercise]').waitFor();
         await rec.audit(page, 'official-exam-question');
+        await page.getByRole('button', { name: 'All questions', exact: true }).click();
+        await rec.audit(page, 'official-exam-all-questions');
+        await page.getByRole('button', { name: 'Fewer questions', exact: true }).click();
+        const exam = (await rows<Session>(page, 'sessions')).find(
+          ({ status }) => status === 'active',
+        )!;
+        let index = 0;
+        for (const section of exam.exam!.sections) {
+          await openExamQuestion(page, index);
+          await rec.audit(page, `official-exam-${section.exercise}`);
+          index += section.count;
+        }
+        await openExamQuestion(page, 0);
+        const input = page.getByRole('textbox', { name: 'Your answer' });
+        if (device !== 'desktop') {
+          const viewport = devices[device].viewport;
+          await input.focus();
+          await page.setViewportSize({ width: viewport.width, height: 370 });
+          await expect(page.locator('.exam-session')).toHaveAttribute('data-keyboard-open', 'true');
+          await rec.audit(page, 'official-exam-keyboard', { fullPage: false });
+          await page.setViewportSize(viewport);
+          await input.blur();
+        }
+        await input.fill('Synthetic incorrect answer');
         await page.getByRole('button', { name: 'Submit exam', exact: true }).first().click();
         const submit = page.getByRole('dialog', { name: 'Submit exam?' });
         await submit.waitFor();
@@ -455,6 +478,22 @@ for (const device of Object.keys(devices) as Device[])
         await page.getByRole('heading', { name: 'Submitted incomplete', exact: true }).waitFor();
         await settled(page);
         await rec.audit(page, 'official-exam-results');
+        await page.getByRole('link', { name: 'Return to pack' }).click();
+        await page.getByRole('button', { name: 'Exam history', exact: true }).click();
+        await page.getByRole('dialog', { name: 'Exam history' }).waitFor();
+        await rec.audit(page, 'official-exam-history', { fullPage: false });
+        await page.locator('.exam-history-entry').first().click();
+        await page.getByRole('heading', { name: 'Final exam results' }).waitFor();
+        await rec.audit(page, 'official-exam-historical-results');
+        await page.goto('/practice?activity=difficult');
+        await page.getByRole('dialog').getByRole('button', { name: 'Start practice' }).click();
+        await page.getByRole('textbox', { name: 'Your answer' }).fill(fixture.words[0].meanings[0]);
+        await page.getByRole('button', { name: 'Check answer', exact: true }).click();
+        await confirmAction(page, () =>
+          page.getByRole('button', { name: 'Finish session' }).click(),
+        );
+        await page.getByRole('heading', { name: 'Session results' }).waitFor();
+        await rec.audit(page, 'difficult-practice-results');
       });
 
       test('exam and guided', async ({ page }) => {
@@ -537,7 +576,7 @@ for (const device of Object.keys(devices) as Device[])
           page,
           rec,
           'final-exam-history',
-          page.getByRole('button', { name: 'Final exam history' }),
+          page.getByRole('button', { name: 'Exam history' }),
         );
       });
     });

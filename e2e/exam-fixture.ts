@@ -1,11 +1,23 @@
 import { refinementFixture } from './refinement-fixture';
-import type { Page } from './fixtures';
+import { expect, type Page } from './fixtures';
 import { registry, seeded } from '../src/practice/exercises';
 import { packContents } from '../src/progression/policy';
 import { defaultConfig } from '../src/domain/models';
 
+export async function openExamQuestion(page: Page, index: number) {
+  const navigator = page.getByRole('navigation', { name: 'Exam questions' });
+  const marker = navigator.getByRole('button', { name: new RegExp(`^Question ${index + 1},`) });
+  if (!(await marker.count()))
+    await navigator.getByRole('button', { name: 'All questions' }).click();
+  if ((await marker.getAttribute('aria-current')) !== 'step') await marker.click();
+  const collapse = navigator.getByRole('button', { name: 'Fewer questions' });
+  if (await collapse.isVisible()) await collapse.click();
+  await expect(marker).toHaveAttribute('aria-current', 'step');
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
+}
+
 /** A learned synthetic pack whose final exam is unlocked, with one earlier-format exam. */
-export function examReadyFixture(words: number) {
+export function examReadyFixture(words: number, withSentence = false) {
   const fixture = refinementFixture();
   const original = fixture.words[0];
   fixture.words = Array.from({ length: words }, (_, i) => ({
@@ -14,6 +26,22 @@ export function examReadyFixture(words: number) {
     japanese: original.japanese + i,
     meanings: ['exam meaning ' + i],
   }));
+  if (withSentence) {
+    const source = fixture.examples[0];
+    fixture.words[0] = {
+      ...fixture.words[0],
+      japanese: '食べる',
+      reading: 'たべる',
+      meanings: ['eat'],
+    };
+    fixture.examples = [
+      {
+        ...source,
+        vocabularyIds: [fixture.words[0].id],
+        targetVocabularyId: fixture.words[0].id,
+      },
+    ];
+  }
   const count = fixture.words.length;
   fixture.attempts = [];
   fixture.sessions = [];

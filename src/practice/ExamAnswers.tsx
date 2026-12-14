@@ -194,19 +194,15 @@ export function ExamBreakdown({
   rows,
   title,
   official,
-  compact,
 }: {
   rows: ReturnType<typeof examBreakdown>;
   title: string;
   /** Custom exams leave a group with no checked answer unassessed, as their score does. */
   official: boolean;
-  /** Inside a dialog (exam history): a subsection heading. */
-  compact?: boolean;
 }) {
-  const Heading = compact ? 'h3' : 'h2';
   return (
-    <section className="panel exam-performance stack" data-compact={compact || undefined}>
-      <Heading>{title}</Heading>
+    <section className="panel exam-performance stack">
+      <h2>{title}</h2>
       {rows.map((row) => {
         const assessed = official || row.correct + row.incorrect > 0;
         return (

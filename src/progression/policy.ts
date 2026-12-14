@@ -9,6 +9,7 @@ import {
 } from '../domain/models';
 import { effectiveDifficulty, groupAttempts, wordMetrics } from '../analytics/metrics';
 import { assessmentPreset } from '../practice/assessmentPolicy';
+import { difficultPracticeConfig } from '../practice/quickPractice';
 
 import { weightedPreparation } from './weights';
 import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
@@ -197,10 +198,12 @@ export function packPracticeConfig(base: Config, packId: string, difficult: bool
  */
 export function packDifficultConfig(base: Config, packId: string, groupId?: string): Config {
   return {
-    ...packPracticeConfig(base, packId, true),
-    introducedOnly: true,
+    ...difficultPracticeConfig(
+      { ...packPracticeConfig(base, packId, true), maxRetries: base.maxRetries },
+      [packId],
+    ),
+    packActivity: 'difficult',
     preparationGroupId: groupId,
-    isolated: true,
   };
 }
 const wordContents = (words: Word[]) =>

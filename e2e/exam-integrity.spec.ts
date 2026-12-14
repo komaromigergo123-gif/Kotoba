@@ -1,5 +1,5 @@
 import { test, confirmDialog, expect, type Page } from './fixtures';
-import { examReadyFixture, rows, seedPack } from './exam-fixture';
+import { examReadyFixture, openExamQuestion as open, rows, seedPack } from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
 // D14 review: drafts survive interruptions, outdated tabs never overwrite newer answers or submit a
@@ -9,24 +9,13 @@ async function beginExam(page: Page, words = 12) {
   await seedPack(page, examReadyFixture(words));
   await page.goto('/packs/synthetic-pack/exam');
   await page.getByRole('button', { name: 'Begin exam' }).click();
-  await expect(page.locator('.exam-transition')).toBeVisible();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   return active(page);
 }
 
 async function active(page: Page) {
   const sessions = await rows<Session>(page, 'sessions');
   return sessions.find((s) => s.status === 'active' && s.exam)!;
-}
-
-/** Open a question through its marker, passing a section transition. */
-async function open(page: Page, index: number) {
-  const marker = page.getByRole('button', { name: new RegExp(`^Question ${index + 1},`) });
-  if ((await marker.getAttribute('aria-current')) !== 'step') await marker.click();
-  await expect(marker).toHaveAttribute('aria-current', 'step');
-  const transition = page.locator('.exam-transition');
-  if (await transition.isVisible())
-    await transition.getByRole('button', { name: 'Continue', exact: true }).click();
-  await expect(page.locator('.exam-transition')).toHaveCount(0);
 }
 
 const firstOf = (s: Session, exercise: string) =>
@@ -171,88 +160,93 @@ test('an outdated tab cannot overwrite a newer answer or submit an unreviewed ex
   expect(scored).toHaveLength(2);
 });
 
-test('question navigation sits below the answer and stays practical for a 76-word exam', async ({
+test('question navigation expands across sections and keeps its phone tiles fully visible', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const s = await beginExam(page, 76);
   expect(s.questions).toHaveLength(76);
-  await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const markers = page.getByRole('navigation', { name: 'Exam questions' });
   const navigation = page.locator('.exam-navigation');
   const answer = page.locator('.question-area');
   await expect(page.locator('.exam-transition')).toHaveCount(0);
-  await expect(page.locator('.exam-progress')).toBeVisible();
-  await expect(answer).toBeVisible();
-  // Section and overall progress stay above the question; the markers follow the controls.
-  const progress = (await page.locator('.exam-progress').boundingBox())!;
-  const question = (await answer.boundingBox())!;
-  const controls = (await navigation.boundingBox())!;
-  const list = (await markers.boundingBox())!;
-  expect(progress.y + progress.height).toBeLessThanOrEqual(question.y);
-  expect(controls.y + controls.height).toBeLessThanOrEqual(list.y);
-  // Desktop: one labelled row per section, every marker visible without scrolling sideways.
+  const [progress, question, controls, list] = await Promise.all([
+    page.locator('.exam-progress').boundingBox(),
+    answer.boundingBox(),
+    navigation.boundingBox(),
+    markers.boundingBox(),
+  ]);
+  expect(progress!.y + progress!.height).toBeLessThanOrEqual(question!.y);
+  expect(controls!.y + controls!.height).toBeLessThanOrEqual(list!.y);
+
+  const expand = markers.getByRole('button', { name: 'All questions' });
+  const tiles = markers.locator('.exam-marker');
+  await expect(expand).toHaveAttribute('aria-expanded', 'false');
+  expect(await tiles.count()).toBeLessThan(12);
+  await expand.click();
   await expect(markers.getByRole('group')).toHaveCount(s.exam!.sections.length);
-  const buttons = markers.getByRole('button');
-  await expect(buttons).toHaveCount(76);
-  for (const i of [0, 37, 75]) {
-    const box = (await buttons.nth(i).boundingBox())!;
-    expect(box.width).toBeGreaterThanOrEqual(28);
-    expect(box.x + box.width).toBeLessThanOrEqual(list.x + list.width + 1);
-  }
-  // Only answered questions are filled; skipped and unanswered stay unfilled, with no verdicts.
+  await expect(tiles).toHaveCount(76);
+  expect(
+    await tiles.evaluateAll((elements) =>
+      elements.every((el) => {
+        const { left, right, width, height } = el.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth && width >= 44 && height >= 44;
+      }),
+    ),
+  ).toBe(true);
+  await markers.getByRole('button', { name: 'Fewer questions' }).click();
+
   const typed = firstOf(s, 'ja-en-type');
   await open(page, typed);
   await page.getByLabel('Your answer').fill('an answer');
   await page.getByRole('button', { name: 'Next question' }).click();
-  // Skip replaces what was typed: nothing of it is saved afterwards.
   await page.getByLabel('Your answer').fill('typed then skipped');
-  await page.getByRole('button', { name: 'Skip' }).click();
-  await expect(page.getByRole('button', { name: `Question ${typed + 2}, skipped` })).toBeVisible();
-  await page.waitForTimeout(1000);
-  expect((await active(page)).exam!.responses[s.questions[typed + 1].id]).toMatchObject({
-    kind: 'skip',
-    answer: '',
-  });
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect
+    .poll(async () => (await active(page)).exam!.responses[s.questions[typed + 1].id])
+    .toMatchObject({ kind: 'skip', answer: '' });
+  await expand.click();
   const fill = (name: string) =>
-    page
+    markers
       .getByRole('button', { name })
       .evaluate((element) => getComputedStyle(element).backgroundColor);
-  expect(await fill(`Question ${typed + 1}, answered`)).not.toBe('rgba(0, 0, 0, 0)');
-  expect(await fill(`Question ${typed + 2}, skipped`)).toBe('rgba(0, 0, 0, 0)');
-  expect(await fill(`Question ${typed + 4}, unanswered`)).toBe('rgba(0, 0, 0, 0)');
-  for (const state of await buttons.evaluateAll((all) => all.map((b) => b.dataset.state)))
+  const neutral = await fill(`Question ${typed + 4}, unanswered`);
+  expect(await fill(`Question ${typed + 1}, answered`)).not.toBe(neutral);
+  expect(await fill(`Question ${typed + 2}, skipped`)).toBe(neutral);
+  for (const state of await tiles.evaluateAll((all) => all.map((b) => b.dataset.state)))
     expect(['answered', 'skipped', 'unanswered']).toContain(state);
-  // A marker opens another section, through its transition.
-  await open(page, 70);
+  await markers.getByRole('button', { name: /^Question 71,/ }).click();
+  await expect(answer).toHaveAttribute('data-exercise', s.questions[70].exercise);
   await expect(page.locator('.exam-progress')).toContainText(
     `Section ${s.exam!.sections.length} of ${s.exam!.sections.length}`,
   );
-  // Phones: one scrolling row of full touch targets, kept on the current question.
+
   await page.setViewportSize({ width: 390, height: 844 });
-  const current = page.getByRole('button', { name: /^Question 71,/ });
-  const row = page.locator('.exam-markers-row');
-  await expect
-    .poll(async () => {
-      const [marker, box] = [await current.boundingBox(), await row.boundingBox()];
-      return !!marker && !!box && marker.x >= box.x && marker.x + marker.width <= box.x + box.width;
-    })
-    .toBe(true);
-  // Every marker is a full 44 × 44 px touch target (U21), not only in height.
-  for (const box of await buttons.evaluateAll((all) =>
-    all.map((b) => ({
-      width: (b as HTMLElement).offsetWidth,
-      height: (b as HTMLElement).offsetHeight,
-    })),
-  )) {
+  const window = page.locator('.exam-marker-window');
+  const current = markers.getByRole('button', { name: /^Question 71,/ });
+  await expect(current).toHaveAttribute('aria-current', 'step');
+  await expect.poll(() => window.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await tiles.count()).toBeLessThan(7);
+  const firstRange = await tiles.allTextContents();
+  await markers.getByRole('button', { name: 'Show earlier questions' }).click();
+  expect(await tiles.allTextContents()).not.toEqual(firstRange);
+  await markers.getByRole('button', { name: 'Show later questions' }).click();
+  expect(await tiles.allTextContents()).toEqual(firstRange);
+  const boxes = await tiles.evaluateAll((all) =>
+    all.map((b) => b.getBoundingClientRect().toJSON()),
+  );
+  const visible = (await window.boundingBox())!;
+  for (const box of boxes) {
     expect(box.width).toBeGreaterThanOrEqual(44);
     expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.left).toBeGreaterThanOrEqual(visible.x - 0.1);
+    expect(box.right).toBeLessThanOrEqual(visible.x + visible.width + 0.1);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
   await expect(navigation).toBeVisible();
-  expect((await navigation.boundingBox())!.y).toBeLessThan((await row.boundingBox())!.y);
+  expect((await navigation.boundingBox())!.y).toBeLessThan((await window.boundingBox())!.y);
   await open(page, 3);
-  expect(await row.evaluate((element) => element.scrollLeft)).toBeLessThan(400);
+  await expect(page.locator('.exam-progress')).toContainText('4 / 76');
 });
 
 test('a failed Begin exam prepares a fresh plan on the entrance', async ({ page }) => {
@@ -276,7 +270,7 @@ test('a failed Begin exam prepares a fresh plan on the entrance', async ({ page 
   await expect(page.locator('.exam-plan-sections li').first()).toBeVisible();
   await expect(begin).toBeEnabled();
   await begin.click();
-  await expect(page.locator('.exam-transition')).toBeVisible();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
   expect((await active(page)).exam!.responses).toEqual({});
 });
 

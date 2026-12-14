@@ -1,8 +1,8 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
-import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
+import { ChevronRight, Ellipsis, History, Layers3, Play, Plus } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
+import { ActionDialog, Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
@@ -72,7 +72,7 @@ export function PackCard({
       packProgression(pack.id, members, journey, sessions, evidence, authored, attemptsBySession),
     [pack.id, members, journey, sessions, evidence, authored, attemptsBySession],
   );
-  const [dialog, setDialog] = useState<'actions' | 'preparation' | 'history'>();
+  const [dialog, setDialog] = useState<'actions' | 'preparation'>();
   const { preparation, exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);
   const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
@@ -92,8 +92,6 @@ export function PackCard({
   const learningActions: Action[] = [];
   if (members.length)
     learningActions.push({ label: 'Word readiness', run: () => setDialog('preparation') });
-  if (exams.history.length)
-    learningActions.push({ label: 'Final exam history', run: () => setDialog('history') });
   const PrimaryIcon = stage.next === 'empty' ? Plus : Play;
 
   function menuButton(label: string, action: () => void, destructive = false) {
@@ -121,13 +119,7 @@ export function PackCard({
         <Dialog
           open={!!dialog}
           onOpenChange={(open) => setDialog(open ? 'actions' : undefined)}
-          title={
-            dialog === 'preparation'
-              ? 'Word readiness'
-              : dialog === 'history'
-                ? 'Final exam history'
-                : pack.name
-          }
+          title={dialog === 'preparation' ? 'Word readiness' : pack.name}
           className="pack-action-dialog"
           trigger={
             <IconButton
@@ -165,13 +157,6 @@ export function PackCard({
             </div>
           )}
           {dialog === 'preparation' && <WordPreparation progress={preparation} />}
-          {dialog === 'history' && (
-            <ExamHistory
-              history={exams.history}
-              best={exams.best?.session.id}
-              earlierBest={exams.earlierBest?.session.id}
-            />
-          )}
         </Dialog>
       </div>
       <div className="pack-title">
@@ -256,6 +241,24 @@ export function PackCard({
             >
               Retake exam
             </Button>
+          )}
+          {!!exams.history.length && (
+            <ActionDialog
+              title="Exam history"
+              label={
+                <>
+                  <History size={16} aria-hidden="true" /> Exam history
+                </>
+              }
+            >
+              {() => (
+                <ExamHistory
+                  history={exams.history}
+                  best={exams.best?.session.id}
+                  earlierBest={exams.earlierBest?.session.id}
+                />
+              )}
+            </ActionDialog>
           )}
         </div>
         <div className="pack-bottom-actions">

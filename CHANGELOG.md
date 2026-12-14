@@ -2,6 +2,14 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.15.2 — Practice progress and Final exam redesign
+
+- Practice keeps the scored question position steady through feedback and matching support, shows later retries in the total, and restores progress and pending questions on resume.
+- Difficult-word practice starts with ten scored questions. Incorrect and revealed answers can add spaced retries. Results show the current eligible count and offer a fresh difficult-word session from the same scope. The repeat action stays visible and disabled at zero.
+- Final exams open directly into questions after a compact entrance. The exam has a section-aware expandable navigator, centered Word building answers and a phone action layout that adapts when the answer keyboard opens.
+- Pack cards keep Exam history visible after the first submission. Past exams open the same full results page with read-only answer and mistake review.
+- Exercise text fields request autocomplete, autocorrect and spellcheck off. Device keyboards can apply their own accessory behavior.
+
 ## v0.15.1 — Practice launch corrections and independent audit
 
 - Quick practice keeps **Start practice** on the Practice hub, with a separate Resume action. New practice and Final exam actions use the same conflict dialog across Home, Practice, Packs, results, Statistics and Vocabulary.

@@ -1,5 +1,4 @@
 import { ShortcutKey } from './ShortcutKey';
-import { useLayoutEffect, useRef } from 'react';
 import { Button } from '../components/ui';
 import { FooterSlot } from './ExerciseFooter';
 
@@ -31,13 +30,6 @@ export function WordBuilding({
   onCheck?: () => void;
   submitLabel?: string;
 }) {
-  const answer = useRef<HTMLDivElement>(null);
-  const previousCount = useRef(0);
-  useLayoutEffect(() => {
-    if (answer.current && selected.length > previousCount.current)
-      answer.current.scrollLeft = answer.current.scrollWidth;
-    previousCount.current = selected.length;
-  }, [selected.length]);
   if (submitted)
     return (
       <div className="word-building">
@@ -59,12 +51,7 @@ export function WordBuilding({
     );
   return (
     <div className="word-building">
-      <div
-        ref={answer}
-        className="word-building-answer"
-        role="group"
-        aria-label="Constructed answer"
-      >
+      <div className="word-building-answer" role="group" aria-label="Constructed answer">
         <div className="word-building-answer-tiles">
           {selected.map((index) => (
             <Button
@@ -78,8 +65,8 @@ export function WordBuilding({
               <span className="word-building-character">{tileText(tiles[index])}</span>
             </Button>
           ))}
-          <ShortcutKey action="removeTile" active={!disabled && !!selected.length} />
         </div>
+        <ShortcutKey action="removeTile" active={!disabled && !!selected.length} />
       </div>
       <div className="word-building-tiles" role="group" aria-label="Character tiles">
         {tiles.map((tile, index) => {

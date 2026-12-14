@@ -31,6 +31,7 @@ import {
   japanese,
   manuallyAccepted,
   plannedCount,
+  scoredTargets,
   configSchema,
   defaultConfig,
   exampleSchema,
@@ -963,9 +964,11 @@ export async function submitAnswer(
         (question) => question.phase !== 'corrective' && question.phase !== 'followup',
       ),
     );
-    const addedTargets = questions
-      .filter((question) => question.phase === 'corrective' || question.phase === 'followup')
-      .reduce((n, question) => n + question.targets.length, 0);
+    const addedTargets = plannedCount(
+      questions.filter(
+        (question) => question.phase === 'corrective' || question.phase === 'followup',
+      ),
+    );
     // A shared finite addition budget includes introduction follow-ups and correction.
     const additionAvailable = addedTargets < Math.ceil(initialTargets / 4);
     if (
@@ -1020,24 +1023,38 @@ export async function submitAnswer(
       }
     }
     const retryable = s.config.mode === 'practice' || !s.config.mode;
+    const isolated = isolatedSessionId(s.id);
+    const needsRetry = isolated
+      ? !attempt.preparationSupport &&
+        (attempt.result === 'incorrect' || attempt.result === 'revealed')
+      : q.exercise !== 'matching' && difficulty(attempt);
     if (
       retryable &&
       additionAvailable &&
-      q.exercise !== 'matching' &&
       q.exercise !== 'introduction' &&
       q.exercise !== 'en-ja-type' &&
       q.exercise !== 'context-meaning' &&
-      difficulty(attempt) &&
+      needsRetry &&
       (s.config.maxRetries ?? 0) > 0
     ) {
       const priorRetries = questions.filter(
-        (x) => x.phase === 'corrective' && x.targets[0].id === targetId,
+        (x) => x.phase === 'corrective' && scoredTargets(x).some(({ id }) => id === targetId),
       ).length;
       const gap = s.config.retryGap ?? 3;
-      const position = s.index + gap + 1;
-      // Do not pad a short session with fabricated questions or immediate retries.
-      if (priorRetries < (s.config.maxRetries ?? 0) && position < questions.length) {
+      const afterGap = s.index + gap + 1;
+      const position = isolated ? Math.min(afterGap, questions.length) : afterGap;
+      // Use the available gap near the end of difficult practice. Never insert an immediate
+      // repeat or fabricate questions to create space after the last one.
+      if (
+        priorRetries < (s.config.maxRetries ?? 0) &&
+        position > s.index + 1 &&
+        (isolated || position < questions.length)
+      ) {
         let retry = structuredClone(q);
+        if (q.exercise === 'matching')
+          retry.matchingSupportIds = q.targets
+            .filter(({ id }) => id !== targetId)
+            .map(({ id }) => id);
         if (q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') {
           // A retry is a new question, so it uses the current translation variant (A19).
           const config = { ...s.config, contextualVariant: 'translation' as const };
@@ -1554,7 +1571,7 @@ export async function acceptManually(
         i <= s.index ||
         question.phase !== 'corrective' ||
         question.retryOf !== q.id ||
-        difficulty(updated),
+        (!isolatedSessionId(s.id) && difficulty(updated)),
     );
     await db.sessions.update(s.id, {
       feedback: updated,

@@ -23,7 +23,13 @@ import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import { plannedCount, type Session, type Attempt, type InputCategory } from '../domain/models';
+import {
+  plannedCount,
+  scoredTargets,
+  type Session,
+  type Attempt,
+  type InputCategory,
+} from '../domain/models';
 import { meaningsOf } from '../domain/meanings';
 import { registry } from './exercises';
 import {
@@ -51,6 +57,7 @@ import { useStudyTime } from '../study/useStudyTime';
 import { SentenceText } from '../furigana/SentenceText';
 import { prepareSentences } from '../furigana/analyzer';
 import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
+import { useExerciseKeyboard } from './useExerciseKeyboard';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -123,6 +130,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   }, [s.id]);
   const [editing, setEditing] = useState(false);
   const phoneFooter = usePhoneFooter();
+  const keyboardOpen = useExerciseKeyboard();
   const q = s.questions[s.index];
   // Sentence readings for this question's prompt and feedback and the next two (v0.14.11).
   useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
@@ -201,9 +209,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // Matching support never counts as a planned question (A18); derive it from the saved
   // questions so sessions saved with an older planned total display consistently.
   const planned = plannedCount(s.questions);
-  const completed =
-    plannedCount(s.questions.slice(0, s.index)) +
-    s.resolved.filter((id) => !q.matchingSupportIds?.includes(id)).length;
+  const completedBeforeQuestion = plannedCount(s.questions.slice(0, s.index));
+  const scored = scoredTargets(q);
+  const completedInQuestion = scored.filter(({ id }) => s.resolved.includes(id)).length;
+  const completed = completedBeforeQuestion + completedInQuestion;
+  const position = completedBeforeQuestion + Math.min(completedInQuestion + 1, scored.length);
   const target = q.targets[0];
   const productionPrompt =
     q.exercise === 'word-building' ||
@@ -650,7 +660,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     </FooterSlot>
   );
   return (
-    <div className="practice-active">
+    <div className="practice-active" data-keyboard-open={keyboardOpen || undefined}>
       <ExerciseHeader
         activity={
           initialGroup
@@ -681,7 +691,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       />
       <ExerciseProgress
         label={exercise.name}
-        position={completed + (feedback ? 0 : 1)}
+        position={position}
         completed={completed}
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective'}
@@ -952,6 +962,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                   <form
                     id={formId}
                     className="answer-form"
+                    autoComplete="off"
                     data-answered={!!feedback || undefined}
                     data-result={feedback && !deferred ? feedback.result : undefined}
                     onSubmit={(e) => {
@@ -979,7 +990,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                       aria-label="Your answer"
                       aria-describedby={!feedback ? contextInstructionId : undefined}
                       data-practice-answer
+                      type="text"
                       autoComplete="off"
+                      autoCorrect="off"
                       autoCapitalize="off"
                       spellCheck={false}
                       lang={category ? 'ja' : 'en'}

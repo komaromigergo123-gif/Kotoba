@@ -469,9 +469,10 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await expect(card(2).getByRole('button', { name: 'Retake exam' })).toBeVisible();
   await expect(card(3)).toContainText('Learned');
   const secondary = card(3).locator('.pack-secondary-actions').getByRole('button');
-  await expect(secondary).toHaveCount(2);
+  await expect(secondary).toHaveCount(3);
   await expect(secondary.first()).toHaveAccessibleName(/^Practice difficult words \(\d+\)$/);
-  await expect(secondary.last()).toHaveAccessibleName('Retake exam');
+  await expect(secondary.nth(1)).toHaveAccessibleName('Retake exam');
+  await expect(secondary.last()).toHaveAccessibleName('Exam history');
   await expect(card(4)).toContainText('Not started');
   await expect(card(4).getByRole('button', { name: 'Start learning' })).toBeVisible();
   // No difficult word yet: the action stays visible with (0), disabled (v0.14.5).
@@ -601,7 +602,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   await page.getByRole('button', { name: 'Resume exam' }).click();
   await clockHeld(page);
   await tick(page, 5000);
-  await page.locator('button.mobile-finish-session').click();
+  await page.locator('.exam-submit-footer button').click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Submitted incomplete' })).toBeVisible();
   await expect(page.locator('.exam-metrics').getByText('12s', { exact: true })).toBeVisible();
@@ -772,8 +773,12 @@ test('backgrounding freezes Today while the official countdown continues between
   await clockHeld(page);
   await expect(clock).toHaveText(countdown(limit - 12000));
   await expect(today).toContainText('0m 02s');
+  await page.getByRole('button', { name: 'All questions' }).click();
   await page.locator('.exam-marker').last().click();
-  await expect(page.locator('.exam-transition')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Question 12,/ })).toHaveAttribute(
+    'aria-current',
+    'step',
+  );
   await tick(page, 3000);
   await expect(today).toContainText('0m 05s');
   await expect(clock).toHaveText(countdown(limit - 15000));

@@ -20,6 +20,7 @@ import {
   attemptSchema,
   isolatedSessionId,
   ownSessionView,
+  plannedCount,
   progressionEvidence,
   type Attempt,
   type Session,
@@ -123,6 +124,36 @@ async function evidence(words: Word[]) {
 }
 
 describe('isolated difficult-word practice (D10)', () => {
+  it('uses ten base questions with a small pool and gives no retry for an assisted correct answer', async () => {
+    const f = await seed(5);
+    const word = f.words[0];
+    await db.words.update(word.id, { manuallyDifficult: true });
+    const config = difficultPracticeConfig(
+      {
+        ...f.settings.config,
+        exercises: ['ja-en-type'],
+        count: 12,
+        unlimited: true,
+        maxRetries: 1,
+      },
+      [],
+    );
+    const s = await startSession(config);
+    expect(s.config).toMatchObject({ count: 10, unlimited: false });
+    expect(plannedCount(s.questions)).toBe(10);
+    expect(s.questions.every((q) => q.phase === 'initial' && q.targets[0].id === word.id)).toBe(
+      true,
+    );
+    const q = s.questions[0];
+    const correct = await submitAnswer(s.id, word.id, q.expected[0], { ...options, hint: true });
+    expect(correct).toMatchObject({ result: 'correct', hint: true });
+    const finished = await answerAll(s.id);
+    expect(finished.questions).toEqual(s.questions);
+    const observed = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(observed).toHaveLength(10);
+    expect(observed.every((a) => !progressionEvidence(a))).toBe(true);
+  });
+
   it('is available before the whole pack is introduced and never shows future vocabulary', async () => {
     const f = await seed(15);
     const group = await introduceFirstGroup();

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ClipboardCheck } from 'lucide-react';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink, Empty } from '../components/ui';
 import { db } from '../db/database';
@@ -17,14 +17,6 @@ import { useImmersiveLearning } from './useImmersiveLearning';
 import { previewOfficialExam } from './engine';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
-
-/** What each section asks for; shared by the entrance and the section transitions. */
-export const examSectionTasks: Record<string, string> = {
-  'ja-en-type': 'Type the English meaning of each word.',
-  'word-building': 'Build each word from character tiles.',
-  reading: 'Type the kana reading of each word.',
-  'sentence-completion': 'Type the missing expression in each sentence.',
-};
 
 type Plan = { seed: number; sections: ExamState['sections']; contents: string };
 
@@ -44,6 +36,8 @@ export function ExamEntrancePage() {
   const [plan, setPlan] = useState<Plan>();
   const [error, setError] = useState('');
   const [previewError, setPreviewError] = useState('');
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const rulesId = useId();
   // Each preview request; a failed Begin exam or Try again asks for a fresh plan.
   const [request, setRequest] = useState(0);
   const pack = packs.find((p) => p.id === packId);
@@ -98,13 +92,8 @@ export function ExamEntrancePage() {
   return (
     <div className="exam-entrance stack">
       <header className="exam-entrance-heading">
-        <span className="exam-entrance-icon" aria-hidden="true">
-          <ClipboardCheck size={26} />
-        </span>
-        <div>
-          <h1>Final exam</h1>
-          <p className="muted">{pack.name}</p>
-        </div>
+        <h1>Final exam</h1>
+        <p className="muted">{pack.name}</p>
       </header>
       {!ready ? (
         <section className="panel stack">
@@ -116,48 +105,48 @@ export function ExamEntrancePage() {
       ) : (
         <>
           <section className="panel exam-plan stack" aria-label="Exam plan" aria-busy={!shown}>
-            <p className="exam-plan-total">
-              {shown ? (
-                <>
-                  <strong>{total}</strong> {total === 1 ? 'question' : 'questions'} ·{' '}
-                  {shown.sections.length} {shown.sections.length === 1 ? 'section' : 'sections'} ·
-                  Time limit: <strong>{examLimitText(examLimit(shown.sections))}</strong>
-                </>
-              ) : previewError ? (
-                'The exam could not be prepared.'
-              ) : (
-                'Preparing the exam…'
-              )}
-            </p>
-            {shown && (
-              <ol className="exam-plan-sections">
-                {shown.sections.map((section, index) => (
-                  <li key={section.exercise}>
-                    <span className="exam-plan-number" aria-hidden="true">
-                      {index + 1}
-                    </span>
-                    <div>
-                      <strong>{examSectionNames[section.exercise]}</strong>
-                      <span className="muted">{examSectionTasks[section.exercise]}</span>
-                    </div>
-                    <span className="exam-plan-count">
-                      {section.count} {section.count === 1 ? 'question' : 'questions'}
-                    </span>
-                  </li>
-                ))}
-              </ol>
+            {shown ? (
+              <>
+                <dl className="exam-plan-metrics">
+                  <div>
+                    <dt>Questions</dt>
+                    <dd>{total}</dd>
+                  </div>
+                  <div>
+                    <dt>Time limit</dt>
+                    <dd>{examLimitText(examLimit(shown.sections))}</dd>
+                  </div>
+                  <div>
+                    <dt>Pass mark</dt>
+                    <dd>{EXAM_PASS_PERCENT}%</dd>
+                  </div>
+                </dl>
+                <ul className="exam-plan-sections" aria-label="Exercise types">
+                  {shown.sections.map((section) => (
+                    <li key={section.exercise}>{examSectionNames[section.exercise]}</li>
+                  ))}
+                </ul>
+                <div className="exam-rules">
+                  <Button
+                    variant="ghost"
+                    aria-expanded={rulesOpen}
+                    aria-controls={rulesId}
+                    onClick={() => setRulesOpen(!rulesOpen)}
+                  >
+                    Exam rules <ChevronDown size={16} aria-hidden="true" />
+                  </Button>
+                  <ul id={rulesId} className="exam-plan-rules" hidden={!rulesOpen}>
+                    <li>Skip questions and return to edit answers before submitting.</li>
+                    <li>Review feedback after submission.</li>
+                    <li>Unanswered questions receive no credit.</li>
+                    <li>Save &amp; exit pauses the timer.</li>
+                    <li>The exam submits automatically when time runs out.</li>
+                  </ul>
+                </div>
+              </>
+            ) : (
+              !previewError && <p role="status">Preparing the exam…</p>
             )}
-            <ul className="exam-plan-rules">
-              <li>No feedback until you submit the exam.</li>
-              <li>Skip, revisit and edit answers before submitting.</li>
-              <li>
-                Pass with {EXAM_PASS_PERCENT}% or more. Unanswered questions receive no credit.
-              </li>
-              <li>
-                One shared timer. Only Save &amp; exit pauses it. The exam submits automatically
-                when time runs out.
-              </li>
-            </ul>
           </section>
           {error && <p role="alert">{error}</p>}
           {previewError && (

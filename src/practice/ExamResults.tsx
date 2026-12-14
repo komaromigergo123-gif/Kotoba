@@ -28,7 +28,15 @@ import { examMistakePlan } from './examMistakes';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
 
-export function ExamResults({ session, pack }: { session: Session; pack?: Pack }) {
+export function ExamResults({
+  session,
+  pack,
+  historical = false,
+}: {
+  session: Session;
+  pack?: Pack;
+  historical?: boolean;
+}) {
   const { examples, sessions, settings, words } = useApp();
   const { attempts, attemptsBySession } = useAttemptHistory();
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
@@ -37,7 +45,7 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
   const official = session.officialExam;
   // A second tab may have had a divergent unsaved edit when submission won.
   const [conflicts] = useState(() =>
-    session.exam?.timing?.state === 'finished'
+    !historical && session.exam?.timing?.state === 'finished'
       ? readExamDrafts(session.id).filter(
           (d) => draftOutcome(d, session.exam?.responses[d.questionId]) !== 'same',
         )
@@ -79,7 +87,9 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
     (id) => session.status === 'completed' && !savedAnswers.some((a) => a.questionId === id),
   ).length;
   const mistakes = mistakeRows(answers);
-  const missed = examMistakePlan(session, savedAnswers, words, examples, settings.config, offset);
+  const missed = historical
+    ? undefined
+    : examMistakePlan(session, savedAnswers, words, examples, settings.config, offset);
   const tested = new Set(answers.filter(({ attempt }) => attempt).map(({ word }) => word.id)).size;
   const timing = useLiveQuery(
     () => db.studyTime.where('sessionId').equals(session.id).toArray(),
@@ -89,10 +99,11 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
   // Only the official Final exam can be retaken; the unofficial Practice exam was removed in
   // v0.15.0 (PA-17) and its earlier results stay readable here.
   const stage =
-    official &&
-    pack &&
-    packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession);
+    !historical && official && pack
+      ? packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession)
+      : undefined;
   const canRetake = !!stage?.unlocked;
+  const date = session.endedAt ?? session.startedAt;
   // A new final exam opens its entrance first, which shows the generated plan (D14).
   const retake = () => {
     if (official && stage)
@@ -134,7 +145,18 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
             </div>
           )}
           {official && !inProgress && <p>{timingSummary(session.exam?.timing)}</p>}
-          {official && <p className="exam-pack-name">{pack?.name ?? 'Removed pack'}</p>}
+          {official && (
+            <p className="exam-pack-name">
+              {pack?.name ?? 'Removed pack'} ·{' '}
+              <time dateTime={date}>{new Date(date).toLocaleDateString()}</time>
+            </p>
+          )}
+          {history?.best?.session.id === session.id && <p className="exam-best">Personal best</p>}
+          {history?.earlierBest?.session.id === session.id && (
+            <p className="exam-best" data-earlier>
+              Earlier best
+            </p>
+          )}
           {passed && currentContents && (
             <p className="exam-pack-learned result-correct">Pack learned</p>
           )}
@@ -198,7 +220,7 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
           >
             {() => <AnswerCards rows={answers} />}
           </ActionDialog>
-          {!!missed.total && (
+          {!!missed?.total && (
             <Button
               variant="secondary"
               disabled={busy}
@@ -222,7 +244,7 @@ export function ExamResults({ session, pack }: { session: Session; pack?: Pack }
             {tested ? 'No mistakes recorded.' : 'No answers recorded.'}
           </p>
         )}
-        {missed.total > missed.size && (
+        {missed && missed.total > missed.size && (
           <nav className="exam-batches inline" aria-label="Mistake practice batches">
             <span>
               Mistakes {Math.min(offset + 1, missed.total)}–

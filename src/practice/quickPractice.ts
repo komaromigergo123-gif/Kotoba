@@ -1,6 +1,8 @@
 import type { Config } from '../domain/models';
 import { currentExercises } from './exercises';
 
+export const DIFFICULT_PRACTICE_COUNT = 10;
+
 export function quickPractice(config: Config): Config {
   return {
     ...currentExercises(config),
@@ -33,7 +35,9 @@ export function difficultPracticeConfig(
     packIds,
     wordIds,
     selection: 'weak',
+    count: DIFFICULT_PRACTICE_COUNT,
     unlimited: false,
+    maxRetries: Math.max(1, base.maxRetries ?? 1),
     isolated: true,
     introducedOnly: packIds.length ? true : undefined,
   };
