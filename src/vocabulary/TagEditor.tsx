@@ -32,7 +32,7 @@ export function TagEditor({
     setVisible(false);
   }
   return (
-    <div className="tag-editor full">
+    <div className="field tag-editor full">
       <label htmlFor={id}>Tags</label>
       {!!value.length && (
         <div className="tag-chips">

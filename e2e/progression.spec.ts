@@ -667,7 +667,12 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await expect(page.locator('.word-progress-head > :visible').first()).toHaveText(
     /Progress\s*This session/,
   );
-  await expect(page.getByRole('button', { name: 'Review mistakes', exact: true })).toBeVisible();
+  const attemptsBeforeReview = await rows<Attempt>(page, 'attempts');
+  await page.getByRole('button', { name: 'Review mistakes', exact: true }).click();
+  const mistakes = page.getByRole('dialog', { name: 'Review mistakes' });
+  await expect(mistakes.getByText('No mistakes in this session', { exact: true })).toBeVisible();
+  await mistakes.getByRole('button', { name: 'Close', exact: true }).click();
+  expect(await rows<Attempt>(page, 'attempts')).toEqual(attemptsBeforeReview);
   await expect(page.getByRole('link', { name: 'Return to pack' })).toHaveAttribute(
     'href',
     '/packs/synthetic-pack',

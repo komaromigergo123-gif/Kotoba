@@ -16,7 +16,7 @@ import {
   difficultScope,
   packProgression,
   preparationPercent,
-  startsOrdinaryPackSession,
+  type PackNext,
 } from '../guided/progression';
 import { formatStudyTime } from '../study/ledger';
 
@@ -41,8 +41,8 @@ export function PackCard({
   studyTime?: number;
   busy: boolean;
   standalone: boolean;
-  switchActivity: (target: SwitchTarget, start: () => Promise<string>, blocking?: Session) => void;
-  continueLearning: (ordinary: boolean) => void;
+  switchActivity: (target: SwitchTarget, start: () => Promise<string>, examPackId?: string) => void;
+  continueLearning: (next: PackNext, active?: Session) => void;
   add: () => void;
   move: () => void;
   edit: () => void;
@@ -231,50 +231,38 @@ export function PackCard({
         )}
       </div>
       <div className="pack-card-actions">
-        {(members.length > 0 || canRetake) && (
-          <div className="pack-secondary-actions">
-            {members.length > 0 && (
-              <Button
-                variant="secondary"
-                className="pack-difficult-action"
-                disabled={busy || !difficultCount}
-                aria-label={`Practice difficult words (${difficultCount})`}
-                onClick={() =>
-                  switchActivity('difficult', async () =>
-                    sessionHref(await startSession(difficultConfig)),
-                  )
-                }
-              >
-                <span>Practice difficult words</span>
-                <span className="pack-action-count" aria-hidden="true">
-                  ({difficultCount})
-                </span>
-              </Button>
-            )}
-            {canRetake && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() =>
-                  switchActivity(
-                    'exam',
-                    async () => examEntranceHref(pack.id),
-                    stage.active?.guided ? stage.active : undefined,
-                  )
-                }
-              >
-                Retake exam
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="pack-secondary-actions">
+          <Button
+            variant="secondary"
+            className="pack-difficult-action"
+            disabled={busy || !difficultCount}
+            aria-label={`Practice difficult words (${difficultCount})`}
+            onClick={() =>
+              switchActivity('difficult', async () =>
+                sessionHref(await startSession(difficultConfig)),
+              )
+            }
+          >
+            <span>Practice difficult words</span>
+            <span className="pack-action-count" aria-hidden="true">
+              ({difficultCount})
+            </span>
+          </Button>
+          {canRetake && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => switchActivity('exam', async () => examEntranceHref(pack.id), pack.id)}
+            >
+              Retake exam
+            </Button>
+          )}
+        </div>
         <div className="pack-bottom-actions">
           <Button
             disabled={busy}
             onClick={
-              stage.next === 'empty'
-                ? add
-                : () => continueLearning(startsOrdinaryPackSession(stage.next))
+              stage.next === 'empty' ? add : () => continueLearning(stage.next, stage.active)
             }
           >
             <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}

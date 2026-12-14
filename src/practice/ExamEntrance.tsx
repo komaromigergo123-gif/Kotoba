@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, ClipboardCheck } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
@@ -8,6 +8,7 @@ import { db } from '../db/database';
 import type { ExamState } from '../domain/models';
 import { sessionHref } from '../guided/activity';
 import { startOfficialExam } from '../guided/continuePack';
+import { usePackLaunch } from '../guided/PackLaunch';
 import { orderedMembers } from '../guided/policy';
 import { packProgression } from '../guided/progression';
 import { EXAM_PASS_PERCENT, examSectionNames } from '../progression/policy';
@@ -29,14 +30,14 @@ type Plan = { seed: number; sections: ExamState['sections']; contents: string };
 
 /**
  * The entrance of a new final exam (D14): the plan shown here, from the generated questions, is
- * the exam that begins. An active exam of the pack resumes instead.
+ * the exam that begins. The learner explicitly resolves any ongoing session before it starts.
  */
 export function ExamEntrancePage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, settings, run } = useApp();
+  const { packs, words, examples, sessions, settings } = useApp();
   const { attemptsBySession, attemptsByWord } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
-  const navigate = useNavigate();
+  const { busy, conflictDialog, switchActivity } = usePackLaunch();
   // Phones hide the global navigation here like other learning screens; Begin exam and Return to
   // pack stay in a footer at the bottom of the screen (PA-18).
   useImmersiveLearning();
@@ -45,8 +46,6 @@ export function ExamEntrancePage() {
   const [previewError, setPreviewError] = useState('');
   // Each preview request; a failed Begin exam or Try again asks for a fresh plan.
   const [request, setRequest] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const starting = useRef(false);
   const pack = packs.find((p) => p.id === packId);
   const members = pack ? orderedMembers(words, packId, pack.wordOrder) : [];
   const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
@@ -54,8 +53,7 @@ export function ExamEntrancePage() {
     pack &&
     packProgression(packId, members, saved, sessions, evidence, examples, attemptsBySession);
   const contents = stage?.exams.contents;
-  const ready = !!stage?.unlocked && !stage.active;
-  const paused = sessions.find((s) => s.status === 'active' && !s.guided);
+  const ready = !!stage?.unlocked;
   useEffect(() => {
     if (!ready || !contents || plan?.contents === contents) return;
     let current = true;
@@ -70,39 +68,32 @@ export function ExamEntrancePage() {
     };
   }, [ready, contents, packId, request]);
   const shown = plan?.contents === contents ? plan : undefined;
-  const canBegin = !!shown && !busy && !paused;
-  async function begin() {
-    if (!shown || starting.current) return;
-    starting.current = true;
-    setBusy(true);
+  const canBegin = !!shown && !busy;
+  function begin() {
+    if (!shown) return;
     setError('');
-    try {
-      const session = await startOfficialExam(
-        settings.config,
-        packId,
-        members,
-        shown.contents,
-        shown,
-      );
-      navigate(sessionHref(session), { replace: true });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not begin the exam');
-      // A changed library or plan needs a fresh preview before the learner begins.
-      setPlan(undefined);
-      setRequest((n) => n + 1);
-    } finally {
-      starting.current = false;
-      setBusy(false);
-    }
+    switchActivity(
+      'begin-exam',
+      async () =>
+        sessionHref(
+          await startOfficialExam(settings.config, packId, members, shown.contents, shown),
+        ),
+      packId,
+      (e) => {
+        setError(e instanceof Error ? e.message : 'Could not begin the exam');
+        // A changed library or plan needs a fresh preview before the learner begins.
+        setPlan(undefined);
+        setRequest((n) => n + 1);
+      },
+    );
   }
-  useShortcuts({ next: canBegin ? () => void run(begin) : undefined });
+  useShortcuts({ next: canBegin ? begin : undefined });
   if (!pack)
     return (
       <Empty title="Pack unavailable">
         <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
-  if (stage?.active) return <Navigate to={sessionHref(stage.active)} replace />;
   const total = shown?.sections.reduce((sum, section) => sum + section.count, 0) ?? 0;
   return (
     <div className="exam-entrance stack">
@@ -168,13 +159,6 @@ export function ExamEntrancePage() {
               </li>
             </ul>
           </section>
-          {paused && (
-            <p role="alert">
-              An ordinary practice or assessment is paused.{' '}
-              <Link to={sessionHref(paused)}>Resume it</Link> or finish it before beginning the
-              exam.
-            </p>
-          )}
           {error && <p role="alert">{error}</p>}
           {previewError && (
             <p role="alert">
@@ -191,7 +175,7 @@ export function ExamEntrancePage() {
             </p>
           )}
           <div className="exam-entrance-actions">
-            <Button data-practice-primary disabled={!canBegin} onClick={() => void run(begin)}>
+            <Button data-practice-primary disabled={!canBegin} onClick={begin}>
               Begin exam <ShortcutKey action="next" active={canBegin} />
             </Button>
             <ButtonLink variant="ghost" to={`/packs/${packId}`}>
@@ -200,6 +184,7 @@ export function ExamEntrancePage() {
           </div>
         </>
       )}
+      {conflictDialog}
     </div>
   );
 }

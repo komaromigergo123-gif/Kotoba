@@ -8,14 +8,8 @@ import { db } from '../db/database';
 import { Button, Empty, ActionDialog } from '../components/ui';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
-import {
-  EXAM_READINESS_LABEL,
-  groupPreparation,
-  packProgression,
-  startsOrdinaryPackSession,
-} from './progression';
+import { EXAM_READINESS_LABEL, groupPreparation, packProgression } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
-import { continuePack } from './continuePack';
 import { usePackLaunch } from './PackLaunch';
 import { ExamHistory, WordPreparation } from '../progression/PackProgress';
 import { formatTotalTime, sumStudyTime } from '../study/ledger';
@@ -77,12 +71,7 @@ export function LearningOverviewPage() {
           {pack.description && <p>{pack.description}</p>}
         </div>
         {!!members.length && (
-          <Button
-            disabled={busy}
-            onClick={() =>
-              launchPack(packId, startsOrdinaryPackSession(stage.next), () => continuePack(packId))
-            }
-          >
+          <Button disabled={busy} onClick={() => launchPack(packId, stage.next, stage.active)}>
             <Play size={16} /> {stage.action}
           </Button>
         )}

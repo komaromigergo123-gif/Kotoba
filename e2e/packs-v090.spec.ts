@@ -144,7 +144,14 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   );
   await page.getByLabel('Pack name').fill('Weekend practice');
   await page.getByRole('button', { name: 'Save pack' }).click();
-  await expect(page.getByRole('heading', { name: 'Weekend practice' })).toBeVisible();
+  const emptyPack = page
+    .locator('.pack-card')
+    .filter({ has: page.getByRole('heading', { name: 'Weekend practice' }) });
+  await expect(emptyPack).toBeVisible();
+  await expect(
+    emptyPack.getByRole('button', { name: 'Practice difficult words (0)', exact: true }),
+  ).toBeDisabled();
+  await expect(emptyPack.getByRole('button', { name: 'Add word', exact: true })).toBeEnabled();
 
   await page.getByRole('button', { name: 'Import pack', exact: true }).click();
   await page

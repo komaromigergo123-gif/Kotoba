@@ -3304,11 +3304,6 @@ progress::-moz-progress-bar {
   gap: 7px;
   min-width: 0;
 }
-/* The shared field-label style (PA-32). */
-.tag-editor > label {
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
 .tag-chips {
   display: flex;
   flex-wrap: wrap;

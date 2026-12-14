@@ -21,7 +21,7 @@ export function startOfficialExam(
 
 export const examEntranceHref = (packId: string) => `/packs/${packId}/exam`;
 
-export function continuePack(packId: string) {
+export function continuePack(packId: string, resume = true) {
   return db.transaction('rw', db.tables, async () => {
     const [pack, words, saved, sessions, attempts, examples, settings] = await Promise.all([
       db.packs.get(packId),
@@ -46,7 +46,10 @@ export function continuePack(packId: string) {
       attempts,
       examples,
     );
-    if (stage.active) return sessionHref(stage.active);
+    if (stage.active) {
+      if (resume) return sessionHref(stage.active);
+      throw new Error('This pack has an ongoing session. Open the pack to resume it.');
+    }
     if (stage.next === 'introduce' || stage.next === 'finish-intro') {
       await startLearning(packId, stage.next === 'introduce');
       return `/packs/${packId}/learn`;

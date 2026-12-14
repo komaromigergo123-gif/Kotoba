@@ -10,8 +10,7 @@ import { quickPractice } from '../practice/quickPractice';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { installStarter } from '../domain/starter';
 import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '../guided/activity';
-import { packProgression, startsOrdinaryPackSession } from '../guided/progression';
-import { continuePack } from '../guided/continuePack';
+import { packProgression } from '../guided/progression';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { studyTimeParts } from '../study/ledger';
 import { useToday } from '../study/useToday';
@@ -37,7 +36,7 @@ function TodayStudyTime({ duration }: { duration?: number }) {
 export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
   const { attempts, attemptsByWord, attemptsBySession } = useAttemptHistory();
-  const { busy, launch, launchPack, switchActivity, conflictDialog } = usePackLaunch();
+  const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const today = useToday();
@@ -94,18 +93,14 @@ export function HomePage() {
               {stage.nextGroupUnlock ? (
                 <NextGroupUnlock {...stage.nextGroupUnlock} />
               ) : stage.percent !== undefined ? (
-                <ProgressLine label={stage.label} value={stage.percent} />
+                <>
+                  <ProgressLine label={stage.label} value={stage.percent} />
+                  {stage.detail && <p className="muted">{stage.detail}</p>}
+                </>
               ) : (
                 <p className="stage-text">{stage.label}</p>
               )}
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  launchPack(pack.id, startsOrdinaryPackSession(stage.next), () =>
-                    continuePack(pack.id),
-                  )
-                }
-              >
+              <Button disabled={busy} onClick={() => launchPack(pack.id, stage.next, stage.active)}>
                 <Play size={16} /> {stage.action}
               </Button>
             </>
@@ -119,12 +114,7 @@ export function HomePage() {
                       {available.filter((word) => word.packIds.includes(suggested.id)).length} words
                     </p>
                   </div>
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      launchPack(suggested.id, false, () => continuePack(suggested.id))
-                    }
-                  >
+                  <Button disabled={busy} onClick={() => launchPack(suggested.id, 'introduce')}>
                     <Play size={16} /> Start learning
                   </Button>
                   <ButtonLink variant="ghost" to="/packs">
@@ -171,13 +161,11 @@ export function HomePage() {
             <Button
               variant="secondary"
               disabled={busy || !available.length}
-              onClick={() => {
-                // A paused activity is never overwritten; the learner chooses (PA-03).
-                const start = async () =>
-                  sessionHref(await startSession(quickPractice(settings.config)));
-                if (active) switchActivity('practice', start);
-                else void launch(start);
-              }}
+              onClick={() =>
+                switchActivity('practice', async () =>
+                  sessionHref(await startSession(quickPractice(settings.config))),
+                )
+              }
             >
               Start practice
             </Button>

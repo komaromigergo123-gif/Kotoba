@@ -2,11 +2,18 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.15.1 — Practice launch corrections and independent audit
+
+- Quick practice keeps **Start practice** on the Practice hub, with a separate Resume action. New practice and Final exam actions use the same conflict dialog across Home, Practice, Packs, results, Statistics and Vocabulary.
+- Cancel keeps the ongoing session in place. Resume opens it explicitly. A confirmed switch keeps submitted answers and progress. Saved exam answers are scored once when the learner confirms submitting an ongoing exam.
+- Home shows the group’s introduced-word count beside its introduction percentage. Vocabulary details suppress alternate readings identical to the written form. Tags uses the same label style as the other fields. Empty pack cards keep the disabled difficult-word action visible.
+- The release keeps portable format 16, the existing database schema, scoring, unlock thresholds and synchronization behavior. See the [independent verification matrix](docs/audit/2026-12-14-v0.15.1.md).
+
 ## v0.15.0 — Product audit: clearer practice, progress, settings and statistics (published 2026-12-14, `aa92f64`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept.
 
-- **Practice:** the Practice tab always opens Practice, with Resume for a paused session. Starting another practice while one is paused asks whether to resume, keep it paused or finish it first, instead of a greyed-out button. Quick practice → Preferences now holds the question count (typed freely, 1–10,000) and the practice objective. Vocabulary is chosen as All vocabulary or Selected packs.
+- **Practice:** the Practice tab always opens Practice, with Resume for a paused session. Practice setup offers to resume, keep paused or finish the ongoing session. v0.15.1 corrects the launch paths missed in this release. Quick practice → Preferences now holds the question count (typed freely, 1–10,000) and the practice objective. Vocabulary is chosen as All vocabulary or Selected packs.
 - **Practice exam removed:** the unofficial Exam activity is gone; earlier ones still open and their results stay readable. The pack Final exam is unchanged.
 - **Introductions:** new words in ordinary practice are introduced like pack introductions: reveal first, then Unfamiliar, Partially familiar or Already familiar.
 - **Review mistakes** after ordinary, pack and introduction practice, read-only.

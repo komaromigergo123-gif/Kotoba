@@ -1,4 +1,4 @@
-import { continuePack } from './continuePack';
+import { usePackLaunch } from './PackLaunch';
 import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
@@ -46,6 +46,7 @@ export function GuidedLearningPage() {
   const { packs, sessions, ready, run } = useApp();
   const { attemptsByWord, attemptsBySession } = useAttemptHistory();
   const navigate = useNavigate();
+  const { launchPack, conflictDialog, busy: launching } = usePackLaunch();
   const data = useLiveQuery(
     () =>
       db.transaction('r', [db.packLearning, db.words, db.examples], async () => {
@@ -157,8 +158,9 @@ export function GuidedLearningPage() {
     !editing &&
     !busy &&
     !active;
-  const continueGroup = () => void work(async () => navigate(await continuePack(packId)));
-  const canContinue = resultGroup !== undefined && !!stage && stage.next !== 'empty' && !busy;
+  const continueGroup = () => stage && launchPack(packId, stage.next, stage.active);
+  const canContinue =
+    resultGroup !== undefined && !!stage && stage.next !== 'empty' && !busy && !launching;
   const resumeGroup = () => void work(() => startLearning(packId));
   const canResume =
     group?.phase !== 'complete' &&
@@ -256,7 +258,7 @@ export function GuidedLearningPage() {
         )}
         <div className="results-actions">
           {stage.next !== 'empty' && (
-            <Button data-practice-primary disabled={busy} onClick={continueGroup}>
+            <Button data-practice-primary disabled={!canContinue} onClick={continueGroup}>
               {stage.action} <ShortcutKey action="next" active={canContinue} />
             </Button>
           )}
@@ -266,6 +268,7 @@ export function GuidedLearningPage() {
           </Button>
         </div>
         {!!wordProgress.length && <WordProgress entries={wordProgress} />}
+        {conflictDialog}
       </div>
     );
   }

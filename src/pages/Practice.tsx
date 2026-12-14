@@ -1,4 +1,3 @@
-import { continuePack } from '../guided/continuePack';
 import {
   EXAM_READINESS_LABEL,
   difficultScope,
@@ -17,7 +16,7 @@ import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { BookOpen, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
@@ -33,7 +32,7 @@ import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize } from '../analytics/metrics';
-import { packSessionId, sessionHref } from '../guided/activity';
+import { packSessionId, sessionActivityName, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
 import { ReviewMistakes } from '../practice/SessionHistory';
 import { ExamResults } from '../practice/ExamResults';
@@ -44,7 +43,6 @@ import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { usePackLaunch } from '../guided/PackLaunch';
 export function PracticePage() {
   const { sessions, settings, packs, words, examples, run } = useApp();
-  const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const initialPack = params.get('pack') ?? undefined;
@@ -56,7 +54,6 @@ export function PracticePage() {
         ? 'custom'
         : undefined,
   );
-  const [busy, setBusy] = useState(false);
   const requestedId = params.get('session');
   // Navigation can precede the app-wide session subscription's next update.
   const requested = useLiveQuery(
@@ -94,27 +91,16 @@ export function PracticePage() {
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
   }, [activeId]);
-  const { conflictDialog, switchActivity } = usePackLaunch();
-  async function launch(next: Config) {
-    // A paused practice or exam is never overwritten: the interrupted-activity dialog offers
-    // resume, keep paused or finish it first (PA-03); Start practice is never silently disabled.
-    if (interrupted) {
-      setSetup(undefined);
-      switchActivity('practice', async () => sessionHref(await startSession(next)));
-      return;
-    }
-    setBusy(true);
+  const { busy, conflictDialog, launchPack, switchActivity } = usePackLaunch();
+  function launch(next: Config) {
+    setSetup(undefined);
     setError('');
-    try {
-      const s = await startSession(next);
-      // The setup dialog closes with the launch, so returning to the hub never reopens it.
-      setSetup(undefined);
-      navigate(sessionHref(s));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start session');
-    } finally {
-      setBusy(false);
-    }
+    switchActivity(
+      'practice',
+      async () => sessionHref(await startSession(next)),
+      undefined,
+      (e) => setError(e instanceof Error ? e.message : 'Could not start session'),
+    );
   }
   if (requestedId && !session && requested?.id !== requestedId) return <p>Opening session…</p>;
   if (session) {
@@ -130,7 +116,7 @@ export function PracticePage() {
     const packId = packSessionId(session);
     const pack = packs.find((p) => p.id === packId);
     if (session.config.mode && session.config.mode !== 'practice')
-      return <ExamResults key={session.id} session={session} blocked={!!interrupted} pack={pack} />;
+      return <ExamResults key={session.id} session={session} pack={pack} />;
 
     const members = pack ? words.filter((w) => !w.archived && w.packIds.includes(pack.id)) : [];
     const isolated = isolatedSessionId(session.id);
@@ -139,7 +125,17 @@ export function PracticePage() {
     const preparation = packPractice
       ? packPreparation(members, attempts, examples, session.id)
       : undefined;
-    const stage = pack && packProgression(pack.id, members, journey, sessions, attempts, examples);
+    // A previous result's next action is a new activity. The pack's hub owns ordinary Resume.
+    const stage =
+      pack &&
+      packProgression(
+        pack.id,
+        members,
+        journey,
+        sessions.filter((s) => s !== interrupted),
+        attempts,
+        examples,
+      );
     // Pack difficult-word practice is limited to introduced vocabulary at every stage (D10).
     const scope = pack ? difficultScope(journey, stage?.group?.id) : undefined;
     const difficultConfig: Config = pack
@@ -157,37 +153,38 @@ export function PracticePage() {
       metrics,
     );
     const back = pack ? `/packs/${pack.id}` : packId ? '/packs' : '/practice';
-    async function restart() {
-      if (pack) navigate(await continuePack(pack.id));
-      else navigate(sessionHref(await startSession(session!.config)));
-    }
     return (
-      <Results
-        key={session.id}
-        session={session}
-        attempts={attemptsBySession.get(session.id) ?? []}
-        preparation={preparation}
-        unlock={session.config.preparation && !isolated ? stage?.nextGroupUnlock : undefined}
-        back={back}
-        canRestart={
-          !interrupted &&
-          (!packId || !!pack) &&
-          stage?.next !== 'empty' &&
-          (pack ||
-            session.config.selection !== 'weak' ||
-            selectPool(words, attempts, session.config, metrics).length > 0)
-            ? true
-            : false
-        }
-        continuation={stage?.action}
-        onNew={() => run(restart)}
-        difficultWords={!packId || pack ? difficultPool.length : 0}
-        onDifficult={
-          !interrupted && (!packId || pack) && difficultPool.length
-            ? () => run(async () => navigate(sessionHref(await startSession(difficultConfig))))
-            : undefined
-        }
-      />
+      <>
+        <Results
+          key={session.id}
+          session={session}
+          attempts={attemptsBySession.get(session.id) ?? []}
+          preparation={preparation}
+          unlock={session.config.preparation && !isolated ? stage?.nextGroupUnlock : undefined}
+          back={back}
+          busy={busy}
+          canRestart={
+            (!packId || !!pack) &&
+            stage?.next !== 'empty' &&
+            (!!pack ||
+              session.config.selection !== 'weak' ||
+              selectPool(words, attempts, session.config, metrics).length > 0)
+          }
+          continuation={stage?.action}
+          onNew={() => {
+            if (pack && stage) launchPack(pack.id, stage.next, stage.active);
+            else launch(session.config);
+          }}
+          difficultWords={!packId || pack ? difficultPool.length : 0}
+          onDifficult={() =>
+            switchActivity('difficult', async () =>
+              sessionHref(await startSession(difficultConfig)),
+            )
+          }
+        />
+        {error && <p role="alert">{error}</p>}
+        {conflictDialog}
+      </>
     );
   }
   if (location.pathname.startsWith('/packs/'))
@@ -219,21 +216,20 @@ export function PracticePage() {
           {quick.unlimited ? 'Unlimited' : `${quick.count} questions`}
         </p>
         <div className="inline">
-          {interrupted ? (
-            <ButtonLink to={sessionHref(interrupted)}>
-              {packSessionId(interrupted) ? 'Resume interrupted pack' : 'Resume practice'}
-            </ButtonLink>
-          ) : (
-            <Button
-              disabled={busy || !selectPool(words, attempts, quick, metrics).length}
-              onClick={() => void launch(quick)}
-            >
-              <Play size={17} /> Start practice
-            </Button>
-          )}
+          <Button
+            disabled={busy || !selectPool(words, attempts, quick, metrics).length}
+            onClick={() => launch(quick)}
+          >
+            <Play size={17} /> Start practice
+          </Button>
           <Button variant="ghost" onClick={() => open('preferences')}>
             <Settings2 size={17} /> Preferences
           </Button>
+          {interrupted && (
+            <ButtonLink variant="secondary" to={sessionHref(interrupted)}>
+              Resume {sessionActivityName(interrupted)}
+            </ButtonLink>
+          )}
         </div>
         {!setup && error && <p role="alert">{error}</p>}
       </section>
@@ -288,6 +284,7 @@ function Results({
   unlock,
   back,
   canRestart,
+  busy,
   continuation,
   difficultWords,
   onNew,
@@ -299,10 +296,11 @@ function Results({
   unlock?: ReturnType<typeof packProgression>['nextGroupUnlock'];
   back: string;
   canRestart: boolean;
+  busy: boolean;
   continuation?: string;
   difficultWords: number;
-  onNew: () => Promise<unknown>;
-  onDifficult?: () => Promise<unknown>;
+  onNew: () => void;
+  onDifficult: () => void;
 }) {
   const isolated = isolatedSessionId(session.id);
   // Isolated attempts are this session's own accuracy, never progression evidence (D10).
@@ -313,18 +311,8 @@ function Results({
     [session.id],
   );
   const studyTime = time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded';
-  const [busy, setBusy] = useState(false);
-  const start = async (action: () => Promise<unknown>) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await action();
-    } finally {
-      setBusy(false);
-    }
-  };
   const primaryShortcut = continuation ? 'next' : 'repeat';
-  useShortcuts({ [primaryShortcut]: canRestart && !busy ? () => void start(onNew) : undefined });
+  useShortcuts({ [primaryShortcut]: canRestart && !busy ? onNew : undefined });
   return (
     <>
       <ResultHeading />
@@ -355,21 +343,13 @@ function Results({
         <p className="muted results-note">Difficult-word practice does not change progress</p>
       )}
       <div className="results-actions">
-        <Button
-          data-practice-primary
-          disabled={!canRestart || busy}
-          onClick={() => void start(onNew)}
-        >
+        <Button data-practice-primary disabled={!canRestart || busy} onClick={onNew}>
           <RotateCcw size={16} />
           {continuation ?? 'New session'}{' '}
           <ShortcutKey action={primaryShortcut} active={canRestart && !busy} />
         </Button>
         {difficultWords > 0 ? (
-          <Button
-            variant="secondary"
-            disabled={!onDifficult || busy}
-            onClick={() => onDifficult && void start(onDifficult)}
-          >
+          <Button variant="secondary" disabled={busy} onClick={onDifficult}>
             Practice difficult words
           </Button>
         ) : (

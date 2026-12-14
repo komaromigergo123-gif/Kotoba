@@ -592,16 +592,16 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   });
   await page.goto('/packs/folders');
   await card.getByRole('button', { name: 'Practice', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Interrupted practice' })).toContainText(
+  await expect(page.getByRole('dialog', { name: 'Ongoing pack practice' })).toContainText(
     'Shared synthetic vocabulary',
   );
   await expect(
-    page.getByRole('button', { name: 'Resume interrupted practice', exact: true }),
+    page.getByRole('button', { name: 'Resume pack practice', exact: true }),
   ).toBeVisible();
   await page
-    .getByRole('button', { name: 'Finish interrupted practice & start pack', exact: true })
+    .getByRole('button', { name: 'Finish session and start pack practice', exact: true })
     .click();
-  await confirmDialog(page, 'Finish & start pack');
+  await confirmDialog(page, 'Finish session and start pack practice');
   await expect(page.locator('.practice-active')).toBeVisible();
   expect((await rows<Session>(page, 'sessions')).find((s) => s.id === ordinary.id)?.status).toBe(
     'completed',
@@ -765,6 +765,16 @@ test('76-word introduction shows shared results on desktop and mobile after norm
     page.locator('.word-progress [aria-label^="This session +"]').first(),
   ).toHaveAttribute('aria-label', /This session \+[1-9]\d*%/);
   await expect(page.getByRole('progressbar', { name: 'Next group' })).toBeVisible();
+  const reviewBefore = [await journey(page), await rows<Attempt>(page, 'attempts')];
+  await page.getByRole('button', { name: 'Review mistakes', exact: true }).click();
+  const review = page.getByRole('dialog', { name: 'Review mistakes' });
+  await expect(
+    review
+      .getByRole('list', { name: 'Mistakes, newest first' })
+      .or(review.getByText('No mistakes in this session', { exact: true })),
+  ).toBeVisible();
+  await review.getByRole('button', { name: 'Close', exact: true }).click();
+  expect([await journey(page), await rows<Attempt>(page, 'attempts')]).toEqual(reviewBefore);
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);
   expect((await journey(page)).groups[0].finishedEarly).toBe(false);

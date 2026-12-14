@@ -1,4 +1,3 @@
-import { continuePack } from '../guided/continuePack';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
 import { recentPacks } from '../guided/activity';
@@ -205,9 +204,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               busy={busy}
               standalone={!!packId}
               switchActivity={switchActivity}
-              continueLearning={(ordinary) =>
-                launchPack(pack.id, ordinary, () => continuePack(pack.id))
-              }
+              continueLearning={(next, active) => launchPack(pack.id, next, active)}
               add={() => openQuickCapture(pack.id)}
               move={() => setMoving(pack.id)}
               edit={() => setEdit(pack)}

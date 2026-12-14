@@ -1,7 +1,6 @@
 import { timingSummary } from './examTiming';
 import { readExamDrafts, draftOutcome } from './examDrafts';
-import { useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, CircleCheck, ListChecks, RotateCcw, Target, TriangleAlert } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
@@ -10,6 +9,7 @@ import { ActionDialog, Button, ButtonLink } from '../components/ui';
 import { db } from '../db/database';
 import type { Pack, Session } from '../domain/models';
 import { sessionHref } from '../guided/activity';
+import { usePackLaunch } from '../guided/PackLaunch';
 import { packProgression } from '../guided/progression';
 import { examEntranceHref } from '../guided/continuePack';
 import { officialExamStatus, packExamHistory } from '../progression/examHistory';
@@ -28,20 +28,10 @@ import { examMistakePlan } from './examMistakes';
 import { ShortcutKey } from './ShortcutKey';
 import { useShortcuts } from './shortcuts';
 
-export function ExamResults({
-  session,
-  blocked,
-  pack,
-}: {
-  session: Session;
-  blocked: boolean;
-  pack?: Pack;
-}) {
-  const { examples, run, sessions, settings, words } = useApp();
+export function ExamResults({ session, pack }: { session: Session; pack?: Pack }) {
+  const { examples, sessions, settings, words } = useApp();
   const { attempts, attemptsBySession } = useAttemptHistory();
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const launching = useRef(false);
+  const { busy, conflictDialog, switchActivity } = usePackLaunch();
   const [offset, setOffset] = useState(0);
   const savedAnswers = attemptsBySession.get(session.id) ?? [];
   const official = session.officialExam;
@@ -98,28 +88,17 @@ export function ExamResults({
   const time = timing?.length ? formatStudyTime(sumStudyTime(timing)) : 'Not recorded';
   // Only the official Final exam can be retaken; the unofficial Practice exam was removed in
   // v0.15.0 (PA-17) and its earlier results stay readable here.
-  const canRetake =
-    !blocked &&
-    !!official &&
-    !!pack &&
-    packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession)
-      .unlocked;
-  const launch = async (action: () => Promise<Session>) => {
-    if (launching.current) return false;
-    launching.current = true;
-    setBusy(true);
-    try {
-      const next = await run(action);
-      if (next) navigate(sessionHref(next));
-      return !!next;
-    } finally {
-      launching.current = false;
-      setBusy(false);
-    }
-  };
+  const stage =
+    official &&
+    pack &&
+    packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession);
+  const canRetake = !!stage?.unlocked;
   // A new final exam opens its entrance first, which shows the generated plan (D14).
-  const retake = () => official && navigate(examEntranceHref(official.packId));
-  useShortcuts({ repeat: canRetake && !busy ? () => void retake() : undefined });
+  const retake = () => {
+    if (official && stage)
+      switchActivity('exam', async () => examEntranceHref(official.packId), official.packId);
+  };
+  useShortcuts({ repeat: canRetake && !busy ? retake : undefined });
   return (
     <div className="exam-results stack">
       <header className="page-heading">
@@ -219,22 +198,21 @@ export function ExamResults({
           >
             {() => <AnswerCards rows={answers} />}
           </ActionDialog>
-          {!blocked && !!missed.total && (
+          {!!missed.total && (
             <Button
               variant="secondary"
               disabled={busy}
-              onClick={() => void launch(() => practiceExamMistakes(session.id, offset))}
+              onClick={() =>
+                switchActivity('mistakes', async () =>
+                  sessionHref(await practiceExamMistakes(session.id, offset)),
+                )
+              }
             >
               <Target size={17} /> Practice mistakes
             </Button>
           )}
           {canRetake && (
-            <Button
-              variant="secondary"
-              data-practice-primary
-              disabled={busy}
-              onClick={() => void retake()}
-            >
+            <Button variant="secondary" data-practice-primary disabled={busy} onClick={retake}>
               <RotateCcw size={17} /> Retake exam <ShortcutKey action="repeat" active={!busy} />
             </Button>
           )}
@@ -244,7 +222,7 @@ export function ExamResults({
             {tested ? 'No mistakes recorded.' : 'No answers recorded.'}
           </p>
         )}
-        {!blocked && missed.total > missed.size && (
+        {missed.total > missed.size && (
           <nav className="exam-batches inline" aria-label="Mistake practice batches">
             <span>
               Mistakes {Math.min(offset + 1, missed.total)}–
@@ -285,6 +263,7 @@ export function ExamResults({
           )}
         </ActionDialog>
       )}
+      {conflictDialog}
     </div>
   );
 }

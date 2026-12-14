@@ -30,7 +30,8 @@ import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportExclusionList } from '../transfer/packFormat';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
-import { useNavigate } from 'react-router-dom';
+import { usePackLaunch } from '../guided/PackLaunch';
+import { sessionHref } from '../guided/activity';
 import { Familiarization } from '../practice/Familiarization';
 import { startSession } from '../practice/engine';
 import { setFamiliarity } from '../db/database';
@@ -40,7 +41,7 @@ const deletionConsequences = `This removes the library entries and their pack me
 export function VocabularyPage() {
   const { words, packs, settings, run, notify } = useApp();
   const { attemptsByWord, metrics: savedMetrics } = useAttemptHistory();
-  const navigate = useNavigate();
+  const { busy: launching, conflictDialog, switchActivity } = usePackLaunch();
   const [confirm, confirmation] = useConfirm();
   const [importing, setImporting] = useState(false);
   const [familiarizing, setFamiliarizing] = useState<Word[] | null>(null);
@@ -58,6 +59,7 @@ export function VocabularyPage() {
   const [form, setForm] = useState<Word | 'new' | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
   const detailFamiliarity = detail && words.find((w) => w.id === detail.id)?.familiarity;
+  const alternateReadings = detail?.readings.filter((reading) => reading !== detail.japanese) ?? [];
   const [selected, setSelected] = useState<string[]>([]);
   const selectedLabel = `${selected.length} selected ${selected.length === 1 ? 'word' : 'words'}`;
   const [bulkPack, setBulkPack] = useState('');
@@ -234,19 +236,20 @@ export function VocabularyPage() {
             <Tags size={16} /> Edit tags
           </Button>
           <Button
-            disabled={!selectedActive.length}
+            disabled={!selectedActive.length || launching}
             onClick={() =>
-              run(async () => {
-                const session = await startSession({
-                  ...settings.config,
-                  wordIds: selectedActive.map((w) => w.id),
-                  packIds: [],
-                  selection: 'random',
-                  count: selectedActive.length,
-                  unlimited: false,
-                });
-                navigate(`/practice?session=${session.id}`);
-              })
+              switchActivity('practice', async () =>
+                sessionHref(
+                  await startSession({
+                    ...settings.config,
+                    wordIds: selectedActive.map((w) => w.id),
+                    packIds: [],
+                    selection: 'random',
+                    count: selectedActive.length,
+                    unlimited: false,
+                  }),
+                ),
+              )
             }
           >
             Practice selected
@@ -542,10 +545,10 @@ export function VocabularyPage() {
                 source={{ text: detail.japanese, reading: detail.reading }}
               />
             </div>
-            {(detail.reading !== detail.japanese || detail.readings.length > 0) && (
+            {(detail.reading !== detail.japanese || alternateReadings.length > 0) && (
               <p>
                 {detail.reading !== detail.japanese && detail.reading}
-                {detail.readings.map((reading, index) => (
+                {alternateReadings.map((reading, index) => (
                   <span key={reading}>
                     {detail.reading !== detail.japanese || index > 0 ? ' / ' : ''}
                     {reading}
@@ -683,6 +686,7 @@ export function VocabularyPage() {
         <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}
       {confirmation}
+      {conflictDialog}
     </>
   );
 }

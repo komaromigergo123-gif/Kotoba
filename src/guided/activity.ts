@@ -27,6 +27,13 @@ export function sessionHref(session: Session) {
   return `${packId ? `/packs/${packId}/session` : '/practice'}?session=${encodeURIComponent(session.id)}`;
 }
 
+export function sessionActivityName(session: Session) {
+  if (session.officialExam) return 'Final exam';
+  if (session.config.mode === 'assessment') return 'assessment';
+  if (session.config.mode === 'exam') return 'practice exam';
+  return packSessionId(session) ? 'pack practice' : 'practice';
+}
+
 export function sessionResumeAction(session: Session) {
   return session.config.mode && session.config.mode !== 'practice'
     ? 'Resume exam'
