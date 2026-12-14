@@ -611,7 +611,8 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   });
 
   await page.goto('/statistics');
-  await expect(page.locator('.study-statistics')).toContainText('1h 27m');
+  // The total is in the History summary; the panel keeps chart and breakdowns (PA-16).
+  await expect(page.locator('.statistics-summary')).toContainText('1h 27m');
   await expect(page.locator('.study-statistics')).toContainText('Vocabulary introduction');
   await expect(page.locator('.study-statistics')).toContainText('General practice');
   await expect(page.locator('.study-statistics')).toContainText('03 — Travel and directions');

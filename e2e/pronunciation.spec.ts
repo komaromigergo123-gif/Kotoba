@@ -152,7 +152,7 @@ async function seed(
       }),
     fixture,
   );
-  await page.goto('/practice');
+  await page.goto(`/practice?session=${session.id}`);
   await page.locator('.question-area').waitFor();
   return session;
 }

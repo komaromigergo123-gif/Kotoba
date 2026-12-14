@@ -24,7 +24,12 @@ function TodayStudyTime({ duration }: { duration?: number }) {
     <>
       {hours > 0 && <span>{hours}h </span>}
       <span>{minutes}m</span>
-      {(duration ?? 0) >= 1000 && <small> {String(seconds).padStart(2, '0')}s</small>}
+      {(duration ?? 0) >= 1000 && (
+        <>
+          {' '}
+          <small>{String(seconds).padStart(2, '0')}s</small>
+        </>
+      )}
     </>
   );
 }

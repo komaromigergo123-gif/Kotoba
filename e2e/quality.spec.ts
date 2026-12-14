@@ -110,7 +110,7 @@ async function seed(
       }),
     fixture,
   );
-  await page.goto('/practice');
+  await page.goto(`/practice?session=${session.id}`);
   await page.locator('.question-area').waitFor();
   return session;
 }
@@ -236,7 +236,7 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await expect(edit.locator('..')).toContainText('Alt+Q');
   const binding = page
     .locator('.shortcut-row')
-    .first()
+    .filter({ hasText: 'Reveal answer' })
     .getByRole('button', { name: 'Alt+Q', exact: true });
   await binding.click();
   await page.keyboard.press('Alt+w');

@@ -427,7 +427,8 @@ footer {
   color: var(--muted);
 }
 /* Radios and sliders keep their own styles (PA-13, PA-14). */
-input:not([type='checkbox']):not([type='file']):not([type='radio']):not([type='range']),
+/* Two :not() groups keep the original specificity (0,2,1). */
+input:not([type='checkbox'], [type='radio']):not([type='file'], [type='range']),
 textarea,
 select {
   background: var(--input);

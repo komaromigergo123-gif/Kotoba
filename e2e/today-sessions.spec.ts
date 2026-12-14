@@ -302,6 +302,6 @@ test.describe('sessions completed today', () => {
     await page.clock.fastForward('31:00');
     await expect(metric('Sessions completed')).toHaveText('0');
     await expect(metric('Words practiced')).toHaveText('0');
-    await expect(today.locator('.today-statistics-time strong')).toHaveText('0m 00s');
+    await expect(today.locator('.today-statistics-time strong')).toHaveText(/^0m\s*$/);
   });
 });

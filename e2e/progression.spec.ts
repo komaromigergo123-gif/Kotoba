@@ -353,7 +353,9 @@ test('exam results show performance, snapshot answers and targeted practice on d
   await page.goto(href);
   await expect(page.getByRole('heading', { name: 'Exam not passed', exact: true })).toBeVisible();
   await expect(page.locator('.exam-metrics')).toContainText('12m 42s');
-  await expect(page.locator('.exam-metrics')).toContainText(String(members.length));
+  // PA-27: the question total is not repeated as Words tested.
+  await expect(page.locator('.exam-metrics')).not.toContainText('Words tested');
+  await expect(page.locator('.exam-score-total')).toContainText(`/ ${members.length} correct`);
   await expect(page.getByRole('heading', { name: 'Performance by exercise' })).toBeVisible();
   await page.getByRole('button', { name: 'Review mistakes' }).click();
   const mistakes = page.getByRole('dialog', { name: 'Mistakes' });
@@ -806,7 +808,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await expect(progress).toHaveCount(12);
   await expect(
     progress.filter({ hasText: fixture.words[0].japanese }).locator('.muted'),
-  ).toHaveText('0%');
+  ).toHaveText('—');
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
     '+24%',

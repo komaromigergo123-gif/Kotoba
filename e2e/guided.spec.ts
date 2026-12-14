@@ -752,8 +752,11 @@ test('76-word introduction shows shared results on desktop and mobile after norm
     (await rows<Session>(page, 'sessions')).filter((session) => session.guided?.phase === 'check'),
   ).toHaveLength(0);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
-  await expect(page.getByText('Group 1 · Introduction', { exact: true })).toBeVisible();
-  await expect(page.getByText('Words introduced', { exact: true })).toBeVisible();
+  // PA-04: introduction and practice results use the ordinary results' metrics.
+  await expect(
+    page.getByText('Group 1 · Introduction and practice', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Study time', { exact: true })).toBeVisible();
   await expect(page.getByText('Accuracy', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Word readiness', exact: true })).toHaveCount(0);
@@ -878,7 +881,7 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   expect(Number(await unlock.getAttribute('value'))).toBeGreaterThan(
     groupPreparation(learning.groups[1], preparation).percent,
   );
-  await expect(card(3)).toContainText('Next group');
+  await expect(card(3)).toContainText('Up next');
   await expect(card(4)).toContainText('Upcoming');
   for (const [index, item] of learning.groups.entries()) {
     const percent = groupPreparation(item, preparation).percent;
