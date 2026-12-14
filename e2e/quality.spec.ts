@@ -230,6 +230,8 @@ test('custom submit and multiple bindings preserve spaces, IME, undo and reload'
 });
 test('shortcut capture, conflicts, removals and reset persist', async ({ page }) => {
   await page.goto('/settings?section=keyboard');
+  // Keyboard groups start with Check answer (PA-22); these checks use the Reveal answer row.
+  const revealRow = page.locator('.shortcut-row').filter({ hasText: 'Reveal answer' });
   const edit = page.getByRole('button', { name: 'Edit Reveal answer', exact: true });
   await edit.click();
   await edit.press('Alt+q');
@@ -241,14 +243,14 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await binding.click();
   await page.keyboard.press('Alt+w');
   await page.getByRole('button', { name: 'Remove Alt+W from Reveal answer', exact: true }).click();
-  await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+W');
+  await expect(revealRow).not.toContainText('Alt+W');
   await edit.click();
   await edit.press('Alt+q');
   // The row renders stored settings; wait for the binding before reloading.
-  await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
+  await expect(revealRow).toContainText('Alt+Q');
   await page.reload();
 
-  await expect(page.locator('.shortcut-row').first()).toContainText('Alt+Q');
+  await expect(revealRow).toContainText('Alt+Q');
   await page
     .getByRole('button', { name: 'Edit Partially familiar / Partially knew', exact: true })
     .click();
@@ -262,7 +264,7 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   ).toBeVisible();
   await page.getByRole('button', { name: 'Reset all to defaults', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(page.locator('.shortcut-row').first()).not.toContainText('Alt+Q');
+  await expect(revealRow).not.toContainText('Alt+Q');
   for (const key of ['Alt+R', 'Alt+Z', 'Alt+Shift+F'])
     await expect(page.getByRole('button', { name: key, exact: true })).toBeVisible();
 });
@@ -470,7 +472,9 @@ test('protected deferred assessments expose no editor, undo, quick capture or an
   await expect(page.getByRole('button', { name: /Quick add/ })).toHaveCount(0);
   await page.getByLabel('Your answer').fill('wrong');
   await page.getByRole('button', { name: 'Finish exam', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Practice exam results', exact: true }),
+  ).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Edit word' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0);
@@ -661,7 +665,9 @@ test('reveal and repeat shortcuts preserve text entry, IME, dialogs and protecte
   await expect(page.getByRole('button', { name: 'Reveal answer', exact: true })).toBeHidden();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
-  await expect(page.getByRole('heading', { name: 'Exam results', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Practice exam results', exact: true }),
+  ).toBeVisible();
   await seed(
     page,
     'ja-en-type',

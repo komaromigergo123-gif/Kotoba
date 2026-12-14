@@ -762,8 +762,8 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   await expect(page.getByRole('button', { name: 'Word readiness', exact: true })).toHaveCount(0);
   await expect(page.locator('.word-progress-row')).toHaveCount(10);
   await expect(
-    page.locator('.word-progress [aria-label^="Session change"]').first(),
-  ).toHaveAttribute('aria-label', /Session change \+[1-9]\d*%/);
+    page.locator('.word-progress [aria-label^="This session +"]').first(),
+  ).toHaveAttribute('aria-label', /This session \+[1-9]\d*%/);
   await expect(page.getByRole('progressbar', { name: 'Next group' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);
@@ -824,14 +824,15 @@ test('introduction results label words with no practice attempts', async ({ page
   await put(page, 'packLearning', saved);
   await page.goto('/packs/guided-pack/learn');
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
+  // PA-04: the ordinary results' metrics; no checked answer reads Not assessed.
+  await expect(page.locator('.results-metrics')).not.toContainText('Words practiced');
   await expect(
-    page.locator('.results-metrics > div').filter({ hasText: 'Words practiced' }).locator('strong'),
-  ).toHaveText('0');
-  await expect(page.getByText('Accuracy', { exact: true })).toHaveCount(0);
+    page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' }).locator('strong'),
+  ).toHaveText('Not assessed');
   const progress = page.locator('.word-progress-row');
   await expect(progress).toHaveCount(words.length);
   await expect(progress.getByText('Introduced only', { exact: true })).toHaveCount(words.length);
-  await expect(progress.locator('[aria-label="Session change 0%"]')).toHaveCount(words.length);
+  await expect(progress.locator('[aria-label="This session unchanged"]')).toHaveCount(words.length);
   expect(await rows<Attempt>(page, 'attempts')).toEqual(attempts);
 });
 
@@ -886,7 +887,7 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   for (const [index, item] of learning.groups.entries()) {
     const percent = groupPreparation(item, preparation).percent;
     await expect(
-      card(index + 1).getByRole('progressbar', { name: 'Preparation', exact: true }),
+      card(index + 1).getByRole('progressbar', { name: 'Readiness', exact: true }),
     ).toHaveAttribute('value', String(percent));
     await expect(card(index + 1)).toContainText(`${Math.floor(percent)}%`);
   }
@@ -895,18 +896,16 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   learning.groups.push(group(2, false), group(3, false));
   await put(page, 'packLearning', learning);
   await page.reload();
-  await expect(card(3)).toContainText('Next group');
+  await expect(card(3)).toContainText('Up next');
   await expect(card(4)).toContainText('Upcoming');
   await expect(card(5)).toContainText('Upcoming');
-  await expect(page.getByText('10 words · Next group', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('10 words · Up next', { exact: true })).toHaveCount(1);
   await page.screenshot({ path: info.outputPath('pack-overview-desktop.png'), fullPage: true });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(unlock).toBeVisible();
-  await expect(
-    card(2).getByRole('progressbar', { name: 'Preparation', exact: true }),
-  ).toBeVisible();
-  await expect(card(3)).toContainText('Next group');
+  await expect(card(2).getByRole('progressbar', { name: 'Readiness', exact: true })).toBeVisible();
+  await expect(card(3)).toContainText('Up next');
   expect((await card(1).boundingBox())!.height).toBe((await card(2).boundingBox())!.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('pack-overview-mobile.png'), fullPage: true });
@@ -981,6 +980,7 @@ test('difficult-word practice before full introduction stays within introduced v
   // The general Difficult words activity with this pack selected keeps the same limit.
   await page.goto('/practice?activity=difficult');
   const setup = page.getByRole('dialog', { name: 'Difficult words' });
+  await setup.getByLabel('Selected packs', { exact: true }).check();
   await setup.getByLabel('Synthetic 50-word pack', { exact: true }).check();
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.question-area').first()).toBeVisible();

@@ -52,7 +52,7 @@ export function PronunciationSettings() {
             disabled={off}
             onChange={(e) => save({ provider: e.target.value as 'neural' | 'local' })}
           >
-            <option value="neural">Neural voice, with this device’s voice as fallback</option>
+            <option value="neural">Neural voice with fallback</option>
             <option value="local">This device’s voice only</option>
           </select>
         </Field>

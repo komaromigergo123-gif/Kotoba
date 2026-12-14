@@ -3714,8 +3714,9 @@ progress::-moz-progress-bar {
     align-items: center;
     justify-content: center;
   }
+  /* A full touch target also when no separate reading is shown (PA-29). */
   .vocabulary-table .word-link {
-    min-height: 43px;
+    min-height: var(--touch-min);
   }
   .activity-card {
     grid-template-columns: 1fr;

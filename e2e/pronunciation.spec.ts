@@ -374,7 +374,7 @@ test('deferred assessments cannot play answers through buttons, shortcuts or aut
   await page.keyboard.press('Alt+p');
   await answerWordBuilding(page, s.questions[0]);
   await page.getByRole('button', { name: 'Finish exam', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Exam results' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Practice exam results' })).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);
   await page.keyboard.press('Alt+p');
   expect((await audioState(page)).spoken).toHaveLength(0);
@@ -390,9 +390,7 @@ test('missing and failing speech never prevent practice; settings persist across
   expect((await attempts(page))[0].audioAssisted).toBe(false);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
-  await expect(
-    page.getByRole('combobox', { name: 'Fallback voice on this device', exact: true }),
-  ).toBeDisabled();
+  await expect(page.getByRole('combobox', { name: /voice on this device/i })).toBeDisabled();
   await page.getByLabel('Enable pronunciation audio').click();
   await expect(page.getByLabel('Enable pronunciation audio')).not.toBeChecked();
   await page.reload();
@@ -475,6 +473,8 @@ test('the sentence audio shortcut plays the visible sentence only where its spea
   await mockSpeech(page);
   // Introduction: the sentence speaker is available before any answer and shows its binding.
   let s = await seed(page, 'introduction');
+  // PA-08: the introduction reveals the word and its example first.
+  await page.getByRole('button', { name: /^Continue/ }).click();
   const sentenceButton = page.getByRole('button', { name: 'Pronounce sentence', exact: true });
   await expect(sentenceButton.locator('.shortcut-key')).toHaveText('Alt+Shift+P');
   await page.keyboard.press('Alt+Shift+P');
@@ -507,6 +507,7 @@ test('the sentence audio shortcut plays the visible sentence only where its spea
 
   // A removed binding shows no label and plays nothing.
   s = await seed(page, 'introduction', {}, false, undefined, { sentenceAudio: [] });
+  await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(sentenceButton).toBeVisible();
   await expect(sentenceButton.locator('.shortcut-key')).toHaveCount(0);
   await page.keyboard.press('Alt+Shift+P');

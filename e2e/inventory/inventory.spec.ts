@@ -298,15 +298,19 @@ for (const device of Object.keys(devices) as Device[])
         await page.goto('/packs/folders');
         await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
         await settled(page);
-        await dialog(page, rec, 'word-preparation', button('Word preparation'));
+        await dialog(page, rec, 'word-preparation', button('Word readiness'));
         await dialog(page, rec, 'group-vocabulary', button('View words'));
         await page.goto('/settings?section=data');
         await settled(page);
-        await dialog(page, rec, 'import-format', button('Import format'));
         await dialog(page, rec, 'delete-all', button('Reset all application data'));
         await page.goto('/vocabulary');
         await settled(page);
         await dialog(page, rec, 'import-vocabulary', button('Import'));
+        // The import format help sits in Vocabulary → Import since v0.15.0 (PA-20).
+        await button('Import').first().click();
+        await page.getByRole('dialog').first().waitFor();
+        await dialog(page, rec, 'import-format', button('Import format'));
+        await page.keyboard.press('Escape');
       });
 
       test('exercises', async ({ page }) => {
