@@ -54,7 +54,9 @@ test('readings default to introductions only, reveal per question and keep meani
     .getByRole('button', { name: 'Start practice', exact: true })
     .click();
   let s = await current(page);
-  await expect(page.locator('.word-detail')).toContainText(s.questions[0].targets[0].reading);
+  // PA-08: the introduction reveals the word, its reading included, like pack introductions.
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.locator('.recall-answer')).toContainText(s.questions[0].targets[0].reading);
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   // Navigate only after the finish committed, or Practice still offers the active session.

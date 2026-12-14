@@ -368,8 +368,10 @@ test.describe('local midnight', () => {
     await expect(indicator(page)).toContainText('0m 00s / 20 min');
     await expect(statisticsToday(page)).not.toContainText('25m');
     // Yesterday stays in the totals: the ledger is unchanged.
-    await expect(page.locator('.statistics-summary')).toContainText('Study time');
-    await expect(page.locator('.statistics-summary')).toContainText('32m 24s');
+    // The last-7-days summary keeps yesterday's time; the day six days before has left the range.
+    await expect(page.locator('.statistics-summary')).toContainText('Study time25m 12s');
+    // All recorded time remains in the breakdowns (the Study time panel, PA-16).
+    await expect(page.locator('.study-breakdowns')).toContainText('32m 24s');
     // The last bar of the daily chart is the new day.
     await expect(
       page.locator('.study-statistics .recharts-cartesian-axis-tick-value').last(),
