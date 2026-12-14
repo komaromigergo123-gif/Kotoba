@@ -131,10 +131,12 @@ async function seedExercise(
 
 for (const device of Object.keys(devices) as Device[])
   for (const theme of themes) {
-    // The short phone repeats the screens where vertical space matters, in the dark theme.
-    if (device === 'short' && theme === 'light') continue;
     test.describe(`${device} ${theme}`, () => {
       test.use(devices[device]);
+      // Short-phone light adds the examination and difficult-practice screens under review.
+      test.beforeEach(({}, info) => {
+        test.skip(device === 'short' && theme === 'light' && info.title !== 'official final exam');
+      });
       let rec: Recorder;
       test.afterEach(() => rec?.save());
 

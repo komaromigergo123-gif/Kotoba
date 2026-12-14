@@ -97,9 +97,11 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   await expect(repeatAction).toBeDisabled();
   // The fifth difficult word belongs to another pack and stays outside the repeat scope.
   await expect(page.getByText('No difficult words to practice')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('difficult-results-zero.png'), fullPage: true });
   await vocabulary
     .getByRole('button', { name: `Mark ${data.words[6].japanese} as difficult`, exact: true })
     .click();
+  await vocabulary.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
   await expect(repeatAction).toHaveAccessibleName('Practice difficult words again (1)');
   await expect(repeatAction).toBeEnabled();
   await vocabulary.close();

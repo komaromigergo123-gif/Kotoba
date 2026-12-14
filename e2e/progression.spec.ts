@@ -266,6 +266,17 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const historyDialog = page.getByRole('dialog', { name: 'Exam history' });
   const entries = historyDialog.locator('.exam-history-entry');
   await expect(entries).toHaveCount(3);
+  await page.setViewportSize({ width: 360, height: 640 });
+  expect(
+    await entries.evaluateAll((links) =>
+      links.every((link) => {
+        const row = link.getBoundingClientRect();
+        const listItem = link.parentElement!.getBoundingClientRect();
+        return row.width === listItem.width && link.scrollWidth <= link.clientWidth;
+      }),
+    ),
+  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const dates = await entries
     .locator('time')
     .evaluateAll((times) => times.map((item) => item.getAttribute('datetime')!));
