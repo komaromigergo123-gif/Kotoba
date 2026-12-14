@@ -2,6 +2,20 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.15.0 — Product audit: clearer practice, progress, settings and statistics (published 2026-12-14)
+
+No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept.
+
+- **Practice:** the Practice tab always opens Practice, with Resume for a paused session. Starting another practice while one is paused asks whether to resume, keep it paused or finish it first, instead of a greyed-out button. Quick practice → Preferences now holds the question count (typed freely, 1–10,000) and the practice objective. Vocabulary is chosen as All vocabulary or Selected packs.
+- **Practice exam removed:** the unofficial Exam activity is gone; earlier ones still open and their results stay readable. The pack Final exam is unchanged.
+- **Introductions:** new words in ordinary practice are introduced like pack introductions: reveal first, then Unfamiliar, Partially familiar or Already familiar.
+- **Review mistakes** after ordinary, pack and introduction practice, read-only.
+- **Progress names:** Exam readiness, Next group, Word readiness, Introducing / Practicing group N, Ready for exam, Learned, Up next. A group introduction's percentage counts the group's own words. Word progress has Progress / This session columns and shows "—" when a word did not change. Final exam results no longer repeat the question count as Words tested.
+- **Settings:** Learning → Readings groups word readings and sentence furigana. Audio starts with the on/off switch, then voices, volume and speed, test and autoplay. Keyboard shortcuts are grouped. The import template and format help moved to Vocabulary → Import, and the word list for pack authors to Vocabulary → Export. The Reset dialog states what it deletes, including the synchronized library.
+- **Home and Packs:** new learners get Start learning directly; Custom practice replaces Browse packs; Difficult words is disabled with an empty library. New pack and Import pack are available on the Packs page itself; the breadcrumb starts at Packs.
+- **Statistics:** no repeated study-time cards; Accuracy by exercise lists only exercises with checked answers; no time reads 0m everywhere.
+- **Polish:** one shared slider with clean ends for Voice audio, volume and playback speed; the phone exam entrance keeps Begin exam at the bottom and shows limits like "3 min"; Vocabulary shows bulk selection after the first selection, "Show archived", and no repeated reading for words like ゲーム.
+
 ## v0.14.12 — On-demand furigana, centered prompts, audio checks and session results (published 2026-12-13, `05fdcd0`)
 
 No migration, schema, portable-format or synchronization-protocol change. Existing vocabulary, progress, settings, study time, saved sessions and backups are kept; the new furigana preference is stored on each device only.
