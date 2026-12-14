@@ -425,7 +425,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       .getByRole('button', { name: 'Connect device / download existing library', exact: true })
       .click();
     await expect.poll(() => notes(phone)).toBe('desktop');
+    // Let the worker install before navigating to the page that goes offline.
+    await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await phone.goto('/vocabulary');
+    await expect.poll(() => phone.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
     // The toggle's name follows its state ("Mark … as difficult" / "Remove difficult marking for …").
     const manual = phone.getByRole('button', {
       name: /^(Mark .* as difficult|Remove difficult marking for .*)$/,
