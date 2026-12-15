@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.15.3 — Difficult words recovery, pack card and Overview redesign
+
+- Practicing difficult words now helps them recover: each correct first answer advances that skill's streak, three in a row clear it, and a wrong, skipped or revealed answer starts it again. Retries never count. Exam readiness, group unlocks and accuracy are unchanged by difficult-word practice.
+- A read-only **Difficult words** list in Overview and on difficult-word results shows each word's weak skills with a three-step recovery indicator (for example 2/3), recoverable manual marks with their streak and persistent marks as staying until removed.
+- Pack cards: name with word count and study time, one stage status (a passed pack shows Exam passed with the latest score and grade), Practice and Retake exam as two large actions, then Practice difficult words (with its count) and Overview. Exam history moved to Overview.
+- Overview is a stage-aware dashboard: while learning it leads with Exam readiness, introduced words, Next group and the groups; after passing it leads with the exam, Exam history and difficult words, with the groups collapsed.
+- Review corrections: difficult practice retries failed Mental recall ratings again, a matching board is no longer repeated back to back for each failed pair, and the ongoing-session dialog no longer calls an ordinary session group practice.
+- No migration or format change; devices update in place.
+
 ## v0.15.2 — Practice progress and Final exam redesign
 
 - Practice keeps the scored question position steady through feedback and matching support, shows later retries in the total, and restores progress and pending questions on resume.
