@@ -1,16 +1,18 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo, useState } from 'react';
-import { ChevronRight, Ellipsis, History, Layers3, Play, Plus } from 'lucide-react';
+import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { ActionDialog, Button, ButtonLink, Dialog, IconButton } from '../components/ui';
+import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
 import { examEntranceHref } from '../guided/continuePack';
-import { selectPool, sessionCandidates, startSession } from '../practice/engine';
+import { startSession } from '../practice/engine';
+import { packDifficultPool } from '../progression/DifficultWords';
 import { sessionHref } from '../guided/activity';
 import type { SwitchTarget } from '../guided/PackLaunch';
-import { ExamHistory, WordPreparation } from '../progression/PackProgress';
+import { examSummary, WordPreparation } from '../progression/PackProgress';
+import { officialExamStatus } from '../progression/examHistory';
 import { packDifficultConfig } from '../progression/policy';
 import {
   difficultScope,
@@ -78,17 +80,13 @@ export function PackCard({
   const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
   // The same scope and selection the session uses, so the count is what practice draws on.
   const difficultCount = useMemo(
-    () =>
-      selectPool(
-        sessionCandidates(words, difficultConfig, scope.introduced).candidates,
-        [],
-        difficultConfig,
-        metrics,
-      ).length,
+    () => packDifficultPool(words, difficultConfig, scope.introduced, metrics).length,
     [words, metrics, settings.config, pack.id, scope.groupId, journey],
   );
   // Another paused activity no longer hides these: launching asks how to switch (v0.14.5).
   const canRetake = stage.canRetake;
+  const passed = exams.learned && stage.unlocked;
+  const latestExam = exams.history[0];
   const learningActions: Action[] = [];
   if (members.length)
     learningActions.push({ label: 'Word readiness', run: () => setDialog('preparation') });
@@ -172,53 +170,68 @@ export function PackCard({
               </span>
             </>
           )}
-          {/* The earned grade: the best comparable final exam, or else the earlier best (D14). */}
-          {exams.best ? (
-            <span className="pack-grade" title="Best final exam grade">
-              Grade {exams.best.result.grade}
-            </span>
-          ) : (
-            exams.earlierBest && (
-              <span
-                className="pack-grade"
-                data-earlier
-                title="Best grade of earlier exams, over different vocabulary or in the earlier format"
-              >
-                Earlier grade {exams.earlierBest.result.grade}
-              </span>
-            )
-          )}
         </p>
       </div>
-      <div
-        className="pack-stage"
-        data-tone={
-          (exams.learned && stage.unlocked) || stage.next === 'exam' || stage.next === 'exam-review'
-            ? 'success'
-            : undefined
-        }
-      >
-        {(!stage.nextGroupUnlock || stage.active) && (
+      {passed ? (
+        // A passed pack shows one exam status with the latest result (v0.15.3).
+        <div className="pack-stage" data-tone="success">
           <div className="pack-stage-heading">
-            <strong>{stage.label}</strong>
-            {!stage.nextGroupUnlock && stage.percent !== undefined && (
-              <span>{preparationPercent(stage.percent)}</span>
-            )}
+            <strong>Exam passed</strong>
+            {latestExam && <span>{examSummary(latestExam.result)}</span>}
           </div>
-        )}
-        {!stage.nextGroupUnlock && stage.percent !== undefined && (
-          <progress aria-label={stage.label} max={100} value={stage.percent} />
-        )}
-        {stage.nextGroupUnlock ? (
-          <NextGroupUnlock {...stage.nextGroupUnlock} />
-        ) : (
-          stage.detail && <p className="muted">{stage.detail}</p>
-        )}
-      </div>
+          {stage.next === 'resume' && <p className="muted">{stage.label}</p>}
+        </div>
+      ) : (
+        <div
+          className="pack-stage"
+          data-tone={stage.next === 'exam' || stage.next === 'exam-review' ? 'success' : undefined}
+        >
+          {(!stage.nextGroupUnlock || stage.active) && (
+            <div className="pack-stage-heading">
+              <strong>{stage.label}</strong>
+              {!stage.nextGroupUnlock && stage.percent !== undefined && (
+                <span>{preparationPercent(stage.percent)}</span>
+              )}
+            </div>
+          )}
+          {!stage.nextGroupUnlock && stage.percent !== undefined && (
+            <progress aria-label={stage.label} max={100} value={stage.percent} />
+          )}
+          {stage.nextGroupUnlock ? (
+            <NextGroupUnlock {...stage.nextGroupUnlock} />
+          ) : latestExam ? (
+            <p className="muted">
+              Latest exam · {examSummary(latestExam.result)} ·{' '}
+              {officialExamStatus(latestExam.result)}
+            </p>
+          ) : (
+            stage.detail && <p className="muted">{stage.detail}</p>
+          )}
+        </div>
+      )}
       <div className="pack-card-actions">
-        <div className="pack-secondary-actions">
+        <div className="pack-main-actions">
           <Button
-            variant="secondary"
+            disabled={busy}
+            onClick={
+              stage.next === 'empty' ? add : () => continueLearning(stage.next, stage.active)
+            }
+          >
+            <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
+          </Button>
+          {canRetake && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => switchActivity('exam', async () => examEntranceHref(pack.id), pack.id)}
+            >
+              Retake exam
+            </Button>
+          )}
+        </div>
+        <div className="pack-minor-actions">
+          <Button
+            variant="ghost"
             className="pack-difficult-action"
             disabled={busy || !difficultCount}
             aria-label={`Practice difficult words (${difficultCount})`}
@@ -232,43 +245,6 @@ export function PackCard({
             <span className="pack-action-count" aria-hidden="true">
               ({difficultCount})
             </span>
-          </Button>
-          {canRetake && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => switchActivity('exam', async () => examEntranceHref(pack.id), pack.id)}
-            >
-              Retake exam
-            </Button>
-          )}
-          {!!exams.history.length && (
-            <ActionDialog
-              title="Exam history"
-              label={
-                <>
-                  <History size={16} aria-hidden="true" /> Exam history
-                </>
-              }
-            >
-              {() => (
-                <ExamHistory
-                  history={exams.history}
-                  best={exams.best?.session.id}
-                  earlierBest={exams.earlierBest?.session.id}
-                />
-              )}
-            </ActionDialog>
-          )}
-        </div>
-        <div className="pack-bottom-actions">
-          <Button
-            disabled={busy}
-            onClick={
-              stage.next === 'empty' ? add : () => continueLearning(stage.next, stage.active)
-            }
-          >
-            <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
           </Button>
           <ButtonLink variant="ghost" to={`/packs/${pack.id}/overview`}>
             Overview <ChevronRight size={15} aria-hidden="true" />

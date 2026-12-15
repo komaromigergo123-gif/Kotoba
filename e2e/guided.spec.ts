@@ -999,7 +999,9 @@ test('difficult-word practice before full introduction stays within introduced v
   await expect(metrics).not.toContainText('Exam readiness');
   await expect(page.locator('.word-progress-row')).toHaveCount(0);
   await expect(page.locator('.next-group-unlock')).toHaveCount(0);
-  await expect(page.getByText('Difficult-word practice does not change progress')).toBeVisible();
+  await expect(
+    page.getByText('Difficult-word practice does not change exam readiness or group unlocks'),
+  ).toBeVisible();
   expect(await journey(page)).toEqual(before.journey);
   await page.getByRole('link', { name: 'Return to pack', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/guided-pack$/);

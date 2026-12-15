@@ -92,7 +92,7 @@ test('U08 (v0.14.5): every introduction keeps the same three familiarity ratings
   test.setTimeout(90000);
   await addStarter(page);
   await page.goto('/packs/folders');
-  await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+  await page.locator('.pack-card .pack-main-actions .btn-primary').first().click();
   const note = page.locator('.final-introduction-note');
   const progress = page.locator('.discovery-question');
   const ratings = page.locator('.recall-ratings > .btn');

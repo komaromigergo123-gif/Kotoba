@@ -6,11 +6,14 @@ import {
   type Attempt,
   type Skill,
 } from '../domain/models';
-import { eligibleIndependent, manuallyAccepted } from '../domain/models';
+import { eligibleIndependent, manuallyAccepted, ownSessionView } from '../domain/models';
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
 import { mentalRatingLabels } from '../domain/labels';
-type DifficultyState = Pick<ReturnType<typeof wordMetrics>, 'weak' | 'recoveryStartedAt'>;
+type DifficultyState = Pick<
+  ReturnType<typeof wordMetrics>,
+  'weak' | 'recoveryStartedAt' | 'recallSuccesses'
+>;
 
 export const manualDifficulty = (
   word: Word,
@@ -23,6 +26,27 @@ export const manualDifficulty = (
     metrics.recoveryStartedAt > word.difficultyRecovery.markedAt
   );
 
+/**
+ * Progress toward clearing a recoverable manual mark: the longest current run of independent
+ * successes since the mark in a skill that can clear it. Undefined for a persistent mark or none.
+ */
+export function manualRecoveryStreak(
+  word: Word,
+  metrics?: Pick<DifficultyState, 'recoveryStartedAt' | 'recallSuccesses'>,
+) {
+  const recovery = word.difficultyRecovery;
+  if (!manualDifficulty(word, metrics) || !recovery?.enabled) return undefined;
+  return Math.min(
+    DIFFICULTY_RECOVERY - 1,
+    Math.max(
+      0,
+      ...(metrics?.recallSuccesses ?? []).map(
+        (times) => times.filter((time) => time > recovery.markedAt).length,
+      ),
+    ),
+  );
+}
+
 export const effectiveDifficulty = (word: Word, metrics?: DifficultyState) =>
   manualDifficulty(word, metrics) || metrics?.weak === true;
 
@@ -30,6 +54,11 @@ export const DIFFICULTY_FAILURES = 2;
 export const DIFFICULTY_RECOVERY = 3;
 export const DIFFICULTY_WINDOW = 5;
 
+/**
+ * Automatic difficulty per skill. Its evidence is every initial observation, including
+ * difficult-word practice (v0.15.3): those answers can mark and recover a skill like any other
+ * initial answer, while corrective retries, support and introductions never count.
+ */
 function difficultyState(sorted: Attempt[]) {
   const skills = new Map<Skill, { recent: boolean[]; successes: string[]; weak: boolean }>();
   let recoveryStartedAt: string | undefined;
@@ -63,7 +92,23 @@ function difficultyState(sorted: Attempt[]) {
   const weakSkills = Object.fromEntries(
     evidenceSkills.map((skill) => [skill, skills.get(skill)?.weak ?? false]),
   ) as Record<Skill, boolean>;
-  return { weak: Object.values(weakSkills).some(Boolean), recoveryStartedAt, weakSkills };
+  // Consecutive independent successes toward recovery (0 to DIFFICULTY_RECOVERY - 1) per weak skill.
+  const recoveryStreaks = Object.fromEntries(
+    evidenceSkills
+      .filter((skill) => weakSkills[skill])
+      .map((skill) => [skill, skills.get(skill)!.successes.length]),
+  ) as Partial<Record<Skill, number>>;
+  // Current streaks of the skills whose recovery can clear a recoverable manual mark.
+  const recallSuccesses = [...skills]
+    .filter(([skill]) => skill !== 'recognition' && skill !== 'construction')
+    .map(([, state]) => state.successes);
+  return {
+    weak: Object.values(weakSkills).some(Boolean),
+    recoveryStartedAt,
+    weakSkills,
+    recoveryStreaks,
+    recallSuccesses,
+  };
 }
 const evidenceSkills = [...dimensions, 'recall', 'context'] as const;
 export const RULES = {
@@ -268,8 +313,10 @@ export function wordMetrics(attempts: Attempt[]) {
   const practiced = attempts
     .filter((a) => !a.preparationSupport)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
-  // Isolated difficult-word practice is recorded but is never evidence (D10).
+  // Isolated difficult-word practice is never learning evidence (D10); it is difficulty
+  // evidence only (v0.15.3), read as an ordinary initial observation of its own session.
   const sorted = practiced.filter(progressionEvidence);
+  const difficultyEvidence = practiced.map(ownSessionView).filter(initialEvidence);
   const initial = sorted.filter(initialEvidence);
   const bySkill = Object.fromEntries(
     evidenceSkills.map((skill) => [skill, [] as Attempt[]]),
@@ -344,7 +391,7 @@ export function wordMetrics(attempts: Attempt[]) {
     count: practiced.length,
     bySkill,
     errors,
-    ...difficultyState(initial),
+    ...difficultyState(difficultyEvidence),
     difficultyRate,
     self,
     recallSessions,

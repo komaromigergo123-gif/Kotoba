@@ -3,7 +3,7 @@ import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { preparationPercent } from '../guided/progression';
 import { sessionHref } from '../guided/activity';
-import { formatScore, type packPreparation } from './policy';
+import { formatScore, type examResult, type packPreparation } from './policy';
 import type { packExamHistory } from './examHistory';
 
 export function WordPreparation({
@@ -72,3 +72,7 @@ export function ExamHistory({
     </ul>
   );
 }
+
+/** One exam's score and grade, as every summary writes it. */
+export const examSummary = (result: Pick<ReturnType<typeof examResult>, 'score' | 'grade'>) =>
+  `${formatScore(result.score)}% · Grade ${result.grade}`;

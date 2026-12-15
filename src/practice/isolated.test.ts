@@ -239,9 +239,11 @@ describe('isolated difficult-word practice (D10)', () => {
     const members = words.filter((word): word is Word => !!word);
     const before = await evidence(members);
 
-    // Practice the same difficult words several times, always correctly.
+    // Practice the same difficult words several times, always correctly, until they recover.
     let sessionIds: string[] = [];
     for (let round = 0; round < 4; round++) {
+      const current = await evidence(members);
+      if (!members.some((word) => effectiveDifficulty(word, current.metrics.get(word.id)))) break;
       const session = await startSession(packDifficultConfig(f.settings.config, packId, group.id));
       sessionIds = [...sessionIds, session.id];
       await answerAll(session.id);
@@ -264,16 +266,18 @@ describe('isolated difficult-word practice (D10)', () => {
       const m = after.metrics.get(word.id);
       const b = before.metrics.get(word.id);
       expect(m?.status).toBe(b?.status);
-      expect(m?.weakSkills).toEqual(b?.weakSkills);
       expect(m?.objectives.balanced.label).toBe(b?.objectives.balanced.label);
-      expect(m?.recoveryStartedAt).toBe(b?.recoveryStartedAt);
-      expect(effectiveDifficulty(word, m)).toBe(effectiveDifficulty(word, b));
       expect([...skillProgress(after.attempts.filter((a) => a.vocabularyId === word.id))]).toEqual([
         ...skillProgress(before.attempts.filter((a) => a.vocabularyId === word.id)),
       ]);
     }
-    for (const word of difficult)
-      expect(effectiveDifficulty(word, after.metrics.get(word.id))).toBe(true);
+    // Difficulty is the one measure difficult-word practice changes (v0.15.3): repeated
+    // independent successes recover the automatic marks and the recoverable manual mark.
+    for (const word of members.filter((member) => difficult.some((d) => d.id === member.id))) {
+      expect(effectiveDifficulty(word, before.metrics.get(word.id))).toBe(true);
+      expect(after.metrics.get(word.id)?.weak).toBe(false);
+      expect(effectiveDifficulty(word, after.metrics.get(word.id))).toBe(false);
+    }
     // Isolated ratings or successes never make a word count as already encountered elsewhere.
     expect(encountered({ ...difficult[0], familiarity: undefined }, isolated, new Set())).toBe(
       false,
@@ -294,22 +298,40 @@ describe('isolated difficult-word practice (D10)', () => {
     ).toBe(true);
   });
 
-  it('demonstrates automatic recovery only through ordinary practice', () => {
+  it('counts initial difficult-word answers as difficulty evidence in both directions', () => {
     const failures = [0, 1].map((i) =>
       attempt(i, { result: 'incorrect', automaticResult: 'incorrect', phase: 'initial' }),
     );
-    const isolatedSuccesses = [2, 3, 4, 5].map((i) =>
-      attempt(i, { phase: 'initial', sessionId: `isolated-${i}` }),
-    );
-    expect(wordMetrics([...failures, ...isolatedSuccesses]).weak).toBe(true);
-    // Isolated attempts never displace earlier valid evidence from the recent window.
-    expect(wordMetrics([...failures, ...isolatedSuccesses]).bySkill.meaning).toHaveLength(2);
-    const ordinarySuccesses = [6, 7, 8].map((i) =>
-      attempt(i, { phase: 'initial', sessionId: `ordinary-${i}` }),
-    );
-    expect(wordMetrics([...failures, ...isolatedSuccesses, ...ordinarySuccesses]).weak).toBe(false);
-    // Recording still counts the practice itself.
-    expect(wordMetrics([...failures, ...isolatedSuccesses]).count).toBe(6);
+    const isolated = (i: number, overrides: Partial<Attempt> = {}) =>
+      attempt(i, { phase: 'initial', sessionId: `isolated-${i}`, ...overrides });
+    const streak = (history: Attempt[]) => {
+      const m = wordMetrics(history);
+      return m.weakSkills.meaning ? m.recoveryStreaks.meaning : 'clear';
+    };
+    let history: Attempt[] = [...failures];
+    expect(streak(history)).toBe(0);
+    history = [...history, isolated(2)];
+    expect(streak(history)).toBe(1);
+    history = [...history, isolated(3)];
+    expect(streak(history)).toBe(2);
+    // A failure resets the streak; a reveal does too.
+    expect(
+      streak([...history, isolated(4, { result: 'incorrect', automaticResult: 'incorrect' })]),
+    ).toBe(0);
+    history = [...history, isolated(4, { result: 'revealed', reveal: true })];
+    expect(streak(history)).toBe(0);
+    // Corrective retries and assisted successes never advance recovery.
+    expect(streak([...history, isolated(5, { phase: 'corrective' })])).toBe(0);
+    expect(streak([...history, isolated(5, { hint: true })])).toBe(0);
+    history = [...history, isolated(5), isolated(6)];
+    expect(streak(history)).toBe(2);
+    history = [...history, isolated(7)];
+    expect(streak(history)).toBe('clear');
+    expect(wordMetrics(history).weak).toBe(false);
+    // Isolated attempts never displace learning evidence from the recent window.
+    expect(wordMetrics(history).bySkill.meaning).toHaveLength(2);
+    expect(wordMetrics(history).accuracy).toBe(0);
+    expect(wordMetrics(history).count).toBe(history.length);
   });
 
   it('prioritizes the exercises of weak skills and keeps every exercise for manual marks', () => {

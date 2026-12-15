@@ -150,7 +150,7 @@ test.describe('sessions completed today', () => {
     await page.clock.install({ time: new Date('2026-12-10T23:59:40+01:00') });
     await addStarter(page);
     await page.goto('/packs/folders');
-    await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+    await page.locator('.pack-card .pack-main-actions .btn-primary').first().click();
     const ratings = page.locator('.recall-ratings');
     for (let word = 0; word < 20; word++) {
       await page

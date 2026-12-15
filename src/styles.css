@@ -2585,46 +2585,47 @@ progress::-moz-progress-bar {
   gap: 8px;
   margin-top: auto;
 }
-.pack-secondary-actions,
-.pack-bottom-actions {
+/* Two large actions, then the smaller difficult-word practice and Overview (v0.15.3). */
+.pack-main-actions {
   display: grid;
   gap: 8px;
 }
-.pack-secondary-actions {
-  grid-template-columns: minmax(0, 1fr);
-}
-.pack-secondary-actions > .dialog-action > .btn {
-  width: 100%;
-}
-/* Practice difficult words: the label leads and its count sits quietly on the right. */
-.pack-card-actions .pack-difficult-action {
+.pack-minor-actions {
+  display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  padding-inline: 14px;
+  align-items: center;
+  gap: 4px 12px;
+}
+.pack-main-actions .btn {
+  width: 100%;
+  min-height: 46px;
+}
+.pack-minor-actions .btn {
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding-inline: 8px;
+  color: var(--accent);
+}
+.pack-minor-actions .btn:disabled {
+  color: var(--muted);
+}
+.pack-minor-actions .pack-difficult-action {
+  flex: 0 1 auto;
+  gap: 6px;
+  margin-inline-start: -8px;
   text-align: start;
+}
+.pack-minor-actions .btn-ghost:last-child {
+  gap: 5px;
+  margin-inline-end: -4px;
+  white-space: nowrap;
 }
 .pack-action-count {
   flex: none;
   color: var(--muted);
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-}
-.btn-primary .pack-action-count {
-  color: color-mix(in srgb, var(--on-accent) 94%, var(--accent-fill));
-}
-.pack-bottom-actions {
-  grid-template-columns: minmax(0, 1fr) 6.5rem;
-  align-items: end;
-}
-.pack-card-actions .btn {
-  min-width: 0;
-  min-height: 46px;
-  padding-inline: 8px;
-  text-align: center;
-}
-.pack-bottom-actions .btn-ghost {
-  gap: 5px;
-  padding-inline: 4px;
-  white-space: nowrap;
 }
 .pack-card-actions .btn svg {
   flex: none;
@@ -5360,5 +5361,146 @@ input.range-slider:focus-visible::-moz-range-thumb {
   .practice-active .matching-board .match-card {
     height: 82px;
     min-height: 82px;
+  }
+}
+
+/* Difficult words: read-only reasons with recovery streaks (v0.15.3). */
+.difficult-words-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+.difficult-words-heading h2 {
+  margin: 0;
+}
+.difficult-words-heading h2 .muted {
+  font-size: 0.8em;
+  font-weight: 500;
+}
+.difficult-words > p {
+  margin: 0;
+}
+.difficult-list,
+.difficult-reasons {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.difficult-list > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+  align-items: center;
+  gap: 8px 16px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.difficult-list strong {
+  font-size: 1.33rem;
+}
+.difficult-reasons {
+  display: grid;
+  gap: 6px;
+}
+.difficult-reasons > li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.difficult-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.difficult-streak b {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.recovery-meter {
+  display: inline-flex;
+  gap: 3px;
+}
+.recovery-meter > span {
+  width: 18px;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--input);
+  border: 1px solid var(--border);
+}
+.recovery-meter > span[data-filled] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+@media (max-width: 600px) {
+  .difficult-list > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Learning overview (v0.15.3): a compact header and a stage-aware first panel. */
+.overview-subtitle {
+  margin: 4px 0 0;
+}
+.overview-exam-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+}
+.overview-exam-status > strong {
+  color: var(--green);
+  font-size: 1.2rem;
+}
+.overview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.overview-actions > .btn,
+.overview-actions > .dialog-action > .btn {
+  min-height: 44px;
+}
+.overview-groups {
+  display: grid;
+  gap: 12px;
+}
+.overview-groups > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
+}
+.overview-groups > summary::-webkit-details-marker {
+  display: none;
+}
+.overview-groups > summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+.overview-groups[open] > summary::before {
+  transform: rotate(45deg);
+}
+.overview-groups > summary h2 {
+  margin: 0;
+}
+.overview-groups > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: var(--radius-md);
+}
+@media (prefers-reduced-motion: reduce) {
+  .overview-groups > summary::before {
+    transition: none;
   }
 }

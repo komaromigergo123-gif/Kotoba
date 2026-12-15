@@ -15,7 +15,7 @@ import { useShortcuts } from '../practice/shortcuts';
 import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { BookOpen, Play, RotateCcw, Settings2, Target } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
@@ -28,6 +28,7 @@ import {
   type Attempt,
 } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
+import { DifficultWords } from '../progression/DifficultWords';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
@@ -229,6 +230,13 @@ export function PracticePage() {
               ? difficultPool.length
               : 0
           }
+          difficultList={
+            isolated &&
+            (!packId || pack) &&
+            (!selectedPacks.length || selectedLearning) && (
+              <DifficultWords words={difficultPool} metrics={metrics} />
+            )
+          }
           onDifficult={() =>
             switchActivity('difficult', async () => hrefFor(await startSession(difficultConfig)))
           }
@@ -338,6 +346,7 @@ function Results({
   busy,
   continuation,
   difficultWords,
+  difficultList,
   onNew,
   onDifficult,
 }: {
@@ -350,6 +359,7 @@ function Results({
   busy: boolean;
   continuation?: string;
   difficultWords: number;
+  difficultList?: ReactNode;
   onNew: () => void;
   onDifficult: () => void;
 }) {
@@ -393,7 +403,9 @@ function Results({
       </div>
       {unlock && <NextGroupUnlock {...unlock} />}
       {isolated && (
-        <p className="muted results-note">Difficult-word practice does not change progress</p>
+        <p className="muted results-note">
+          Difficult-word practice does not change exam readiness or group unlocks
+        </p>
       )}
       <div className="results-actions">
         <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
@@ -428,6 +440,7 @@ function Results({
         <ReviewMistakes sessionId={session.id} />
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
+      {difficultList}
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}
     </>
   );

@@ -535,7 +535,7 @@ for (const device of Object.keys(devices) as Device[])
         );
         // Guided introduction of the first starter pack.
         await page.goto('/packs/folders');
-        await page.locator('.pack-card .pack-bottom-actions .btn-primary').first().click();
+        await page.locator('.pack-card .pack-main-actions .btn-primary').first().click();
         await page.locator('.practice-active, .question-area').first().waitFor();
         await rec.audit(page, 'guided-activity');
         const advance = page.getByRole('button', { name: /^Continue/ }).first();
