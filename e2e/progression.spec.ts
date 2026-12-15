@@ -39,9 +39,9 @@ test('old preferences open with active exercises and Mental recall hides the rea
   const setup = page.getByRole('dialog');
   await expect(setup.getByLabel('Meaning in context', { exact: true })).toHaveCount(0);
   await expect(setup.getByLabel('Meaning recall', { exact: true })).toBeChecked();
+  await openExercisePreferences(setup);
   await setup.getByLabel('Mental recall', { exact: true }).check();
   await setup.getByLabel('Meaning recall', { exact: true }).uncheck();
-  await openExercisePreferences(setup);
   await setup.getByLabel('Choose exercises adaptively').uncheck();
   await setup.getByRole('button', { name: 'Save preferences' }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
@@ -903,9 +903,12 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   const narrow2 = (await progress.nth(1).boundingBox())!;
   expect(narrow1.x).toBe(narrow2.x);
   expect(narrow1.y).toBeLessThan(narrow2.y);
-  const actions = (await page.locator('.results-actions').boundingBox())!;
-  expect(actions.y + actions.height).toBeLessThan(narrow1.y);
-  expect(actions.y + actions.height).toBeLessThan(844);
+  // v0.16.0 (PD-03): on phones the session actions stay in the sticky footer above the
+  // navigation, visible over the long progress results instead of above them.
+  const actions = (await page.locator('.results-footer').boundingBox())!;
+  const nav = (await page.locator('.sidebar').boundingBox())!;
+  expect(actions.y).toBeGreaterThanOrEqual(0);
+  expect(actions.y + actions.height).toBeLessThanOrEqual(nav.y + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: info.outputPath('word-progress-mobile.png') });
   await page.setViewportSize({ width: 320, height: 568 });

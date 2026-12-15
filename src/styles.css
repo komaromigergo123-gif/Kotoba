@@ -3099,53 +3099,7 @@ progress::-moz-progress-bar {
   gap: 10px;
   padding: clamp(16px, 2vw, 24px);
 }
-.today-metrics {
-  display: grid;
-  grid-template-columns: repeat(3, auto);
-  grid-template-rows: auto auto;
-  justify-content: space-between;
-  gap: 5px clamp(18px, 4vw, 48px);
-}
-/* Three metrics (v0.14.9): each label wraps between its words and the values share one row,
-   so a value is never squeezed by a label and breaks only between its units. */
-.today-metrics .summary-metric {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
-  justify-items: start;
-  border: 0;
-  padding: 0;
-  background: transparent;
-}
-.today-metrics .summary-metric > span {
-  align-self: end;
-  width: min-content;
-  overflow-wrap: normal;
-}
-.today-metrics .summary-metric:nth-child(2) {
-  justify-items: center;
-  text-align: center;
-}
-.today-metrics .summary-metric:last-child {
-  justify-items: end;
-  text-align: right;
-}
-.today-metrics .summary-metric strong {
-  max-width: 100%;
-  overflow-wrap: normal;
-  font-size: clamp(1.6rem, 3.2vw, 2.35rem);
-}
-.today-metrics .summary-metric strong > small {
-  display: inline;
-  font-size: 0.76em;
-  line-height: inherit;
-}
-.summary-grid,
-.group-grid {
-  display: grid;
-  gap: clamp(10px, 1.35vw, 18px);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
+
 .summary-metric {
   display: flex;
   flex-direction: column;
@@ -3194,42 +3148,12 @@ progress::-moz-progress-bar {
   display: block;
   width: 100%;
 }
-.overview-preparation .progress-line strong {
-  font-size: 1.2rem;
-}
-.overview-preparation,
-.group-card,
+
 .exercise-statistics,
 .difficult-statistics {
   border-radius: var(--radius-2xl);
 }
-.group-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.group-card h3 {
-  font-size: 1.2rem;
-  margin: 0 0 3px;
-}
-.group-card[data-current='true'] {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-.group-card.upcoming {
-  align-self: start;
-  color: var(--muted);
-  background: transparent;
-}
-.group-card .dialog-action {
-  align-self: start;
-  margin-top: auto;
-}
-.compact-exam {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 7px 15px;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-}
+
 .preparation-list,
 .tag-list {
   list-style: none;
@@ -3553,17 +3477,9 @@ progress::-moz-progress-bar {
     padding-inline: 12px;
   }
 }
-@media (max-width: 1120px) {
-  .group-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @media (max-width: 820px) {
   .home-overview {
     grid-template-columns: 1fr;
-  }
-  .summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @media (max-width: 640px) {
@@ -3667,7 +3583,6 @@ progress::-moz-progress-bar {
   .vocabulary-table .word-link {
     min-height: var(--touch-min);
   }
-  .group-grid,
   .exercise-stat-grid {
     grid-template-columns: 1fr;
   }
@@ -5397,55 +5312,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
   color: var(--green);
   font-size: 1.2rem;
 }
-.overview-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.overview-actions > .btn,
-.overview-actions > .dialog-action > .btn {
-  min-height: 44px;
-}
-.overview-groups {
-  display: grid;
-  gap: 12px;
-}
-.overview-groups > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  cursor: pointer;
-  list-style: none;
-}
-.overview-groups > summary::-webkit-details-marker {
-  display: none;
-}
-.overview-groups > summary::before {
-  content: '';
-  width: 8px;
-  height: 8px;
-  border-right: 2px solid var(--muted);
-  border-bottom: 2px solid var(--muted);
-  transform: rotate(-45deg);
-  transition: transform 0.15s;
-}
-.overview-groups[open] > summary::before {
-  transform: rotate(45deg);
-}
-.overview-groups > summary h2 {
-  margin: 0;
-}
-.overview-groups > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: var(--radius-md);
-}
-@media (prefers-reduced-motion: reduce) {
-  .overview-groups > summary::before {
-    transition: none;
-  }
-}
 
 /* v0.16.0 product redesign (owner issue #11). Desktop dashboards keep a readable width; phones
    stack the same sections. Shared tokens only. */
@@ -5620,7 +5486,8 @@ input.range-slider:focus-visible::-moz-range-thumb {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
-  .results-secondary > :last-child:nth-child(odd) {
+  .results-secondary > :last-child:nth-child(odd),
+  .results-secondary > .dialog-action:last-child:nth-child(odd) > .btn {
     grid-column: 1 / -1;
   }
   .results-secondary .btn {
@@ -6078,4 +5945,14 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 [data-kind='manual'] > .difficulty-kind::before {
   background: var(--accent);
+}
+.setup-scope-count {
+  align-self: center;
+  margin-left: -12px;
+  font-size: var(--text-md);
+}
+/* Words practiced and Sessions completed keep their values on one baseline when a label wraps. */
+.today-statistics-metrics {
+  align-items: end;
+  column-gap: 20px;
 }

@@ -286,7 +286,10 @@ test('a started introduction shows its own group percentage on the pack and Home
   await expect(page.getByRole('progressbar', { name: 'Exam readiness' })).toBeVisible();
   // v0.15.3: study time sits in the compact header instead of a metric card.
   await expect(page.locator('.overview-subtitle')).toContainText(' words · 0m');
-  await page.getByRole('button', { name: 'Start learning', exact: true }).click();
+  // v0.16.0 (PD-06): Overview informs; learning starts from the pack card.
+  await expect(page.getByRole('button', { name: 'Start learning', exact: true })).toHaveCount(0);
+  await page.goBack();
+  await page.locator('.pack-card').first().getByRole('button', { name: 'Start learning' }).click();
   await page.getByRole('button', { name: /^Continue/ }).click();
   await page.getByRole('button', { name: /^Partially familiar/ }).click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();

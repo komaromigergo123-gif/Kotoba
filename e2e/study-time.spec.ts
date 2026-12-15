@@ -158,7 +158,10 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
     ],
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
+    .click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await clockHeld(page);
   await tick(page, 4000);
@@ -210,7 +213,7 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
   await expect(second.locator('.today-panel')).not.toContainText('Accuracy');
   await tick(second, 20000, 'blur');
   await tick(second, 0, 'focus');
-  await second.getByRole('link', { name: 'Statistics' }).click();
+  await second.locator('.sidebar').getByRole('link', { name: 'Statistics' }).click();
   await expect(second.locator('.study-statistics')).toContainText('General practice');
   await expect(second.locator('.study-statistics')).toContainText('24s');
   const recorded = await ledger(second);
@@ -249,7 +252,10 @@ test('a tab holding the clock discards time from before another tab replaced the
     ],
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await page
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
+    .click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await clockHeld(page);
   await tick(page, 9000);

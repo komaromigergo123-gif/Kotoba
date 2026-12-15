@@ -161,7 +161,8 @@ for (const mobile of [false, true]) {
       // v0.16.0 (PD-11): a group row filters the one Word readiness list.
       await page.locator('.group-row').first().click();
       await expect(page.locator('.group-row').first()).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(6);
+      // Group 1 holds five words (the former dialog added one readiness bar of its own).
+      await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(5);
       await shot(page, info, 'group-vocabulary');
       await page.getByLabel('Show').selectOption('all');
       await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(15);

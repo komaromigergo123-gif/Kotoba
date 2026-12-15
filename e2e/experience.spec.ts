@@ -41,6 +41,7 @@ async function bodyFocus(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   await page.goto('/settings?section=data');
+  await page.getByText('Automatic backups, storage and starter content').click();
   await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });

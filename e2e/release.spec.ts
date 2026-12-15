@@ -221,9 +221,21 @@ for (const width of [360, 390, 412, 430])
     await page.getByRole('link', { name: 'Statistics', exact: true }).click();
     // The v0.12.0 statistics redesign replaced the "manually marked · counted once" summary
     // with per-word labels; the manually marked word must still appear exactly once.
+    // v0.16.0: the list opens on demand from the count.
+    await page
+      .locator('.difficult-statistics')
+      .getByRole('button', { name: /^View list/ })
+      .click();
+    // Combined: each word once, whatever its packs.
+    const combined = page.getByRole('dialog').getByRole('radio', { name: 'Combined' });
+    if (await combined.count()) await combined.check();
     await expect(
-      page.locator('.difficult-statistics .review-row').filter({ hasText: 'Marked difficult' }),
+      page
+        .getByRole('dialog', { name: 'Difficult words' })
+        .locator('.difficult-list > li')
+        .filter({ hasText: 'Marked difficult' }),
     ).toHaveCount(1);
+    await page.keyboard.press('Escape');
     if (width === 390)
       await page.screenshot({ path: 'artifacts/v060-statistics-390.png', fullPage: true });
     await noOverflow(page);
@@ -252,12 +264,19 @@ test('A23: Statistics difficult-word rows wrap long unbroken meanings at 360px',
     refinementFixture().words[0].id,
   );
   await page.goto('/statistics');
-  const row = page.locator('.difficult-statistics .review-row').first();
+  await page
+    .locator('.difficult-statistics')
+    .getByRole('button', { name: /^View list/ })
+    .click();
+  const row = page
+    .getByRole('dialog', { name: 'Difficult words' })
+    .locator('.difficult-list > li')
+    .first();
   await expect(row).toBeVisible();
   await noOverflow(page);
   // The difficulty action stays whole and inside the row.
   const rowBox = (await row.boundingBox())!;
-  const action = (await row.getByRole('button').boundingBox())!;
+  const action = (await row.locator('.difficulty-toggle').boundingBox())!;
   expect(action.x + action.width).toBeLessThanOrEqual(rowBox.x + rowBox.width + 1);
   expect(action.width).toBeGreaterThanOrEqual(44);
 });

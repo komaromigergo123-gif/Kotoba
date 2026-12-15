@@ -494,6 +494,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
     });
   });
   await page.goto('/settings?section=data');
+  await page.getByText('Automatic backups, storage and starter content').click();
   await page.getByRole('button', { name: 'Choose backup folder', exact: true }).click();
   await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
   await page.getByLabel('Backups to retain').fill('1');
@@ -581,6 +582,7 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
     Reflect.deleteProperty(window, 'showDirectoryPicker');
   });
   await page.goto('/settings?section=data');
+  await page.getByText('Automatic backups, storage and starter content').click();
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download backup', exact: true })).toBeEnabled();
 });
@@ -600,6 +602,7 @@ test('missing Web Locks leaves practice and manual backup round trips available'
     page.getByText('This browser needs Web Locks support to record study time.'),
   ).toBeVisible();
   await page.goto('/settings?section=data');
+  await page.getByText('Automatic backups, storage and starter content').click();
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup', exact: true }).click();
@@ -989,15 +992,25 @@ test.describe('mobile exercise polish', () => {
     await confirmDialog(page);
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
     await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);
-    for (const name of ['New session', 'Practice difficult words']) {
-      const button = page.getByRole('button', { name, exact: true });
+    for (const name of [/^New session/, /^Practice difficult words \(\d+\)$/]) {
+      const button = page.getByRole('button', { name });
       const measure = () =>
         button.evaluate((element) => {
           const box = element.getBoundingClientRect();
-          const text = [...element.childNodes].find((node) => node.nodeType === Node.TEXT_NODE)!;
+          // The first label text, also inside a span that keeps a count beside it (v0.16.0).
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
+            node.textContent!.trim() && !node.parentElement!.closest('kbd, .shortcut-key')
+              ? NodeFilter.FILTER_ACCEPT
+              : NodeFilter.FILTER_SKIP,
+          );
+          const text = walker.nextNode()!;
           const range = document.createRange();
           range.selectNode(text);
-          const label = range.getBoundingClientRect();
+          // The whole label, including a count such as (2) beside the text (v0.16.0).
+          const whole = document.createRange();
+          whole.setStartBefore(text.parentElement === element ? text : text.parentElement!);
+          whole.setEndAfter(element.lastChild!);
+          const label = whole.getBoundingClientRect();
           const icon = element.querySelector('svg')?.getBoundingClientRect();
           return {
             fontSize: parseFloat(getComputedStyle(element).fontSize),
@@ -1014,7 +1027,7 @@ test.describe('mobile exercise polish', () => {
       expect(geometry.horizontalOffset).toBeLessThan(1.5);
       expect(geometry.verticalOffset).toBeLessThan(1.5);
       expect(geometry.iconOffset).toBeLessThan(1.5);
-      if (name === 'Practice difficult words') {
+      if (typeof name !== 'string' && name.source.startsWith('^Practice')) {
         await button.evaluate((element) => {
           element.style.maxWidth = '136px';
         });

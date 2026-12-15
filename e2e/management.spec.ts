@@ -1,4 +1,11 @@
-import { expect, captureDialog, confirmDialog, test, type Page } from './fixtures';
+import {
+  expect,
+  captureDialog,
+  confirmDialog,
+  test,
+  type Page,
+  openExercisePreferences,
+} from './fixtures';
 import Papa from 'papaparse';
 import { readFile } from 'node:fs/promises';
 import type { Word, Session, Attempt, Example } from '../src/domain/models';
@@ -58,6 +65,9 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
   await page.locator('.activity-card').filter({ hasText: 'Custom practice' }).click();
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
+  await openExercisePreferences(setup);
+  // Adaptive choice sits beside the Exercises group since v0.16.0; this case uses fixed exercises.
+  await setup.getByLabel('Choose exercises adaptively').uncheck();
   for (const option of await setup
     .getByRole('group', { name: 'Exercises' })
     .getByRole('checkbox')

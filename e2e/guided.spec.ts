@@ -301,10 +301,14 @@ for (const size of [1, 5, 13, 220])
     const card = page.locator('.pack-card').filter({
       has: page.getByRole('heading', { name: `Synthetic ${size}-word pack`, exact: true }),
     });
-    await page.goto('/settings?section=learning');
-    await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
-    await page.getByLabel('Practice interaction').selectOption('mental');
-    await page.getByLabel('Learning objective', { exact: true }).selectOption('comprehension');
+    // v0.16.0 (PD-07): pack learning preferences open from the pack's Manage pack.
+    await page.goto('/packs/guided-pack/overview?preferences=1');
+    const preferences = page.getByRole('dialog', { name: 'Learning preferences' });
+    await preferences.getByLabel('Practice interaction').selectOption('mental');
+    await preferences
+      .getByLabel('Learning objective', { exact: true })
+      .selectOption('comprehension');
+    await page.keyboard.press('Escape');
     await page.goto('/packs/folders');
     await card.getByRole('button', { name: 'Start learning', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Continue', exact: true })).toBeVisible();
@@ -339,11 +343,9 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Return to pack', exact: true }).click();
       await card.getByRole('button', { name: 'Practice', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
-      await card.getByRole('button', { name: /^Manage / }).click();
-      await page
-        .getByRole('dialog')
-        .getByRole('link', { name: 'Custom practice', exact: true })
-        .click();
+      // v0.16.0 (PD-05): Manage pack holds management only; a pack-scoped Custom practice
+      // link still opens the setup with that pack selected.
+      await page.goto('/practice?pack=guided-pack');
       await expect(page.getByRole('dialog', { name: 'Custom practice' })).toBeVisible();
       await expect(
         page.getByRole('checkbox', { name: `Synthetic ${size}-word pack`, exact: true }),
@@ -368,9 +370,10 @@ test('browser restart retains introduction and saved corrective feedback in an i
     await mockAudio(context);
     let page = await context.newPage();
     await seed(page, 13, false);
-    await page.goto('/settings?section=learning');
-    await page.getByLabel('Practice interaction').selectOption('typed');
-    await page.getByLabel('Learning objective').selectOption('comprehension');
+    await page.goto('/packs/guided-pack/overview?preferences=1');
+    const preferences = page.getByRole('dialog', { name: 'Learning preferences' });
+    await preferences.getByLabel('Practice interaction').selectOption('typed');
+    await preferences.getByLabel('Learning objective').selectOption('comprehension');
     await page.goto('/packs/folders');
     await page
       .locator('.pack-card')
@@ -520,11 +523,15 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await discover(page);
   await expect.poll(async () => (await active(page))?.guided?.phase).toBe('practice');
   const a = await active(page);
-  await page.goto('/settings?section=learning');
-  await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
-  await page.getByLabel('Words per group').selectOption('5');
-  await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
-  await page.getByLabel('Words per group').selectOption('15');
+  // v0.16.0 (PD-07): each pack's Learning preferences, opened from Manage pack's link.
+  const groupSize = async (packId: string, size?: string) => {
+    await page.goto(`/packs/${packId}/overview?preferences=1`);
+    const dialog = page.getByRole('dialog', { name: 'Learning preferences' });
+    if (size) await dialog.getByLabel('Words per group').selectOption(size);
+    return dialog.getByLabel('Words per group');
+  };
+  await groupSize('guided-pack', '5');
+  await groupSize('shared-pack', '15');
   // Reload only once both preferences are stored.
   await expect
     .poll(async () =>
@@ -533,10 +540,8 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
         .sort(),
     )
     .toEqual(['guided-pack:5', 'shared-pack:15']);
-  await page.reload();
-  await expect(page.getByLabel('Words per group')).toHaveValue('5');
-  await page.getByLabel('Pack', { exact: true }).selectOption('shared-pack');
-  await expect(page.getByLabel('Words per group')).toHaveValue('15');
+  await expect(await groupSize('guided-pack')).toHaveValue('5');
+  await expect(await groupSize('shared-pack')).toHaveValue('15');
   await page.goto('/packs/guided-pack/learn');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
@@ -696,6 +701,11 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: info.outputPath('learning-overview-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  // v0.16.0 (PD-06): Overview informs; the pack card resumes.
+  await page
+    .getByRole('navigation', { name: 'Breadcrumb' })
+    .getByRole('link', { name: 'Synthetic 20-word pack' })
+    .click();
   await page.getByRole('button', { name: 'Resume introduction', exact: true }).click();
   await expect(page.locator('.question-prompt')).toContainText(
     guidedFixture(20, false).words[3].japanese,
@@ -748,9 +758,11 @@ test('76-word introduction shows shared results on desktop and mobile after norm
 }, info) => {
   test.setTimeout(120000);
   const { words, examples } = await seed(page, 76, false);
-  await page.goto('/settings?section=learning');
-  await page.getByLabel('Pack', { exact: true }).selectOption('guided-pack');
-  await page.getByLabel('Practice interaction').selectOption('typed');
+  await page.goto('/packs/guided-pack/overview?preferences=1');
+  await page
+    .getByRole('dialog', { name: 'Learning preferences' })
+    .getByLabel('Practice interaction')
+    .selectOption('typed');
   await page.goto('/packs/folders');
   const card = page.locator('.pack-card').filter({ hasText: 'Synthetic 76-word pack' });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();
@@ -968,7 +980,7 @@ test('difficult-word practice before full introduction stays within introduced v
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   const before = { journey: await journey(page), words: await rows<Word>(page, 'words') };
-  const difficult = page.getByRole('button', { name: 'Practice difficult words', exact: true });
+  const difficult = page.getByRole('button', { name: /^Practice difficult words \(\d+\)$/ });
   await expect(difficult).toBeEnabled();
   await difficult.click();
   await expect(page.locator('.question-area').first()).toBeVisible();

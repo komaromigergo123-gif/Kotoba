@@ -453,9 +453,11 @@ function Results({
             aria-label={`Practice difficult words (${difficultWords})`}
             onClick={onDifficult}
           >
-            Practice difficult words{' '}
-            <span className="pack-action-count" aria-hidden="true">
-              ({difficultWords})
+            <span>
+              Practice difficult words{' '}
+              <span className="pack-action-count" aria-hidden="true">
+                ({difficultWords})
+              </span>
             </span>
           </Button>
         )}

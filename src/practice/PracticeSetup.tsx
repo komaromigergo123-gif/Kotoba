@@ -123,13 +123,9 @@ export function PracticeSetup({
                   setConfig({ ...config, packIds: [] });
                 }}
               />
-              <span>
-                All vocabulary{' '}
-                <span className="muted" aria-hidden="true">
-                  · {activeCount} words
-                </span>
-              </span>
+              All vocabulary
             </label>
+            <span className="muted setup-scope-count">{activeCount} words</span>
             <label className="check-line">
               <input
                 type="radio"
