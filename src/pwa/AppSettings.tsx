@@ -73,7 +73,7 @@ export function AppSettings() {
           )}
         </div>
         {updateMessages[update] && <p role="status">{updateMessages[update]}</p>}
-        <a href={RELEASE_NOTES} target="_blank" rel="noreferrer">
+        <a className="release-notes" href={RELEASE_NOTES} target="_blank" rel="noreferrer">
           Release notes
         </a>
       </section>

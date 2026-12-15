@@ -5,17 +5,7 @@
     "dialog-exam-previous",
     "dialog-exam-previous",
     "dialog-exam-previous",
-    "dialog-exam-previous",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-final-exam-history",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary",
-    "dialog-group-vocabulary"
+    "dialog-exam-previous"
   ],
   "screens": [
     {
@@ -27,13 +17,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -57,13 +47,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -87,13 +77,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -117,13 +107,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -147,12 +137,12 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -476,7 +466,7 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/dialog-group-vocabulary",
+      "screen": "desktop/dark/dialog-familiarization",
       "overflowX": false,
       "fontSizes": [
         12,
@@ -484,15 +474,12 @@
         14,
         15,
         16,
-        19.2,
-        21.28,
         23.04,
-        24.2064,
         24.8,
         27,
-        29.52,
         32,
-        46.08
+        46.08,
+        72
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -592,6 +579,66 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "desktop/dark/dialog-learning-preferences",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/dialog-manage-pack",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "desktop/dark/dialog-manage-tags",
       "overflowX": false,
       "fontSizes": [
@@ -656,7 +703,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -685,7 +731,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -714,7 +759,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -743,7 +787,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -793,23 +836,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/dialog-word-preparation",
+      "screen": "desktop/dark/difficult-practice-results",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
+        14.72,
         16,
-        19.2,
-        21.28,
-        23.04,
-        24.2064,
-        24.8,
+        24,
         27,
-        29.52,
-        32,
-        46.08
+        32
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2231,12 +2268,12 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2260,12 +2297,37 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2288,10 +2350,91 @@
         13,
         14,
         16,
-        25.6,
         27,
         30,
         32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19,
+        24.8,
+        26.4,
+        27,
+        32,
+        48,
+        80
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2313,7 +2456,6 @@
         12,
         13,
         14,
-        15,
         16,
         27,
         32,
@@ -2327,6 +2469,33 @@
       "overlappingTargets": {
         "count": 0,
         "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 640x51 × button \"Convert romaji to kana\" 51x44"
+        ]
       },
       "brokenWords": [],
       "dimmedEnabled": [],
@@ -2363,17 +2532,45 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/official-exam-section-start",
+      "screen": "desktop/dark/official-exam-sentence-completion",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
         16,
+        16.8,
         27,
         32,
-        38.4
+        38
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 640x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        24.8,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2389,18 +2586,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/official-exam-submit",
+      "screen": "desktop/dark/official-exam-word-building",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
         16,
-        24.8,
+        24,
         27,
         32,
-        82
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2425,10 +2621,63 @@
         15,
         16,
         19.2,
+        21.28,
         23.04,
-        24.2064,
         27,
-        29.52,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/pack-overview-difficult",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/pack-overview-exams",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
         32,
         46.08
       ],
@@ -2508,7 +2757,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
         32,
@@ -2748,6 +2996,7 @@
         12,
         13,
         14,
+        15,
         16,
         23.04,
         27,
@@ -2776,6 +3025,7 @@
         12,
         13,
         14,
+        15,
         16,
         23.04,
         27,
@@ -2859,13 +3109,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2889,13 +3139,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2919,13 +3169,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2949,13 +3199,13 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
-        28.576,
+        28.16,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -2979,12 +3229,12 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3308,7 +3558,7 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/dialog-group-vocabulary",
+      "screen": "desktop/light/dialog-familiarization",
       "overflowX": false,
       "fontSizes": [
         12,
@@ -3316,15 +3566,12 @@
         14,
         15,
         16,
-        19.2,
-        21.28,
         23.04,
-        24.2064,
         24.8,
         27,
-        29.52,
         32,
-        46.08
+        46.08,
+        72
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -3424,6 +3671,66 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "desktop/light/dialog-learning-preferences",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/dialog-manage-pack",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "desktop/light/dialog-manage-tags",
       "overflowX": false,
       "fontSizes": [
@@ -3488,7 +3795,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -3517,7 +3823,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -3546,7 +3851,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -3575,7 +3879,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         24.8,
         27,
@@ -3625,23 +3928,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/dialog-word-preparation",
+      "screen": "desktop/light/difficult-practice-results",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
+        14.72,
         16,
-        19.2,
-        21.28,
-        23.04,
-        24.2064,
-        24.8,
+        24,
         27,
-        29.52,
-        32,
-        46.08
+        32
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5063,12 +5360,12 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5092,12 +5389,37 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
+        29.52,
         32,
-        37.6,
-        46.08
+        46.08,
+        51.2
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5120,10 +5442,91 @@
         13,
         14,
         16,
-        25.6,
         27,
         30,
         32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19,
+        24.8,
+        26.4,
+        27,
+        32,
+        48,
+        80
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5145,7 +5548,6 @@
         12,
         13,
         14,
-        15,
         16,
         27,
         32,
@@ -5159,6 +5561,33 @@
       "overlappingTargets": {
         "count": 0,
         "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        27,
+        32,
+        82
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 640x51 × button \"Convert romaji to kana\" 51x44"
+        ]
       },
       "brokenWords": [],
       "dimmedEnabled": [],
@@ -5195,17 +5624,45 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/official-exam-section-start",
+      "screen": "desktop/light/official-exam-sentence-completion",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
         16,
+        16.8,
         27,
         32,
-        38.4
+        38
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 640x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        16,
+        24.8,
+        27,
+        32,
+        82
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5221,18 +5678,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/official-exam-submit",
+      "screen": "desktop/light/official-exam-word-building",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
         14,
-        15,
         16,
-        24.8,
+        24,
         27,
         32,
-        82
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -5257,10 +5713,63 @@
         15,
         16,
         19.2,
+        21.28,
         23.04,
-        24.2064,
         27,
-        29.52,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/pack-overview-difficult",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/pack-overview-exams",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        27,
         32,
         46.08
       ],
@@ -5340,7 +5849,6 @@
         14,
         15,
         16,
-        16.96,
         23.04,
         27,
         32,
@@ -5580,6 +6088,7 @@
         12,
         13,
         14,
+        15,
         16,
         23.04,
         27,
@@ -5608,6 +6117,7 @@
         12,
         13,
         14,
+        15,
         16,
         23.04,
         27,
@@ -6130,20 +6640,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/dark/dialog-group-vocabulary",
+      "screen": "phone/dark/dialog-familiarization",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
         14,
         15,
         16,
-        17.056,
         19.2,
         20,
-        20.8,
-        21.28,
-        32
+        32,
+        40
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -6236,6 +6743,60 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "phone/dark/dialog-learning-preferences",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/dialog-manage-pack",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "phone/dark/dialog-manage-tags",
       "overflowX": false,
       "fontSizes": [
@@ -6265,6 +6826,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16,
@@ -6290,9 +6852,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -6318,7 +6881,7 @@
         13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -6341,9 +6904,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -6368,7 +6932,7 @@
         12,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -6438,20 +7002,14 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/dark/dialog-word-preparation",
+      "screen": "phone/dark/difficult-practice-results",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
-        14,
+        14.72,
         15,
-        16,
-        17.056,
-        19.2,
-        20,
-        20.8,
-        21.28,
-        32
+        21,
+        26
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7779,13 +8337,13 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
         19.2,
         21.6,
-        25.6,
-        32
+        32,
+        33.6
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7805,12 +8363,35 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
         19.2,
-        25.6,
-        32
+        21.6,
+        32,
+        33.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7829,12 +8410,110 @@
       "screen": "phone/dark/official-exam-entrance",
       "overflowX": false,
       "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
         13,
         14,
         15,
         16,
-        25.6,
-        30
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-keyboard",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7853,7 +8532,6 @@
       "screen": "phone/dark/official-exam-question",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
@@ -7867,6 +8545,30 @@
       "overlappingTargets": {
         "count": 0,
         "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 358x51 × button \"Convert romaji to kana\" 51x44"
+        ]
       },
       "brokenWords": [],
       "dimmedEnabled": [],
@@ -7903,14 +8605,39 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/dark/official-exam-section-start",
+      "screen": "phone/dark/official-exam-sentence-completion",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
-        28
+        16.8,
+        23
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 358x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        20,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7926,15 +8653,14 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/dark/official-exam-submit",
+      "screen": "phone/dark/official-exam-word-building",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
-        20,
-        44
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -7958,9 +8684,58 @@
         14,
         15,
         16,
-        17.056,
         19.2,
-        20.8,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/pack-overview-difficult",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/pack-overview-exams",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
         32
       ],
       "textBelow12px": [],
@@ -8032,7 +8807,7 @@
         12,
         14,
         15,
-        16.96,
+        16,
         19.2,
         32
       ],
@@ -8102,6 +8877,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -8221,6 +8997,7 @@
         12,
         13,
         14,
+        16,
         20,
         32
       ],
@@ -8785,20 +9562,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/light/dialog-group-vocabulary",
+      "screen": "phone/light/dialog-familiarization",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
         14,
         15,
         16,
-        17.056,
         19.2,
         20,
-        20.8,
-        21.28,
-        32
+        32,
+        40
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -8891,6 +9665,60 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "phone/light/dialog-learning-preferences",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/dialog-manage-pack",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "phone/light/dialog-manage-tags",
       "overflowX": false,
       "fontSizes": [
@@ -8920,6 +9748,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16,
@@ -8945,9 +9774,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -8973,7 +9803,7 @@
         13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -8996,9 +9826,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -9023,7 +9854,7 @@
         12,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -9093,20 +9924,14 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/light/dialog-word-preparation",
+      "screen": "phone/light/difficult-practice-results",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
-        14,
+        14.72,
         15,
-        16,
-        17.056,
-        19.2,
-        20,
-        20.8,
-        21.28,
-        32
+        21,
+        26
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10434,13 +11259,13 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
         19.2,
         21.6,
-        25.6,
-        32
+        32,
+        33.6
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10460,12 +11285,35 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
         19.2,
-        25.6,
-        32
+        21.6,
+        32,
+        33.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10484,12 +11332,110 @@
       "screen": "phone/light/official-exam-entrance",
       "overflowX": false,
       "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
         13,
         14,
         15,
         16,
-        25.6,
-        30
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-keyboard",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10508,7 +11454,6 @@
       "screen": "phone/light/official-exam-question",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
@@ -10522,6 +11467,30 @@
       "overlappingTargets": {
         "count": 0,
         "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 358x51 × button \"Convert romaji to kana\" 51x44"
+        ]
       },
       "brokenWords": [],
       "dimmedEnabled": [],
@@ -10558,14 +11527,39 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/light/official-exam-section-start",
+      "screen": "phone/light/official-exam-sentence-completion",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
-        28
+        16.8,
+        23
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 358x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        20,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10581,15 +11575,14 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/light/official-exam-submit",
+      "screen": "phone/light/official-exam-word-building",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
-        20,
-        44
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -10613,9 +11606,58 @@
         14,
         15,
         16,
-        17.056,
         19.2,
-        20.8,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/pack-overview-difficult",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/pack-overview-exams",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
         32
       ],
       "textBelow12px": [],
@@ -10687,7 +11729,7 @@
         12,
         14,
         15,
-        16.96,
+        16,
         19.2,
         32
       ],
@@ -10757,6 +11799,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -10876,6 +11919,7 @@
         12,
         13,
         14,
+        16,
         20,
         32
       ],
@@ -11440,20 +12484,17 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "short/dark/dialog-group-vocabulary",
+      "screen": "short/dark/dialog-familiarization",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
         14,
         15,
         16,
-        17.056,
         19.2,
         20,
-        20.8,
-        21.28,
-        32
+        32,
+        40
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -11546,6 +12587,60 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "short/dark/dialog-learning-preferences",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/dialog-manage-pack",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "short/dark/dialog-manage-tags",
       "overflowX": false,
       "fontSizes": [
@@ -11575,6 +12670,7 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
         16,
@@ -11600,9 +12696,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -11628,7 +12725,7 @@
         13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -11651,9 +12748,10 @@
       "overflowX": false,
       "fontSizes": [
         12,
+        13,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -11678,7 +12776,7 @@
         12,
         14,
         15,
-        16.96,
+        16,
         19.2,
         20,
         32
@@ -11748,20 +12846,14 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "short/dark/dialog-word-preparation",
+      "screen": "short/dark/difficult-practice-results",
       "overflowX": false,
       "fontSizes": [
         12,
-        13,
-        14,
+        14.72,
         15,
-        16,
-        17.056,
-        19.2,
-        20,
-        20.8,
-        21.28,
-        32
+        21,
+        26
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -13085,15 +14177,135 @@
       "unnamedButtons": 0
     },
     {
+      "screen": "short/dark/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
       "screen": "short/dark/official-exam-entrance",
       "overflowX": false,
       "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
         13,
         14,
         15,
         16,
-        25.6,
-        30
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-keyboard",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -13112,7 +14324,6 @@
       "screen": "short/dark/official-exam-question",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
@@ -13126,6 +14337,30 @@
       "overlappingTargets": {
         "count": 0,
         "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 328x51 × button \"Convert romaji to kana\" 51x44"
+        ]
       },
       "brokenWords": [],
       "dimmedEnabled": [],
@@ -13162,13 +14397,61 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "short/dark/official-exam-section-start",
+      "screen": "short/dark/official-exam-sentence-completion",
       "overflowX": false,
       "fontSizes": [
-        12,
         13,
         15,
         16,
+        16.8,
+        23
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 328x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        20,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/official-exam-word-building",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        24,
         28
       ],
       "textBelow12px": [],
@@ -13185,15 +14468,41 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "short/dark/official-exam-submit",
+      "screen": "short/dark/pack-overview-difficult",
       "overflowX": false,
       "fontSizes": [
         12,
         13,
+        14,
         15,
         16,
-        20,
-        44
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/pack-overview-exams",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {
@@ -13216,6 +14525,320 @@
         15,
         21,
         26
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/difficult-practice-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        14.72,
+        15,
+        21,
+        26
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-all-questions",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-entrance",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        15,
+        16,
+        30
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-historical-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-history",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-ja-en-type",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-keyboard",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-question",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-reading",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 328x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-results",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18.4,
+        20,
+        26,
+        32,
+        32.16,
+        53.6
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-sentence-completion",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        16.8,
+        23
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 1,
+        "examples": [
+          "input \"Your answer\" 328x51 × button \"Convert romaji to kana\" 51x44"
+        ]
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-submit",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        20,
+        44
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/light/official-exam-word-building",
+      "overflowX": false,
+      "fontSizes": [
+        13,
+        15,
+        16,
+        24,
+        28
       ],
       "textBelow12px": [],
       "touchTargetsBelow44px": {

@@ -5342,7 +5342,7 @@ input.range-slider:focus-visible::-moz-range-thumb {
   gap: 2px;
 }
 .home-overview > .today-panel .today-statistics-heading > .btn {
-  min-height: 40px;
+  min-height: var(--touch-min);
   padding-inline: 10px;
 }
 .quick-actions {
@@ -5951,8 +5951,18 @@ input.range-slider:focus-visible::-moz-range-thumb {
   margin-left: -12px;
   font-size: var(--text-md);
 }
-/* Words practiced and Sessions completed keep their values on one baseline when a label wraps. */
+/* Words practiced and Sessions completed share a row and keep their values on one line when a
+   label wraps: equal heights, the value at the bottom of each. */
 .today-statistics-metrics {
-  align-items: end;
   column-gap: 20px;
+}
+.today-statistics-metrics > .summary-metric {
+  justify-content: space-between;
+}
+
+.release-notes {
+  display: inline-flex;
+  align-items: center;
+  align-self: start;
+  min-height: var(--touch-min);
 }

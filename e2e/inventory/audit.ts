@@ -89,7 +89,11 @@ function measure(touch: boolean) {
   const visible = (el: Element) => {
     const r = el.getBoundingClientRect();
     const s = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+    // Content of a closed disclosure keeps a layout box but is not rendered (v0.16.0).
+    const rendered = !('checkVisibility' in el) || el.checkVisibility();
+    return (
+      r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && rendered
+    );
   };
   const label = (el: Element) =>
     (el.getAttribute('aria-label') ?? el.textContent ?? '')
