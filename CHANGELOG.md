@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.0 — Responsive product redesign
+## v0.16.0 — Responsive product redesign (published 2026-12-15, `c36310d`)
 
 - **Home:** a desktop dashboard with Continue learning and a prominent Today (study time, daily goal, words and sessions) side by side, then compact Quick practice, Difficult words (with its count) and Add word. Phones stack them above the navigation. Custom practice is offered in Practice.
 - **Practice:** the Quick practice hero sits beside compact activity rows. Each row opens its setup, and Difficult words shows its live count.
