@@ -5,7 +5,8 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
 import { WordForm } from '../components/WordForm';
-import { now, uid, wordSchema, type Word } from '../domain/models';
+import { exampleSchema, now, uid, wordSchema, type Word } from '../domain/models';
+import { db } from '../db/database';
 import { captureCandidates, saveCapture } from './service';
 import { savePracticeWord } from '../practice/editing';
 import { useLocation } from 'react-router-dom';
@@ -37,6 +38,7 @@ export function QuickCapture() {
   const [tags, setTags] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<Word[]>([]);
   const [pending, setPending] = useState<Word>();
+  const [sentence, setSentence] = useState<{ japanese: string; translation: string }>();
   const [edit, setEdit] = useState<Word>();
   const [another, setAnother] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -66,8 +68,24 @@ export function QuickCapture() {
   useEffect(() => {
     if (open) first.current?.focus();
   }, [open, formKey]);
-  async function save(word: Word, more: boolean, existingId?: string) {
+  async function save(
+    word: Word,
+    more: boolean,
+    existingId?: string,
+    example: typeof sentence = sentence,
+  ) {
     const result = await saveCapture(word, pack, newPack, existingId);
+    // The optional first example sentence of the new or chosen entry (v0.16.0).
+    if (example)
+      await db.examples.put(
+        exampleSchema.parse({
+          id: uid(),
+          ...example,
+          vocabularyIds: [result.word.id],
+          segments: [],
+        }),
+      );
+    setSentence(undefined);
     notify(existingId ? 'Existing entry added to pack.' : 'Word saved.');
     setPack(result.packId);
     setNewPack('');
@@ -94,7 +112,7 @@ export function QuickCapture() {
   if (protectedPractice) return null;
   return (
     <>
-      <Dialog open={open} onOpenChange={setOpen} title="Quick add vocabulary">
+      <Dialog open={open} onOpenChange={setOpen} title="Add word">
         {edit ? (
           <WordForm word={edit} save={savePracticeWord} onClose={() => setEdit(undefined)} />
         ) : (
@@ -124,12 +142,18 @@ export function QuickCapture() {
                     createdAt: now(),
                     updatedAt: now(),
                   });
+                  const japanese = String(form.get('sentence') ?? '').trim();
+                  const translation = String(form.get('translation') ?? '').trim();
+                  if (!!japanese !== !!translation)
+                    throw new Error('An example sentence needs both Japanese and a translation.');
+                  const example = japanese ? { japanese, translation } : undefined;
+                  setSentence(example);
                   const found = await captureCandidates(word);
                   if (found.length) {
                     setCandidates(found);
                     setPending(word);
                     setAnother(more);
-                  } else await save(word, more);
+                  } else await save(word, more, undefined, example);
                 } finally {
                   lock.current = false;
                   setBusy(false);
@@ -177,13 +201,24 @@ export function QuickCapture() {
                 <input required value={newPack} onChange={(e) => setNewPack(e.target.value)} />
               </Field>
             )}
-            <TagEditor
-              value={tags}
-              onChange={setTags}
-              options={listTags(words, settings.vocabularyTags).map(({ name }) => name)}
-            />
-            <fieldset>
-              <legend>Additional fields</legend>
+            <details className="form-more">
+              <summary>Example sentence</summary>
+              <div className="stack">
+                <p className="muted field-hint">
+                  Optional. A basic example appears in the word’s details and when the word is
+                  introduced. Sentence exercises need an exercise-ready sentence, authored in
+                  Vocabulary → word details → Example sentences.
+                </p>
+                <Field label="Japanese sentence">
+                  <textarea name="sentence" lang="ja" />
+                </Field>
+                <Field label="English translation">
+                  <textarea name="translation" />
+                </Field>
+              </div>
+            </details>
+            <details className="form-more">
+              <summary>More options</summary>
               <div className="stack">
                 <Field label="Accepted Japanese variants · one per line">
                   <textarea name="variants" />
@@ -191,14 +226,28 @@ export function QuickCapture() {
                 <Field label="Alternate readings · one per line">
                   <textarea name="readings" />
                 </Field>
-                <Field label="Source">
-                  <input name="source" />
-                </Field>
+                <p className="muted field-hint">
+                  Variants are other written forms accepted in Japanese answers. Alternate readings
+                  are other kana readings accepted in reading answers and shown in feedback.
+                </p>
+                <TagEditor
+                  value={tags}
+                  onChange={setTags}
+                  options={listTags(words, settings.vocabularyTags).map(({ name }) => name)}
+                />
                 <Field label="Notes">
                   <textarea name="notes" />
                 </Field>
+                <Field label="Source">
+                  <input name="source" />
+                </Field>
+                <p className="muted field-hint">
+                  Notes appear in answer feedback and word details, and are searchable. Source is
+                  for your reference in word details and exports. Neither changes which exercises
+                  appear.
+                </p>
               </div>
-            </fieldset>
+            </details>
             {!!candidates.length && (
               <div className="stack" role="status">
                 <p>Matching written form and reading. Choose the intended sense.</p>

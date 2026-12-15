@@ -68,7 +68,7 @@ describe('difficult words list (D31)', () => {
     expect(manualRecoveryStreak(marked, m)).toBeUndefined();
     expect(effectiveDifficulty(marked, m)).toBe(true);
     expect(difficultyReasons(marked, m)).toEqual([
-      { label: 'Marked difficult', note: 'Stays until you remove the mark' },
+      { label: 'Marked difficult', note: 'Stays until you remove the mark', manual: true },
     ]);
     const persistent = { ...marked, difficultyRecovery: { enabled: false, markedAt: at(0) } };
     expect(difficultyReasons(persistent, m)[0].note).toBe('Stays until you remove the mark');

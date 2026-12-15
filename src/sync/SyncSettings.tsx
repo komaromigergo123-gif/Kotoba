@@ -23,6 +23,17 @@ import {
   removeRecovery,
 } from './recovery';
 
+/** Plain-language synchronization states (v0.16.0); `data-sync-phase` keeps the raw state. */
+const phaseLabels: Record<string, string> = {
+  disconnected: 'Not connected',
+  syncing: 'Synchronizing…',
+  synced: 'Synchronized',
+  pending: 'Changes waiting to synchronize',
+  offline: 'Offline · changes synchronize after reconnection',
+  migration: 'Connect this device to finish setup',
+  conflict: 'Needs a decision: two versions of the library',
+  failed: 'Synchronization failed',
+};
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
   return navigator.locks && ['failed', 'conflict'].includes(state.phase) ? (
@@ -30,7 +41,7 @@ export function SyncAttention() {
       {state.phase === 'conflict'
         ? 'Synchronization needs a conflict decision.'
         : 'Progress could not synchronize.'}{' '}
-      <Link to="/settings?section=account">Open Account & synchronization</Link>
+      <Link to="/settings?section=account">Open Account</Link>
     </p>
   ) : null;
 }
@@ -215,7 +226,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   return (
     <section className="panel stack">
       {confirmation}
-      <h2>Account & synchronization</h2>
+      <h2>Account</h2>
       {!cloud ? (
         <p>
           Synchronization isn’t available in this build. Local practice and backups work offline.
@@ -223,7 +234,9 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       ) : (
         <>
           {lockSupported ? (
-            <span role="status">Sync: {state.phase}</span>
+            <p role="status" className="sync-status" data-sync-phase={state.phase}>
+              {phaseLabels[state.phase] ?? state.phase}
+            </p>
           ) : (
             <p role="status">
               Synchronization and clearing this device on sign-out require Web Locks. Open Kotoba in
@@ -280,44 +293,54 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
               )}
               <Button
                 variant="secondary"
-                onClick={() =>
-                  void run(async () => {
-                    // Compact files under the shared local backup limit (A32); one oversized
-                    // copy is reported without preventing the others.
-                    const failures: string[] = [];
-                    const offer = (value: () => unknown, name: string) => {
-                      try {
-                        download(serializeBackup(value()), name, 'application/json');
-                      } catch (error) {
-                        failures.push(error instanceof Error ? error.message : String(error));
-                      }
-                    };
-                    const current = (await prepareFullBackup()).backup;
-                    offer(() => current, 'kotoba-backup-current.json');
-                    const owner = (await cloud?.auth.getSession())?.data.session?.user.id;
-                    for (const copy of owner ? await recoveryCopies(owner) : [])
-                      offer(() => copy.snapshot, `kotoba-backup-${copy.key}.json`);
-                    // Builds before v0.14.0 held the conflicting remote library in the state.
-                    const conflict = (await readSyncState())?.conflict?.snapshot;
-                    if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
-                    if (failures.length) throw new Error(failures.join(' '));
-                  })
-                }
-              >
-                Download recovery copies
-              </Button>
-              {removable && (
-                <Button variant="secondary" onClick={() => void run(removeOlderCopies)}>
-                  Remove older recovery copies
-                </Button>
-              )}
-              <Button
-                variant="secondary"
                 disabled={!lockSupported}
                 onClick={() => void run(signOut)}
               >
                 Sign out & clear this device
               </Button>
+              {/* Recovery copies and diagnostics (v0.16.0): open whenever they need attention. */}
+              <details
+                className="settings-advanced"
+                open={['conflict', 'failed'].includes(state.phase) || !!removable || undefined}
+              >
+                <summary>Recovery copies and diagnostics</summary>
+                <div className="stack">
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      void run(async () => {
+                        // Compact files under the shared local backup limit (A32); one oversized
+                        // copy is reported without preventing the others.
+                        const failures: string[] = [];
+                        const offer = (value: () => unknown, name: string) => {
+                          try {
+                            download(serializeBackup(value()), name, 'application/json');
+                          } catch (error) {
+                            failures.push(error instanceof Error ? error.message : String(error));
+                          }
+                        };
+                        const current = (await prepareFullBackup()).backup;
+                        offer(() => current, 'kotoba-backup-current.json');
+                        const owner = (await cloud?.auth.getSession())?.data.session?.user.id;
+                        for (const copy of owner ? await recoveryCopies(owner) : [])
+                          offer(() => copy.snapshot, `kotoba-backup-${copy.key}.json`);
+                        // Builds before v0.14.0 held the conflicting remote library in the state.
+                        const conflict = (await readSyncState())?.conflict?.snapshot;
+                        if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
+                        if (failures.length) throw new Error(failures.join(' '));
+                      })
+                    }
+                  >
+                    Download recovery copies
+                  </Button>
+                  {removable && (
+                    <Button variant="secondary" onClick={() => void run(removeOlderCopies)}>
+                      Remove older recovery copies
+                    </Button>
+                  )}
+                  {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
+                </div>
+              </details>
             </>
           ) : (
             <form
@@ -355,7 +378,6 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
           {((lockSupported && state.message) || message) && (
             <p role="status">{(lockSupported && state.message) || message}</p>
           )}
-          {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
           <p className="muted">
             Sync runs while Kotoba is open. Offline changes upload after reconnection.
           </p>

@@ -5,7 +5,6 @@ import {
   packProgression,
   preparationPercent,
 } from '../guided/progression';
-import { ActivityCard } from '../components/LearningSummary';
 import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
 import { difficultPracticeConfig, quickPractice } from '../practice/quickPractice';
 import { ShortcutKey } from '../practice/ShortcutKey';
@@ -17,9 +16,9 @@ import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { BookOpen, Play, RotateCcw, Settings2, Target } from 'lucide-react';
+import { ChevronRight, Play, RotateCcw, Settings2 } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { Button, ButtonLink } from '../components/ui';
+import { ActionDialog, Button, ButtonLink } from '../components/ui';
 import {
   isolatedSessionId,
   ownSessionView,
@@ -28,7 +27,12 @@ import {
   type Attempt,
 } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
-import { DifficultWords } from '../progression/DifficultWords';
+import {
+  DifficultWordsList,
+  RecoveryChanges,
+  libraryDifficultPool,
+} from '../progression/DifficultWords';
+import { sessionRecoveryChanges } from '../progression/sessionRecovery';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
 import { startSession, selectPool } from '../practice/engine';
@@ -92,7 +96,9 @@ export function PracticePage() {
     // (PA-01). Direct session links keep opening the session.
     sessions.find((s) => s.id === requestedId) ??
     (requested?.id === requestedId ? requested.session : undefined);
-  const { attempts, attemptsBySession, metrics } = useAttemptHistory(session?.status !== 'active');
+  const { attempts, attemptsBySession, attemptsByWord, metrics } = useAttemptHistory(
+    session?.status !== 'active',
+  );
   const [error, setError] = useState('');
   const sessionPackId = session && packSessionId(session);
   const journey = useLiveQuery(
@@ -119,7 +125,8 @@ export function PracticePage() {
     params.get('review') === 'history' && !!item.officialExam && item.status !== 'active';
   const hrefFor = (item: Session) => {
     const href = sessionHref(item);
-    if (isHistorical(item)) return `${href}&review=history`;
+    if (isHistorical(item))
+      return `${href}&review=history${from === 'overview' ? '&from=overview' : ''}`;
     return origin && isolatedSessionId(item.id) ? `${href}&from=${origin}` : href;
   };
   function launch(next: Config) {
@@ -152,6 +159,7 @@ export function PracticePage() {
           session={session}
           pack={pack}
           historical={isHistorical(session)}
+          fromOverview={isHistorical(session) && from === 'overview'}
         />
       );
 
@@ -194,6 +202,13 @@ export function PracticePage() {
       difficultConfig,
       metrics,
     );
+    // Words this session answered, for its own difficulty recovery (v0.16.0).
+    const answered = new Set((attemptsBySession.get(session.id) ?? []).map((a) => a.vocabularyId));
+    const recovery = sessionRecoveryChanges(
+      session.id,
+      words.filter((word) => answered.has(word.id)),
+      attemptsByWord,
+    );
     const back = pack
       ? `/packs/${pack.id}`
       : packId
@@ -231,12 +246,18 @@ export function PracticePage() {
               : 0
           }
           difficultList={
-            isolated &&
             (!packId || pack) &&
-            (!selectedPacks.length || selectedLearning) && (
-              <DifficultWords words={difficultPool} metrics={metrics} />
+            (!selectedPacks.length || selectedLearning) &&
+            difficultPool.length > 0 && (
+              <ActionDialog
+                title="Difficult words"
+                label={`Difficult words list (${difficultPool.length})`}
+              >
+                {() => <DifficultWordsList words={difficultPool} metrics={metrics} />}
+              </ActionDialog>
             )
           }
+          recovery={<RecoveryChanges changes={recovery} />}
           onDifficult={() =>
             switchActivity('difficult', async () => hrefFor(await startSession(difficultConfig)))
           }
@@ -258,6 +279,8 @@ export function PracticePage() {
   const exerciseDescription =
     quick.exercises.length === 1 ? registry[quick.exercises[0]].name : 'Mixed exercises';
   const activeWords = words.filter((word) => !word.archived);
+  // Library-wide, the same pool Difficult words practice uses over All vocabulary.
+  const difficultCount = libraryDifficultPool(words, attempts, settings.config, metrics).length;
   function open(activity?: Setup) {
     setError('');
     setSetup(activity);
@@ -267,54 +290,71 @@ export function PracticePage() {
       <div className="page-heading">
         <h1>Practice</h1>
       </div>
-      <section className="learning-hero stack">
-        <h2>Quick practice</h2>
-        <p>
-          {' '}
-          {exerciseDescription} · {scope} ·{' '}
-          {quick.unlimited ? 'Unlimited' : `${quick.count} questions`}
-        </p>
-        <div className="inline">
-          <Button
-            disabled={busy || !selectPool(words, attempts, quick, metrics).length}
-            onClick={() => launch(quick)}
-          >
-            <Play size={17} /> Start practice
-          </Button>
-          <Button variant="ghost" onClick={() => open('preferences')}>
-            <Settings2 size={17} /> Preferences
-          </Button>
-          {interrupted && (
-            <ButtonLink variant="secondary" to={sessionHref(interrupted)}>
-              Resume {sessionActivityName(interrupted)}
-            </ButtonLink>
-          )}
-        </div>
-        {!setup && error && <p role="alert">{error}</p>}
-      </section>
-      <section className="stack">
-        <h2>Activities</h2>
-        <div className="activity-grid">
-          {(
-            [
-              ['difficult', Target, 'Practice words that need more work'],
-              ['custom', Settings2, 'Choose vocabulary and exercises'],
-              ['review', BookOpen, 'Review meanings and mark familiarity'],
-            ] as const
-          ).map(([id, Icon, description]) => (
-            <ActivityCard
-              key={id}
-              title={setupTitles[id]}
-              summary={description}
-              icon={<Icon size={20} />}
+      <div className="practice-overview">
+        <section className="learning-hero stack">
+          <h2>Quick practice</h2>
+          <p>
+            {exerciseDescription} · {scope} ·{' '}
+            {quick.unlimited ? 'Unlimited' : `${quick.count} questions`}
+          </p>
+          <div className="inline">
+            <Button
+              disabled={busy || !selectPool(words, attempts, quick, metrics).length}
+              onClick={() => launch(quick)}
             >
-              <Button variant="secondary" disabled={!activeWords.length} onClick={() => open(id)}>
-                {id === 'review' ? 'Choose words' : 'Set up'}
-              </Button>
-            </ActivityCard>
-          ))}
-        </div>
-      </section>
+              <Play size={17} /> Start practice
+            </Button>
+            <Button variant="ghost" onClick={() => open('preferences')}>
+              <Settings2 size={17} /> Preferences
+            </Button>
+            {interrupted && (
+              <ButtonLink variant="secondary" to={sessionHref(interrupted)}>
+                Resume {sessionActivityName(interrupted)}
+              </ButtonLink>
+            )}
+          </div>
+          {!setup && error && <p role="alert">{error}</p>}
+        </section>
+        <section className="activity-list" aria-labelledby="practice-activities">
+          <h2 id="practice-activities">Activities</h2>
+          {/* Each row opens its setup directly (v0.16.0, PD-02). */}
+          <ul>
+            {(
+              [
+                ['difficult', 'Words that need more work, 10 questions'],
+                ['custom', 'Choose vocabulary, objective and exercises'],
+                ['review', 'Review meanings and mark familiarity'],
+              ] as const
+            ).map(([id, description]) => {
+              const label =
+                id === 'difficult' ? `${setupTitles[id]} (${difficultCount})` : setupTitles[id];
+              return (
+                <li key={id}>
+                  <button
+                    type="button"
+                    className="activity-card activity-row"
+                    aria-label={label}
+                    aria-describedby={`activity-${id}-description`}
+                    disabled={!activeWords.length}
+                    onClick={() => open(id)}
+                  >
+                    <span className="activity-row-text">
+                      <strong>
+                        {setupTitles[id]}
+                        {id === 'difficult' && (
+                          <span className="pack-action-count"> ({difficultCount})</span>
+                        )}
+                      </strong>
+                      <span id={`activity-${id}-description`}>{description}</span>
+                    </span>
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      </div>
       {conflictDialog}
       {setup && (
         <PracticeSetup
@@ -347,6 +387,7 @@ function Results({
   continuation,
   difficultWords,
   difficultList,
+  recovery,
   onNew,
   onDifficult,
 }: {
@@ -360,6 +401,7 @@ function Results({
   continuation?: string;
   difficultWords: number;
   difficultList?: ReactNode;
+  recovery?: ReactNode;
   onNew: () => void;
   onDifficult: () => void;
 }) {
@@ -377,7 +419,7 @@ function Results({
   const primaryAction = isolated ? onDifficult : onNew;
   useShortcuts({ [primaryShortcut]: primaryEnabled ? primaryAction : undefined });
   return (
-    <>
+    <div className="session-results">
       <ResultHeading />
       {/* Accuracy, Exam readiness and Study time (v0.14.12, renamed v0.15.0): one row of equal
           cards on wider screens; on phones Accuracy and Study time side by side, Exam readiness
@@ -401,13 +443,35 @@ function Results({
         )}
         <ResultMetric label="Study time" value={studyTime} />
       </div>
+      {/* Secondary actions sit with the metrics (v0.16.0, PD-03). */}
+      <div className="results-secondary">
+        <ReviewMistakes sessionId={session.id} />
+        {!isolated && (
+          <Button
+            variant="secondary"
+            disabled={busy || !difficultWords}
+            aria-label={`Practice difficult words (${difficultWords})`}
+            onClick={onDifficult}
+          >
+            Practice difficult words{' '}
+            <span className="pack-action-count" aria-hidden="true">
+              ({difficultWords})
+            </span>
+          </Button>
+        )}
+        {difficultList}
+        {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
+      </div>
       {unlock && <NextGroupUnlock {...unlock} />}
       {isolated && (
         <p className="muted results-note">
           Difficult-word practice does not change exam readiness or group unlocks
         </p>
       )}
-      <div className="results-actions">
+      {recovery}
+      {/* The primary action, then Return: a sticky footer on phones, after the metrics on wider
+          screens (v0.16.0, PD-03). */}
+      <div className="results-actions results-footer">
         <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
           <RotateCcw size={16} />
           {isolated ? (
@@ -420,12 +484,6 @@ function Results({
           )}{' '}
           <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
         </Button>
-        {!isolated && difficultWords > 0 && (
-          <Button variant="secondary" disabled={busy} onClick={onDifficult}>
-            Practice difficult words
-          </Button>
-        )}
-        {!difficultWords && <p className="muted results-note">No difficult words to practice</p>}
         <ButtonLink variant="ghost" to={back}>
           {back === '/packs'
             ? 'Return to Packs'
@@ -437,11 +495,8 @@ function Results({
                   ? 'Return to Statistics'
                   : 'Return to Practice'}
         </ButtonLink>
-        <ReviewMistakes sessionId={session.id} />
-        {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
-      {difficultList}
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}
-    </>
+    </div>
   );
 }

@@ -1,4 +1,3 @@
-import { PackSettings } from '../guided/PackSettings';
 import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { SyncSettings } from '../sync/SyncSettings';
 import { AppSettings } from '../pwa/AppSettings';
@@ -8,7 +7,8 @@ import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, Upload, ShieldCheck, HardDrive } from 'lucide-react';
+import { ChevronRight, Download, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
@@ -52,12 +52,12 @@ export function SettingsPage() {
   const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const sections = [
     ['appearance', 'Appearance'],
-    ['learning', 'Learning'],
+    ['learning', 'Study preferences'],
     ['audio', 'Audio'],
     ['keyboard', 'Keyboard'],
     ['data', 'Data & backups'],
     ['account', 'Account'],
-    ['app', 'Application'],
+    ['app', 'About Kotoba'],
   ] as const;
   const section = sections.some(([id]) => id === params.get('section'))
     ? params.get('section')!
@@ -204,20 +204,18 @@ export function SettingsPage() {
                     ))}
                 </section>
               </div>
-              <PackSettings />
+              <PackPreferencesLink />
             </>
           )}
           {section === 'audio' && <PronunciationSettings />}
           {section === 'keyboard' && <ShortcutSettings />}
           {section === 'data' && (
-            <>
-              <div className="settings-group">
-                <section className="panel stack">
-                  <h2>
-                    <ShieldCheck size={20} />
-                    Download & restore
-                  </h2>
-                  <p>Full backups include your library, progress and preferences.</p>
+            <div className="settings-single">
+              {/* Backups first (v0.16.0): download, restore and what each does. */}
+              <section className="panel stack">
+                <h2>Backups</h2>
+                <p>A full backup contains your library, progress and preferences in one file.</p>
+                <div className="settings-actions">
                   <Button
                     onClick={() =>
                       run(async () =>
@@ -230,11 +228,11 @@ export function SettingsPage() {
                     }
                   >
                     <Download size={16} />
-                    Download full backup
+                    Download backup
                   </Button>
                   <label className="file-button">
                     <Upload size={16} />
-                    Choose backup to restore
+                    Restore backup
                     <input
                       aria-label="Restore backup file"
                       type="file"
@@ -266,96 +264,103 @@ export function SettingsPage() {
                       }}
                     />
                   </label>
-                </section>
-                <BackupSettings />
-              </div>
-              <div className="settings-group">
-                <section className="panel stack">
-                  <h2>
-                    <HardDrive size={18} />
-                    Browser storage
-                  </h2>
-                  <p>
-                    {persistent === true
-                      ? 'Persistent storage granted.'
-                      : persistent === false
-                        ? 'Storage may be cleared when this device runs low on space.'
-                        : 'Persistent storage status is unavailable in this browser.'}
-                  </p>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      run(async () => {
-                        if (!navigator.storage?.persist) {
-                          notify('Your browser does not support persistent storage requests.');
-                          return;
-                        }
-                        const granted = await navigator.storage.persist();
-                        setPersistent(granted);
-                        notify(
-                          granted
-                            ? 'Persistent storage granted.'
-                            : 'The browser did not grant persistent storage. Keep regular backups.',
-                        );
-                      })
-                    }
-                  >
-                    Request persistent storage
-                  </Button>
-                  <p className="muted">
-                    Clearing site data removes this browser’s library. Keep a backup.
-                  </p>
-                </section>
-                {/* Import help lives in Vocabulary → Import (PA-20). */}
-                <section className="panel stack">
-                  <h2>Starter content</h2>
-                  <p className="muted">
-                    Optional examples, added beside your own words. Existing words and progress are
-                    kept.
-                  </p>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      run(async () => {
-                        await installStarter();
-                        notify(
-                          'Starter collection added. Existing starter words and all progress preserved.',
-                        );
-                      })
-                    }
-                  >
-                    Add optional starter collection · 60 words
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    onClick={() =>
-                      run(async () => {
-                        await installContextExamples();
-                        notify('Contextual example sentences added.');
-                      })
-                    }
-                  >
-                    Add contextual example sentences · 3 sentences
-                  </Button>
-                </section>
-                <section className="panel stack danger-panel">
-                  <h2>Reset application</h2>
-                  <p>
-                    Deletes this browser’s library and progress. If sync is connected, it also
-                    replaces the synchronized library. Download a backup first.
-                  </p>
-                  <Button
-                    variant="destructive"
-                    onClick={() => {
-                      setReset(true);
-                      setConfirmation('');
-                    }}
-                  >
-                    Reset all application data
-                  </Button>
-                </section>
-              </div>
-            </>
+                </div>
+                <p className="muted">
+                  Restoring replaces everything on this device, and the synchronized library when
+                  sync is connected. You confirm before anything changes.
+                </p>
+              </section>
+              <details
+                className="settings-advanced"
+                open={settings.automaticBackups?.enabled || undefined}
+              >
+                <summary>Automatic backups, storage and starter content</summary>
+                <div className="settings-group">
+                  <BackupSettings />
+                  <section className="panel stack">
+                    <h2>Browser storage</h2>
+                    <p>
+                      {persistent === true
+                        ? 'Persistent storage granted.'
+                        : persistent === false
+                          ? 'Storage may be cleared when this device runs low on space.'
+                          : 'Persistent storage status is unavailable in this browser.'}
+                    </p>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        run(async () => {
+                          if (!navigator.storage?.persist) {
+                            notify('Your browser does not support persistent storage requests.');
+                            return;
+                          }
+                          const granted = await navigator.storage.persist();
+                          setPersistent(granted);
+                          notify(
+                            granted
+                              ? 'Persistent storage granted.'
+                              : 'The browser did not grant persistent storage. Keep regular backups.',
+                          );
+                        })
+                      }
+                    >
+                      Request persistent storage
+                    </Button>
+                    <p className="muted">
+                      Clearing site data removes this browser’s library. Keep a backup.
+                    </p>
+                  </section>
+                  {/* Import help lives in Vocabulary → Import (PA-20). */}
+                  <section className="panel stack">
+                    <h2>Starter content</h2>
+                    <p className="muted">
+                      Optional examples, added beside your own words. Existing words and progress
+                      are kept.
+                    </p>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        run(async () => {
+                          await installStarter();
+                          notify(
+                            'Starter collection added. Existing starter words and all progress preserved.',
+                          );
+                        })
+                      }
+                    >
+                      Add starter collection · 60 words
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        run(async () => {
+                          await installContextExamples();
+                          notify('Contextual example sentences added.');
+                        })
+                      }
+                    >
+                      Add contextual example sentences · 3 sentences
+                    </Button>
+                  </section>
+                </div>
+              </details>
+              <section className="panel stack danger-panel">
+                <h2>Reset application</h2>
+                <p>
+                  Deletes this browser’s library and progress. If sync is connected, it also
+                  replaces the synchronized library. Download a backup first.
+                </p>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    setReset(true);
+                    setConfirmation('');
+                  }}
+                >
+                  Reset all application data
+                </Button>
+              </section>
+            </div>
           )}
           {section === 'account' && <SyncSettings />}
         </div>
@@ -393,5 +398,35 @@ export function SettingsPage() {
         />
       </ConfirmDialog>
     </>
+  );
+}
+
+/**
+ * Learning preferences belong to each pack (v0.16.0, PD-07): Study preferences links to them
+ * instead of repeating the form with a pack picker.
+ */
+function PackPreferencesLink() {
+  const { packs } = useApp();
+  return (
+    <section className="panel stack">
+      <h2>Pack learning preferences</h2>
+      <p className="muted">
+        Group size, learning objective and practice interaction are set for each pack in its Manage
+        pack menu.
+      </p>
+      {packs.length ? (
+        <ul className="settings-pack-links">
+          {packs.map((pack) => (
+            <li key={pack.id}>
+              <Link to={`/packs/${pack.id}/overview?preferences=1`}>
+                {pack.name} <ChevronRight size={15} aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Create a pack in Packs to set its learning preferences.</p>
+      )}
+    </section>
   );
 }

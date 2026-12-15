@@ -1,38 +1,7 @@
-import { useState } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { Field } from '../components/ui';
-import { db } from '../db/database';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
 import { saveGuidedPreferences } from './service';
-
-export function PackSettings() {
-  const { packs } = useApp();
-  const [selected, setSelected] = useState('');
-  const packId = packs.some((p) => p.id === selected) ? selected : (packs[0]?.id ?? '');
-  const learning = useLiveQuery(() => db.packLearning.get(packId), [packId]);
-  return (
-    <section className="panel stack">
-      <h2>Pack settings</h2>
-      {packs.length ? (
-        <>
-          <Field label="Pack">
-            <select value={packId} onChange={(e) => setSelected(e.target.value)}>
-              {packs.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <LearningPreferences key={packId} packId={packId} preferences={learning?.preferences} />
-        </>
-      ) : (
-        <p>Create a pack in Packs to configure its groups.</p>
-      )}
-    </section>
-  );
-}
 
 export function LearningPreferences({
   packId,

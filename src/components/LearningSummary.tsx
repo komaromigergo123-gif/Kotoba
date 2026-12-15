@@ -38,28 +38,3 @@ export function SummaryMetric({
     </div>
   );
 }
-
-export function ActivityCard({
-  title,
-  summary,
-  icon,
-  children,
-}: {
-  title: string;
-  summary?: ReactNode;
-  icon: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <article className="activity-card">
-      <span className="activity-icon" aria-hidden="true">
-        {icon}
-      </span>
-      <div>
-        <h3>{title}</h3>
-        {summary && <p>{summary}</p>}
-      </div>
-      {children}
-    </article>
-  );
-}

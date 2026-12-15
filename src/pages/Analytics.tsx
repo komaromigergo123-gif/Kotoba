@@ -2,16 +2,10 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
-import {
-  groupAttempts,
-  effectiveDifficulty,
-  manualDifficulty,
-  percent,
-  summarize,
-} from '../analytics/metrics';
-import { Button, Field } from '../components/ui';
+import { groupAttempts, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
+import { ActionDialog, Button, Field } from '../components/ui';
+import { DifficultWordsBrowser, DifficultWordsList } from '../progression/DifficultWords';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
-import { DifficultyButton } from '../components/DifficultyButton';
 import { startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
 import { difficultPracticeConfig } from '../practice/quickPractice';
@@ -130,7 +124,8 @@ export function StatisticsPage() {
           </Field>
         </div>
       </div>
-      <div className="summary-grid statistics-summary">
+      {/* One summary panel instead of five cards (v0.16.0, PD-04). */}
+      <section className="panel statistics-summary" aria-label="History summary">
         <SummaryMetric label="Study time" value={formatTotalTime(periodTime)} />
         <SummaryMetric label="Words practiced" value={evidence.words} />
         <SummaryMetric
@@ -147,92 +142,108 @@ export function StatisticsPage() {
               : 'No checked answers'
           }
         />
-        <SummaryMetric
-          label="Difficult words"
-          value={difficult.length}
-          detail="Current vocabulary"
-        />
-      </div>
-      <StudyStatistics packs={packs} packId={packId} rows={study} />
-      <section className="panel stack exercise-statistics">
-        <div>
-          <h2>Accuracy by exercise</h2>
-          <p className="muted">First answers checked without assistance.</p>
-        </div>
-        {/* Only exercises with checked answers; the rest are named on one line (PA-16). */}
-        {assessed.length ? (
-          <div className="exercise-stat-grid">
-            {assessed.map(({ id, result }) => (
-              <div className="exercise-stat" key={id}>
-                <ProgressLine
-                  label={registry[id].name}
-                  value={(result.accuracy ?? 0) * 100}
-                  detail={result.accuracy === null ? 'Not assessed' : percent(result.accuracy)}
-                />
-                <small>{`${result.correct} / ${result.objectiveTotal} correct`}</small>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">No checked answers{packId ? ' for this pack' : ''} yet.</p>
-        )}
-        {!!unassessed.length && (
-          <p className="muted exercise-unassessed">
-            Not yet assessed: {unassessed.map(({ id }) => registry[id].name).join(', ')}
-          </p>
-        )}
-        {!!evidence.total.self.total && (
-          <div className="mental-summary">
-            <h3>Mental recall ratings</h3>
-            <dl>
-              <div>
-                <dt>{mentalRatingLabels.knew}</dt>
-                <dd>{evidence.total.self.known}</dd>
-              </div>
-              <div>
-                <dt>{mentalRatingLabels.partial}</dt>
-                <dd>{evidence.total.self.partial}</dd>
-              </div>
-              <div>
-                <dt>{mentalRatingLabels['did-not-know']}</dt>
-                <dd>{evidence.total.self.unknown}</dd>
-              </div>
-            </dl>
-          </div>
-        )}
       </section>
-      <section className="panel stack difficult-statistics">
+      <StudyStatistics packs={packs} packId={packId} rows={study} />
+      {/* Hidden until an exercise has checked answers; the rest are summarized (PD-04). */}
+      {(assessed.length > 0 || !!evidence.total.self.total) && (
+        <section className="panel stack exercise-statistics">
+          <div>
+            <h2>Accuracy by exercise</h2>
+            <p className="muted">First answers checked without assistance.</p>
+          </div>
+          {assessed.length > 0 && (
+            <div className="exercise-stat-grid">
+              {assessed.map(({ id, result }) => (
+                <div className="exercise-stat" key={id}>
+                  <ProgressLine
+                    label={registry[id].name}
+                    value={(result.accuracy ?? 0) * 100}
+                    detail={result.accuracy === null ? 'Not assessed' : percent(result.accuracy)}
+                  />
+                  <small>{`${result.correct} / ${result.objectiveTotal} correct`}</small>
+                </div>
+              ))}
+            </div>
+          )}
+          {!!unassessed.length && (
+            <p
+              className="muted exercise-unassessed"
+              title={unassessed.map(({ id }) => registry[id].name).join(', ')}
+            >
+              Not assessed yet: {unassessed.length}{' '}
+              {unassessed.length === 1 ? 'exercise' : 'exercises'}
+            </p>
+          )}
+          {!!evidence.total.self.total && (
+            <div className="mental-summary">
+              <h3>Mental recall ratings</h3>
+              <dl>
+                <div>
+                  <dt>{mentalRatingLabels.knew}</dt>
+                  <dd>{evidence.total.self.known}</dd>
+                </div>
+                <div>
+                  <dt>{mentalRatingLabels.partial}</dt>
+                  <dd>{evidence.total.self.partial}</dd>
+                </div>
+                <div>
+                  <dt>{mentalRatingLabels['did-not-know']}</dt>
+                  <dd>{evidence.total.self.unknown}</dd>
+                </div>
+              </dl>
+            </div>
+          )}
+        </section>
+      )}
+      {!assessed.length && !evidence.total.self.total && (
+        <p className="muted exercise-unassessed">
+          No checked answers{packId ? ' for this pack' : ''} yet. Accuracy by exercise appears after
+          your first checked answer.
+        </p>
+      )}
+      {/* The count, with the list on demand (v0.16.0); scope follows the filters above. */}
+      <section className="panel stack difficult-statistics" aria-labelledby="statistics-difficult">
         <div className="heading-actions">
           <div>
-            <h2>Difficult words</h2>
-            <p className="muted">Current vocabulary · all recorded practice</p>
+            <h2 id="statistics-difficult">
+              Difficult words <span className="muted">({difficult.length})</span>
+            </h2>
+            <p className="muted">
+              {packId ? 'This pack' : 'All vocabulary'}
+              {practicable.length !== difficult.length &&
+                ` · ${practicable.length} can be practiced now`}
+            </p>
           </div>
-          <Button disabled={!practicable.length || busy} onClick={practice}>
-            Practice difficult words
-          </Button>
+          <div className="inline">
+            {!!difficult.length && (
+              <ActionDialog
+                title="Difficult words"
+                label={`View list (${difficult.length})`}
+                className="difficult-list-dialog"
+              >
+                {() =>
+                  packId ? (
+                    <DifficultWordsList words={difficult} metrics={metrics} manage />
+                  ) : (
+                    <DifficultWordsBrowser
+                      words={difficult}
+                      metrics={metrics}
+                      packs={packs}
+                      manage
+                    />
+                  )
+                }
+              </ActionDialog>
+            )}
+            <Button disabled={!practicable.length || busy} onClick={practice}>
+              Practice difficult words
+            </Button>
+          </div>
         </div>
         {!difficult.length && <p className="muted">No difficult words in this selection.</p>}
         {!!difficult.length && !practicable.length && (
           <p className="muted">These words are not introduced in this pack yet.</p>
         )}
-        {difficult.slice(0, 50).map((word) => (
-          <div className="review-row" key={word.id}>
-            <div lang="ja">
-              <strong>{word.japanese}</strong>
-              {word.reading !== word.japanese && <small>{word.reading}</small>}
-            </div>
-            <div>
-              {word.meanings.join(' / ')}
-              <small>
-                {manualDifficulty(word, metrics.get(word.id))
-                  ? 'Marked difficult'
-                  : 'Needs practice'}
-              </small>
-            </div>
-            <DifficultyButton wordId={word.id} />
-          </div>
-        ))}
-        {difficult.length > 50 && <p className="muted">Showing 50 of {difficult.length} words.</p>}
       </section>
       {conflictDialog}
     </div>

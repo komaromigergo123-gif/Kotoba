@@ -4,6 +4,8 @@ import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useAppUpdateStatus } from './updates';
 
+const RELEASE_NOTES = 'https://github.com/komaromigergo123-gif/Kotoba/blob/main/CHANGELOG.md';
+
 type InstallEvent = Event & { prompt(): Promise<void> };
 let pendingInstall: InstallEvent | undefined;
 window.addEventListener('beforeinstallprompt', (event) => {
@@ -28,6 +30,10 @@ export function AppSettings() {
   const [installError, setInstallError] = useState('');
   const update = useAppUpdateStatus();
   const [confirm, confirmation] = useConfirm();
+  const installed =
+    typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches;
+  const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const showInstall = !installed && (!!prompt || touch || !!installError);
   useEffect(() => {
     const install = (event: Event) => setPrompt(event as InstallEvent);
     window.addEventListener('beforeinstallprompt', install);
@@ -37,8 +43,10 @@ export function AppSettings() {
     <>
       {confirmation}
       <section className="panel stack">
-        <h2>Application updates</h2>
-        <p>Kotoba v{version}</p>
+        <h2>About Kotoba</h2>
+        <p className="app-version">
+          <strong>Version {version}</strong>
+        </p>
         <div className="inline">
           <Button
             variant="secondary"
@@ -65,25 +73,36 @@ export function AppSettings() {
           )}
         </div>
         {updateMessages[update] && <p role="status">{updateMessages[update]}</p>}
+        <a href={RELEASE_NOTES} target="_blank" rel="noreferrer">
+          Release notes
+        </a>
       </section>
-      <section className="panel stack">
-        <h2>Install Kotoba</h2>
-        {prompt && (
-          <Button
-            onClick={() => {
-              setPrompt(undefined);
-              pendingInstall = undefined;
-              void prompt
-                .prompt()
-                .catch(() => setInstallError('Install Kotoba from the browser menu.'));
-            }}
-          >
-            Install Kotoba
-          </Button>
-        )}
-        <p>Chrome uses Install app in the menu. In Safari, use Share → Add to Home Screen.</p>
-        {installError && <p role="status">{installError}</p>}
-      </section>
+      {/* Install guidance only where it applies (v0.16.0): not once installed, and on
+          desktop only when the browser offers installation. */}
+      {showInstall && (
+        <section className="panel stack">
+          <h2>Install Kotoba</h2>
+          {prompt && (
+            <Button
+              onClick={() => {
+                setPrompt(undefined);
+                pendingInstall = undefined;
+                void prompt
+                  .prompt()
+                  .catch(() => setInstallError('Install Kotoba from the browser menu.'));
+              }}
+            >
+              Install Kotoba
+            </Button>
+          )}
+          {!prompt && (
+            <p>
+              In Chrome, use Install app in the menu. In Safari, use Share → Add to Home Screen.
+            </p>
+          )}
+          {installError && <p role="status">{installError}</p>}
+        </section>
+      )}
     </>
   );
 }

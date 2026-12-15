@@ -200,6 +200,11 @@ export function SentenceForm({
       )}
       <fieldset className="full">
         <legend>Contextual exercises</legend>
+        <p className="muted field-hint">
+          Without this, the sentence is a basic example shown with the word. With authored blank
+          answers it becomes exercise-ready for Sentence completion; adding incorrect choices also
+          enables Scaffolded completion.
+        </p>
         <label className="check-line">
           <input
             type="checkbox"

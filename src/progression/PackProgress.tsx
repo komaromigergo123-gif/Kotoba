@@ -40,10 +40,13 @@ export function ExamHistory({
   history,
   best,
   earlierBest,
+  from,
 }: {
   history: ReturnType<typeof packExamHistory>['history'];
   best?: string;
   earlierBest?: string;
+  /** The page that lists the history, where the read-only results return (PD-09). */
+  from?: 'overview';
 }) {
   return (
     <ul className="exam-history">
@@ -51,7 +54,10 @@ export function ExamHistory({
         const date = session.endedAt ?? session.startedAt;
         return (
           <li key={session.id}>
-            <Link className="exam-history-entry" to={`${sessionHref(session)}&review=history`}>
+            <Link
+              className="exam-history-entry"
+              to={`${sessionHref(session)}&review=history${from ? `&from=${from}` : ''}`}
+            >
               <strong>
                 {formatScore(result.score)}% · Grade {result.grade}
               </strong>

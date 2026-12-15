@@ -1,8 +1,9 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { useMemo, useState } from 'react';
-import { ChevronRight, Ellipsis, Layers3, Play, Plus } from 'lucide-react';
+import { useMemo } from 'react';
+import { ChevronRight, Play, Plus } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { Button, ButtonLink, Dialog, IconButton } from '../components/ui';
+import { Button, ButtonLink } from '../components/ui';
+import { ManagePackMenu, type PackActions } from './PackManagement';
 import type { Pack, Session } from '../domain/models';
 import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
@@ -11,7 +12,7 @@ import { startSession } from '../practice/engine';
 import { packDifficultPool } from '../progression/DifficultWords';
 import { sessionHref } from '../guided/activity';
 import type { SwitchTarget } from '../guided/PackLaunch';
-import { examSummary, WordPreparation } from '../progression/PackProgress';
+import { examSummary } from '../progression/PackProgress';
 import { officialExamStatus } from '../progression/examHistory';
 import { packDifficultConfig } from '../progression/policy';
 import {
@@ -22,8 +23,6 @@ import {
 } from '../guided/progression';
 import { formatStudyTime } from '../study/ledger';
 
-type Action = { label: string; run: () => void };
-
 export function PackCard({
   pack,
   journey,
@@ -32,11 +31,7 @@ export function PackCard({
   standalone,
   switchActivity,
   continueLearning,
-  add,
-  move,
-  edit,
-  download,
-  remove,
+  actions,
 }: {
   pack: Pack;
   journey?: PackLearning;
@@ -45,11 +40,7 @@ export function PackCard({
   standalone: boolean;
   switchActivity: (target: SwitchTarget, start: () => Promise<string>, examPackId?: string) => void;
   continueLearning: (next: PackNext, active?: Session) => void;
-  add: () => void;
-  move: () => void;
-  edit: () => void;
-  download: () => void;
-  remove: () => void;
+  actions: PackActions;
 }) {
   const { words, examples, sessions, settings } = useApp();
   const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
@@ -74,8 +65,7 @@ export function PackCard({
       packProgression(pack.id, members, journey, sessions, evidence, authored, attemptsBySession),
     [pack.id, members, journey, sessions, evidence, authored, attemptsBySession],
   );
-  const [dialog, setDialog] = useState<'actions' | 'preparation'>();
-  const { preparation, exams } = stage;
+  const { exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);
   const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
   // The same scope and selection the session uses, so the count is what practice draws on.
@@ -87,78 +77,16 @@ export function PackCard({
   const canRetake = stage.canRetake;
   const passed = exams.learned && stage.unlocked;
   const latestExam = exams.history[0];
-  const learningActions: Action[] = [];
-  if (members.length)
-    learningActions.push({ label: 'Word readiness', run: () => setDialog('preparation') });
   const PrimaryIcon = stage.next === 'empty' ? Plus : Play;
-
-  function menuButton(label: string, action: () => void, destructive = false) {
-    return (
-      <Button
-        key={label}
-        variant="ghost"
-        className={destructive ? 'pack-danger' : undefined}
-        onClick={() => {
-          setDialog(undefined);
-          action();
-        }}
-      >
-        {label}
-      </Button>
-    );
-  }
 
   return (
     <article className="pack-card">
-      <div className="pack-top">
-        <span className="pack-card-icon">
-          <Layers3 size={25} aria-hidden="true" />
-        </span>
-        <Dialog
-          open={!!dialog}
-          onOpenChange={(open) => setDialog(open ? 'actions' : undefined)}
-          title={dialog === 'preparation' ? 'Word readiness' : pack.name}
-          className="pack-action-dialog"
-          trigger={
-            <IconButton
-              className="pack-more"
-              tooltip="More actions"
-              aria-label={`More actions for ${pack.name}`}
-            >
-              <Ellipsis size={22} />
-            </IconButton>
-          }
-        >
-          {dialog === 'actions' && (
-            <div className="pack-menu">
-              {(learningActions.length > 0 || members.length > 0) && (
-                <div role="group" aria-label="Learning actions">
-                  {learningActions.map(({ label, run }) => menuButton(label, run))}
-                  {members.length > 0 && (
-                    <ButtonLink
-                      variant="ghost"
-                      to={`/practice?pack=${encodeURIComponent(pack.id)}`}
-                      onClick={() => setDialog(undefined)}
-                    >
-                      Custom practice
-                    </ButtonLink>
-                  )}
-                </div>
-              )}
-              <div role="group" aria-label="Pack management">
-                {menuButton('Add word', add)}
-                {menuButton('Move to folder', move)}
-                {menuButton('Export pack', download)}
-                {menuButton('Edit pack', edit)}
-                {menuButton('Delete pack', remove, true)}
-              </div>
-            </div>
-          )}
-          {dialog === 'preparation' && <WordPreparation progress={preparation} />}
-        </Dialog>
-      </div>
+      {/* A compact header without the decorative icon (v0.16.0, PD-05). */}
       <div className="pack-title">
-        {standalone ? <h1>{pack.name}</h1> : <h2>{pack.name}</h2>}
+        <div className="pack-title-row">
+          {standalone ? <h1>{pack.name}</h1> : <h2>{pack.name}</h2>}
+          <ManagePackMenu pack={pack} actions={actions} />
+        </div>
         <p className="muted">
           {members.length} {members.length === 1 ? 'word' : 'words'}
           {studyTime !== undefined && (
@@ -214,7 +142,9 @@ export function PackCard({
           <Button
             disabled={busy}
             onClick={
-              stage.next === 'empty' ? add : () => continueLearning(stage.next, stage.active)
+              stage.next === 'empty'
+                ? actions.add
+                : () => continueLearning(stage.next, stage.active)
             }
           >
             <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}

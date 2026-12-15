@@ -236,7 +236,7 @@ export function GuidedLearningPage() {
       .filter((session) => session.status !== 'active')
       .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))[0];
     return (
-      <div className="guided-results stack">
+      <div className="guided-results session-results">
         {/* Introduction-and-practice results use the ordinary results' metrics (PA-04). */}
         <ResultHeading
           title={pack.name}
@@ -256,13 +256,17 @@ export function GuidedLearningPage() {
         {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
           <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
         )}
-        <div className="results-actions">
+        {lastPractice && (
+          <div className="results-secondary">
+            <ReviewMistakes sessionId={lastPractice.id} />
+          </div>
+        )}
+        <div className="results-actions results-footer">
           {stage.next !== 'empty' && (
             <Button data-practice-primary disabled={!canContinue} onClick={continueGroup}>
               {stage.action} <ShortcutKey action="next" active={canContinue} />
             </Button>
           )}
-          {lastPractice && <ReviewMistakes sessionId={lastPractice.id} />}
           <Button variant="ghost" onClick={leave}>
             Return to pack
           </Button>

@@ -2,7 +2,7 @@ import { Flag } from 'lucide-react';
 import { useState } from 'react';
 import { useApp, useWordMetrics } from '../app/context';
 import { db } from '../db/database';
-import { now } from '../domain/models';
+import { now, skillLabels, type Skill } from '../domain/models';
 import { manualDifficulty } from '../analytics/metrics';
 import { Button, Dialog, IconButton } from './ui';
 
@@ -13,6 +13,12 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
   const word = words.find((w) => w.id === wordId);
   if (!word) return null;
   const marked = manualDifficulty(word, metrics);
+  // Automatic difficulty (amber) is shown apart from the manual mark (violet) (v0.16.0).
+  const weak = Object.entries(metrics?.weakSkills ?? {})
+    .filter(([, value]) => value)
+    .map(([skill]) => skillLabels[skill as Skill]);
+  const automatic = weak.length > 0;
+  const automaticText = automatic ? `Automatically difficult: ${weak.join(', ')}` : '';
   const update = (enabled?: boolean) => {
     setChoosing(false);
     void run(async () => {
@@ -30,12 +36,16 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
         variant="ghost"
         className="difficulty-toggle"
         aria-label={
-          marked
+          (marked
             ? `Remove difficult marking for ${word.japanese}`
-            : `Mark ${word.japanese} as difficult`
+            : `Mark ${word.japanese} as difficult`) + (automatic ? `. ${automaticText}` : '')
         }
         aria-pressed={marked}
-        tooltip={marked ? 'Remove difficult marking' : 'Mark as difficult'}
+        data-automatic={automatic || undefined}
+        tooltip={
+          (marked ? 'Remove difficult marking' : 'Mark as difficult') +
+          (automatic ? ` · ${automaticText}` : '')
+        }
         onClick={() => (marked ? update() : setChoosing(true))}
       >
         <Flag size={18} fill={marked ? 'currentColor' : 'none'} />

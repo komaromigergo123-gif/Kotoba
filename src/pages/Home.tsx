@@ -1,9 +1,9 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { ArrowRight, BookOpen, Play, Plus, Settings2, Target } from 'lucide-react';
+import { ArrowRight, ChevronRight, Play, Plus, Target } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
-import { ActivityCard, ProgressLine, SummaryMetric } from '../components/LearningSummary';
+import { ProgressLine } from '../components/LearningSummary';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
 import { quickPractice } from '../practice/quickPractice';
@@ -12,34 +12,15 @@ import { installStarter } from '../domain/starter';
 import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '../guided/activity';
 import { packProgression } from '../guided/progression';
 import { usePackLaunch } from '../guided/PackLaunch';
-import { studyTimeParts } from '../study/ledger';
-import { useToday } from '../study/useToday';
-
-/** Today's time like Statistics' Today: 0m with nothing recorded, seconds small (PA-23). */
-function TodayStudyTime({ duration }: { duration?: number }) {
-  if (duration === undefined && !navigator.locks) return 'Unavailable';
-  const { hours, minutes, seconds } = studyTimeParts(duration ?? 0);
-  return (
-    <>
-      {hours > 0 && <span>{hours}h </span>}
-      <span>{minutes}m</span>
-      {(duration ?? 0) >= 1000 && (
-        <>
-          {' '}
-          <small>{String(seconds).padStart(2, '0')}s</small>
-        </>
-      )}
-    </>
-  );
-}
+import { TodayStatistics } from '../study/TodayStatistics';
+import { libraryDifficultPool } from '../progression/DifficultWords';
 
 export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
-  const { attempts, attemptsByWord, attemptsBySession } = useAttemptHistory();
+  const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const today = useToday();
   const active = sessions.find((session) => session.status === 'active' && !session.guided);
   const interrupted = active && !packSessionId(active) ? active : undefined;
   const available = words.filter((word) => !word.archived);
@@ -76,6 +57,8 @@ export function HomePage() {
       attemptsBySession,
     );
   const folder = folders.find((item) => item.id === pack?.folderId);
+  // Library-wide, like the Practice hub's Difficult words row (v0.16.0 scope rules).
+  const difficultCount = libraryDifficultPool(words, attempts, settings.config, metrics).length;
   return (
     <div className="dashboard stack">
       <div className="page-heading">
@@ -142,63 +125,49 @@ export function HomePage() {
             </ButtonLink>
           )}
         </section>
-        <section className="today-panel panel stack">
-          <h2>Today</h2>
-          <div className="today-metrics">
-            <SummaryMetric
-              label="Study time"
-              value={<TodayStudyTime duration={today.recorded ? today.ms : undefined} />}
-            />
-            <SummaryMetric label="Words practiced" value={today.words} />
-            <SummaryMetric label="Sessions completed" value={today.sessions} />
-          </div>
-        </section>
+        <TodayStatistics
+          className="today-panel"
+          action={
+            <ButtonLink variant="ghost" to="/statistics">
+              Statistics <ChevronRight size={15} aria-hidden="true" />
+            </ButtonLink>
+          }
+        />
       </div>
-      <section className="stack">
-        <h2>Quick actions</h2>
-        <div className="activity-grid home-activities">
-          <ActivityCard icon={<Play size={19} />} title="Quick practice">
-            <Button
-              variant="secondary"
-              disabled={busy || !available.length}
-              onClick={() =>
-                switchActivity('practice', async () =>
-                  sessionHref(await startSession(quickPractice(settings.config))),
-                )
-              }
-            >
-              Start practice
-            </Button>
-          </ActivityCard>
-          <ActivityCard icon={<Target size={19} />} title="Difficult words">
-            {/* Disabled like Quick practice while the library is empty (PA-30). */}
-            {available.length ? (
-              <ButtonLink variant="secondary" to="/practice?activity=difficult&from=home">
-                Set up practice
-              </ButtonLink>
-            ) : (
-              <Button variant="secondary" disabled>
-                Set up practice
-              </Button>
-            )}
-          </ActivityCard>
-          <ActivityCard icon={<Settings2 size={19} />} title="Custom practice">
-            {available.length ? (
-              <ButtonLink variant="secondary" to="/practice?activity=custom">
-                Set up practice
-              </ButtonLink>
-            ) : (
-              <Button variant="secondary" disabled>
-                Set up practice
-              </Button>
-            )}
-          </ActivityCard>
-          <ActivityCard icon={<BookOpen size={19} />} title="Add vocabulary">
-            <Button variant="secondary" onClick={() => openQuickCapture()}>
-              <Plus size={16} /> Add word
-            </Button>
-          </ActivityCard>
-        </div>
+      {/* Compact quick actions (v0.16.0, PD-01). Custom practice lives in Practice. */}
+      <section className="quick-actions" aria-labelledby="quick-actions-title">
+        <h2 id="quick-actions-title" className="sr-only">
+          Quick actions
+        </h2>
+        <Button
+          variant="secondary"
+          disabled={busy || !available.length}
+          onClick={() =>
+            switchActivity('practice', async () =>
+              sessionHref(await startSession(quickPractice(settings.config))),
+            )
+          }
+        >
+          <Play size={17} aria-hidden="true" /> Quick practice
+        </Button>
+        {/* Disabled like Quick practice while the library is empty (PA-30). */}
+        {available.length ? (
+          <ButtonLink
+            variant="secondary"
+            to="/practice?activity=difficult&from=home"
+            aria-label={`Difficult words (${difficultCount})`}
+          >
+            <Target size={17} aria-hidden="true" /> Difficult words{' '}
+            <span className="pack-action-count">({difficultCount})</span>
+          </ButtonLink>
+        ) : (
+          <Button variant="secondary" disabled>
+            <Target size={17} aria-hidden="true" /> Difficult words
+          </Button>
+        )}
+        <Button variant="secondary" onClick={() => openQuickCapture()}>
+          <Plus size={17} aria-hidden="true" /> Add word
+        </Button>
       </section>
       {conflictDialog}
     </div>

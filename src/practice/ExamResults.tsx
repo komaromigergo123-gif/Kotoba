@@ -32,10 +32,13 @@ export function ExamResults({
   session,
   pack,
   historical = false,
+  fromOverview = false,
 }: {
   session: Session;
   pack?: Pack;
   historical?: boolean;
+  /** Read-only history opened from Overview returns there (v0.16.0, PD-09). */
+  fromOverview?: boolean;
 }) {
   const { examples, sessions, settings, words } = useApp();
   const { attempts, attemptsBySession } = useAttemptHistory();
@@ -194,10 +197,16 @@ export function ExamResults({
           {status.unanswered > 0 && <Metric label="Unanswered" value={status.unanswered} />}
         </dl>
         <div className="exam-result-actions">
-          <ButtonLink to={pack ? `/packs/${pack.id}` : official ? '/packs' : '/practice'}>
-            <ArrowLeft size={17} />{' '}
-            {pack ? 'Return to pack' : official ? 'Return to Packs' : 'Return to Practice'}
-          </ButtonLink>
+          {pack && fromOverview ? (
+            <ButtonLink to={`/packs/${pack.id}/overview?tab=exams`}>
+              <ArrowLeft size={17} /> Return to Overview
+            </ButtonLink>
+          ) : (
+            <ButtonLink to={pack ? `/packs/${pack.id}` : official ? '/packs' : '/practice'}>
+              <ArrowLeft size={17} />{' '}
+              {pack ? 'Return to pack' : official ? 'Return to Packs' : 'Return to Practice'}
+            </ButtonLink>
+          )}
           {mistakes.length > 0 && (
             <ActionDialog
               title="Mistakes"
@@ -281,6 +290,7 @@ export function ExamResults({
               history={previous}
               best={history?.best?.session.id}
               earlierBest={history?.earlierBest?.session.id}
+              from={fromOverview ? 'overview' : undefined}
             />
           )}
         </ActionDialog>

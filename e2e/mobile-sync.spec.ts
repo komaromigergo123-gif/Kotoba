@@ -18,7 +18,7 @@ test('empty create-account action does not request anonymous authentication', as
     await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
   });
   await page.goto('/settings?section=account');
-  await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+  await page.getByRole('heading', { name: 'Account', exact: true }).waitFor();
   test.skip(
     (await page
       .getByText('Synchronization isn’t available in this build.', { exact: false })
@@ -90,7 +90,7 @@ for (const missing of ['any', 'timeout'] as const) {
       return route.fulfill({ headers, json: { id: owner, email: 'synthetic@example.test' } });
     });
     await page.goto('/settings?section=account');
-    await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+    await page.getByRole('heading', { name: 'Account', exact: true }).waitFor();
     test.skip(
       await page
         .getByText('Synchronization isn’t available in this build.', { exact: false })
@@ -119,7 +119,7 @@ test('an authenticated account without Web Locks explains unavailable sync and s
     await route.abort();
   });
   await page.goto('/settings?section=account');
-  await page.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+  await page.getByRole('heading', { name: 'Account', exact: true }).waitFor();
   test.skip(
     await page
       .getByText('Synchronization isn’t available in this build.', { exact: false })
@@ -401,7 +401,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(pc.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     await mutate(pc, 'desktop', true);
     await pc.goto('/settings?section=account');
-    await pc.getByRole('heading', { name: 'Account & synchronization' }).waitFor();
+    await pc.getByRole('heading', { name: 'Account', exact: true }).waitFor();
     test.skip(
       (await pc
         .getByText('Synchronization isn’t available in this build.', { exact: false })
@@ -419,7 +419,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await confirmDialog(pc);
     await expect.poll(() => remote?.revision).toBe(1);
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
-    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    await expect(pc.locator('[data-sync-phase=synced]').first()).toBeVisible();
     await phone.goto('/settings?section=account');
     await phone
       .getByRole('button', { name: 'Connect device / download existing library', exact: true })
@@ -448,12 +448,12 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('new desktop');
     await contexts[1].setOffline(false);
-    await expect(phone.getByText('Sync: conflict').last()).toBeVisible();
+    await expect(phone.locator('[data-sync-phase=conflict]').last()).toBeVisible();
     expect(await notes(phone)).toBe('offline phone');
     await phone.goto('/');
     await expect(phone.getByRole('alert')).toContainText('conflict decision');
     await expect(phone.getByText(/^Sync:/)).toHaveCount(0);
-    await phone.getByRole('link', { name: 'Open Account & synchronization', exact: true }).click();
+    await phone.getByRole('link', { name: 'Open Account', exact: true }).click();
     await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
     await mutate(pc, 'another desktop edit');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
@@ -519,7 +519,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => readLedger(phone)).toEqual([]);
     await phone.getByRole('button', { name: 'Sync now', exact: true }).click();
-    await expect(phone.getByText('Sync: synced').first()).toBeVisible();
+    await expect(phone.locator('[data-sync-phase=synced]').first()).toBeVisible();
     expect(remote?.snapshot.studyTime).toEqual([]);
     expect(markerOf(remote?.snapshot)).toBe(reset);
 
@@ -528,7 +528,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     // retry, not a user action or the 30 s cadence, can deliver the edit within the poll window.
     // (The edit goes through the application, whose change marker lets idle checks skip reading
     // the library, A15; the raw `mutate` helper bypasses it and is followed by Sync now.)
-    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    await expect(pc.locator('[data-sync-phase=synced]').first()).toBeVisible();
     // Let debounced follow-up checks from earlier edits (2.5 s) run first.
     await pc.waitForTimeout(3000);
     await pc.goto('/vocabulary');
@@ -750,7 +750,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     // the library, and confirming clears this device under the lock.
     await pc.goto('/settings?section=account');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
-    await expect(pc.getByText('Sync: synced').first()).toBeVisible();
+    await expect(pc.locator('[data-sync-phase=synced]').first()).toBeVisible();
     const signOut = pc.getByRole('button', { name: 'Sign out & clear this device', exact: true });
     await signOut.click();
     const confirmation = pc.locator('.confirm-dialog');

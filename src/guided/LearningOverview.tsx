@@ -1,11 +1,12 @@
 import { officialExamStatus } from '../progression/examHistory';
 import { examPassed, packDifficultConfig } from '../progression/policy';
-import { ChevronRight, Play } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
-import { Button, Empty, ActionDialog } from '../components/ui';
+import { Empty, Field } from '../components/ui';
 import { ProgressLine } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
 import {
@@ -13,14 +14,12 @@ import {
   EXAM_READINESS_LABEL,
   groupPreparation,
   packProgression,
+  preparationPercent,
 } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
-import { usePackLaunch } from './PackLaunch';
 import { examSummary, ExamHistory, WordPreparation } from '../progression/PackProgress';
-import { DifficultWords, packDifficultPool } from '../progression/DifficultWords';
-import { examEntranceHref } from './continuePack';
-import { sessionHref } from './activity';
-import { startSession } from '../practice/engine';
+import { DifficultWordsList, packDifficultPool } from '../progression/DifficultWords';
+import { ManagePackMenu, usePackManagement } from '../pages/PackManagement';
 import { formatTotalTime, sumStudyTime } from '../study/ledger';
 import { folderHref } from '../pages/packFolders';
 
@@ -34,7 +33,36 @@ export function LearningOverviewPage() {
     const pack = await db.packs.get(packId);
     return pack?.folderId ? db.folders.get(pack.folderId) : undefined;
   }, [packId]);
-  const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const tab =
+    (['progress', 'difficult', 'exams'] as const).find((id) => id === params.get('tab')) ??
+    'progress';
+  const selectTab = (id: string) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.set('tab', id);
+        return next;
+      },
+      { replace: true },
+    );
+  const [filter, setFilter] = useState('all');
+  const management = usePackManagement({ afterDelete: () => navigate('/packs') });
+  // Settings → Study preferences links to a pack's learning preferences (v0.16.0, PD-07).
+  const requestedPreferences = params.has('preferences');
+  useEffect(() => {
+    if (!requestedPreferences) return;
+    management.openPreferences(packId);
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        next.delete('preferences');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [requestedPreferences, packId]);
   const pack = packs.find((p) => p.id === packId);
   if (!pack)
     return (
@@ -67,61 +95,42 @@ export function LearningOverviewPage() {
   );
   const nextGroupIndex = nextSavedIndex < 0 ? groups.length : nextSavedIndex;
   const studyTime = formatTotalTime(time?.length ? sumStudyTime(time) : 0);
+  const upcomingIds = new Set(upcoming.map((word) => word.id));
 
   const passed = exams.learned && stage.unlocked;
   const latestExam = exams.history[0];
   const scope = difficultScope(saved, group?.id);
   const difficultConfig = packDifficultConfig(settings.config, packId, scope.groupId);
+  // The same pool as the pack card's Practice difficult words, so the counts agree.
   const difficult = packDifficultPool(words, difficultConfig, scope.introduced, metrics);
-  const examHistory = !!exams.history.length && (
-    <ActionDialog title="Exam history">
-      {() => (
-        <ExamHistory
-          history={exams.history}
-          best={exams.best?.session.id}
-          earlierBest={exams.earlierBest?.session.id}
-        />
-      )}
-    </ActionDialog>
-  );
-  const wordReadiness = (
-    <ActionDialog title="Word readiness">
-      {() => (
-        <>
-          <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
-          <WordPreparation progress={preparation} />
-        </>
-      )}
-    </ActionDialog>
-  );
-  const retake = stage.canRetake && (
-    <Button
-      variant="secondary"
-      disabled={busy}
-      onClick={() => switchActivity('exam', async () => examEntranceHref(packId), packId)}
-    >
-      Retake exam
-    </Button>
-  );
-  const latest = latestExam && (
-    <div className="compact-exam">
-      <span>Latest exam</span>
-      <strong>{examSummary(latestExam.result)}</strong>
-      <span className="muted">{officialExamStatus(latestExam.result)}</span>
-    </div>
-  );
-  const groupSection = groupsSection();
+  const rows = groupRows();
+  const filterEntries =
+    filter === 'all'
+      ? preparation.entries
+      : filter === 'upcoming'
+        ? preparation.entries.filter(({ word }) => upcomingIds.has(word.id))
+        : (rows.find((row) => row.id === filter)?.progress.entries ?? preparation.entries);
+  const filterLabel =
+    filter === 'upcoming'
+      ? 'Not in a group yet'
+      : (rows.find((row) => row.id === filter)?.name ?? 'All words');
+  const tabs = [
+    ['progress', 'Progress'],
+    ['difficult', `Difficult (${difficult.length})`],
+    ['exams', `Exams (${exams.history.length})`],
+  ] as const;
 
-  // One dashboard that adapts to the real stage (v0.15.3): learning puts readiness, introduction
-  // and the next group first; a passed pack puts the exam, difficult words and maintenance first.
+  // An information dashboard (v0.16.0, PD-06/PD-11): launching stays on the pack card.
   return (
     <div className="stack overview-page">
       <nav className="folder-breadcrumb" aria-label="Breadcrumb">
         <Link to={folderHref(pack.folderId)}>{folder?.name ?? 'Packs'}</Link>
         <ChevronRight size={14} aria-hidden="true" />
+        <Link to={`/packs/${packId}`}>{pack.name}</Link>
+        <ChevronRight size={14} aria-hidden="true" />
         <span aria-current="page">Overview</span>
       </nav>
-      <div className="page-heading heading-actions">
+      <div className="page-heading overview-heading">
         <div>
           <h1>{pack.name}</h1>
           <p className="muted overview-subtitle">
@@ -130,15 +139,14 @@ export function LearningOverviewPage() {
           </p>
           {pack.description && <p>{pack.description}</p>}
         </div>
-        {!!members.length && (
-          <Button disabled={busy} onClick={() => launchPack(packId, stage.next, stage.active)}>
-            <Play size={16} /> {stage.action}
-          </Button>
-        )}
+        <ManagePackMenu pack={pack} actions={management.actions(pack)} />
       </div>
-      {!!members.length &&
-        (passed ? (
-          <section className="panel overview-preparation stack" aria-label="Final exam">
+      {!!members.length && (
+        <section
+          className="panel overview-summary"
+          aria-label={passed ? 'Final exam' : 'Learning progress'}
+        >
+          {passed ? (
             <div className="overview-exam-status">
               <strong>Exam passed</strong>
               {latestExam && (
@@ -149,145 +157,223 @@ export function LearningOverviewPage() {
                   )}
                 </span>
               )}
+              {exams.best && exams.best.session.id !== latestExam?.session.id && (
+                <span className="muted">Personal best · {examSummary(exams.best.result)}</span>
+              )}
             </div>
-            <div className="overview-actions">
-              {retake}
-              {examHistory}
-              {wordReadiness}
-            </div>
-          </section>
-        ) : (
-          <section className="panel overview-preparation stack" aria-label="Learning progress">
-            {/* Exam readiness and Next group are separate measures with their own labels (PA-06). */}
-            <div className="stack overview-readiness">
-              <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
-              <span className="muted">
-                {preparation.ready} of {members.length} words ready
-                {saved && (
-                  <>
-                    {' '}
-                    · {allowed.length} of {members.length} introduced
-                  </>
-                )}
-              </span>
-            </div>
-            {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
-            {latest}
-            <div className="overview-actions">
-              {retake}
-              {wordReadiness}
-              {examHistory}
-            </div>
-          </section>
-        ))}
-      {!!members.length && (
-        <DifficultWords
-          words={difficult}
-          metrics={metrics}
-          action={
-            <Button
-              variant="secondary"
-              disabled={busy || !difficult.length}
-              aria-label={`Practice difficult words (${difficult.length})`}
-              onClick={() =>
-                switchActivity('difficult', async () =>
-                  sessionHref(await startSession(difficultConfig)),
-                )
-              }
-            >
-              Practice difficult words
-            </Button>
-          }
-        />
+          ) : (
+            <>
+              <div className="stack overview-readiness">
+                <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
+                <span className="muted">
+                  {preparation.ready} of {members.length} words ready
+                </span>
+              </div>
+              {/* Introduced words and the next unlock are separate measures (PA-06). */}
+              {(saved || latestExam) && (
+                <div className="overview-facts">
+                  {saved && (
+                    <div>
+                      <span className="muted">Introduced</span>
+                      <strong>
+                        {allowed.length} of {members.length}
+                      </strong>
+                    </div>
+                  )}
+                  {latestExam && (
+                    <div>
+                      <span className="muted">Latest exam</span>
+                      <strong>{examSummary(latestExam.result)}</strong>
+                      <small className="muted">{officialExamStatus(latestExam.result)}</small>
+                    </div>
+                  )}
+                </div>
+              )}
+              {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
+            </>
+          )}
+        </section>
       )}
-      {groupSection &&
-        (passed ? (
-          <details className="overview-groups">
-            <summary>
-              <h2>Vocabulary groups</h2>
-            </summary>
-            {groupSection}
-          </details>
-        ) : (
-          <section className="stack">
-            <h2>Vocabulary groups</h2>
-            {groupSection}
+      {!!members.length && (
+        <>
+          <div className="overview-tabs" role="tablist" aria-label="Overview sections">
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                id={`overview-tab-${id}`}
+                aria-controls={`overview-panel-${id}`}
+                aria-selected={tab === id}
+                tabIndex={tab === id ? 0 : -1}
+                onClick={() => selectTab(id)}
+                onKeyDown={(event) => {
+                  const index = tabs.findIndex(([item]) => item === id);
+                  const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+                  if (!step) return;
+                  event.preventDefault();
+                  const next = tabs[(index + step + tabs.length) % tabs.length][0];
+                  selectTab(next);
+                  document.getElementById(`overview-tab-${next}`)?.focus();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <section
+            className="stack overview-panel"
+            role="tabpanel"
+            id={`overview-panel-${tab}`}
+            aria-labelledby={`overview-tab-${tab}`}
+          >
+            {tab === 'progress' && (
+              <>
+                {rows.length > 0 && (
+                  <div className="stack">
+                    <h2>Groups</h2>
+                    <ul className="group-rows">
+                      {rows.map((row) => (
+                        <li key={row.id}>
+                          <button
+                            type="button"
+                            className="group-row"
+                            aria-pressed={filter === row.id}
+                            data-current={row.current || undefined}
+                            disabled={!row.selectable}
+                            onClick={() => setFilter(filter === row.id ? 'all' : row.id)}
+                          >
+                            <span className="group-row-name">
+                              <strong>{row.name}</strong>
+                              <span className="muted">
+                                {row.count} words · {row.status}
+                              </span>
+                            </span>
+                            {row.selectable ? (
+                              <span className="group-row-progress">
+                                <progress
+                                  max={100}
+                                  value={row.progress.percent}
+                                  aria-label={`${row.name} readiness`}
+                                />
+                                <b>{preparationPercent(row.progress.percent)}</b>
+                              </span>
+                            ) : (
+                              <span />
+                            )}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <div className="stack">
+                  <div className="heading-actions overview-words-heading">
+                    <h2>Word readiness</h2>
+                    {(rows.length > 0 || upcomingIds.size > 0) && (
+                      <Field label="Show">
+                        <select value={filter} onChange={(event) => setFilter(event.target.value)}>
+                          <option value="all">All words</option>
+                          {rows
+                            .filter((row) => row.selectable)
+                            .map((row) => (
+                              <option key={row.id} value={row.id}>
+                                {row.name}
+                              </option>
+                            ))}
+                          {upcomingIds.size > 0 && (
+                            <option value="upcoming">Not in a group yet</option>
+                          )}
+                        </select>
+                      </Field>
+                    )}
+                  </div>
+                  <p className="muted">
+                    {filterLabel} · {filterEntries.length}{' '}
+                    {filterEntries.length === 1 ? 'word' : 'words'}
+                  </p>
+                  <WordPreparation progress={{ entries: filterEntries }} />
+                </div>
+              </>
+            )}
+            {tab === 'difficult' && (
+              <>
+                <p className="muted">
+                  {saved
+                    ? 'Introduced words of this pack that need more work. '
+                    : 'Words of this pack that need more work. '}
+                  Each weak skill clears after 3 correct answers in a row. Practice them from the
+                  pack card.
+                </p>
+                {difficult.length ? (
+                  <DifficultWordsList words={difficult} metrics={metrics} />
+                ) : (
+                  <p className="muted">No difficult words</p>
+                )}
+              </>
+            )}
+            {tab === 'exams' &&
+              (exams.history.length ? (
+                <ExamHistory
+                  history={exams.history}
+                  best={exams.best?.session.id}
+                  earlierBest={exams.earlierBest?.session.id}
+                  from="overview"
+                />
+              ) : (
+                <p className="muted">No Final exam taken yet.</p>
+              ))}
           </section>
-        ))}
-      {conflictDialog}
+        </>
+      )}
+      {management.dialogs}
     </div>
   );
 
-  function groupsSection() {
-    if (!groups.length && !upcoming.length) return undefined;
-    return (
-      <div className="group-grid">
-        {groups.map((item, index) => {
-          const progress = groupPreparation(item, preparation);
-          const current = item.id === group?.id;
-          const practicing =
-            current &&
-            (stage.next === 'group-practice' ||
-              (stage.active?.config.preparation && pending.length > 0));
-          const seen = progress.entries.some(
-            ({ word }) => item.introduced[word.id] || item.revealedWordId === word.id,
-          );
-          const next = index === nextGroupIndex;
-          const status = practicing
-            ? 'Currently practicing'
-            : item.phase === 'complete'
-              ? 'Introduced'
-              : current
-                ? item.finishedEarly || item.resumeSessionId
-                  ? 'Introduction paused'
-                  : 'Introduction in progress'
-                : next
-                  ? 'Up next'
-                  : seen || item.resumeSessionId
-                    ? 'Introduction paused'
-                    : 'Upcoming';
-          const showPreparation = item.phase === 'complete' || current || seen;
-          const showWords = showPreparation || !!item.resumeSessionId;
-          return (
-            <article
-              className={showWords ? 'panel group-card stack' : 'panel group-card stack upcoming'}
-              data-current={current && (practicing || item.phase !== 'complete')}
-              key={item.id}
-            >
-              <div>
-                <h3>Group {index + 1}</h3>
-                <span className="muted">
-                  {progress.entries.length} words · {status}
-                </span>
-              </div>
-              {showPreparation && <ProgressLine label="Readiness" value={progress.percent} />}
-              {showWords && (
-                <ActionDialog title={`Group ${index + 1} vocabulary`} label="View words">
-                  {() => (
-                    <>
-                      <p className="muted">
-                        {progress.entries.length} words ·{' '}
-                        {item.phase === 'complete' ? 'Introduction complete' : status}
-                      </p>
-                      <ProgressLine label="Readiness" value={progress.percent} />
-                      <WordPreparation progress={progress} />
-                    </>
-                  )}
-                </ActionDialog>
-              )}
-            </article>
-          );
-        })}
-        {Array.from({ length: Math.ceil(upcoming.length / size) }, (_, index) => (
-          <article className="panel group-card upcoming" key={'upcoming-' + index}>
-            <h3>Group {groups.length + index + 1}</h3>
-            <p>
-              {Math.min(size, upcoming.length - index * size)} words ·{' '}
-              {groups.length + index === nextGroupIndex ? 'Up next' : 'Upcoming'}
-            </p>
-          </article>
-        ))}
-      </div>
-    );
+  function groupRows() {
+    const saved = groups.map((item, index) => {
+      const progress = groupPreparation(item, preparation);
+      const current = item.id === group?.id;
+      const practicing =
+        current &&
+        (stage.next === 'group-practice' ||
+          (stage.active?.config.preparation && pending.length > 0));
+      const seen = progress.entries.some(
+        ({ word }) => item.introduced[word.id] || item.revealedWordId === word.id,
+      );
+      const next = index === nextGroupIndex;
+      const status = practicing
+        ? 'Currently practicing'
+        : item.phase === 'complete'
+          ? 'Introduced'
+          : current
+            ? item.finishedEarly || item.resumeSessionId
+              ? 'Introduction paused'
+              : 'Introduction in progress'
+            : next
+              ? 'Up next'
+              : seen || item.resumeSessionId
+                ? 'Introduction paused'
+                : 'Upcoming';
+      return {
+        id: item.id,
+        name: `Group ${index + 1}`,
+        count: progress.entries.length,
+        status,
+        progress,
+        current: current && (practicing || item.phase !== 'complete'),
+        selectable: true,
+      };
+    });
+    const future = Array.from({ length: Math.ceil(upcoming.length / size) }, (_, index) => ({
+      id: `upcoming-${index}`,
+      name: `Group ${groups.length + index + 1}`,
+      count: Math.min(size, upcoming.length - index * size),
+      status: groups.length + index === nextGroupIndex ? 'Up next' : 'Upcoming',
+      progress: { entries: [], percent: 0 },
+      current: false,
+      selectable: false,
+    }));
+    return [...saved, ...future];
   }
 }
