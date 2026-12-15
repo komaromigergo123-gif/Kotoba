@@ -1024,9 +1024,13 @@ export async function submitAnswer(
     }
     const retryable = s.config.mode === 'practice' || !s.config.mode;
     const isolated = isolatedSessionId(s.id);
+    // Difficult practice retries failures, reveals and failed or partial Mental recall ratings;
+    // a correct answer, assisted or not, never adds one.
     const needsRetry = isolated
       ? !attempt.preparationSupport &&
-        (attempt.result === 'incorrect' || attempt.result === 'revealed')
+        (attempt.result === 'incorrect' ||
+          attempt.result === 'revealed' ||
+          (!!attempt.assessment && attempt.assessment !== 'knew'))
       : q.exercise !== 'matching' && difficulty(attempt);
     if (
       retryable &&
@@ -1045,7 +1049,21 @@ export async function submitAnswer(
       const position = isolated ? Math.min(afterGap, questions.length) : afterGap;
       // Use the available gap near the end of difficult practice. Never insert an immediate
       // repeat or fabricate questions to create space after the last one.
-      if (
+      // Another failed pair of the same board joins its pending retry board instead of
+      // repeating the board back to back (v0.15.3 review).
+      const pendingBoard =
+        q.exercise === 'matching'
+          ? questions.findIndex((x, i) => i > s.index && x.retryOf === q.id)
+          : -1;
+      if (pendingBoard >= 0) {
+        const board = questions[pendingBoard];
+        if (board.matchingSupportIds?.includes(targetId))
+          questions = questions.map((x, i) =>
+            i === pendingBoard
+              ? { ...x, matchingSupportIds: x.matchingSupportIds!.filter((id) => id !== targetId) }
+              : x,
+          );
+      } else if (
         priorRetries < (s.config.maxRetries ?? 0) &&
         position > s.index + 1 &&
         (isolated || position < questions.length)

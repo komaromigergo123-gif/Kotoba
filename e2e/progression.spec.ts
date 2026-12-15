@@ -79,8 +79,13 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   const count = fixture.words.length;
   await seedPack(page, fixture);
   await page.goto('/packs/folders');
-  await expect(page.getByText('Learned', { exact: true })).toBeVisible();
+  const examCard = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) });
+  await expect(examCard.locator('.pack-stage')).toContainText('Exam passed');
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
+  // v0.15.3: Exam history lives in Overview.
+  await examCard.getByRole('link', { name: 'Overview', exact: true }).click();
   await page.getByRole('button', { name: 'Exam history', exact: true }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
   await captureDialog(page, 'Exam history', 'final-exam-history', testInfo);
@@ -258,9 +263,13 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto('/packs/folders');
   await expect(page.getByRole('button', { name: 'Retake exam', exact: true })).toBeVisible();
-  await expect(page.getByText('Learned', { exact: true })).toBeVisible();
-  await expect(page.getByText('Exam · 100.0% · Grade S')).toBeVisible();
-  await expect(page.locator('.pack-grade')).toHaveText('Grade S');
+  // One passed status with the latest exam, no second grade (v0.15.3).
+  const passedCard = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) });
+  await expect(passedCard.locator('.pack-stage')).toContainText('Exam passed');
+  await expect(passedCard.locator('.pack-stage')).toContainText('100.0% · Grade S');
+  await expect(passedCard.getByText(/Grade S/)).toHaveCount(1);
   await page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })

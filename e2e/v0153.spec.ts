@@ -278,3 +278,27 @@ test('difficult session results list the same scope with View all', async ({ pag
   ).toBeVisible();
   await expect(difficultList(page).getByRole('heading')).toContainText('(5)');
 });
+
+test('two ordinary paused sessions are never described as group practice', async ({ page }) => {
+  const fixture = examReadyFixture(6);
+  fixture.words[0].manuallyDifficult = true;
+  const evidence = fixture.sessions[1];
+  for (const id of ['paused-a', 'paused-b'])
+    fixture.sessions.push({
+      ...evidence,
+      id,
+      status: 'active',
+      index: 0,
+      endedAt: undefined,
+      config: { ...evidence.config, packIds: [] },
+    });
+  await seedPack(page, fixture);
+  await page.goto('/packs/synthetic-pack');
+  await card(page).getByRole('button', { name: 'Practice difficult words (1)' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ongoing practice' });
+  await expect(dialog).toContainText('You have an unfinished practice session.');
+  await expect(dialog).not.toContainText('group practice');
+  await expect(
+    dialog.getByRole('button', { name: 'Finish session and practice difficult words' }),
+  ).toBeVisible();
+});

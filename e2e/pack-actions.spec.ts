@@ -3,7 +3,8 @@ import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
 // v0.14.5: Practice difficult words and Retake exam stay on the pack card whatever else is
-// active; launching one while another activity is paused asks how to switch.
+// active; launching one while another activity is paused asks how to switch. v0.15.3 moves
+// Retake exam beside the primary action and the difficult-word action below them.
 
 async function seedLearnedPack(page: Page, difficult = 2) {
   const fixture = examReadyFixture(6);
@@ -39,9 +40,13 @@ test('the card shows both secondary actions with the difficult-word count in bot
   await expect(action).toBeEnabled();
   await expect(action).toHaveCSS('opacity', '1');
   await expect(card(page).getByRole('button', { name: 'Retake exam' })).toBeVisible();
-  // Secondary actions sit above the primary action; the count sits at the right, muted.
-  const primary = (await card(page).locator('.pack-bottom-actions .btn').first().boundingBox())!;
-  expect((await action.boundingBox())!.y).toBeLessThan(primary.y);
+  // v0.15.3: the two large actions lead; the difficult-word action sits below them with its
+  // count at the right, muted.
+  const retake = (await card(page)
+    .locator('.pack-main-actions')
+    .getByRole('button', { name: 'Retake exam' })
+    .boundingBox())!;
+  expect((await action.boundingBox())!.y).toBeGreaterThan(retake.y + retake.height);
   const label = action.locator('span').first();
   const count = action.locator('.pack-action-count');
   await expect(count).toHaveText('(2)');

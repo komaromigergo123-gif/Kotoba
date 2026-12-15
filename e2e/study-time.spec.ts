@@ -445,11 +445,13 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   const difficult = card(1).getByRole('button', { name: /^Practice difficult words/ });
   await expect(difficult).toHaveAccessibleName('Practice difficult words (1)');
   await expect(difficult).toBeEnabled();
-  const normalBorder = await difficult.evaluate((button) => getComputedStyle(button).borderColor);
+  // v0.15.3: the smaller quiet action keeps visible hover, press and focus states.
+  const normalBackground = await difficult.evaluate(
+    (button) => getComputedStyle(button).backgroundColor,
+  );
   await expect(difficult).toHaveCSS('opacity', '1');
-  expect(normalBorder).not.toBe('rgba(0, 0, 0, 0)');
   await difficult.hover();
-  await expect(difficult).not.toHaveCSS('border-color', normalBorder);
+  await expect(difficult).not.toHaveCSS('background-color', normalBackground);
   await page.mouse.down();
   await expect(difficult).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 1)');
   await page.mouse.move(0, 0);
@@ -467,33 +469,35 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
     button.disabled = false;
   });
   await expect(card(2).getByRole('button', { name: 'Retake exam' })).toBeVisible();
-  await expect(card(3)).toContainText('Learned');
-  const secondary = card(3).locator('.pack-secondary-actions').getByRole('button');
-  await expect(secondary).toHaveCount(3);
-  await expect(secondary.first()).toHaveAccessibleName(/^Practice difficult words \(\d+\)$/);
-  await expect(secondary.nth(1)).toHaveAccessibleName('Retake exam');
-  await expect(secondary.last()).toHaveAccessibleName('Exam history');
+  // A passed pack: one exam status, the two large actions, then the smaller ones.
+  await expect(card(3)).toContainText('Exam passed');
+  await expect(card(3)).not.toContainText('Learned');
+  const main = card(3).locator('.pack-main-actions').getByRole('button');
+  await expect(main).toHaveCount(2);
+  await expect(main.first()).toHaveAccessibleName(/Practice/);
+  await expect(main.last()).toHaveAccessibleName('Retake exam');
+  const minor = card(3).locator('.pack-minor-actions');
+  await expect(minor.getByRole('button')).toHaveAccessibleName(
+    /^Practice difficult words \(\d+\)$/,
+  );
+  await expect(card(3).getByRole('button', { name: 'Exam history' })).toHaveCount(0);
   await expect(card(4)).toContainText('Not started');
   await expect(card(4).getByRole('button', { name: 'Start learning' })).toBeVisible();
   // No difficult word yet: the action stays visible with (0), disabled (v0.14.5).
-  const none = card(4).locator('.pack-secondary-actions').getByRole('button');
+  const none = card(4).locator('.pack-minor-actions').getByRole('button');
   await expect(none).toHaveCount(1);
   await expect(none).toHaveAccessibleName('Practice difficult words (0)');
   await expect(none).toBeDisabled();
   expect((await card(0).boundingBox())!.width).toBeGreaterThan(500);
-  const firstOverview = (await card(0).getByRole('link', { name: 'Overview' }).boundingBox())!;
-  const firstCard = (await card(0).boundingBox())!;
-  const inset = firstCard.x + firstCard.width - firstOverview.x - firstOverview.width;
   for (const i of [0, 1, 2, 3, 4]) {
     const overview = (await card(i).getByRole('link', { name: 'Overview' }).boundingBox())!;
     const cardBox = (await card(i).boundingBox())!;
-    expect(overview.width).toBe(firstOverview.width);
-    expect(cardBox.x + cardBox.width - overview.x - overview.width).toBeCloseTo(inset);
-    if (i === 1) expect(overview.y + overview.height).toBe(firstOverview.y + firstOverview.height);
+    const primary = (await card(i).locator('.pack-main-actions .btn').first().boundingBox())!;
+    // Full-width primary action; Overview below it, inside the card, with a 44 px target.
+    expect(primary.width).toBeGreaterThan(cardBox.width * 0.8);
+    expect(overview.y).toBeGreaterThan(primary.y + primary.height);
+    expect(overview.x + overview.width).toBeLessThanOrEqual(cardBox.x + cardBox.width);
     expect(overview.height).toBeGreaterThanOrEqual(44);
-    expect(overview.height).toBe(
-      (await card(i).locator('.pack-bottom-actions button').boundingBox())!.height,
-    );
   }
   await page.screenshot({
     animations: 'disabled',

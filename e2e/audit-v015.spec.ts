@@ -288,9 +288,8 @@ test('a started introduction shows its own group percentage on the pack and Home
   await page.locator('.pack-card').first().getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByText('10 words · Up next', { exact: true })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Exam readiness' })).toBeVisible();
-  await expect(
-    page.locator('.summary-grid .summary-metric').filter({ hasText: 'Study time' }),
-  ).toContainText('0m');
+  // v0.15.3: study time sits in the compact header instead of a metric card.
+  await expect(page.locator('.overview-subtitle')).toContainText(' words · 0m');
   await page.getByRole('button', { name: 'Start learning', exact: true }).click();
   await page.getByRole('button', { name: /^Continue/ }).click();
   await page.getByRole('button', { name: /^Partially familiar/ }).click();

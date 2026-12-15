@@ -125,7 +125,9 @@ export function usePackLaunch() {
     });
   }
 
-  const [session, guided] = conflict?.sessions ?? [];
+  const [session] = conflict?.sessions ?? [];
+  // Only a guided group practice is named as such; another ordinary session is not (v0.15.3).
+  const guided = conflict?.sessions.slice(1).find((item) => item.guided);
   const packId = session && packSessionId(session);
   const pack = packs.find(({ id }) => id === packId);
   const exam = !!session?.config.mode && session.config.mode !== 'practice';

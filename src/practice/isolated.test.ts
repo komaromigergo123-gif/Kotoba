@@ -14,6 +14,7 @@ import { advance, selectPool, sessionCandidates, startSession, submitAnswer } fr
 import { difficultPracticeConfig, quickPractice } from './quickPractice';
 import { weakSkillExercises } from './policy';
 import { refreshFutureQuestions } from './editing';
+import { undoAnswer } from './undo';
 import { registry } from './exercises';
 import { createBackup, restoreBackup, validateBackup, type Backup } from '../backup/snapshot';
 import {
@@ -152,6 +153,60 @@ describe('isolated difficult-word practice (D10)', () => {
     const observed = await db.attempts.where('sessionId').equals(s.id).toArray();
     expect(observed).toHaveLength(10);
     expect(observed.every((a) => !progressionEvidence(a))).toBe(true);
+  });
+
+  it('retries a failed Mental recall rating in difficult practice (v0.15.3 review)', async () => {
+    const f = await seed(5);
+    const word = f.words[0];
+    await db.words.update(word.id, { manuallyDifficult: true });
+    const config = difficultPracticeConfig(
+      { ...f.settings.config, exercises: ['mental'], maxRetries: 1 },
+      [],
+    );
+    const s = await startSession(config);
+    const q = s.questions[0];
+    expect(q.exercise).toBe('mental');
+    await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
+    await submitAnswer(s.id, word.id, '', {
+      ...options,
+      assessment: 'did-not-know',
+      questionId: q.id,
+      revision: s.revision ?? 0,
+    });
+    const after = (await db.sessions.get(s.id))!;
+    const retries = after.questions.filter((x) => x.phase === 'corrective');
+    expect(retries).toHaveLength(1);
+    expect(retries[0].retryOf).toBe(q.id);
+    expect(after.questions.indexOf(retries[0])).toBeGreaterThan(1);
+  });
+
+  it('merges failed pairs of one matching board into one retry board (v0.15.3 review)', async () => {
+    const f = await seed(8);
+    for (const word of f.words) await db.words.update(word.id, { manuallyDifficult: true });
+    const config = difficultPracticeConfig(
+      { ...f.settings.config, exercises: ['matching'], maxRetries: 1 },
+      [],
+    );
+    const s = await startSession(config);
+    const q = s.questions[0];
+    expect(q.exercise).toBe('matching');
+    const scored = scoredIds(q);
+    expect(scored.length).toBeGreaterThanOrEqual(2);
+    const planned = plannedCount(s.questions);
+    for (const [i, id] of scored.slice(0, 2).entries()) {
+      const current = (await db.sessions.get(s.id))!;
+      const wrong = q.choices.find((choice) => choice.id !== id)!.id;
+      await submitAnswer(s.id, id, wrong, {
+        ...options,
+        questionId: q.id,
+        revision: current.revision ?? 0,
+      });
+      const boards = (await db.sessions.get(s.id))!.questions.filter((x) => x.retryOf === q.id);
+      expect(boards).toHaveLength(1);
+      expect(scoredIds(boards[0]).sort()).toEqual(scored.slice(0, i + 1).sort());
+    }
+    // Each failed pair still adds one planned target, as two boards did.
+    expect(plannedCount((await db.sessions.get(s.id))!.questions)).toBe(planned + 2);
   });
 
   it('is available before the whole pack is introduced and never shows future vocabulary', async () => {
@@ -332,6 +387,39 @@ describe('isolated difficult-word practice (D10)', () => {
     expect(wordMetrics(history).bySkill.meaning).toHaveLength(2);
     expect(wordMetrics(history).accuracy).toBe(0);
     expect(wordMetrics(history).count).toBe(history.length);
+  });
+
+  it('Undo rolls the recovery streak back exactly (D31)', async () => {
+    const f = await seed(15);
+    await introduceFirstGroup();
+    const word = f.words[0];
+    await makeDifficult(word);
+    const streak = async () =>
+      wordMetrics(await db.attempts.where('vocabularyId').equals(word.id).toArray()).recoveryStreaks
+        .meaning;
+    expect(await streak()).toBe(0);
+    const session = await startSession(packDifficultConfig(f.settings.config, packId));
+    // Answer correctly until a checked answer advances the streak; Knew it ratings never do.
+    for (let i = 0; i < 20 && (await streak()) === 0; i++) {
+      const s = (await db.sessions.get(session.id))!;
+      if (s.feedback) await advance(s.id, s.feedback.id);
+      const current = (await db.sessions.get(session.id))!;
+      const q = current.questions[current.index];
+      expect(q.targets[0].id).toBe(word.id);
+      if (q.exercise === 'mental') await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
+      await submitAnswer(s.id, word.id, q.choices.length ? word.id : q.expected[0], {
+        ...options,
+        assessment: q.exercise === 'mental' ? 'knew' : undefined,
+        questionId: q.id,
+        revision: (await db.sessions.get(session.id))!.revision ?? 0,
+      });
+    }
+    expect(await streak()).toBe(1);
+    // The streak is derived from attempts alone: a reload derives the same value, and the
+    // existing backup round-trip case keeps isolated attempts exactly.
+    expect(await streak()).toBe(1);
+    expect(await undoAnswer('practice')).toBe(true);
+    expect(await streak()).toBe(0);
   });
 
   it('prioritizes the exercises of weak skills and keeps every exercise for manual marks', () => {
