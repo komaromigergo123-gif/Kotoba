@@ -505,11 +505,13 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
     fullPage: true,
   });
 
-  const more = card(0).getByRole('button', { name: /More actions for/ });
+  const more = card(0).getByRole('button', { name: /^Manage / });
   await more.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Learning actions' })).toBeVisible();
+  // v0.16.0: Manage pack holds management only (PD-05).
+  await expect(page.getByRole('group', { name: 'Learning actions' })).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Pack management' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Delete pack' })).toBeVisible();
   await page.screenshot({
     animations: 'disabled',
@@ -708,15 +710,18 @@ test('Today stays compact with large totals and formats hours, minutes and secon
   const today = page.locator('.today-panel');
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 900 });
-    const time = today.locator('.summary-metric').first();
-    const words = today.locator('.summary-metric').nth(1);
+    // v0.16.0: the study time leads Today; Words practiced and Sessions completed follow.
+    const time = today.locator('.today-statistics-time');
+    const words = today.locator('.summary-metric').first();
     await expect(time.locator('strong')).toHaveText('123h 17m 24s');
     await expect(time.locator('small')).toHaveText('24s');
     await expect(words.locator('strong')).toHaveText('12345');
-    // Study time, Words practiced and (v0.14.9) Sessions completed.
-    await expect(today.locator('.summary-metric')).toHaveCount(3);
-    const left = (await time.boundingBox())!;
-    const right = (await words.boundingBox())!;
+    await expect(today.locator('.summary-metric')).toHaveCount(2);
+    const top = (await time.boundingBox())!;
+    const below = (await words.boundingBox())!;
+    expect(below.y).toBeGreaterThanOrEqual(top.y + top.height);
+    const left = (await words.boundingBox())!;
+    const right = (await today.locator('.summary-metric').nth(1).boundingBox())!;
     expect(right.x - left.x - left.width).toBeGreaterThanOrEqual(18);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,

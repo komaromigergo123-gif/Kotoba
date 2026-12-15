@@ -22,9 +22,8 @@ const active = async (page: Page) =>
 async function startQuickPractice(page: Page) {
   await page.goto('/');
   await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true })
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
     .click();
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Save & exit' }).click();

@@ -339,7 +339,7 @@ for (const size of [1, 5, 13, 220])
       await page.getByRole('button', { name: 'Return to pack', exact: true }).click();
       await card.getByRole('button', { name: 'Practice', exact: true }).waitFor();
       // Ordinary custom practice coexists with the completed journey and keeps saved defaults.
-      await card.getByRole('button', { name: /More actions for/ }).click();
+      await card.getByRole('button', { name: /^Manage / }).click();
       await page
         .getByRole('dialog')
         .getByRole('link', { name: 'Custom practice', exact: true })
@@ -482,7 +482,7 @@ test('guided backup restore, archive/restore, membership edits and permanent del
   expect(await rows<Attempt>(page, 'attempts')).toEqual(history);
   await page.goto('/settings?section=data');
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   const bytes = await readFile((await (await downloading).path())!);
   const savedJourney = await journey(page);
   await page.getByLabel('Restore backup file').setInputFiles({
@@ -680,9 +680,9 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await expect(
     page.getByRole('heading', { name: 'Synthetic 20-word pack', exact: true }),
   ).toBeVisible();
-  await expect(page.locator('.group-card').first()).toContainText('Introduction paused');
+  await expect(page.locator('.group-row').first()).toContainText('Introduction paused');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Vocabulary groups', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Groups', exact: true })).toBeVisible();
   expect({
     journey: await journey(page),
     packs: await rows(page, 'packs'),
@@ -897,9 +897,10 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   };
   const preparation = packPreparation(words, attempts, examples);
   const overview = '/packs/guided-pack/overview';
+  // v0.16.0 (PD-11): compact group rows replace the group cards.
   const card = (number: number) =>
-    page.locator('.group-card').filter({
-      has: page.getByRole('heading', { name: `Group ${number}`, exact: true }),
+    page.locator('.group-row').filter({
+      has: page.locator('strong', { hasText: new RegExp(`^Group ${number}$`) }),
     });
   const unlock = page.getByRole('progressbar', { name: 'Next group' });
   await put(page, 'packLearning', learning);
@@ -914,7 +915,7 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   for (const [index, item] of learning.groups.entries()) {
     const percent = groupPreparation(item, preparation).percent;
     await expect(
-      card(index + 1).getByRole('progressbar', { name: 'Readiness', exact: true }),
+      card(index + 1).getByRole('progressbar', { name: `Group ${index + 1} readiness` }),
     ).toHaveAttribute('value', String(percent));
     await expect(card(index + 1)).toContainText(`${Math.floor(percent)}%`);
   }
@@ -931,7 +932,7 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(unlock).toBeVisible();
-  await expect(card(2).getByRole('progressbar', { name: 'Readiness', exact: true })).toBeVisible();
+  await expect(card(2).getByRole('progressbar', { name: 'Group 2 readiness' })).toBeVisible();
   await expect(card(3)).toContainText('Up next');
   expect((await card(1).boundingBox())!.height).toBe((await card(2).boundingBox())!.height);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

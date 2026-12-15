@@ -5,6 +5,7 @@ import {
   customPractice,
   seedPracticeExam,
   type Page,
+  openExercisePreferences,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
@@ -49,9 +50,8 @@ test('readings default to introductions only, reveal per question and keep meani
 }) => {
   await page.goto('/');
   await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true })
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
     .click();
   let s = await current(page);
   // PA-08: the introduction reveals the word, its reading included, like pack introductions.
@@ -254,11 +254,10 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   await expect(page.locator('.results-metrics')).toContainText('Not assessed');
   const attempts = await rows<Attempt>(page, 'attempts');
   expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'partial']);
-  // v0.14.2: no eligible words is explained instead of an unexplained disabled button.
+  // v0.16.0: the ordinary difficult action shows its live count and is disabled at zero.
   await expect(
-    page.getByRole('button', { name: 'Practice difficult words', exact: true }),
-  ).toHaveCount(0);
-  await expect(page.locator('.results-actions')).toContainText('No difficult words to practice');
+    page.getByRole('button', { name: 'Practice difficult words (0)', exact: true }),
+  ).toBeDisabled();
   await page.goto('/history');
   await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
 });
@@ -367,6 +366,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   expect((await authored()).japaneseOnly).toBe(true);
   await page.goto('/practice?activity=preferences');
   const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  await openExercisePreferences(preferences);
   await preferences.getByLabel('Choose exercises adaptively').uncheck();
   await preferences.locator('.setup-exercises input').first().waitFor();
   const checked = preferences.locator('.setup-exercises input:checked');
@@ -382,9 +382,8 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await confirmDialog(page);
   await page.goto('/');
   await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true })
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
     .click();
   await expect(page.locator('.question-area')).toBeVisible();
   const saved = await current(page);

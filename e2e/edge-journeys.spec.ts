@@ -99,7 +99,7 @@ test('packs can be created, edited, assigned, and deleted without deleting words
     .getByLabel('Description', { exact: true })
     .fill('Testing my own vocabulary collection');
   await page.getByRole('button', { name: 'Save pack', exact: true }).click();
-  await page.getByRole('button', { name: 'More actions for My collection', exact: true }).click();
+  await page.getByRole('button', { name: 'Manage My collection', exact: true }).click();
   await page.getByRole('button', { name: 'Edit pack', exact: true }).click();
   await page.getByLabel('Pack name').fill('Renamed collection');
   await page.getByRole('button', { name: 'Save pack', exact: true }).click();
@@ -112,9 +112,7 @@ test('packs can be created, edited, assigned, and deleted without deleting words
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Renamed collection', exact: true }) });
   await expect(card.getByText('1 word', { exact: true })).toBeVisible();
-  await page
-    .getByRole('button', { name: 'More actions for Renamed collection', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Manage Renamed collection', exact: true }).click();
   await page.getByRole('button', { name: 'Delete pack', exact: true }).click();
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Renamed collection', exact: true })).toHaveCount(

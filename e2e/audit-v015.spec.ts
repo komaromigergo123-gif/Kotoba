@@ -43,11 +43,7 @@ test('Practice always opens its hub, and a paused practice is never silently blo
   await page.reload();
   await expect(page.locator('.question-area')).toHaveCount(0);
   // Starting another practice stays enabled and asks: Cancel changes nothing.
-  await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Custom practice' })
-    .getByRole('button', { name: 'Set up', exact: true })
-    .click();
+  await page.locator('.activity-card').filter({ hasText: 'Custom practice' }).click();
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
   const start = setup.getByRole('button', { name: 'Start practice', exact: true });
   await expect(start).toBeEnabled();
@@ -65,9 +61,8 @@ test('Practice always opens its hub, and a paused practice is never silently blo
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.goto('/');
   const quick = page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true });
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true });
   await expect(quick).toBeEnabled();
   await quick.click();
   await expect(page.getByRole('dialog', { name: 'Ongoing practice' })).toBeVisible();
@@ -168,7 +163,7 @@ test('Quick practice preferences hold the count and objective, edited without fi
     'on-demand',
   );
   await expect(page.getByLabel('Session length')).toHaveCount(0);
-  await expect(page.getByLabel('Practice objective')).toHaveCount(0);
+  await expect(page.getByRole('radio', { name: /^Balanced/ })).toHaveCount(0);
 
   await page.goto('/practice?activity=preferences');
   const dialog = page.getByRole('dialog', { name: 'Quick practice preferences' });
@@ -187,7 +182,7 @@ test('Quick practice preferences hold the count and objective, edited without fi
     await expect(save).toBeDisabled();
   }
   await count.fill('250');
-  await dialog.getByLabel('Practice objective', { exact: true }).selectOption('production');
+  await dialog.getByRole('radio', { name: /^Production/ }).check();
   // All vocabulary or Selected packs; the pack list appears only for a selection.
   await expect(dialog.getByLabel('All vocabulary', { exact: true })).toBeChecked();
   await expect(dialog.getByRole('group', { name: 'Packs' })).toHaveCount(0);
@@ -214,7 +209,7 @@ test('Quick practice preferences hold the count and objective, edited without fi
   await page.goto('/practice');
   await page.getByRole('button', { name: 'Preferences', exact: true }).click();
   await expect(dialog.getByLabel('Question count', { exact: true })).toHaveValue('250');
-  await expect(dialog.getByLabel('Practice objective', { exact: true })).toHaveValue('production');
+  await expect(dialog.getByRole('radio', { name: /^Production/ })).toBeChecked();
 });
 
 test('the unofficial Practice exam is gone; Review mistakes reads a finished session (PA-17, PA-09)', async ({
@@ -255,16 +250,17 @@ test('first run offers Start learning, and quick actions match the library (PA-0
   page,
 }) => {
   await page.goto('/');
-  for (const title of ['Quick practice', 'Difficult words', 'Custom practice'])
+  // v0.16.0: Home's compact quick actions; Custom practice lives in Practice.
+  for (const title of ['Quick practice', 'Difficult words'])
     await expect(
-      page.locator('.activity-card').filter({ hasText: title }).getByRole('button'),
+      page.locator('.quick-actions').getByRole('button', { name: title, exact: true }),
     ).toBeDisabled();
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   const hero = page.locator('.learning-hero');
   await expect(hero.getByRole('button', { name: 'Start learning', exact: true })).toBeVisible();
   await expect(hero.getByRole('link', { name: /Browse packs/ })).toBeVisible();
   await expect(
-    page.locator('.activity-card').filter({ hasText: 'Custom practice' }).getByRole('link'),
+    page.locator('.quick-actions').getByRole('link', { name: /^Difficult words \(\d+\)$/ }),
   ).toBeVisible();
   await hero.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/[^/]+\/learn$/);
@@ -346,7 +342,9 @@ test('readings preferences keep their persistence and only desktop shows the sho
     await expect(
       mobile.getByRole('heading', { name: 'Japanese input', exact: true }),
     ).toBeVisible();
-    await expect(mobile.getByRole('heading', { name: 'Pack settings', exact: true })).toBeVisible();
+    await expect(
+      mobile.getByRole('heading', { name: 'Pack learning preferences', exact: true }),
+    ).toBeVisible();
   } finally {
     await phone.close();
   }
@@ -394,11 +392,12 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   ]);
   await page.goto('/settings?section=data');
   await expect(page.getByRole('button', { name: 'Import format' })).toHaveCount(0);
+  await page.getByText('Automatic backups, storage and starter content').click();
   await expect(
     page.getByRole('button', { name: /Add contextual example sentences · 3 sentences/ }),
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: /Add optional starter collection · 60 words/ }),
+    page.getByRole('button', { name: /Add starter collection · 60 words/ }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
   const reset = page.getByRole('dialog', { name: 'Reset all application data?' });
@@ -459,7 +458,12 @@ test('details omit a redundant reading and Tags matches the other field labels (
   await form.screenshot({ path: info.outputPath('vocabulary-tags-field.png') });
   await form.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.goto('/statistics');
-  const difficult = page.locator('.difficult-statistics');
+  // v0.16.0: the count on the page, the words in View list.
+  await page
+    .locator('.difficult-statistics')
+    .getByRole('button', { name: /^View list/ })
+    .click();
+  const difficult = page.getByRole('dialog', { name: 'Difficult words' });
   await expect(difficult.getByText(fixture.words[1].japanese, { exact: true })).toHaveCount(1);
   expect((await readTable<Word>(page, 'words')).find(({ id }) => id === word.id)?.readings).toEqual(
     word.readings,
@@ -474,24 +478,27 @@ test('Statistics lists only assessed exercises and shows no repeated time cards 
   await expect(page.locator('.today-statistics-time')).toContainText('0m');
   await expect(page.locator('.today-statistics-time')).not.toContainText('00s');
   await expect(page.locator('.exercise-stat')).toHaveCount(0);
-  await expect(page.locator('.exercise-unassessed')).toContainText('Not yet assessed:');
+  // v0.16.0: without checked answers the breakdown is hidden and summarized in one line.
+  await expect(page.locator('.exercise-statistics')).toHaveCount(0);
+  await expect(page.locator('.exercise-unassessed')).toContainText('No checked answers yet.');
   await expect(page.locator('.statistics-summary')).toContainText('Study time0m');
   await expect(page.locator('.today-statistics-metrics .summary-metric')).toHaveText([
     /Words practiced/,
     /Sessions completed/,
   ]);
   await page.goto('/');
-  await expect(
-    page.locator('.today-panel').getByText('Study time', { exact: true }).locator('..'),
-  ).toContainText('0m');
+  await expect(page.locator('.today-panel .today-statistics-time')).toContainText('0m');
 
   await seedPack(page, refinementFixture());
   await page.goto('/statistics');
   const assessed = page.locator('.exercise-stat');
   await expect(assessed).toHaveCount(1);
   await expect(assessed.first().getByRole('progressbar', { name: 'Meaning recall' })).toBeVisible();
-  await expect(page.locator('.exercise-unassessed')).toContainText('Kanji reading');
-  await expect(page.locator('.exercise-unassessed')).not.toContainText('Meaning recall');
+  await expect(page.locator('.exercise-unassessed')).toContainText(
+    /Not assessed yet: \d+ exercises/,
+  );
+  await expect(page.locator('.exercise-unassessed')).toHaveAttribute('title', /Kanji reading/);
+  await expect(page.locator('.exercise-unassessed')).not.toHaveAttribute('title', /Meaning recall/);
   await expect(page.getByRole('heading', { name: 'Mental recall ratings' })).toBeVisible();
 });
 

@@ -1,5 +1,5 @@
 import { Flag } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useApp, useWordMetrics } from '../app/context';
 import { db } from '../db/database';
 import { now, skillLabels, type Skill } from '../domain/models';
@@ -10,6 +10,7 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
   const { words, run } = useApp();
   const metrics = useWordMetrics(wordId);
   const [choosing, setChoosing] = useState(false);
+  const describedBy = useId();
   const word = words.find((w) => w.id === wordId);
   if (!word) return null;
   const marked = manualDifficulty(word, metrics);
@@ -36,10 +37,11 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
         variant="ghost"
         className="difficulty-toggle"
         aria-label={
-          (marked
+          marked
             ? `Remove difficult marking for ${word.japanese}`
-            : `Mark ${word.japanese} as difficult`) + (automatic ? `. ${automaticText}` : '')
+            : `Mark ${word.japanese} as difficult`
         }
+        aria-describedby={automatic ? describedBy : undefined}
         aria-pressed={marked}
         data-automatic={automatic || undefined}
         tooltip={
@@ -50,6 +52,11 @@ export function DifficultyButton({ wordId }: { wordId: string }) {
       >
         <Flag size={18} fill={marked ? 'currentColor' : 'none'} />
       </IconButton>
+      {automatic && (
+        <span id={describedBy} className="sr-only">
+          {automaticText}
+        </span>
+      )}
       <Dialog
         open={choosing}
         onOpenChange={setChoosing}

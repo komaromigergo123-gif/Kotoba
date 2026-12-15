@@ -91,7 +91,8 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     // PA-10: the objective is a Quick practice preference.
     await page.goto('/practice?activity=preferences');
     const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
-    await preferences.getByLabel('Practice objective', { exact: true }).selectOption(objective);
+    // v0.16.0: the objective is a choice with a short explanation.
+    await preferences.getByRole('radio', { name: new RegExp(`^${objective}`, 'i') }).check();
     await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
     await expect
       .poll(async () => (await rows<Settings>(page, 'settings'))[0].config.objective)
@@ -99,6 +100,10 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     await page.goto('/practice?activity=custom');
     const setup = page.getByRole('dialog', { name: 'Custom practice' });
     await expect(setup.getByLabel('Choose exercises adaptively')).toBeChecked();
+    // Custom practice starts from the saved Quick practice objective.
+    await expect(
+      setup.getByRole('radio', { name: new RegExp(`^${objective}`, 'i') }),
+    ).toBeChecked();
     await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     let checked = 0;
     while (true) {

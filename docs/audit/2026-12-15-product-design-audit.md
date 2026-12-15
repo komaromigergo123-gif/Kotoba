@@ -36,3 +36,21 @@ Priority: **H** blocks or slows a frequent task. **M** adds friction or duplicat
 4. PD-08–PD-11 (polish).
 
 None of these needs a migration, a format change or a scoring or progression change.
+
+## Owner decisions (v0.16.0)
+
+Owner issue #11 replaced these proposals with revised decisions, recorded as D32 in [STABILIZATION.md](../../STABILIZATION.md). They were implemented in v0.16.0:
+
+| ID | Status in v0.16.0 |
+| --- | --- |
+| PD-01 | Done as revised: desktop dashboard with Continue learning beside a prominent Today, compact Quick practice, Difficult words (n) and Add word; phones stack them. Custom practice only in Practice. |
+| PD-02 | Done: compact activity rows that open their setup, live difficult count. |
+| PD-03 | Done: secondary actions near the metrics, primary action and Return in a sticky phone footer. |
+| PD-04 | Done as revised: one summary panel, accuracy breakdown hidden until assessed, difficult-word count with an on-demand list grouped by pack or combined. |
+| PD-05 | Done: no decorative icon, Manage pack with management only. |
+| PD-06 | Done as revised: Overview is informational with tabs; no launch actions and no practice footer. |
+| PD-07 | Done: Learning preferences in Manage pack; Settings links to them. |
+| PD-08 | Revised: no in-exercise notices; results show session-specific difficulty changes. |
+| PD-09 | Done: historical exam results return to Overview's Exams tab. |
+| PD-10 | Revised: amber automatic and violet manual flags instead of a Vocabulary details redesign. |
+| PD-11 | Done: one Word readiness list with a group filter. |

@@ -177,14 +177,19 @@ const go = async (page: Page, route: string) => {
 };
 const card = (page: Page, title: string) =>
   page.locator('.activity-card').filter({ hasText: title });
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const button = (page: Page, name: string | RegExp) =>
+  page.getByRole('button', { name, exact: typeof name === 'string' });
 const selectActivity = async (page: Page, title: string, home = false) => {
+  // v0.16.0: Home links to Difficult words with its count; Practice rows open their setup.
   if (home) {
     await go(page, '/');
-    await card(page, title).getByRole('link', { name: 'Set up practice' }).click();
+    await page
+      .locator('.quick-actions')
+      .getByRole('link', { name: new RegExp(`^${title} \\(\\d+\\)$`) })
+      .click();
   } else {
     await go(page, '/practice');
-    await card(page, title).getByRole('button', { name: 'Set up', exact: true }).click();
+    await card(page, title).click();
   }
   return page
     .getByRole('dialog', { name: title })
@@ -196,7 +201,7 @@ const readState = async (page: Page) => ({
   learning: await readTable<PackLearning>(page, 'packLearning'),
 });
 
-const at = (route: string, label: string) => async (page: Page) => {
+const at = (route: string, label: string | RegExp) => async (page: Page) => {
   await go(page, route);
   return button(page, label);
 };
@@ -220,7 +225,7 @@ const entries: Entry[] = [
     prepare: at('/practice', 'Start practice'),
     expected: quick,
   },
-  { title: 'Home Quick practice', prepare: at('/', 'Start practice'), expected: quick },
+  { title: 'Home Quick practice', prepare: at('/', 'Quick practice'), expected: quick },
   {
     title: 'Custom practice from Practice',
     prepare: async (page) => {
@@ -232,11 +237,6 @@ const entries: Entry[] = [
       return start;
     },
     expected: { ...quick, count: 4 },
-  },
-  {
-    title: 'Custom practice from Home',
-    prepare: (page) => selectActivity(page, 'Custom practice', true),
-    expected: quick,
   },
   {
     title: 'Difficult words from Practice',
@@ -263,11 +263,6 @@ const entries: Entry[] = [
     expected: { ...weak, packIds: [packId] },
   },
   { title: 'Pack card Practice', prepare: at(packHref, 'Practice'), expected: pack },
-  {
-    title: 'Pack Overview Practice',
-    prepare: at(`${packHref}/overview`, 'Practice'),
-    expected: pack,
-  },
   { title: 'Home Continue learning Practice', prepare: at('/', 'Practice'), expected: pack },
   {
     title: 'Guided results continuation',
@@ -286,13 +281,13 @@ const entries: Entry[] = [
   },
   {
     title: 'Ordinary results difficult words',
-    prepare: at(ordinaryResult, 'Practice difficult words'),
+    prepare: at(ordinaryResult, /^Practice difficult words \(\d+\)$/),
     expected: weak,
   },
   { title: 'Pack results Practice', prepare: at(packResult, 'Practice'), expected: pack },
   {
     title: 'Pack results difficult words',
-    prepare: at(packResult, 'Practice difficult words'),
+    prepare: at(packResult, /^Practice difficult words \(\d+\)$/),
     expected: { ...weak, packIds: [packId], packActivity: 'difficult' },
   },
   {

@@ -51,11 +51,9 @@ export const test = base.extend({
 export async function addStarter(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
+  // Home's compact quick actions (v0.16.0).
   await baseExpect(
-    page
-      .locator('.activity-card')
-      .filter({ hasText: 'Quick practice' })
-      .getByRole('button', { name: /Start practice|Open Practice/ }),
+    page.locator('.quick-actions').getByRole('button', { name: 'Quick practice', exact: true }),
   ).toBeEnabled();
 }
 
@@ -67,6 +65,7 @@ export async function customPractice(
 ) {
   await page.goto('/practice?activity=custom');
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
+  await openExercisePreferences(setup);
   await setup.getByLabel('Choose exercises adaptively').uncheck();
   await setup.locator('.setup-exercises input').first().waitFor();
   const checked = setup.locator('.setup-exercises input:checked');
@@ -75,6 +74,13 @@ export async function customPractice(
   if (unlimited) await setup.getByLabel('Unlimited session').check();
   else await setup.getByLabel('Question count').fill(String(count));
   return setup;
+}
+
+/** Opens a setup's Exercise preferences disclosure (v0.16.0) when it is closed. */
+export async function openExercisePreferences(setup: Locator) {
+  const details = setup.locator('.setup-exercises-details');
+  if (!(await details.evaluate((node) => (node as HTMLDetailsElement).open)))
+    await details.locator('summary').click();
 }
 
 /**

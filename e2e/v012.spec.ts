@@ -95,7 +95,7 @@ for (const mobile of [false, true]) {
       await page.reload();
       await expect(page.getByRole('heading', { name: 'Synthetic 15-word pack' })).toBeVisible();
       await expect(page.getByRole('button', { name: 'Practice', exact: true })).toBeVisible();
-      const duration = page.locator('.today-panel .summary-metric strong').first();
+      const duration = page.locator('.today-panel .today-statistics-time strong');
       await expect(duration).toHaveText('3m 54s');
       const minutes = (await duration.locator('span').boundingBox())!;
       const seconds = (await duration.locator('small').boundingBox())!;
@@ -153,28 +153,21 @@ for (const mobile of [false, true]) {
       await shot(page, info, 'settings-light');
       await page.getByLabel('Theme').selectOption('dark');
       await page.goto('/packs/' + packId + '/overview');
-      await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Groups' })).toBeVisible();
       await expect(
         page.getByRole('progressbar', { name: 'Next group', exact: true }),
       ).toBeVisible();
       await shot(page, info, 'overview-practice');
-      await page.getByRole('button', { name: 'View words', exact: true }).click();
-      const group = page.getByRole('dialog', { name: 'Group 1 vocabulary' });
-      await expect(group.getByText('Introduction complete', { exact: false })).toBeVisible();
-      await expect(group.getByRole('progressbar')).toHaveCount(6);
+      // v0.16.0 (PD-11): a group row filters the one Word readiness list.
+      await page.locator('.group-row').first().click();
+      await expect(page.locator('.group-row').first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(6);
       await shot(page, info, 'group-vocabulary');
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('button', { name: 'View words', exact: true })).toBeFocused();
-      await page.getByRole('button', { name: 'Word readiness', exact: true }).click();
-      const wordPreparation = page.getByRole('dialog', { name: 'Word readiness' });
-      await expect(
-        wordPreparation.getByRole('progressbar', { name: 'Exam readiness', exact: true }),
-      ).toBeVisible();
-      await expect(
-        wordPreparation.locator('.preparation-list').getByRole('progressbar'),
-      ).toHaveCount(15);
+      await page.getByLabel('Show').selectOption('all');
+      await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(15);
       await shot(page, info, 'word-preparation');
-      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+      // Practice starts from the pack card (PD-06).
+      await page.goto('/packs/' + packId);
       await page.getByRole('button', { name: 'Practice', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Save & exit', exact: true })).toBeVisible();
       await shot(page, info, 'active-exercise');

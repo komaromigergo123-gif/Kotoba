@@ -2,6 +2,19 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.16.0 — Responsive product redesign
+
+- **Home:** a desktop dashboard with Continue learning and a prominent Today (study time, daily goal, words and sessions) side by side, then compact Quick practice, Difficult words (with its count) and Add word. Phones stack them above the navigation. Custom practice is offered in Practice.
+- **Practice:** the Quick practice hero sits beside compact activity rows. Each row opens its setup, and Difficult words shows its live count.
+- **Session results:** metrics first, then Review mistakes, Practice difficult words (n) and Undo. The main action and Return follow, in a sticky footer above the navigation on phones. New **Difficulty changes** show only what the session changed: streak progress, resets, recovered skills, and whether a word is no longer difficult. The full difficult-word list opens on demand.
+- **Statistics:** one History summary panel. Accuracy by exercise stays hidden until an exercise has checked answers, and the rest are summarized as a count. Difficult words shows a count for the current filters with View list, grouped by pack or combined.
+- **Packs and Overview:** compact pack cards without the decorative icon. A **Manage pack** menu holds Add word, Learning preferences, Move, Export, Edit and Delete. Overview is now an information page with a compact summary and Progress, Difficult and Exams tabs. Group rows filter one Word readiness list. Past exam results return to Overview. Learning launches stay on the pack card.
+- **Settings:** categories renamed to Study preferences and About Kotoba, and old links still work. Data & backups leads with Download and Restore backup, with advanced options in one disclosure and Reset kept separate. Account leads with identity and plain-language sync status, with recovery copies and diagnostics behind a disclosure that opens whenever they need attention. About Kotoba shows the version, update checks and release notes. Install guidance appears only where it applies. Pack learning preferences moved to each pack's Manage pack.
+- **Practice setup:** a guided order of vocabulary, objective with explanations, word selection with a hint, session length presets, and Exercise preferences. A summary shows how many words are available and gives empty states you can act on. Works without packs.
+- **Add and Edit word:** the simple fields first, then an optional Example sentence and **More options** (alternatives, variants, readings, tags, notes, source), with accurate explanations. Existing data is preserved.
+- **Difficulty flags:** automatic difficulty is amber and the manual mark violet; both together show violet with an amber dot. Each has an accessible description.
+- No migration, schema, portable-format, synchronization-protocol, scoring, threshold or dictionary change; devices update in place.
+
 ## v0.15.3 — Difficult words recovery, pack card and Overview redesign
 
 - Practicing difficult words now helps them recover: each correct first answer advances that skill's streak, three in a row clear it, and a wrong, skipped or revealed answer starts it again. Retries never count. Exam readiness, group unlocks and accuracy are unchanged by difficult-word practice.

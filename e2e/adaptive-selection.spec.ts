@@ -1,4 +1,4 @@
-import { test, expect, addStarter, readTable } from './fixtures';
+import { test, expect, addStarter, readTable, openExercisePreferences } from './fixtures';
 import type { Session } from '../src/domain/models';
 
 /**
@@ -33,6 +33,7 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   await page.goto('/practice?activity=custom');
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
   await expect(setup.getByLabel('Choose exercises adaptively')).toBeChecked();
+  await openExercisePreferences(setup);
   await setup.locator('.setup-exercises input').first().waitFor();
   const checked = setup.locator('.setup-exercises input:checked');
   while (await checked.count()) await checked.first().uncheck();

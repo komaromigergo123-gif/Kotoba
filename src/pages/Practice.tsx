@@ -462,6 +462,9 @@ function Results({
         {difficultList}
         {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
+      {isolated && !difficultWords && (
+        <p className="muted results-note">No difficult words to practice</p>
+      )}
       {unlock && <NextGroupUnlock {...unlock} />}
       {isolated && (
         <p className="muted results-note">

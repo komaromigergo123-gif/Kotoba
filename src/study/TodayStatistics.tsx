@@ -52,7 +52,7 @@ export function TodayStatistics({
             'Unavailable'
           ) : (
             <>
-              {parts.main} {today.ms >= 1000 && <small>{parts.seconds}</small>}
+              <span>{parts.main}</span> {today.ms >= 1000 && <small>{parts.seconds}</small>}
             </>
           )}
         </strong>

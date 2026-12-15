@@ -123,8 +123,12 @@ export function PracticeSetup({
                   setConfig({ ...config, packIds: [] });
                 }}
               />
-              All vocabulary
-              <span className="muted"> · {activeCount} words</span>
+              <span>
+                All vocabulary{' '}
+                <span className="muted" aria-hidden="true">
+                  · {activeCount} words
+                </span>
+              </span>
             </label>
             <label className="check-line">
               <input
@@ -218,7 +222,7 @@ export function PracticeSetup({
             ) : (
               <fieldset className="setup-length">
                 <legend>Session length</legend>
-                <div className="setup-presets" role="group" aria-label="Question count presets">
+                <div className="setup-presets" role="group" aria-label="Session length presets">
                   {[10, 20, 50].map((count) => (
                     <Button
                       key={count}

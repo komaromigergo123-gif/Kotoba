@@ -57,7 +57,6 @@ function failedExamFixture() {
 }
 
 const card = (page: Page) => page.locator('.pack-card').first();
-const difficultList = (page: Page) => page.getByRole('region', { name: 'Difficult words' });
 const active = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active');
 
@@ -113,7 +112,7 @@ test('a failed exam is never labeled passed on the card', async ({ page }) => {
   await expect(card(page).getByRole('button', { name: 'Retake exam' })).toBeVisible();
 });
 
-test('Overview adapts to the stage and keeps Exam history and Word readiness', async ({
+test('Overview adapts to the stage and keeps exam history and word readiness in its tabs', async ({
   page,
 }, info) => {
   await seedPack(page, failedExamFixture());
@@ -123,20 +122,18 @@ test('Overview adapts to the stage and keeps Exam history and Word readiness', a
   await expect(page.locator('.summary-grid')).toHaveCount(0);
   await expect(page.getByText('Learning stage')).toHaveCount(0);
   const progress = page.getByRole('region', { name: 'Learning progress' });
-  await expect(progress).toContainText('6 of 6 introduced');
+  await expect(progress).toContainText('Introduced6 of 6');
   await expect(progress).toContainText('Latest exam');
   await expect(progress).toContainText('Exam not passed');
-  await expect(progress.getByRole('button', { name: 'Retake exam' })).toBeVisible();
-  await progress.getByRole('button', { name: 'Exam history' }).click();
-  await expect(page.getByRole('dialog', { name: 'Exam history' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await progress.getByRole('button', { name: 'Word readiness' }).click();
-  await expect(page.getByRole('dialog', { name: 'Word readiness' })).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(difficultList(page)).toContainText('No difficult words');
-  // Vocabulary groups stay open while learning.
-  await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
-  await expect(page.locator('details.overview-groups')).toHaveCount(0);
+  // v0.16.0 (PD-06): Overview informs; Retake exam stays on the pack card.
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Word readiness' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Groups' })).toBeVisible();
+  await page.getByRole('tab', { name: 'Exams (1)' }).click();
+  await expect(page.locator('.exam-history-entry')).toHaveCount(1);
+  await page.getByRole('tab', { name: 'Difficult (0)' }).click();
+  await expect(page.getByRole('tabpanel')).toContainText('No difficult words');
+  await page.getByRole('tab', { name: 'Progress' }).click();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.screenshot({
@@ -147,9 +144,7 @@ test('Overview adapts to the stage and keeps Exam history and Word readiness', a
   }
 });
 
-test('Overview after passing puts the exam first and collapses the groups', async ({
-  page,
-}, info) => {
+test('Overview after passing puts the exam result first', async ({ page }, info) => {
   const fixture = examReadyFixture(6);
   // A complete passing exam on the current contents.
   const evidence = fixture.sessions[1];
@@ -170,12 +165,10 @@ test('Overview after passing puts the exam first and collapses the groups', asyn
   await page.goto('/packs/synthetic-pack/overview');
   const exam = page.getByRole('region', { name: 'Final exam' });
   await expect(exam).toContainText('Exam passed');
-  await expect(exam.getByRole('button', { name: 'Retake exam' })).toBeVisible();
-  await expect(exam.getByRole('button', { name: 'Exam history' })).toBeVisible();
-  const groups = page.locator('details.overview-groups');
-  await expect(groups).not.toHaveAttribute('open');
-  await groups.locator('summary').click();
-  await expect(groups.locator('.group-card').first()).toBeVisible();
+  await expect(exam).toContainText(/Latest exam · \d/);
+  await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Exams (2)' })).toBeVisible();
+  await expect(page.locator('.group-row').first()).toBeVisible();
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     for (const width of [1440, 390]) {
@@ -198,9 +191,10 @@ test('difficult-word practice advances and resets recovery live until the word c
 }, info) => {
   await seedDifficultPack(page);
   const overview = await context.newPage();
-  await overview.goto('/packs/synthetic-pack/overview');
-  const list = difficultList(overview);
-  await expect(list.getByRole('heading')).toContainText('(1)');
+  // v0.16.0: Overview's Difficult tab, with its count in the tab name.
+  await overview.goto('/packs/synthetic-pack/overview?tab=difficult');
+  const list = overview.getByRole('tabpanel');
+  await expect(overview.getByRole('tab', { name: 'Difficult (1)' })).toBeVisible();
   await expect(list).toContainText('Reading recall');
   await expect(list).toContainText('0/3');
   await page.goto('/packs/synthetic-pack');
@@ -240,7 +234,7 @@ test('difficult-word practice advances and resets recovery live until the word c
   expect(streak).toBe(3);
   // Cleared: the list, the count and the card follow the authoritative data.
   await expect(list).toContainText('No difficult words');
-  await expect(list.getByRole('heading')).toContainText('(0)');
+  await expect(overview.getByRole('tab', { name: 'Difficult (0)' })).toBeVisible();
   await overview.goto('/packs/synthetic-pack');
   await expect(
     card(overview).getByRole('button', { name: /^Practice difficult words/ }),
@@ -249,7 +243,7 @@ test('difficult-word practice advances and resets recovery live until the word c
   expect(await rows(page, 'packLearning')).toEqual(before);
 });
 
-test('difficult session results list the same scope with View all', async ({ page }) => {
+test('difficult session results list the same scope on demand', async ({ page }) => {
   const fixture = examReadyFixture(6);
   for (const word of fixture.words.slice(0, 5)) word.manuallyDifficult = true;
   fixture.words[0] = {
@@ -257,18 +251,16 @@ test('difficult session results list the same scope with View all', async ({ pag
     difficultyRecovery: { enabled: true, markedAt: later },
   };
   await seedPack(page, fixture);
-  await page.goto('/packs/synthetic-pack/overview');
-  const list = difficultList(page);
-  await expect(list.getByRole('heading')).toContainText('(5)');
-  await expect(list.locator('.difficult-list > li')).toHaveCount(3);
+  await page.goto('/packs/synthetic-pack/overview?tab=difficult');
+  await expect(page.getByRole('tab', { name: 'Difficult (5)' })).toBeVisible();
+  const list = page.getByRole('tabpanel');
+  await expect(list.locator('.difficult-list > li')).toHaveCount(5);
   await expect(list).toContainText('Stays until you remove the mark');
-  await list.getByRole('button', { name: 'View all 5' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Difficult words' });
-  await expect(dialog.locator('.difficult-list > li')).toHaveCount(5);
   // A recoverable mark shows its streak; a persistent one never invents one.
-  await expect(dialog.locator('.difficult-list > li').filter({ hasText: '0/3' })).toHaveCount(1);
-  await page.keyboard.press('Escape');
-  await list.getByRole('button', { name: 'Practice difficult words (5)' }).click();
+  await expect(list.locator('.difficult-list > li').filter({ hasText: '0/3' })).toHaveCount(1);
+  // Practice starts from the pack card (v0.16.0, PD-06).
+  await page.goto('/packs/synthetic-pack');
+  await card(page).getByRole('button', { name: 'Practice difficult words (5)' }).click();
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Finish session' }).click();
   await confirmDialog(page, 'Finish session');
@@ -276,7 +268,11 @@ test('difficult session results list the same scope with View all', async ({ pag
   await expect(
     page.getByText('Difficult-word practice does not change exam readiness or group unlocks'),
   ).toBeVisible();
-  await expect(difficultList(page).getByRole('heading')).toContainText('(5)');
+  // The same scope's list opens on demand from the results.
+  await page.getByRole('button', { name: 'Difficult words list (5)' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'Difficult words' }).locator('.difficult-list > li'),
+  ).toHaveCount(5);
 });
 
 test('two ordinary paused sessions are never described as group practice', async ({ page }) => {

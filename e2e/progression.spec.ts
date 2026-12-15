@@ -8,7 +8,7 @@ import {
 } from '../src/progression/policy';
 import { examLimit, examLimitText } from '../src/practice/examTiming';
 import { packExercises } from '../src/progression/skills';
-import { test, captureDialog, confirmDialog, expect } from './fixtures';
+import { test, captureDialog, confirmDialog, expect, openExercisePreferences } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { examReadyFixture, openExamQuestion, rows, seedPack } from './exam-fixture';
 import { generateQuestions } from '../src/practice/engine';
@@ -41,6 +41,7 @@ test('old preferences open with active exercises and Mental recall hides the rea
   await expect(setup.getByLabel('Meaning recall', { exact: true })).toBeChecked();
   await setup.getByLabel('Mental recall', { exact: true }).check();
   await setup.getByLabel('Meaning recall', { exact: true }).uncheck();
+  await openExercisePreferences(setup);
   await setup.getByLabel('Choose exercises adaptively').uncheck();
   await setup.getByRole('button', { name: 'Save preferences' }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
@@ -84,24 +85,19 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) });
   await expect(examCard.locator('.pack-stage')).toContainText('Exam passed');
   await expect(page.getByText(/Best 100.0%/)).toHaveCount(0);
-  // v0.15.3: Exam history lives in Overview.
+  // v0.16.0: exam history is Overview's Exams tab.
   await examCard.getByRole('link', { name: 'Overview', exact: true }).click();
-  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
+  await page.getByRole('tab', { name: /^Exams/ }).click();
   await expect(page.getByText(/Earlier exam format/)).toBeVisible();
-  await captureDialog(page, 'Exam history', 'final-exam-history', testInfo);
-  await page.getByRole('dialog', { name: 'Exam history' }).getByRole('link').first().click();
+  await page.screenshot({ path: testInfo.outputPath('final-exam-history.png'), fullPage: true });
+  await page.locator('.exam-history-entry').first().click();
   await expect(page.getByRole('heading', { name: 'Final exam results' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Performance by exercise' })).toBeVisible();
   await expect(page.getByLabel('Grade S')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
-  await page.getByRole('link', { name: 'Return to pack' }).click();
-  await page
-    .getByRole('article')
-    .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })
-    .getByRole('link', { name: 'Overview', exact: true })
-    .click();
-  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
-  await captureDialog(page, 'Exam history', 'overview-exam-history', testInfo);
+  // Read-only history returns to the Overview that opened it (PD-09).
+  await page.getByRole('link', { name: 'Return to Overview' }).click();
+  await expect(page.getByRole('tab', { name: /^Exams/ })).toHaveAttribute('aria-selected', 'true');
   await page.goto('/packs/folders');
   await page.getByRole('button', { name: 'Retake exam', exact: true }).click();
   // D14: the entrance shows the generated plan before anything is saved.
@@ -275,9 +271,8 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
     .filter({ has: page.getByRole('heading', { name: fixture.packs[0].name, exact: true }) })
     .getByRole('link', { name: 'Overview', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Exam history', exact: true }).click();
-  const historyDialog = page.getByRole('dialog', { name: 'Exam history' });
-  const entries = historyDialog.locator('.exam-history-entry');
+  await page.getByRole('tab', { name: /^Exams/ }).click();
+  const entries = page.locator('.exam-history-entry');
   await expect(entries).toHaveCount(3);
   await page.setViewportSize({ width: 360, height: 640 });
   expect(
@@ -300,7 +295,7 @@ test('official exam resumes, scores incomplete work, and preserves pack preparat
   await expect(entries.first()).toContainText('Personal best');
   await expect(entries.last()).toContainText('Earlier best');
   await expect(entries.last()).not.toContainText('Personal best');
-  await captureDialog(page, 'Exam history', 'exam-history-best', testInfo);
+  await page.screenshot({ path: testInfo.outputPath('exam-history-best.png'), fullPage: true });
   const tables = ['sessions', 'attempts', 'packLearning', 'studyTime'] as const;
   const beforeReview = await Promise.all(tables.map((table) => rows(page, table)));
   await entries.nth(1).click();
@@ -1095,6 +1090,7 @@ test.describe('touch Word building', () => {
     await seedPack(page, fixture);
     await page.goto('/practice?activity=custom');
     const setup = page.getByRole('dialog');
+    await openExercisePreferences(setup);
     await setup.getByLabel('Choose exercises adaptively').uncheck();
     const checked = setup.locator('.setup-exercises input:checked');
     while (await checked.count()) await checked.first().uncheck();

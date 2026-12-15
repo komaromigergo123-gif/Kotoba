@@ -36,8 +36,9 @@ for (const width of [360, 390, 412, 430])
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/settings?section=data');
+    await page.getByText('Automatic backups, storage and starter content').click();
     await page
-      .getByRole('button', { name: 'Add optional starter collection · 60 words', exact: true })
+      .getByRole('button', { name: 'Add starter collection · 60 words', exact: true })
       .click();
     const toast = page.getByRole('status').filter({ hasText: 'Starter collection added.' });
     await expect(toast).toBeVisible();

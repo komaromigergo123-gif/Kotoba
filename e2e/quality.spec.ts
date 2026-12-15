@@ -367,7 +367,7 @@ test('quick capture repeats, handles duplicate restoration and defaults to the l
   await seed(page, 'ja-en-type');
   await page.goto('/packs/folders');
   await page
-    .getByRole('button', { name: 'More actions for Synthetic refinement collection', exact: true })
+    .getByRole('button', { name: 'Manage Synthetic refinement collection', exact: true })
     .click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add word', exact: true }).click();
   await expect(page.getByLabel('Destination pack')).toHaveValue('synthetic-pack');
@@ -582,9 +582,7 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
   });
   await page.goto('/settings?section=data');
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: 'Download full backup', exact: true }),
-  ).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Download backup', exact: true })).toBeEnabled();
 });
 
 test('missing Web Locks leaves practice and manual backup round trips available', async ({
@@ -604,7 +602,7 @@ test('missing Web Locks leaves practice and manual backup round trips available'
   await page.goto('/settings?section=data');
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   await page.getByLabel('Restore backup file').setInputFiles((await (await download).path())!);
   await confirmDialog(page, 'Replace data & restore');
   await page.goto('/practice?session=quality-session');

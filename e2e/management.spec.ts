@@ -56,11 +56,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   await page.goto('/vocabulary');
   await importCsv(page, [seedRow(0)]);
   await page.getByRole('link', { name: 'Practice', exact: true }).click();
-  await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Custom practice' })
-    .getByRole('button', { name: 'Set up' })
-    .click();
+  await page.locator('.activity-card').filter({ hasText: 'Custom practice' }).click();
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
   for (const option of await setup
     .getByRole('group', { name: 'Exercises' })
@@ -156,7 +152,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
   expect(await readTable<Example>(page, 'examples')).toHaveLength(219);
   await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   const backupBytes = await readFile((await (await downloadPromise).path())!);
   await page.getByLabel('Restore backup file').setInputFiles({
     name: 'synthetic-history.json',
@@ -217,7 +213,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   expect(await readTable<Example>(page, 'examples')).toHaveLength(218);
   await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   const download = await downloadPromise;
   const backupBytes = await readFile((await download.path())!);
   const backup = JSON.parse(backupBytes.toString('utf8')) as Backup;

@@ -699,9 +699,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
     await pc
-      .locator('.activity-card')
-      .filter({ hasText: 'Quick practice' })
-      .getByRole('button', { name: 'Start practice', exact: true })
+      .locator('.quick-actions')
+      .getByRole('button', { name: 'Quick practice', exact: true })
       .click();
     await pc.getByLabel('Your answer', { exact: true }).fill('synthetic wrong');
     await pc.getByRole('button', { name: /Check answer/ }).click();

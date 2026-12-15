@@ -28,7 +28,7 @@ const deletes = (page: Page, store: string) =>
   );
 
 async function openPackDeletion(page: Page, name: string) {
-  await page.getByRole('button', { name: `More actions for ${name}`, exact: true }).click();
+  await page.getByRole('button', { name: `Manage ${name}`, exact: true }).click();
   await page.getByRole('button', { name: 'Delete pack', exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
   await expect(dialog).toBeVisible();
@@ -109,7 +109,7 @@ test('a restore in progress cannot dismiss or approve a second backup', async ({
   await addStarter(page);
   await page.goto('/settings?section=data');
   const downloaded = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup' }).click();
+  await page.getByRole('button', { name: 'Download backup' }).click();
   const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8')) as Backup;
   const file = page.getByLabel('Restore backup file');
   const choose = (words: Word[]) =>
@@ -232,9 +232,8 @@ test('a session finished in another tab while the dialog is open is left unchang
   await addStarter(page);
   await page.goto('/');
   await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true })
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
     .click();
   await page.locator('.question-area').waitFor();
   const url = page.url();
@@ -284,9 +283,8 @@ test.describe('phone', () => {
     await addStarter(page);
     await page.goto('/');
     await page
-      .locator('.activity-card')
-      .filter({ hasText: 'Quick practice' })
-      .getByRole('button', { name: 'Start practice', exact: true })
+      .locator('.quick-actions')
+      .getByRole('button', { name: 'Quick practice', exact: true })
       .tap();
     await page.locator('.question-area').waitFor();
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();

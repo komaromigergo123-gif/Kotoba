@@ -271,12 +271,7 @@ for (const device of Object.keys(devices) as Device[])
         await page.locator('.pack-card').first().waitFor();
         await dialog(page, rec, 'create-pack', button('New pack'));
         await dialog(page, rec, 'import-pack', button('Import pack'));
-        await dialog(
-          page,
-          rec,
-          'pack-actions',
-          page.getByRole('button', { name: /^More actions for / }),
-        );
+        await dialog(page, rec, 'pack-actions', page.getByRole('button', { name: /^Manage / }));
         await page.goto('/packs');
         await settled(page);
         await dialog(page, rec, 'create-folder', button('New folder'));
@@ -289,7 +284,7 @@ for (const device of Object.keys(devices) as Device[])
           }
           await rec.audit(page, `dialog-setup-${activity}`, { fullPage: false });
           if (activity === 'review') {
-            const choose = open.getByRole('button', { name: 'Choose words' });
+            const choose = open.getByRole('button', { name: 'Start review' });
             if (await shown(choose, 1000)) {
               await choose.click();
               await page.getByRole('dialog', { name: 'Quick familiarization' }).waitFor();
@@ -300,8 +295,10 @@ for (const device of Object.keys(devices) as Device[])
         await page.goto('/packs/folders');
         await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
         await settled(page);
-        await dialog(page, rec, 'word-preparation', button('Word readiness'));
-        await dialog(page, rec, 'group-vocabulary', button('View words'));
+        // v0.16.0: Manage pack and its Learning preferences replace the readiness dialogs.
+        await dialog(page, rec, 'manage-pack', page.getByRole('button', { name: /^Manage / }));
+        await page.getByRole('button', { name: /^Manage / }).click();
+        await dialog(page, rec, 'learning-preferences', button('Learning preferences'));
         await page.goto('/settings?section=data');
         await settled(page);
         await dialog(page, rec, 'delete-all', button('Reset all application data'));
@@ -487,10 +484,9 @@ for (const device of Object.keys(devices) as Device[])
         await page.getByRole('heading', { name: 'Submitted incomplete', exact: true }).waitFor();
         await settled(page);
         await rec.audit(page, 'official-exam-results');
-        await page.getByRole('link', { name: 'Return to pack' }).click();
-        await page.getByRole('button', { name: 'Exam history', exact: true }).click();
-        await page.getByRole('dialog', { name: 'Exam history' }).waitFor();
-        await rec.audit(page, 'official-exam-history', { fullPage: false });
+        await page.goto('/packs/synthetic-pack/overview?tab=exams');
+        await page.locator('.exam-history-entry').first().waitFor();
+        await rec.audit(page, 'official-exam-history');
         await page.locator('.exam-history-entry').first().click();
         await page.getByRole('heading', { name: 'Final exam results' }).waitFor();
         await rec.audit(page, 'official-exam-historical-results');
@@ -575,18 +571,11 @@ for (const device of Object.keys(devices) as Device[])
         await page.goto('/packs/folders');
         await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
         await settled(page);
-        await dialog(
-          page,
-          rec,
-          'group-vocabulary',
-          page.getByRole('button', { name: 'View words' }),
-        );
-        await dialog(
-          page,
-          rec,
-          'final-exam-history',
-          page.getByRole('button', { name: 'Exam history' }),
-        );
+        // v0.16.0: Overview's tabs replace the group and exam history dialogs.
+        for (const tab of ['difficult', 'exams']) {
+          await page.getByRole('tab', { name: new RegExp(`^${tab}`, 'i') }).click();
+          await rec.audit(page, `pack-overview-${tab}`);
+        }
       });
     });
   }

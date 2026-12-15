@@ -283,7 +283,7 @@ test('full backup, explicit reset, and restore recover actual progress', async (
   await complete(page);
   await page.goto('/settings?section=data');
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup' }).click();
+  await page.getByRole('button', { name: 'Download backup' }).click();
   const download = await downloadPromise;
   const filepath = (await download.path())!;
   const buffer = await (await import('node:fs/promises')).readFile(filepath);

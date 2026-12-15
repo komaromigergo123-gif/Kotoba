@@ -52,9 +52,8 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   const data = await fixture(page, true);
   await page.goto('/');
   await page
-    .getByRole('article')
-    .filter({ has: page.getByRole('heading', { name: 'Difficult words' }) })
-    .getByRole('link', { name: 'Set up practice' })
+    .locator('.quick-actions')
+    .getByRole('link', { name: /^Difficult words \(\d+\)$/ })
     .click();
   const setup = page.getByRole('dialog', { name: 'Difficult words' });
   await setup.getByRole('button', { name: 'Start practice' }).click();

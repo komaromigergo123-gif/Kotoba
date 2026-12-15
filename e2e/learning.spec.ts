@@ -167,9 +167,8 @@ test('quick practice introduces words, respects preferences and can finish immed
   await contextContent(page);
   await page.goto('/');
   await page
-    .locator('.activity-card')
-    .filter({ hasText: 'Quick practice' })
-    .getByRole('button', { name: 'Start practice', exact: true })
+    .locator('.quick-actions')
+    .getByRole('button', { name: 'Quick practice', exact: true })
     .click();
   // PA-08: reveal first, then the shared familiarity ratings.
   await page.getByRole('button', { name: /^Continue/ }).click();

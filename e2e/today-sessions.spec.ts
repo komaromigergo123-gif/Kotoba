@@ -82,7 +82,9 @@ test.describe('sessions completed today', () => {
     await expect(completed(page)).toHaveText('1');
   });
 
-  test('three metrics stay on one row with large values on every width', async ({ page }) => {
+  // v0.16.0 (PD-01): Home's Today is the prominent Statistics Today: the study time with the
+  // goal, then Words practiced and Sessions completed side by side.
+  test('Today keeps large values without overlap on every width', async ({ page }) => {
     await addStarter(page);
     const panel = page.locator('.today-panel');
     for (const [width, duration] of [
@@ -116,7 +118,7 @@ test.describe('sessions completed today', () => {
         duration * 1000,
       );
       await page.reload();
-      await expect(panel.locator('.summary-metric strong').first()).toContainText(
+      await expect(panel.locator('.today-statistics-time strong')).toContainText(
         duration > 3600 ? '123h' : '24m',
       );
       await page.setViewportSize({ width, height: 900 });
@@ -129,14 +131,17 @@ test.describe('sessions completed today', () => {
         expect(lines).toBeLessThan(2.5);
       }
       const metrics = panel.locator('.summary-metric');
-      await expect(metrics).toHaveCount(3);
-      const boxes = await Promise.all(
-        [0, 1, 2].map((i) => metrics.nth(i).locator('strong').boundingBox()),
-      );
-      // The values share a baseline row and never overlap.
-      expect(Math.abs(boxes[0]!.y - boxes[2]!.y)).toBeLessThan(2);
+      await expect(metrics).toHaveCount(2);
+      const [time, ...boxes] = await Promise.all([
+        panel.locator('.today-statistics-time strong').boundingBox(),
+        ...[0, 1].map((i) => metrics.nth(i).locator('strong').boundingBox()),
+      ]);
+      // The two metrics share a row below the time and never overlap; the time fits its panel.
+      expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
       expect(boxes[1]!.x).toBeGreaterThan(boxes[0]!.x + boxes[0]!.width);
-      expect(boxes[2]!.x).toBeGreaterThan(boxes[1]!.x + boxes[1]!.width);
+      expect(boxes[0]!.y).toBeGreaterThan(time!.y + time!.height);
+      const panelBox = (await panel.boundingBox())!;
+      expect(time!.x + time!.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );

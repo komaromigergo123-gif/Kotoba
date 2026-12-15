@@ -1,4 +1,4 @@
-import { test, expect, addStarter, captureDialog, readTable, type Page } from './fixtures';
+import { test, expect, addStarter, readTable, type Page } from './fixtures';
 
 /** Applies a settings change and waits until it is stored before the caller reloads. */
 async function persist(page: Page, change: () => Promise<unknown>, table = 'settings') {
@@ -10,18 +10,19 @@ async function persist(page: Page, change: () => Promise<unknown>, table = 'sett
 
 const sections = [
   'Appearance',
-  'Learning',
+  'Study preferences',
   'Audio',
   'Keyboard',
   'Data & backups',
   'Account',
-  'Application',
+  'About Kotoba',
 ];
 async function contained(page: Page) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
-  await expect(page.locator('details, summary')).toHaveCount(0);
+  // v0.16.0 (D32): only the owner-requested advanced disclosures; no other accordions.
+  await expect(page.locator('details:not(.settings-advanced)')).toHaveCount(0);
 }
 
 test('settings categories stay readable on desktop and mobile and preserve preferences', async ({
@@ -47,10 +48,10 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       await contained(page);
       if (name === 'Appearance') {
         await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
-        await expect(page.getByText(/^Kotoba v\d+\.\d+\.\d+$/)).toHaveCount(0);
+        await expect(page.getByText(/^Version \d+\.\d+\.\d+$/)).toHaveCount(0);
       }
-      if (name === 'Application') {
-        await expect(page.getByText(/^Kotoba v\d+\.\d+\.\d+$/)).toBeVisible();
+      if (name === 'About Kotoba') {
+        await expect(page.getByText(/^Version \d+\.\d+\.\d+$/)).toBeVisible();
         await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Apply available update' })).toHaveCount(0);
         await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
@@ -58,8 +59,8 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       if (
         width === 1920 ||
         (width === 1280 && name === 'Data & backups') ||
-        (width === 2560 && name === 'Learning') ||
-        (width === 390 && ['Appearance', 'Application'].includes(name))
+        (width === 2560 && name === 'Study preferences') ||
+        (width === 390 && ['Appearance', 'About Kotoba'].includes(name))
       ) {
         await page.screenshot({
           path: info.outputPath(`${name.replaceAll(/[^a-z]/gi, '')}-${width}.png`),
@@ -72,18 +73,25 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   await persist(page, () => page.getByLabel('Theme', { exact: true }).selectOption('light'));
   await page.reload();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light');
-  await nav.getByRole('button', { name: 'Learning', exact: true }).click();
+  await nav.getByRole('button', { name: 'Study preferences', exact: true }).click();
+  await persist(page, () =>
+    page.getByLabel('Word readings', { exact: true }).selectOption('hidden'),
+  );
+  await page.reload();
+  await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('hidden');
+  // Pack learning preferences open from Study preferences in the pack's Manage pack (PD-07).
+  await page.locator('.settings-pack-links a').first().click();
   await persist(
     page,
     () => page.getByLabel('Words per group', { exact: true }).selectOption('15'),
     'packLearning',
   );
-  await persist(page, () =>
-    page.getByLabel('Word readings', { exact: true }).selectOption('hidden'),
-  );
   await page.reload();
+  await page.getByRole('button', { name: /^Manage / }).click();
+  await page.getByRole('button', { name: 'Learning preferences', exact: true }).click();
   await expect(page.getByLabel('Words per group', { exact: true })).toHaveValue('15');
-  await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('hidden');
+  await page.keyboard.press('Escape');
+  await page.goto('/settings?section=learning');
   await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
   await nav.getByRole('button', { name: 'Audio', exact: true }).click();
   await persist(page, () =>
@@ -96,39 +104,26 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   await expect(page.getByRole('button', { name: 'Reset all data', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download full backup', exact: true }).click();
+  await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   expect((await download).suggestedFilename()).toMatch(/^kotoba-backup.*json$/);
   expect(errors).toEqual([]);
 });
 
-test('pack preparation and evidence dialogs replace disclosures without changing learning', async ({
+test('Overview holds one Word readiness list with a group filter (PD-11)', async ({
   page,
 }, info) => {
   await addStarter(page);
-  await page.goto('/packs/folders');
-  await page
-    .locator('.pack-card')
-    .first()
-    .getByRole('button', { name: /More actions for/ })
-    .click();
-  await page.getByRole('button', { name: 'Word readiness', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Word readiness' })).toContainText(
-    /水\s*water\s*0%/,
-  );
-  await contained(page);
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  // v0.16.0 (PD-11): one Word readiness list in Overview with a group filter replaces the
+  // separate pack and group dialogs.
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
-  await expect(page.getByRole('heading', { name: 'Vocabulary groups' })).toBeVisible();
-  // Group vocabulary renders only inside its dialog.
-  await expect(page.locator('main li')).toHaveCount(0);
-  await page.getByRole('button', { name: 'View words', exact: true }).click();
-  await expect(page.getByRole('dialog').locator('li')).toHaveCount(10);
-  await captureDialog(page, 'Group 1 vocabulary', 'group-vocabulary', info);
-  const lastWord = page.getByRole('dialog').locator('li').last();
-  await lastWord.scrollIntoViewIfNeeded();
-  await expect(lastWord).toBeInViewport();
-  await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Word readiness' })).toBeVisible();
+  await expect(page.locator('.preparation-list > li').first()).toContainText(/水\s*water\s*0%/);
+  await page.locator('.group-row').first().click();
+  await expect(page.locator('.preparation-list > li')).toHaveCount(10);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await contained(page);
+  void info;
   // The Statistics "Other evidence" dialog was retired by owner decision (A22 in STABILIZATION.md).
 });

@@ -169,7 +169,7 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await expect(page.getByRole('heading', { name: 'Weekend practice' })).toBeHidden();
   await page.getByLabel('Search packs').fill('');
   const download = page.waitForEvent('download');
-  await pack.getByRole('button', { name: 'More actions for Uses of 掛ける' }).click();
+  await pack.getByRole('button', { name: 'Manage Uses of 掛ける' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Export pack', exact: true }).click();
   // A20: the Japanese name and the extension survive, and the file imports again.
   const exported = await download;
@@ -204,9 +204,9 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   const linked = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Linked copy' }) });
-  const more = linked.getByRole('button', { name: 'More actions for Linked copy' });
+  const more = linked.getByRole('button', { name: 'Manage Linked copy' });
   await more.hover();
-  await expect(page.getByRole('tooltip', { name: 'More actions' })).toBeVisible();
+  await expect(page.getByRole('tooltip', { name: 'Manage pack' })).toBeVisible();
   await more.click();
   await page.getByRole('dialog').getByRole('button', { name: 'Move to folder' }).click();
   await expect(page.getByRole('dialog')).toContainText('Linked copy · Unfiled packs');
