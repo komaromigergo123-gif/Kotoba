@@ -7,7 +7,7 @@ import {
   type Page,
 } from './fixtures';
 async function typing(page: Page, count = 1) {
-  await customPractice(page, ['Meaning recall'], { count });
+  await customPractice(page, ['Type the meaning'], { count });
 }
 test('legacy hint usage survives upgrade without hint UI and manual acceptance remains assisted', async ({
   page,
@@ -70,7 +70,7 @@ test('unlimited practice can be finished voluntarily and navigation preserves in
   page,
 }) => {
   await starter(page);
-  await customPractice(page, ['Meaning recall'], { unlimited: true });
+  await customPractice(page, ['Type the meaning'], { unlimited: true });
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();

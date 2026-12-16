@@ -9,7 +9,7 @@ import {
 import { ActionDialog } from '../components/ui';
 import { skillLabels, type Config, type Pack, type Skill, type Word } from '../domain/models';
 import { selectPool, sessionCandidates } from '../practice/engine';
-import { difficultPracticeConfig } from '../practice/quickPractice';
+import { globalDifficultConfig } from '../practice/quickPractice';
 import type { Attempt } from '../domain/models';
 import type { RecoveryChange } from './sessionRecovery';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
@@ -165,7 +165,7 @@ export function libraryDifficultPool(
   config: Config,
   metrics: Map<string, Metrics>,
 ) {
-  return selectPool(words, attempts, difficultPracticeConfig(config, []), metrics);
+  return selectPool(words, attempts, globalDifficultConfig(config), metrics);
 }
 
 /**

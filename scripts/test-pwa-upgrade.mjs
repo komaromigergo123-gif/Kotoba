@@ -278,7 +278,7 @@ try {
   else
     await page
       .locator('.exercise-card')
-      .filter({ has: page.getByRole('heading', { name: 'Meaning recall', exact: true }) })
+      .filter({ has: page.getByRole('heading', { name: 'Type the meaning', exact: true }) })
       .click();
   await page
     .getByRole('textbox', { name: 'Your answer', exact: true })

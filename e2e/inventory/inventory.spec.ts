@@ -2,7 +2,15 @@
 // exercise state and result screen, on phones and desktop in both themes.
 // Run through `node scripts/inspect-browser.mjs` (see docs/visual-baseline/README.md).
 // Synthetic, isolated profiles only; audio is mocked by the shared fixtures.
-import { test, expect, addStarter, seedPracticeExam, type Page, type Locator } from '../fixtures';
+import {
+  test,
+  expect,
+  addStarter,
+  restrictExercises,
+  seedPracticeExam,
+  type Page,
+  type Locator,
+} from '../fixtures';
 import { refinementFixture } from '../refinement-fixture';
 import { examReadyFixture, openExamQuestion, rows, seedPack } from '../exam-fixture';
 import { registry, exercises, seeded } from '../../src/practice/exercises';
@@ -295,10 +303,10 @@ for (const device of Object.keys(devices) as Device[])
         await page.goto('/packs/folders');
         await page.getByRole('link', { name: 'Overview', exact: true }).first().click();
         await settled(page);
-        // v0.16.0: Manage pack and its Learning preferences replace the readiness dialogs.
+        // v0.16.0: Manage pack and its Pack settings (v0.16.1) replace the readiness dialogs.
         await dialog(page, rec, 'manage-pack', page.getByRole('button', { name: /^Manage / }));
         await page.getByRole('button', { name: /^Manage / }).click();
-        await dialog(page, rec, 'learning-preferences', button('Learning preferences'));
+        await dialog(page, rec, 'pack-settings', button('Pack settings'));
         await page.goto('/settings?section=data');
         await settled(page);
         await dialog(page, rec, 'delete-all', button('Reset all application data'));
@@ -491,6 +499,7 @@ for (const device of Object.keys(devices) as Device[])
         await page.getByRole('heading', { name: 'Final exam results' }).waitFor();
         await rec.audit(page, 'official-exam-historical-results');
         await page.goto('/practice?activity=difficult');
+        await restrictExercises(page.getByRole('dialog'), ['Type the meaning']);
         await page.getByRole('dialog').getByRole('button', { name: 'Start practice' }).click();
         await page.getByRole('textbox', { name: 'Your answer' }).fill(fixture.words[0].meanings[0]);
         await page.getByRole('button', { name: 'Check answer', exact: true }).click();
@@ -507,7 +516,7 @@ for (const device of Object.keys(devices) as Device[])
         await addStarter(page);
         await setTheme(page, theme);
         // An earlier Practice exam (PA-17: the activity is removed, saved ones still resume).
-        await seedPracticeExam(page, ['Meaning recall'], { count: 2, feedback: 'deferred' });
+        await seedPracticeExam(page, ['Type the meaning'], { count: 2, feedback: 'deferred' });
         await page.locator('.question-area').waitFor();
         await rec.audit(page, 'exam-question');
         for (let i = 0; i < 2; i++) {

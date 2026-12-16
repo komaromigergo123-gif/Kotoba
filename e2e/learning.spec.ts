@@ -6,6 +6,7 @@ import {
   seedPracticeExam,
   writtenText,
   type Page,
+  openSection,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
@@ -44,7 +45,7 @@ async function rows(page: Page, table: string): Promise<unknown[]> {
 }
 async function contextContent(page: Page) {
   await page.goto('/settings?section=data');
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Starter vocabulary');
   await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 }
@@ -55,7 +56,7 @@ test('mental recall reveals and assesses with keyboard, retaining state after re
   page,
 }) => {
   await contextContent(page);
-  await selectExercise(page, 'Mental recall');
+  await selectExercise(page, 'Flashcards');
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Check answer', exact: true }).focus();
@@ -141,7 +142,7 @@ test('knowledge assessment defers feedback, samples distinct words and retains s
     starterWords().slice(0, 3),
   );
   // An earlier Practice exam (the activity was removed in v0.15.0, PA-17) keeps its rules.
-  await seedPracticeExam(page, ['Meaning recall'], { count: 3 });
+  await seedPracticeExam(page, ['Type the meaning'], { count: 3 });
   await expect(page.getByLabel('Your answer')).toBeVisible();
   const s = await savedSession(page);
   expect(s.questions).toHaveLength(3);

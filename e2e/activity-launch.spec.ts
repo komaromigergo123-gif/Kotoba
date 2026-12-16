@@ -180,12 +180,12 @@ const card = (page: Page, title: string) =>
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string' });
 const selectActivity = async (page: Page, title: string, home = false) => {
-  // v0.16.0: Home links to Difficult words with its count; Practice rows open their setup.
+  // v0.16.1: Difficult words options opens its setup; other Practice rows open their setup.
   if (home) {
     await go(page, '/');
     await page
       .locator('.quick-actions')
-      .getByRole('link', { name: new RegExp(`^${title} \\(\\d+\\)$`) })
+      .getByRole('button', { name: `${title} options` })
       .click();
   } else {
     await go(page, '/practice');
@@ -238,15 +238,21 @@ const entries: Entry[] = [
     },
     expected: { ...quick, count: 4 },
   },
+  // v0.16.1: Difficult words starts at once from Home and Practice; its options open the setup.
   {
     title: 'Difficult words from Practice',
-    prepare: (page) => selectActivity(page, 'Difficult words'),
-    expected: weak,
+    prepare: at('/practice', /^Difficult words \(\d+\)/),
+    expected: { ...weak, packIds: [] },
   },
   {
     title: 'Difficult words from Home',
+    prepare: at('/', /^Difficult words \(\d+\)$/),
+    expected: { ...weak, packIds: [] },
+  },
+  {
+    title: 'Difficult words options from Home',
     prepare: (page) => selectActivity(page, 'Difficult words', true),
-    expected: weak,
+    expected: { ...weak, packIds: [] },
   },
   {
     title: 'Difficult words from Statistics',

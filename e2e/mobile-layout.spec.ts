@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, type Page, openSection } from './fixtures';
 
 async function checkNavigation(page: Page, safeBottom: number) {
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
@@ -36,7 +36,7 @@ for (const width of [360, 390, 412, 430])
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/settings?section=data');
-    await page.getByText('Automatic backups, storage and starter content').click();
+    await openSection(page, 'Starter vocabulary');
     await page
       .getByRole('button', { name: 'Add starter collection · 60 words', exact: true })
       .click();

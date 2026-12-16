@@ -298,9 +298,9 @@ export const OFFICIAL_EXAM_SECTIONS = [
   'sentence-completion',
 ] as const;
 export const examSectionNames: Record<string, string> = {
-  'ja-en-type': 'Meaning recall',
+  'ja-en-type': 'Type the meaning',
   'word-building': 'Word building',
-  reading: 'Kanji reading',
+  reading: 'Type the reading',
   'sentence-completion': 'Sentence completion',
 };
 

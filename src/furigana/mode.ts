@@ -15,7 +15,7 @@ export type FuriganaMode = (typeof furiganaModes)[number];
 export const furiganaModeKey = 'kotoba.sentenceFurigana';
 export const DEFAULT_FURIGANA_MODE: FuriganaMode = 'on-demand';
 export const furiganaModeLabels: Record<FuriganaMode, string> = {
-  'on-demand': 'On demand',
+  'on-demand': 'Show on hover or tap',
   unlearned: 'Unlearned words',
   always: 'Always visible',
 };

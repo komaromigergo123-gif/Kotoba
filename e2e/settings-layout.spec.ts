@@ -1,4 +1,12 @@
-import { test, expect, addStarter, readTable, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  addStarter,
+  openPackSettings,
+  readTable,
+  wordsPerGroup,
+  type Page,
+} from './fixtures';
 
 /** Applies a settings change and waits until it is stored before the caller reloads. */
 async function persist(page: Page, change: () => Promise<unknown>, table = 'settings') {
@@ -21,8 +29,8 @@ async function contained(page: Page) {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
-  // v0.16.0 (D32): only the owner-requested advanced disclosures; no other accordions.
-  await expect(page.locator('details:not(.settings-advanced)')).toHaveCount(0);
+  // v0.16.0 (D32), v0.16.1: only the owner-requested full-width section disclosures.
+  await expect(page.locator('details:not(.section-disclosure)')).toHaveCount(0);
 }
 
 test('settings categories stay readable on desktop and mobile and preserve preferences', async ({
@@ -79,26 +87,34 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   );
   await page.reload();
   await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('hidden');
-  // Pack learning preferences open from Study preferences in the pack's Manage pack (PD-07).
-  await page.locator('.settings-pack-links a').first().click();
-  await persist(
-    page,
-    () => page.getByLabel('Words per group', { exact: true }).selectOption('15'),
-    'packLearning',
-  );
+  // Pack settings open from the pack's Manage pack (PD-07, v0.16.1).
+  const packId = (await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const request = indexedDB.open('kotoba');
+        request.onsuccess = () => {
+          const all = request.result.transaction('packs').objectStore('packs').getAll();
+          all.onsuccess = () => resolve(all.result[0].id);
+        };
+      }),
+  )) as string;
+  const dialog = await openPackSettings(page, packId);
+  await persist(page, () => wordsPerGroup(dialog, 15).click(), 'packLearning');
   await page.reload();
   await page.getByRole('button', { name: /^Manage / }).click();
-  await page.getByRole('button', { name: 'Learning preferences', exact: true }).click();
-  await expect(page.getByLabel('Words per group', { exact: true })).toHaveValue('15');
+  await page.getByRole('button', { name: 'Pack settings', exact: true }).click();
+  await expect(
+    wordsPerGroup(page.getByRole('dialog', { name: 'Pack settings' }), 15),
+  ).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await page.goto('/settings?section=learning');
   await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
   await nav.getByRole('button', { name: 'Audio', exact: true }).click();
   await persist(page, () =>
-    page.getByLabel('Neural voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
+    page.getByLabel('Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
   );
   await page.reload();
-  await expect(page.getByLabel('Neural voice', { exact: true })).toHaveValue('ja-JP-KeitaNeural');
+  await expect(page.getByLabel('Japanese voice', { exact: true })).toHaveValue('ja-JP-KeitaNeural');
   await nav.getByRole('button', { name: 'Data & backups', exact: true }).click();
   await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Reset all data', exact: true })).toBeDisabled();

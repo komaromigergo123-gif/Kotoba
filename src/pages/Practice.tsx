@@ -6,7 +6,12 @@ import {
   preparationPercent,
 } from '../guided/progression';
 import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
-import { difficultPracticeConfig, quickPractice } from '../practice/quickPractice';
+import {
+  automaticExercises,
+  difficultPracticeConfig,
+  globalDifficultConfig,
+  quickPractice,
+} from '../practice/quickPractice';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
@@ -16,9 +21,9 @@ import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Play, RotateCcw, Settings2 } from 'lucide-react';
+import { ChevronRight, Play, RotateCcw, Settings2, SlidersHorizontal } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { ActionDialog, Button, ButtonLink } from '../components/ui';
+import { ActionDialog, Button, ButtonLink, IconButton } from '../components/ui';
 import {
   isolatedSessionId,
   ownSessionView,
@@ -187,7 +192,7 @@ export function PracticePage() {
     const difficultConfig: Config = pack
       ? packDifficultConfig(settings.config, pack.id, scope?.groupId)
       : difficultPracticeConfig(
-          isolated ? session.config : settings.config,
+          isolated ? session.config : automaticExercises(settings.config),
           session.config.packIds,
           session.config.wordIds,
         );
@@ -317,26 +322,31 @@ export function PracticePage() {
         </section>
         <section className="activity-list" aria-labelledby="practice-activities">
           <h2 id="practice-activities">Activities</h2>
-          {/* Each row opens its setup directly (v0.16.0, PD-02). */}
+          {/* Each row opens its setup directly (v0.16.0, PD-02); Difficult words starts at once
+              over the whole library and its options button opens the setup (v0.16.1). */}
           <ul>
             {(
               [
-                ['difficult', 'Words that need more work, 10 questions'],
-                ['custom', 'Choose vocabulary, objective and exercises'],
+                ['difficult', 'Start 10 questions on words that need more work'],
+                ['custom', 'Choose vocabulary, learning focus and session length'],
                 ['review', 'Review meanings and mark familiarity'],
               ] as const
             ).map(([id, description]) => {
               const label =
                 id === 'difficult' ? `${setupTitles[id]} (${difficultCount})` : setupTitles[id];
               return (
-                <li key={id}>
+                <li key={id} className={id === 'difficult' ? 'activity-split' : undefined}>
                   <button
                     type="button"
                     className="activity-card activity-row"
                     aria-label={label}
                     aria-describedby={`activity-${id}-description`}
-                    disabled={!activeWords.length}
-                    onClick={() => open(id)}
+                    disabled={
+                      !activeWords.length || (id === 'difficult' && (busy || !difficultCount))
+                    }
+                    onClick={() =>
+                      id === 'difficult' ? launch(globalDifficultConfig(settings.config)) : open(id)
+                    }
                   >
                     <span className="activity-row-text">
                       <strong>
@@ -347,8 +357,24 @@ export function PracticePage() {
                       </strong>
                       <span id={`activity-${id}-description`}>{description}</span>
                     </span>
-                    <ChevronRight size={18} aria-hidden="true" />
+                    {id === 'difficult' ? (
+                      <Play size={18} aria-hidden="true" />
+                    ) : (
+                      <ChevronRight size={18} aria-hidden="true" />
+                    )}
                   </button>
+                  {id === 'difficult' && (
+                    <IconButton
+                      variant="secondary"
+                      className="activity-options"
+                      tooltip="Difficult words options"
+                      aria-label="Difficult words options"
+                      disabled={!activeWords.length}
+                      onClick={() => open('difficult')}
+                    >
+                      <SlidersHorizontal size={18} aria-hidden="true" />
+                    </IconButton>
+                  )}
                 </li>
               );
             })}

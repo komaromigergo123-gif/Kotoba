@@ -34,14 +34,14 @@ test('old preferences open with active exercises and Mental recall hides the rea
   };
   await seedPack(page, fixture);
   await page.goto('/practice');
-  await expect(page.locator('.learning-hero')).toContainText('Meaning recall');
+  await expect(page.locator('.learning-hero')).toContainText('Type the meaning');
   await page.getByRole('button', { name: 'Preferences', exact: true }).click();
   const setup = page.getByRole('dialog');
   await expect(setup.getByLabel('Meaning in context', { exact: true })).toHaveCount(0);
-  await expect(setup.getByLabel('Meaning recall', { exact: true })).toBeChecked();
+  await expect(setup.getByLabel('Type the meaning', { exact: true })).toBeChecked();
   await openExercisePreferences(setup);
-  await setup.getByLabel('Mental recall', { exact: true }).check();
-  await setup.getByLabel('Meaning recall', { exact: true }).uncheck();
+  await setup.getByLabel('Flashcards', { exact: true }).check();
+  await setup.getByLabel('Type the meaning', { exact: true }).uncheck();
   await setup.getByLabel('Choose exercises adaptively').uncheck();
   await setup.getByRole('button', { name: 'Save preferences' }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
@@ -653,7 +653,7 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
 
   await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Practice', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Kanji reading', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Type the reading', exact: true })).toBeVisible();
   const original = page.url();
   const question = page.locator('.question-area');
   const header = page.locator('.exercise-header');

@@ -214,7 +214,7 @@ test('works from the keyboard and mouse without taking over exercise shortcuts',
   await page.keyboard.press('End');
   await expect(slider(page)).toHaveValue('100');
 
-  const setup = await customPractice(page, ['Meaning recall'], { count: 2 });
+  const setup = await customPractice(page, ['Type the meaning'], { count: 2 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   const answer = page.getByLabel('Your answer');
   await expect(answer).toBeFocused();

@@ -1764,24 +1764,71 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
-/* Keyboard settings grouped in workflow order (PA-22). */
-.shortcut-group.stack {
-  gap: 0;
+/* Keyboard settings grouped in workflow order (PA-22); each group a bordered section with a
+   clear heading and aligned keycaps (v0.16.1). */
+.shortcut-group {
+  display: grid;
+  padding: 0 clamp(14px, 1.6vw, 20px) 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
 }
 .shortcut-group > h3 {
-  margin: 8px 0 0;
-  font-size: var(--text-base);
+  margin: 0;
+  padding: 14px 0 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-lg);
+  font-weight: 650;
 }
 .shortcut-row {
   padding: 12px 0;
   border-bottom: 1px solid var(--border);
   display: grid;
   gap: 10px;
+  align-items: center;
+}
+.shortcut-row:last-child {
+  border-bottom: 0;
 }
 .shortcut-row > span {
   display: block;
-  margin-bottom: 5px;
   margin: 0;
+}
+.shortcut-keys,
+.shortcut-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.shortcut-binding {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.shortcut-binding > .btn {
+  min-height: var(--touch-min);
+  padding-inline: 6px;
+}
+.keycap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.2em;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--panel-hover);
+  color: var(--text);
+  font:
+    600 var(--text-sm) / 1.2 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  white-space: nowrap;
 }
 .sidebar {
   padding-top: max(16px, env(safe-area-inset-top, 0px));
@@ -1870,11 +1917,6 @@ details > summary {
 .practice-active,
 .guided-learning {
   clear: both;
-}
-@media (max-width: 600px) {
-  .shortcut-row .inline {
-    flex-wrap: wrap;
-  }
 }
 
 /* v0.6.0: content-sized navigation and immersive, resumable learning. */
@@ -2364,9 +2406,8 @@ progress::-moz-progress-bar {
     gap: 18px;
   }
   .shortcut-row {
-    grid-template-columns: 160px minmax(0, 1fr);
-    align-items: center;
-    gap: 20px;
+    grid-template-columns: 170px minmax(0, 1fr) auto;
+    gap: 16px;
   }
   .shortcut-row > span {
     font-size: var(--text-base);
@@ -2390,21 +2431,6 @@ progress::-moz-progress-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-@media (min-width: 1600px) {
-  .shortcut-rows {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 28px;
-  }
-  .shortcut-row {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    align-content: start;
-  }
-  .shortcut-row .inline {
-    gap: 6px;
-  }
 }
 
 .difficulty-dialog {
@@ -5350,9 +5376,25 @@ input.range-slider:focus-visible::-moz-range-thumb {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: clamp(10px, 1.35vw, 18px);
 }
-.quick-actions > .btn {
+.quick-actions > .btn,
+.split-action > .btn {
   min-height: 52px;
   justify-content: center;
+}
+/* Difficult words starts at once; its options button opens the setup (v0.16.1). */
+.split-action {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  min-width: 0;
+}
+.split-action > .tooltip-trigger {
+  display: flex;
+}
+.split-action .icon-button {
+  width: 52px;
+  min-height: 52px;
+  height: auto;
 }
 .activity-list {
   display: grid;
@@ -5397,6 +5439,19 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .activity-row > svg {
   color: var(--muted);
 }
+.activity-list .activity-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.activity-split > .tooltip-trigger {
+  display: flex;
+}
+.activity-list .activity-options {
+  width: 56px;
+  height: auto;
+  min-height: 64px;
+}
 @media (max-width: 820px) {
   .home-overview,
   .practice-overview {
@@ -5407,8 +5462,30 @@ input.range-slider:focus-visible::-moz-range-thumb {
   .quick-actions {
     gap: 8px;
   }
+  /* Phones keep three equal compact tiles; the options button is a 44 px corner control of the
+     Difficult words tile, clear of its icon and label (v0.16.1). */
+  .split-action {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .split-action > .tooltip-trigger {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .split-action .icon-button {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-color: transparent;
+    background: transparent;
+  }
   /* Three compact tiles: icon above a label that may wrap between words. */
-  .quick-actions > .btn {
+  .quick-actions > .btn,
+  .split-action > .btn:not(.icon-button) {
     flex-direction: column;
     gap: 4px;
     min-height: 72px;
@@ -5720,49 +5797,68 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 
 /* Settings (v0.16.0): advanced options behind a disclosure, plain link lists. */
-.settings-advanced {
-  display: grid;
-  gap: 14px;
-}
-.settings-advanced > summary {
-  min-height: var(--touch-min);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
+/* Full-width settings sections (v0.16.1): readable title, summary, chevron, large hit area. */
+.section-disclosure {
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--panel);
-  cursor: pointer;
-  color: var(--text);
-  font-weight: 650;
-  list-style: none;
+  min-width: 0;
 }
-.panel .settings-advanced > summary {
+.panel .section-disclosure {
   background: none;
 }
-.settings-advanced[open] > summary {
-  margin-bottom: 12px;
+.section-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 64px;
+  padding: 12px clamp(16px, 2vw, 22px);
+  cursor: pointer;
+  list-style: none;
+  border-radius: inherit;
+}
+.section-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.section-disclosure > summary:hover {
+  background: var(--panel-hover);
+}
+.section-disclosure-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.section-disclosure-title {
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.section-disclosure-summary {
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.4;
+}
+.section-disclosure-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.section-disclosure[open] > summary .section-disclosure-chevron {
+  transform: rotate(180deg);
+}
+.section-disclosure-body {
+  padding: 4px clamp(16px, 2vw, 22px) clamp(16px, 2vw, 22px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .section-disclosure-chevron {
+    transition: none;
+  }
 }
 .settings-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-.settings-pack-links {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.settings-pack-links a {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--touch-min);
-  padding-block: 8px;
-  border-top: 1px solid var(--border);
-  color: var(--text);
 }
 .sync-status {
   font-weight: 650;
@@ -5779,9 +5875,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 @media (min-width: 1200px) {
-  .settings-single .settings-advanced > .settings-group {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Practice setup (v0.16.0): scope, objective, word selection, length, then exercises. */
@@ -5847,6 +5940,24 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .setup-exercises-details .muted {
   font-weight: 400;
 }
+.setup-exercise {
+  align-items: flex-start;
+}
+.setup-exercise > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.setup-exercise small {
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+.setup-exercises-details .setup-reset-exercises {
+  justify-self: start;
+}
+.setup-difficult-length {
+  margin: 0;
+}
 .setup-summary {
   display: flex;
   flex-wrap: wrap;
@@ -5891,13 +6002,13 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 
 /* One disclosure marker for every v0.16.0 disclosure. */
-:is(.settings-advanced, .setup-exercises-details, .form-more) > summary {
+:is(.setup-exercises-details, .form-more) > summary {
   list-style: none;
 }
-:is(.settings-advanced, .setup-exercises-details, .form-more) > summary::-webkit-details-marker {
+:is(.setup-exercises-details, .form-more) > summary::-webkit-details-marker {
   display: none;
 }
-:is(.settings-advanced, .setup-exercises-details, .form-more) > summary::before {
+:is(.setup-exercises-details, .form-more) > summary::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -5906,7 +6017,7 @@ input.range-slider:focus-visible::-moz-range-thumb {
   border-bottom: 2px solid var(--muted);
   transform: rotate(-45deg);
 }
-:is(.settings-advanced, .setup-exercises-details, .form-more)[open] > summary::before {
+:is(.setup-exercises-details, .form-more)[open] > summary::before {
   transform: rotate(45deg);
 }
 

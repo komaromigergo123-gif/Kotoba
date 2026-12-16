@@ -151,7 +151,7 @@ for (const { width, height, touch } of layouts)
 
     test('Home Today summary and Statistics summary', async ({ page }) => {
       await addStarter(page);
-      await customPractice(page, ['Meaning recall'], { count: 3 });
+      await customPractice(page, ['Type the meaning'], { count: 3 });
       await page.getByRole('button', { name: 'Start practice', exact: true }).click();
       await page.getByLabel('Your answer').fill('not the meaning');
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();

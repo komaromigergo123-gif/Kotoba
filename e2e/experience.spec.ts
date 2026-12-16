@@ -6,6 +6,7 @@ import {
   seedPracticeExam,
   type Page,
   openExercisePreferences,
+  openSection,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
@@ -41,7 +42,7 @@ async function bodyFocus(page: Page) {
 }
 test.beforeEach(async ({ page }) => {
   await page.goto('/settings?section=data');
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Starter vocabulary');
   await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
@@ -64,7 +65,7 @@ test('readings default to introductions only, reveal per question and keep meani
   await expect.poll(async () => !!(await current(page))).toBe(false);
   await page.goto('/settings?section=learning');
   await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('introductions');
-  await setup(page, 'Meaning recall', 2);
+  await setup(page, 'Type the meaning', 2);
   await start(page);
   s = await current(page);
   await expect(page.locator('.question-area rt, .question-area .revealed-reading')).toHaveCount(0);
@@ -92,7 +93,7 @@ test('readings default to introductions only, reveal per question and keep meani
 test('Japanese input handles live typing, pending n, cursor edits, selection, paste, native IME and remembered toggle', async ({
   page,
 }) => {
-  await setup(page, 'Kanji reading', 2);
+  await setup(page, 'Type the reading', 2);
   await start(page);
   await expect(page.getByRole('button', { name: 'Hint', exact: true })).toHaveCount(0);
   const input = page.getByLabel('Your answer');
@@ -237,7 +238,7 @@ test('immediate matching exams mark wrong pairs honestly and continue without co
 test('mental recall uses Enter and Space, advances after ratings and presents meaningful metrics everywhere', async ({
   page,
 }) => {
-  await setup(page, 'Mental recall', 3);
+  await setup(page, 'Flashcards', 3);
   await start(page);
   for (let i = 0; i < 3; i++) {
     const before = (await current(page)).index;
@@ -294,7 +295,7 @@ test('deferred matching and reading assessment protect answers and do not alter 
   await expect(page.getByRole('button', { name: /Retake exam/ })).toHaveCount(0);
   expect((await rows<Settings>(page, 'settings'))[0].config).toEqual(before);
   // Explicit reading-only deferred exam.
-  await seedPracticeExam(page, ['Kanji reading'], { count: 2, feedback: 'deferred' });
+  await seedPracticeExam(page, ['Type the reading'], { count: 2, feedback: 'deferred' });
   await expect(page.locator('.question-area')).toBeVisible();
   await page.keyboard.press('Alt+Shift+f');
   await expect(page.locator('rt')).toHaveCount(0);
@@ -372,7 +373,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await preferences.locator('.setup-exercises input').first().waitFor();
   const checked = preferences.locator('.setup-exercises input:checked');
   while (await checked.count()) await checked.first().uncheck();
-  await preferences.getByLabel('Meaning recall', { exact: true }).check();
+  await preferences.getByLabel('Type the meaning', { exact: true }).check();
   await preferences.getByLabel('Question count').fill('7');
   await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
   await expect(preferences).toHaveCount(0);
@@ -409,9 +410,9 @@ test('learner audit covers remaining exercise renderers, normal translations, En
   for (const exercise of [
     'Japanese → English',
     'English → Japanese',
-    'Meaning recall',
+    'Type the meaning',
     'Sentence completion',
-    'Scaffolded completion',
+    'Sentence completion (multiple choice)',
   ]) {
     await setup(page, exercise);
     await start(page);

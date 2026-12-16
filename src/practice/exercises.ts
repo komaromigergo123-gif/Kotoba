@@ -379,7 +379,7 @@ export const exercises: Exercise[] = [
     '選',
     'choice',
   ),
-  create('ja-en-type', 'Meaning recall', 'Type an English meaning.', 'meaning', '思', 'typing'),
+  create('ja-en-type', 'Type the meaning', 'Type an English meaning.', 'meaning', '思', 'typing'),
   create(
     'word-building',
     'Word building',
@@ -388,8 +388,15 @@ export const exercises: Exercise[] = [
     '組',
     'word-building',
   ),
-  create('reading', 'Kanji reading', 'Type the kana reading.', 'reading', '読', 'typing'),
-  create('mental', 'Mental recall', 'Recall the meaning and reading.', 'meaning', '想', 'mental'),
+  create('reading', 'Type the reading', 'Type the kana reading.', 'reading', '読', 'typing'),
+  create(
+    'mental',
+    'Flashcards',
+    'Recall the meaning and reading, then rate yourself.',
+    'meaning',
+    '想',
+    'mental',
+  ),
   create(
     'introduction',
     'Vocabulary introduction',
@@ -403,7 +410,7 @@ const contextualExercises = (
   [
     ['context-meaning', 'Meaning in context', 'understanding'],
     ['sentence-completion', 'Sentence completion', 'contextual'],
-    ['sentence-choice', 'Scaffolded completion', 'recognition'],
+    ['sentence-choice', 'Sentence completion (multiple choice)', 'recognition'],
   ] as const
 ).map(([id, name, skill]): Exercise => {
   const eligibleExamples = (w: Word, examples: Example[]) =>
@@ -425,7 +432,9 @@ const contextualExercises = (
     description:
       id === 'context-meaning'
         ? 'Recall the highlighted expression’s meaning.'
-        : 'Complete the missing Japanese expression.',
+        : id === 'sentence-choice'
+          ? 'Choose the missing Japanese expression.'
+          : 'Type the missing Japanese expression.',
     symbol: '文',
     render: id === 'sentence-choice' ? 'choice' : 'typing',
     eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,

@@ -244,11 +244,11 @@ test('submitted answers resume after refresh and statistics persist', async ({ p
   await complete(page);
   await page.getByRole('link', { name: 'Statistics', exact: true }).click();
   await expect(
-    page.locator('.exercise-stat').filter({ hasText: 'Kanji reading' }).getByText('100%'),
+    page.locator('.exercise-stat').filter({ hasText: 'Type the reading' }).getByText('100%'),
   ).toBeVisible();
   await page.reload();
   await expect(
-    page.locator('.exercise-stat').filter({ hasText: 'Kanji reading' }).getByText('100%'),
+    page.locator('.exercise-stat').filter({ hasText: 'Type the reading' }).getByText('100%'),
   ).toBeVisible();
 });
 test('export and reimport keep learning history and full Unicode values', async ({ page }) => {

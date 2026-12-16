@@ -27,9 +27,9 @@ export function AudioStorage() {
     return () => subscription?.data.subscription.unsubscribe();
   }, []);
   return (
-    <section className="panel stack">
+    <div className="stack">
       {confirmation}
-      <h2>Audio storage</h2>
+      <h3>Recordings on this device</h3>
       {stats ? (
         <>
           <p>
@@ -73,7 +73,11 @@ export function AudioStorage() {
       </p>
       {cloud && (
         <>
-          <h3>Account generation usage</h3>
+          <h3>Neural voice generation</h3>
+          <p className="muted">
+            New neural recordings count toward your account’s monthly generation allowance. Checking
+            asks the server once; nothing else is sent.
+          </p>
           <Button
             variant="secondary"
             onClick={async () => {
@@ -87,7 +91,7 @@ export function AudioStorage() {
                 const { data, error } = await cloud!.rpc('japanese_audio_usage');
                 const current = await cloud!.auth.getSession();
                 if (current.data.session?.user.id !== session.user.id)
-                  throw new Error('Account changed. Refresh usage again.');
+                  throw new Error('Account changed. Check usage again.');
                 if (error)
                   throw new Error(
                     'Usage unavailable. Deploy migration 202611290002_learning_v060.sql if not yet installed.',
@@ -98,7 +102,7 @@ export function AudioStorage() {
               }
             }}
           >
-            Refresh account usage
+            Check generation usage
           </Button>
           {usage && (
             <p>
@@ -112,6 +116,6 @@ export function AudioStorage() {
           {error && <p role="status">{error}</p>}
         </>
       )}
-    </section>
+    </div>
   );
 }

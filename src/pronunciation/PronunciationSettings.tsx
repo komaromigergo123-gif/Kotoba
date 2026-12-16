@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useApp } from '../app/context';
-import { Button, Field } from '../components/ui';
+import { Button, Field, SectionDisclosure } from '../components/ui';
 import { db } from '../db/database';
 import { defaultPronunciation, type PronunciationPreferences } from '../domain/models';
 import { useSpeech } from './Pronunciation';
@@ -31,10 +31,49 @@ export function PronunciationSettings() {
       }),
     );
   }
+  const deviceVoice = (label: string) => (
+    <Field label={label}>
+      <select
+        value={state.voices.some((v) => v.voiceURI === value.voiceURI) ? value.voiceURI : ''}
+        disabled={off || !state.voices.length}
+        onChange={(e) => save({ voiceURI: e.target.value })}
+      >
+        <option value="">Automatic (local Japanese)</option>
+        {state.voices.map((voice) => (
+          <option key={voice.voiceURI} value={voice.voiceURI}>
+            {voice.name}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+  const voiceGuidance = !state.supported ? (
+    <p className="muted">
+      This browser has no speech voices. Cached or neural audio can still play.
+    </p>
+  ) : !state.voices.length ? (
+    <p className="muted">
+      No Japanese voice is installed on this device. Neural audio and cached recordings remain
+      available.
+      {windows && (
+        <>
+          {' '}
+          <a
+            className="inline-action"
+            href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"
+            target="_blank"
+            rel="noreferrer"
+          >
+            How to install a Japanese voice on Windows
+          </a>
+        </>
+      )}
+    </p>
+  ) : null;
   return (
     <>
-      {/* Order (PA-12): switch, voices, volume and speed, test, autoplay. Everything below the
-          switch is disabled with it. */}
+      {/* Order (PA-12, v0.16.1): switch, Japanese voice, volume and speed, test, autoplay.
+          Everything below the switch is disabled with it. */}
       <section className="panel stack pronunciation-settings">
         <h2>Pronunciation</h2>
         <label className="check-line">
@@ -45,19 +84,10 @@ export function PronunciationSettings() {
           />
           Enable pronunciation audio
         </label>
-        <h3>Voice</h3>
-        <Field label="Voice source">
-          <select
-            value={value.provider ?? 'neural'}
-            disabled={off}
-            onChange={(e) => save({ provider: e.target.value as 'neural' | 'local' })}
-          >
-            <option value="neural">Neural voice with fallback</option>
-            <option value="local">This device’s voice only</option>
-          </select>
-        </Field>
-        {value.provider !== 'local' && (
-          <Field label="Neural voice">
+        {/* Japanese voice: the neural voice, or this device's voice when it is the only source
+            (v0.16.1). Source and fallback live in Advanced audio settings. */}
+        {value.provider !== 'local' ? (
+          <Field label="Japanese voice">
             <select
               value={value.neuralVoice ?? 'ja-JP-NanamiNeural'}
               disabled={off}
@@ -69,49 +99,10 @@ export function PronunciationSettings() {
               <option value="ja-JP-KeitaNeural">Keita</option>
             </select>
           </Field>
+        ) : (
+          deviceVoice('Japanese voice')
         )}
-        <Field
-          label={
-            value.provider === 'local' ? 'Voice on this device' : 'Fallback voice on this device'
-          }
-        >
-          <select
-            value={state.voices.some((v) => v.voiceURI === value.voiceURI) ? value.voiceURI : ''}
-            disabled={off || !state.voices.length}
-            onChange={(e) => save({ voiceURI: e.target.value })}
-          >
-            <option value="">Automatic (local Japanese)</option>
-            {state.voices.map((voice) => (
-              <option key={voice.voiceURI} value={voice.voiceURI}>
-                {voice.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {!state.supported ? (
-          <p className="muted">
-            This browser has no speech voices. Cached or neural audio can still play.
-          </p>
-        ) : !state.voices.length ? (
-          <p className="muted">
-            No Japanese voice is installed on this device. Neural audio and cached recordings remain
-            available.
-            {windows && (
-              <>
-                {' '}
-                <a
-                  className="inline-action"
-                  href="https://support.microsoft.com/en-us/education/learning-accelerators/download-languages-and-voices-for-immersive-reader-read-mode-and-read-aloud"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  How to install a Japanese voice on Windows
-                </a>
-              </>
-            )}
-          </p>
-        ) : null}
-        <h3>Volume and speed</h3>
+        {value.provider === 'local' && voiceGuidance}
         {/* The same device-local level as the Voice audio slider in the top bar (v0.14.10). */}
         <Field label={`Voice audio volume · ${volume}%`}>
           <RangeSlider
@@ -142,7 +133,6 @@ export function PronunciationSettings() {
         >
           Test voice
         </Button>
-        <h3>Autoplay</h3>
         <label className="check-line">
           <input
             type="checkbox"
@@ -161,16 +151,37 @@ export function PronunciationSettings() {
           />
           Autoplay example sentences
         </label>
+        {state.fallbackReason && <p>{state.fallbackReason}</p>}
+        {state.error && <p role="status">{state.error}</p>}
+      </section>
+      <SectionDisclosure
+        title="Advanced audio settings"
+        summary="Voice source, fallback voice, recordings on this device and generation usage"
+      >
+        <Field label="Voice source">
+          <select
+            value={value.provider ?? 'neural'}
+            disabled={off}
+            onChange={(e) => save({ provider: e.target.value as 'neural' | 'local' })}
+          >
+            <option value="neural">Neural voice with fallback</option>
+            <option value="local">This device’s voice only</option>
+          </select>
+        </Field>
+        {value.provider !== 'local' && (
+          <>
+            {deviceVoice('Fallback voice on this device')}
+            {voiceGuidance}
+          </>
+        )}
         {state.lastSource && (
           <p className="muted">
             Last playback: {state.lastSource}
             {state.lastVoice ? ' \u00b7 ' + state.lastVoice : ''}.
           </p>
         )}
-        {state.fallbackReason && <p>{state.fallbackReason}</p>}
-        {state.error && <p role="status">{state.error}</p>}
-      </section>
-      <AudioStorage />
+        <AudioStorage />
+      </SectionDisclosure>
     </>
   );
 }

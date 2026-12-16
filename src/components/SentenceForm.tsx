@@ -203,7 +203,7 @@ export function SentenceForm({
         <p className="muted field-hint">
           Without this, the sentence is a basic example shown with the word. With authored blank
           answers it becomes exercise-ready for Sentence completion; adding incorrect choices also
-          enables Scaffolded completion.
+          enables Sentence completion (multiple choice).
         </p>
         <label className="check-line">
           <input

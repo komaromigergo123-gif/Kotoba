@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.16.1 — Usable practice defaults, one-click difficult words and settings refinement
+
+- **Exercises are automatic by default:** Quick practice, Custom practice and Difficult words choose adaptively among all suitable exercises, so nothing has to be selected before starting. **Customize exercises** (collapsed) restricts them when you want to; an empty selection is explained with a Use all exercises action. Earlier preferences with no exercise selected, and the untouched former default, now read as automatic; other restrictions are kept.
+- **Difficult words starts in one click** from Home and Practice: every flagged word across all packs, ten questions, without inheriting the Quick practice pack scope. A separate **Difficult words options** button opens the compact setup for selected packs or exercises. Pack-card difficult practice still uses its own pack.
+- **Clearer names:** Type the meaning, Type the reading, Flashcards and Sentence completion (multiple choice) replace Meaning recall, Kanji reading, Mental recall and Scaffolded completion. Objective is now **Learning focus** (Balanced, Comprehension, Recall).
+- **Pack settings** (formerly Learning preferences): group size buttons, Learning focus and previously introduced words with short explanations, and **Practice style** (Mixed, Flashcards only, Without flashcards) under Advanced preferences. Study preferences no longer lists packs. **Sentence readings (furigana)** offers Show on hover or tap.
+- **Audio** shows only the essentials; voice source, fallback voice, recordings on this device and neural generation usage moved to Advanced audio settings. **Keyboard** groups have clear headings and aligned keycaps. **Data & backups** and **Account** use large full-width sections for Automatic backups, Storage, Starter vocabulary and Recovery copies.
+- No migration, schema, portable-format, synchronization, scoring, threshold or progression change; devices update in place.
+
 ## v0.16.0 — Responsive product redesign (published 2026-12-15, `c36310d`)
 
 - **Home:** a desktop dashboard with Continue learning and a prominent Today (study time, daily goal, words and sessions) side by side, then compact Quick practice, Difficult words (with its count) and Add word. Phones stack them above the navigation. Custom practice is offered in Practice.

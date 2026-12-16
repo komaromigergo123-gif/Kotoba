@@ -177,7 +177,7 @@ for (const direction of ['meaning', 'production', 'reading'])
   }, testInfo) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await saveConfig(page, { mentalDirection: direction as Settings['config']['mentalDirection'] });
-    const setup = await customPractice(page, ['Mental recall'], { count: 2 });
+    const setup = await customPractice(page, ['Flashcards'], { count: 2 });
     await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     const s = (await active(page))!,
       q = s.questions[0];
@@ -261,7 +261,7 @@ test('distinct earlier practice exams resume and retain both results without a r
 }) => {
   // The Practice exam activity was removed in v0.15.0 (PA-17); saved ones resume and their
   // results stay readable, but they are never retaken.
-  await seedPracticeExam(page, ['Meaning recall'], { count: 7, id: 'practice-exam-1' });
+  await seedPracticeExam(page, ['Type the meaning'], { count: 7, id: 'practice-exam-1' });
   await expect(page.getByLabel('Your answer')).toBeVisible();
   for (let run = 0; run < 2; run++) {
     const session = (await active(page))!;
@@ -279,7 +279,7 @@ test('distinct earlier practice exams resume and retain both results without a r
     await expect(page.locator('.exam-score-line')).toContainText(run ? '100.0%' : '0.0%');
     await expect(page.getByRole('button', { name: /Retake exam/ })).toHaveCount(0);
     if (!run) {
-      await seedPracticeExam(page, ['Meaning recall'], {
+      await seedPracticeExam(page, ['Type the meaning'], {
         count: 7,
         id: 'practice-exam-2',
         seed: 8,

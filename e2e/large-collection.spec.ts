@@ -180,7 +180,7 @@ for (const cpu of [1, 4]) {
     await page.reload();
     await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
     samples.push({ stage: 'warm document', ...(await snapshot()) });
-    const setup = await customPractice(page, ['Meaning recall'], { count: 6 });
+    const setup = await customPractice(page, ['Type the meaning'], { count: 6 });
     await setup.getByRole('button', { name: 'Start practice' }).click();
     await page.getByLabel('Your answer').waitFor();
     const sessionUrl = page.url();

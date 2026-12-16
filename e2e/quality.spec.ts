@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, writtenText, type Page } from './fixtures';
+import { test, confirmDialog, expect, writtenText, type Page, openSection } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -494,7 +494,7 @@ test('native browser filesystem streams, handle persistence, retention and multi
     });
   });
   await page.goto('/settings?section=data');
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Automatic backups');
   await page.getByRole('button', { name: 'Choose backup folder', exact: true }).click();
   await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
   await page.getByLabel('Backups to retain').fill('1');
@@ -582,7 +582,7 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
     Reflect.deleteProperty(window, 'showDirectoryPicker');
   });
   await page.goto('/settings?section=data');
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Automatic backups');
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download backup', exact: true })).toBeEnabled();
 });
@@ -602,7 +602,7 @@ test('missing Web Locks leaves practice and manual backup round trips available'
     page.getByText('This browser needs Web Locks support to record study time.'),
   ).toBeVisible();
   await page.goto('/settings?section=data');
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Automatic backups');
   await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup', exact: true }).click();

@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { cloud } from './client';
 import { readSyncState } from './engine';
 import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './service';
-import { Button, Field } from '../components/ui';
+import { Button, Field, SectionDisclosure } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { createBackup } from '../backup/snapshot';
@@ -299,11 +299,15 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 Sign out & clear this device
               </Button>
               {/* Recovery copies and diagnostics (v0.16.0): open whenever they need attention. */}
-              <details
-                className="settings-advanced"
-                open={['conflict', 'failed'].includes(state.phase) || !!removable || undefined}
+              <SectionDisclosure
+                title="Recovery copies and diagnostics"
+                summary={
+                  removable
+                    ? 'Older recovery copies can be removed'
+                    : 'Download copies of your library for recovery'
+                }
+                open={['conflict', 'failed'].includes(state.phase) || !!removable}
               >
-                <summary>Recovery copies and diagnostics</summary>
                 <div className="stack">
                   <Button
                     variant="secondary"
@@ -340,7 +344,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   )}
                   {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
                 </div>
-              </details>
+              </SectionDisclosure>
             </>
           ) : (
             <form

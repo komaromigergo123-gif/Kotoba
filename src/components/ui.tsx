@@ -4,7 +4,7 @@ import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { Tooltip } from './Tooltip';
 import { Link } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { ChevronDown, X } from 'lucide-react';
 import {
   cloneElement,
   isValidElement,
@@ -200,5 +200,37 @@ export function ActionDialog({
         )}
       </Dialog>
     </div>
+  );
+}
+
+/**
+ * A full-width expandable settings section (v0.16.1): a readable title, an optional one-line
+ * summary and a chevron on a generous hit area. Content stays in the document while closed, so
+ * nothing important should be placed only inside one.
+ */
+export function SectionDisclosure({
+  title,
+  summary,
+  open,
+  className,
+  children,
+}: {
+  title: string;
+  summary?: ReactNode;
+  open?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className={cn('section-disclosure', className)} open={open || undefined}>
+      <summary>
+        <span className="section-disclosure-text">
+          <span className="section-disclosure-title">{title}</span>
+          {summary && <span className="section-disclosure-summary">{summary}</span>}
+        </span>
+        <ChevronDown className="section-disclosure-chevron" size={20} aria-hidden="true" />
+      </summary>
+      <div className="section-disclosure-body stack">{children}</div>
+    </details>
   );
 }

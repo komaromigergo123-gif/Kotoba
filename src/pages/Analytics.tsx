@@ -8,7 +8,7 @@ import { DifficultWordsBrowser, DifficultWordsList } from '../progression/Diffic
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
-import { difficultPracticeConfig } from '../practice/quickPractice';
+import { globalDifficultConfig } from '../practice/quickPractice';
 import { sessionHref } from '../guided/activity';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { StudyStatistics } from '../study/StudyStatistics';
@@ -90,7 +90,7 @@ export function StatisticsPage() {
       'difficult',
       async () =>
         `${sessionHref(
-          await startSession(difficultPracticeConfig(settings.config, packId ? [packId] : [])),
+          await startSession(globalDifficultConfig(settings.config, packId ? [packId] : [])),
         )}&from=statistics`,
     );
 
@@ -176,7 +176,7 @@ export function StatisticsPage() {
           )}
           {!!evidence.total.self.total && (
             <div className="mental-summary">
-              <h3>Mental recall ratings</h3>
+              <h3>Flashcard ratings</h3>
               <dl>
                 <div>
                   <dt>{mentalRatingLabels.knew}</dt>

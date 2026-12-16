@@ -73,7 +73,7 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
     .getByRole('checkbox')
     .all())
     if (await option.isChecked()) await option.uncheck();
-  await setup.getByLabel('Meaning recall', { exact: true }).check();
+  await setup.getByLabel('Type the meaning', { exact: true }).check();
   await setup.getByLabel('Question count').fill('1');
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByRole('textbox', { name: 'Your answer' }).fill('original meaning 0');

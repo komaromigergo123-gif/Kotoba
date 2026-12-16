@@ -38,7 +38,7 @@ test.describe('sessions completed today', () => {
     await home.goto('/');
     await expect(completed(home)).toHaveText('0');
 
-    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await customPractice(page, ['Type the meaning'], { count: 3 });
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
     await answerOne(page);
     // Started, answered and still active: not completed.
@@ -53,7 +53,7 @@ test.describe('sessions completed today', () => {
     await expect(completed(home)).toHaveText('1');
 
     // A session finished without any saved answer has no results to count.
-    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await customPractice(page, ['Type the meaning'], { count: 3 });
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
     await page.locator('.question-area').waitFor();
     await page.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -72,7 +72,7 @@ test.describe('sessions completed today', () => {
   }) => {
     await page.clock.install({ time: new Date('2026-12-10T23:58:00+01:00') });
     await addStarter(page);
-    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await customPractice(page, ['Type the meaning'], { count: 3 });
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
     await answerOne(page);
     await page.clock.fastForward('03:00');
@@ -197,7 +197,7 @@ test.describe('sessions completed today', () => {
   test('Statistics counts completed sessions by date range and pack', async ({ page }) => {
     await page.clock.install({ time: new Date('2026-12-10T12:00:00+01:00') });
     await addStarter(page);
-    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await customPractice(page, ['Type the meaning'], { count: 3 });
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
     await answerOne(page);
     await page.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -228,7 +228,7 @@ test.describe('sessions completed today', () => {
   }, info) => {
     await page.clock.install({ time: new Date('2026-12-10T23:30:00+01:00') });
     await addStarter(page);
-    await customPractice(page, ['Meaning recall'], { count: 3 });
+    await customPractice(page, ['Type the meaning'], { count: 3 });
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
     await answerOne(page);
     await page.clock.runFor(4000);

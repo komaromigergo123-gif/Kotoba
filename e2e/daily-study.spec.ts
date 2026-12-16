@@ -265,7 +265,7 @@ test('updates live from another tab’s study time and goal change', async ({ pa
     document.hasFocus = () => true;
   });
   await other.clock.install();
-  await customPractice(other, ['Meaning recall'], { count: 5 }).then((setup) =>
+  await customPractice(other, ['Type the meaning'], { count: 5 }).then((setup) =>
     setup.getByRole('button', { name: 'Start practice', exact: true }).click(),
   );
   await expect(other.locator('.practice-active')).toBeVisible();
@@ -413,7 +413,7 @@ for (const viewport of [
     await bar();
 
     // Ordinary practice.
-    const setup = await customPractice(page, ['Meaning recall'], { count: 2 });
+    const setup = await customPractice(page, ['Type the meaning'], { count: 2 });
     await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     await expect(page.locator('.practice-active')).toBeVisible();
     await bar();

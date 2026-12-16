@@ -74,8 +74,7 @@ export function BackupSettings() {
       }
     });
   return (
-    <section className="panel stack">
-      <h2>Automatic backups</h2>
+    <div className="stack">
       {!supported && (
         <p>Folder backups are unavailable in this browser. Use Download full backup.</p>
       )}
@@ -157,6 +156,6 @@ export function BackupSettings() {
         Runs while Kotoba is open with folder access. Retention removes only verified Kotoba
         backups. Choose the folder again after restoring.
       </p>
-    </section>
+    </div>
   );
 }

@@ -1,12 +1,13 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { ArrowRight, ChevronRight, Play, Plus, Target } from 'lucide-react';
+import { ArrowRight, ChevronRight, Play, Plus, SlidersHorizontal, Target } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
-import { Button, ButtonLink } from '../components/ui';
+import { Button, ButtonLink, IconButton } from '../components/ui';
+import { useNavigate } from 'react-router-dom';
 import { ProgressLine } from '../components/LearningSummary';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
-import { quickPractice } from '../practice/quickPractice';
+import { globalDifficultConfig, quickPractice } from '../practice/quickPractice';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { installStarter } from '../domain/starter';
 import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '../guided/activity';
@@ -19,6 +20,7 @@ export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
   const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
+  const navigate = useNavigate();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const active = sessions.find((session) => session.status === 'active' && !session.guided);
@@ -150,21 +152,34 @@ export function HomePage() {
         >
           <Play size={17} aria-hidden="true" /> Quick practice
         </Button>
-        {/* Disabled like Quick practice while the library is empty (PA-30). */}
-        {available.length ? (
-          <ButtonLink
+        {/* One click starts library-wide difficult-word practice; the options button opens its
+            setup (v0.16.1). Disabled like Quick practice while the library is empty (PA-30). */}
+        <div className="split-action">
+          <Button
             variant="secondary"
-            to="/practice?activity=difficult&from=home"
+            disabled={busy || !difficultCount}
             aria-label={`Difficult words (${difficultCount})`}
+            onClick={() =>
+              switchActivity(
+                'difficult',
+                async () =>
+                  `${sessionHref(await startSession(globalDifficultConfig(settings.config)))}&from=home`,
+              )
+            }
           >
             <Target size={17} aria-hidden="true" /> Difficult words{' '}
             <span className="pack-action-count">({difficultCount})</span>
-          </ButtonLink>
-        ) : (
-          <Button variant="secondary" disabled>
-            <Target size={17} aria-hidden="true" /> Difficult words
           </Button>
-        )}
+          <IconButton
+            variant="secondary"
+            tooltip="Difficult words options"
+            aria-label="Difficult words options"
+            disabled={!available.length}
+            onClick={() => navigate('/practice?activity=difficult&from=home')}
+          >
+            <SlidersHorizontal size={17} aria-hidden="true" />
+          </IconButton>
+        </div>
         <Button variant="secondary" onClick={() => openQuickCapture()}>
           <Plus size={17} aria-hidden="true" /> Add word
         </Button>

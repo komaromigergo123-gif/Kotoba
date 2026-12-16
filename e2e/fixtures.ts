@@ -65,18 +65,23 @@ export async function customPractice(
 ) {
   await page.goto('/practice?activity=custom');
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
-  await openExercisePreferences(setup);
+  await restrictExercises(setup, exercises);
   await setup.getByLabel('Choose exercises adaptively').uncheck();
-  await setup.locator('.setup-exercises input').first().waitFor();
-  const checked = setup.locator('.setup-exercises input:checked');
-  while (await checked.count()) await checked.first().uncheck();
-  for (const name of exercises) await setup.getByLabel(name, { exact: true }).check();
   if (unlimited) await setup.getByLabel('Unlimited session').check();
   else await setup.getByLabel('Question count').fill(String(count));
   return setup;
 }
 
-/** Opens a setup's Exercise preferences disclosure (v0.16.0) when it is closed. */
+/** Restricts a setup to exactly the named exercises (v0.16.1 Customize exercises). */
+export async function restrictExercises(setup: Locator, exercises: string[]) {
+  await openExercisePreferences(setup);
+  await setup.locator('.setup-exercises input').first().waitFor();
+  const checked = setup.locator('.setup-exercises input:checked');
+  while (await checked.count()) await checked.first().uncheck();
+  for (const name of exercises) await setup.getByLabel(name, { exact: true }).check();
+}
+
+/** Opens a setup's Customize exercises disclosure (v0.16.1) when it is closed. */
 export async function openExercisePreferences(setup: Locator) {
   const details = setup.locator('.setup-exercises-details');
   if (!(await details.evaluate((node) => (node as HTMLDetailsElement).open)))
@@ -241,4 +246,33 @@ export async function captureDialog(
       else document.documentElement.dataset.theme = theme;
     }, theme);
   }
+}
+
+/** Opens a pack's Pack settings dialog (v0.16.1, formerly Learning preferences). */
+export async function openPackSettings(page: Page, packId: string) {
+  await page.goto(`/packs/${packId}/overview?preferences=1`);
+  return page.getByRole('dialog', { name: 'Pack settings' });
+}
+
+/** Chooses a Learning focus or Practice style option, opening Advanced preferences if needed. */
+export async function choosePackOption(dialog: Locator, option: string) {
+  const radio = dialog.getByRole('radio', { name: new RegExp(`^${option} `) });
+  if (!(await radio.isVisible())) await dialog.getByText('Advanced preferences').click();
+  await radio.check();
+}
+
+/** The Words per group control (v0.16.1): preset buttons, the selected one pressed. */
+export function wordsPerGroup(dialog: Locator, size: number) {
+  return dialog
+    .getByRole('group', { name: 'Words per group' })
+    .getByRole('button', { name: String(size), exact: true });
+}
+
+/** Opens a full-width settings section (v0.16.1) by its title when it is closed. */
+export async function openSection(page: Page, title: string) {
+  const section = page
+    .locator('details.section-disclosure')
+    .filter({ has: page.locator('.section-disclosure-title', { hasText: title }) });
+  if (!(await section.evaluate((node) => (node as HTMLDetailsElement).open)))
+    await section.locator('summary').click();
 }

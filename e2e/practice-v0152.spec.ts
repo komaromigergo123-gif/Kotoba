@@ -1,7 +1,7 @@
 import { plannedCount, type Attempt, type Session } from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
-import { expect, test, type Page } from './fixtures';
+import { expect, restrictExercises, test, type Page } from './fixtures';
 
 async function fixture(page: Page, scoped = false) {
   const data = examReadyFixture(12);
@@ -51,11 +51,16 @@ test('difficult practice uses ten questions and repeats from the current pool', 
 }, info) => {
   const data = await fixture(page, true);
   await page.goto('/');
+  // v0.16.1: Difficult words options opens the setup, which starts library-wide; this run
+  // restricts it to one pack and Type the meaning.
   await page
     .locator('.quick-actions')
-    .getByRole('link', { name: /^Difficult words \(\d+\)$/ })
+    .getByRole('button', { name: 'Difficult words options' })
     .click();
   const setup = page.getByRole('dialog', { name: 'Difficult words' });
+  await setup.getByLabel('Selected packs').check();
+  await setup.getByRole('group', { name: 'Packs' }).getByLabel(data.packs[0].name).check();
+  await restrictExercises(setup, ['Type the meaning']);
   await setup.getByRole('button', { name: 'Start practice' }).click();
 
   await progress(page, 1, 10, 0);
@@ -123,6 +128,7 @@ test('wrong and revealed difficult questions add later retries and survive undo 
 }) => {
   await fixture(page);
   await page.goto('/practice?activity=difficult');
+  await restrictExercises(page.getByRole('dialog'), ['Type the meaning']);
   await page.getByRole('dialog').getByRole('button', { name: 'Start practice' }).click();
   await progress(page, 1, 10, 0);
   await answer(page, 'wrong');

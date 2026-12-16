@@ -7,6 +7,7 @@ import {
   readTable,
   type Locator,
   type Page,
+  openSection,
 } from './fixtures';
 import { examReadyFixture, seedPack } from './exam-fixture';
 import { refinementFixture } from './refinement-fixture';
@@ -19,7 +20,7 @@ const sessions = (page: Page) => readTable<Session>(page, 'sessions');
 const settingsRow = async (page: Page) => (await readTable<Settings>(page, 'settings'))[0];
 
 async function pauseCustomPractice(page: Page) {
-  const setup = await customPractice(page, ['Meaning recall'], { count: 3 });
+  const setup = await customPractice(page, ['Type the meaning'], { count: 3 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
@@ -159,9 +160,9 @@ test('Quick practice preferences hold the count and objective, edited without fi
   await page.goto('/settings?section=learning');
   await expect(page.getByRole('heading', { name: 'Readings', exact: true })).toBeVisible();
   await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('introductions');
-  await expect(page.getByLabel('Sentence furigana · this device', { exact: true })).toHaveValue(
-    'on-demand',
-  );
+  await expect(
+    page.getByLabel('Sentence readings (furigana) · this device', { exact: true }),
+  ).toHaveValue('on-demand');
   await expect(page.getByLabel('Session length')).toHaveCount(0);
   await expect(page.getByRole('radio', { name: /^Balanced/ })).toHaveCount(0);
 
@@ -225,7 +226,7 @@ test('the unofficial Practice exam is gone; Review mistakes reads a finished ses
   // An old link to the removed activity opens the hub without a dialog.
   await page.goto('/practice?activity=exam');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  const setup = await customPractice(page, ['Meaning recall'], { count: 2 });
+  const setup = await customPractice(page, ['Type the meaning'], { count: 2 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByLabel('Your answer').fill('synthetic wrong answer');
   await page.getByRole('button', { name: /^Check answer/ }).click();
@@ -320,12 +321,14 @@ test('readings preferences keep their persistence and only desktop shows the sho
   await page.goto('/settings?section=learning');
   await expect(page.getByText(/shows a reading\./)).toBeVisible();
   await page.getByLabel('Word readings', { exact: true }).selectOption('hidden');
-  await page.getByLabel('Sentence furigana · this device', { exact: true }).selectOption('always');
+  await page
+    .getByLabel('Sentence readings (furigana) · this device', { exact: true })
+    .selectOption('always');
   await page.reload();
   await expect(page.getByLabel('Word readings', { exact: true })).toHaveValue('hidden');
-  await expect(page.getByLabel('Sentence furigana · this device', { exact: true })).toHaveValue(
-    'always',
-  );
+  await expect(
+    page.getByLabel('Sentence readings (furigana) · this device', { exact: true }),
+  ).toHaveValue('always');
   expect(await settingsRow(page)).toMatchObject({
     readingDisplay: 'hidden',
     config: { readingDisplay: 'hidden' },
@@ -345,9 +348,10 @@ test('readings preferences keep their persistence and only desktop shows the sho
     await expect(
       mobile.getByRole('heading', { name: 'Japanese input', exact: true }),
     ).toBeVisible();
+    // v0.16.1: pack settings live with each pack, not in global Study preferences.
     await expect(
       mobile.getByRole('heading', { name: 'Pack learning preferences', exact: true }),
-    ).toBeVisible();
+    ).toHaveCount(0);
   } finally {
     await phone.close();
   }
@@ -363,9 +367,11 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   // The master switch comes first; everything below it follows it.
   const first = await panel.locator('input, select, button').first().getAttribute('type');
   expect(first).toBe('checkbox');
+  // v0.16.1: the source and fallback voice moved to Advanced audio settings.
+  await openSection(page, 'Advanced audio settings');
   const dependents = [
-    panel.getByLabel('Voice source', { exact: true }),
-    panel.getByLabel('Neural voice', { exact: true }),
+    page.getByLabel('Voice source', { exact: true }),
+    panel.getByLabel('Japanese voice', { exact: true }),
     panel.getByRole('slider', { name: /^Voice audio volume/ }),
     panel.getByRole('slider', { name: /^Playback speed/ }),
     panel.getByRole('button', { name: 'Test voice', exact: true }),
@@ -377,13 +383,16 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   for (const control of dependents) await expect(control).toBeDisabled();
   await enable.click();
   await expect(enable).toBeChecked();
-  const install = panel.getByRole('link', { name: 'How to install a Japanese voice on Windows' });
+  const install = page.getByRole('link', { name: 'How to install a Japanese voice on Windows' });
   await expect(install).toHaveCount(0);
   await page.addInitScript(() =>
     Object.defineProperty(navigator, 'userAgent', { value: 'Windows Browser' }),
   );
   await page.reload();
+  await openSection(page, 'Advanced audio settings');
   await expect(install).toBeVisible();
+  // The primary Audio page shows no technical recording count (v0.16.1).
+  await expect(panel.getByText(/recordings/)).toHaveCount(0);
   await page.goto('/settings?section=keyboard');
   await expect(page.locator('.shortcut-group > h3')).toHaveText([
     'Answering',
@@ -395,7 +404,7 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   ]);
   await page.goto('/settings?section=data');
   await expect(page.getByRole('button', { name: 'Import format' })).toHaveCount(0);
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Starter vocabulary');
   await expect(
     page.getByRole('button', { name: /Add contextual example sentences · 3 sentences/ }),
   ).toBeVisible();
@@ -496,13 +505,18 @@ test('Statistics lists only assessed exercises and shows no repeated time cards 
   await page.goto('/statistics');
   const assessed = page.locator('.exercise-stat');
   await expect(assessed).toHaveCount(1);
-  await expect(assessed.first().getByRole('progressbar', { name: 'Meaning recall' })).toBeVisible();
+  await expect(
+    assessed.first().getByRole('progressbar', { name: 'Type the meaning' }),
+  ).toBeVisible();
   await expect(page.locator('.exercise-unassessed')).toContainText(
     /Not assessed yet: \d+ exercises/,
   );
-  await expect(page.locator('.exercise-unassessed')).toHaveAttribute('title', /Kanji reading/);
-  await expect(page.locator('.exercise-unassessed')).not.toHaveAttribute('title', /Meaning recall/);
-  await expect(page.getByRole('heading', { name: 'Mental recall ratings' })).toBeVisible();
+  await expect(page.locator('.exercise-unassessed')).toHaveAttribute('title', /Type the reading/);
+  await expect(page.locator('.exercise-unassessed')).not.toHaveAttribute(
+    'title',
+    /Type the meaning/,
+  );
+  await expect(page.getByRole('heading', { name: 'Flashcard ratings' })).toBeVisible();
 });
 
 test('the final exam entrance keeps Begin exam in a phone footer and states the limit in words (PA-18)', async ({

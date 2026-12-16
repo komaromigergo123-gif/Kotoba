@@ -93,7 +93,7 @@ test('desktop: history is read-only, isolates shortcuts and returns to the exact
   await button.click();
   const entry = dialog.getByRole('button', { name: new RegExp(q.targets[0].japanese) });
   await expect(entry).toContainText('1.');
-  await expect(entry).toContainText('Meaning recall');
+  await expect(entry).toContainText('Type the meaning');
   await expect(entry).toContainText('Incorrect');
   await expect(dialog.locator('.tone-incorrect')).toHaveCount(1);
   await page.screenshot({

@@ -7,10 +7,9 @@ import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRight, Download, Upload } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Download, Upload } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field } from '../components/ui';
+import { Button, Field, SectionDisclosure } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
 import { freshGeneration } from '../study/generation';
@@ -159,7 +158,7 @@ export function SettingsPage() {
                     }
                     {!coarsePointer && key('reading') && ` ${key('reading')} shows a reading.`}
                   </p>
-                  <Field label="Sentence furigana · this device">
+                  <Field label="Sentence readings (furigana) · this device">
                     <select
                       value={furiganaMode}
                       onChange={(e) => writeFuriganaMode(e.target.value as FuriganaMode)}
@@ -204,7 +203,6 @@ export function SettingsPage() {
                     ))}
                 </section>
               </div>
-              <PackPreferencesLink />
             </>
           )}
           {section === 'audio' && <PronunciationSettings />}
@@ -270,80 +268,91 @@ export function SettingsPage() {
                   sync is connected. You confirm before anything changes.
                 </p>
               </section>
-              <details
-                className="settings-advanced"
-                open={settings.automaticBackups?.enabled || undefined}
+              {/* Full-width sections (v0.16.1) replace the single advanced disclosure. */}
+              <SectionDisclosure
+                title="Automatic backups"
+                summary={
+                  settings.automaticBackups?.enabled
+                    ? 'On · saves backups to a folder on this device'
+                    : 'Off · save backups to a folder on this device'
+                }
+                open={settings.automaticBackups?.enabled}
               >
-                <summary>Automatic backups, storage and starter content</summary>
-                <div className="settings-group">
-                  <BackupSettings />
-                  <section className="panel stack">
-                    <h2>Browser storage</h2>
-                    <p>
-                      {persistent === true
-                        ? 'Persistent storage granted.'
-                        : persistent === false
-                          ? 'Storage may be cleared when this device runs low on space.'
-                          : 'Persistent storage status is unavailable in this browser.'}
-                    </p>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        run(async () => {
-                          if (!navigator.storage?.persist) {
-                            notify('Your browser does not support persistent storage requests.');
-                            return;
-                          }
-                          const granted = await navigator.storage.persist();
-                          setPersistent(granted);
-                          notify(
-                            granted
-                              ? 'Persistent storage granted.'
-                              : 'The browser did not grant persistent storage. Keep regular backups.',
-                          );
-                        })
+                <BackupSettings />
+              </SectionDisclosure>
+              <SectionDisclosure
+                title="Storage"
+                summary={
+                  persistent === true
+                    ? 'Persistent storage granted'
+                    : 'Browser storage for this library'
+                }
+              >
+                <p>
+                  {persistent === true
+                    ? 'Persistent storage granted.'
+                    : persistent === false
+                      ? 'Storage may be cleared when this device runs low on space.'
+                      : 'Persistent storage status is unavailable in this browser.'}
+                </p>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    run(async () => {
+                      if (!navigator.storage?.persist) {
+                        notify('Your browser does not support persistent storage requests.');
+                        return;
                       }
-                    >
-                      Request persistent storage
-                    </Button>
-                    <p className="muted">
-                      Clearing site data removes this browser’s library. Keep a backup.
-                    </p>
-                  </section>
-                  {/* Import help lives in Vocabulary → Import (PA-20). */}
-                  <section className="panel stack">
-                    <h2>Starter content</h2>
-                    <p className="muted">
-                      Optional examples, added beside your own words. Existing words and progress
-                      are kept.
-                    </p>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        run(async () => {
-                          await installStarter();
-                          notify(
-                            'Starter collection added. Existing starter words and all progress preserved.',
-                          );
-                        })
-                      }
-                    >
-                      Add starter collection · 60 words
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        run(async () => {
-                          await installContextExamples();
-                          notify('Contextual example sentences added.');
-                        })
-                      }
-                    >
-                      Add contextual example sentences · 3 sentences
-                    </Button>
-                  </section>
-                </div>
-              </details>
+                      const granted = await navigator.storage.persist();
+                      setPersistent(granted);
+                      notify(
+                        granted
+                          ? 'Persistent storage granted.'
+                          : 'The browser did not grant persistent storage. Keep regular backups.',
+                      );
+                    })
+                  }
+                >
+                  Request persistent storage
+                </Button>
+                <p className="muted">
+                  Clearing site data removes this browser’s library. Keep a backup.
+                </p>
+              </SectionDisclosure>
+              {/* Import help lives in Vocabulary → Import (PA-20). */}
+              <SectionDisclosure
+                title="Starter vocabulary"
+                summary="Optional example words and sentences"
+              >
+                <p className="muted">
+                  Optional examples, added beside your own words. Existing words and progress are
+                  kept.
+                </p>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    run(async () => {
+                      await installStarter();
+                      notify(
+                        'Starter collection added. Existing starter words and all progress preserved.',
+                      );
+                    })
+                  }
+                >
+                  Add starter collection · 60 words
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    run(async () => {
+                      await installContextExamples();
+                      notify('Contextual example sentences added.');
+                    })
+                  }
+                >
+                  Add contextual example sentences · 3 sentences
+                </Button>
+              </SectionDisclosure>
               <section className="panel stack danger-panel">
                 <h2>Reset application</h2>
                 <p>
@@ -398,35 +407,5 @@ export function SettingsPage() {
         />
       </ConfirmDialog>
     </>
-  );
-}
-
-/**
- * Learning preferences belong to each pack (v0.16.0, PD-07): Study preferences links to them
- * instead of repeating the form with a pack picker.
- */
-function PackPreferencesLink() {
-  const { packs } = useApp();
-  return (
-    <section className="panel stack">
-      <h2>Pack learning preferences</h2>
-      <p className="muted">
-        Group size, learning objective and practice interaction are set for each pack in its Manage
-        pack menu.
-      </p>
-      {packs.length ? (
-        <ul className="settings-pack-links">
-          {packs.map((pack) => (
-            <li key={pack.id}>
-              <Link to={`/packs/${pack.id}/overview?preferences=1`}>
-                {pack.name} <ChevronRight size={15} aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Create a pack in Packs to set its learning preferences.</p>
-      )}
-    </section>
   );
 }

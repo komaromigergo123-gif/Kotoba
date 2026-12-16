@@ -66,22 +66,22 @@ export function ShortcutSettings() {
   return (
     <section className="panel stack shortcut-settings">
       <h2>Keyboard shortcuts</h2>
-
       <p className="muted">
         Choose Add binding, then press the keys. Use Alt or Ctrl combinations for shortcuts while
         typing an answer. Browser and text-editing keys keep priority.
       </p>
       {error && <p role="alert">{error}</p>}
       {shortcutGroups.map((group) => (
-        <div className="shortcut-group stack" key={group.title}>
+        <section className="shortcut-group" key={group.title} aria-label={group.title}>
           <h3>{group.title}</h3>
           <div className="shortcut-rows">
             {group.actions.map((action) => (
               <div className="shortcut-row" key={action}>
                 <span>{actionLabel(action)}</span>
-                <div className="inline">
+                <div className="shortcut-keys">
+                  {!bindings(value, action).length && <span className="muted">No key</span>}
                   {bindings(value, action).map((key, index) => (
-                    <span className="inline" key={key}>
+                    <span className="shortcut-binding" key={key}>
                       <Button
                         variant="ghost"
                         onClick={() => {
@@ -90,9 +90,11 @@ export function ShortcutSettings() {
                         }}
                         onKeyDown={(e) => capture(e, action, index)}
                       >
-                        {editing?.action === action && editing.index === index
-                          ? 'Press keys…'
-                          : keyLabel(key)}
+                        {editing?.action === action && editing.index === index ? (
+                          'Press keys…'
+                        ) : (
+                          <kbd className="keycap">{keyLabel(key)}</kbd>
+                        )}
                       </Button>
                       <IconButton
                         variant="ghost"
@@ -111,6 +113,8 @@ export function ShortcutSettings() {
                       </IconButton>
                     </span>
                   ))}
+                </div>
+                <div className="shortcut-controls">
                   <Button
                     variant="secondary"
                     aria-label={`Edit ${actionLabel(action)}`}
@@ -152,7 +156,7 @@ export function ShortcutSettings() {
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ))}
       {!!conflicts.length && (
         <p role="alert">

@@ -26,7 +26,7 @@ for (const { width, height, touch } of layouts)
     test('statistics, settings and practice', async ({ page }) => {
       await addStarter(page);
       // One completed session today, so Today shows time, words and a session.
-      const setup = await customPractice(page, ['Meaning recall'], { count: 3 });
+      const setup = await customPractice(page, ['Type the meaning'], { count: 3 });
       await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
       await page.getByLabel('Your answer').fill('not the meaning');
       await page.getByRole('button', { name: 'Check answer', exact: true }).click();
@@ -45,7 +45,7 @@ for (const { width, height, touch } of layouts)
       await page.goto('/settings?section=audio');
       await expect(page.getByRole('slider', { name: /^Voice audio volume/ })).toBeVisible();
       await capture(page, 'settings-audio', width);
-      const practice = await customPractice(page, ['Meaning recall'], { count: 2 });
+      const practice = await customPractice(page, ['Type the meaning'], { count: 2 });
       await practice.getByRole('button', { name: 'Start practice', exact: true }).click();
       await expect(page.locator('.practice-active')).toBeVisible();
       await capture(page, 'practice', width);

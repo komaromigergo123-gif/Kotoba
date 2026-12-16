@@ -9,7 +9,7 @@ import { Button, Dialog, Field, IconButton } from '../components/ui';
 import { db, deletePack } from '../db/database';
 import { movePack } from '../db/folders';
 import { packSchema, uid, type Pack } from '../domain/models';
-import { LearningPreferences } from '../guided/PackSettings';
+import { PackSettings } from '../guided/PackSettings';
 import { exportPack } from '../transfer/packFormat';
 import { unfiledName } from './packFolders';
 
@@ -24,7 +24,7 @@ export type PackActions = {
 
 /**
  * Pack management shared by the pack card and Overview (v0.16.0, PD-05/PD-07): Add word, Move to
- * folder, Export, Edit, Learning preferences and Delete, with their dialogs and confirmations.
+ * folder, Export, Edit, Pack settings and Delete, with their dialogs and confirmations.
  */
 export function usePackManagement({
   defaultFolderId,
@@ -145,12 +145,12 @@ export function usePackManagement({
       <Dialog
         open={!!preferencesPack}
         onOpenChange={() => setPreferences(undefined)}
-        title="Learning preferences"
+        title="Pack settings"
       >
         {preferencesPack && (
           <div className="stack">
             <p className="muted">{preferencesPack.name}</p>
-            <LearningPreferences
+            <PackSettings
               key={preferencesPack.id}
               packId={preferencesPack.id}
               preferences={learning?.preferences}
@@ -197,7 +197,7 @@ export function ManagePackMenu({ pack, actions }: { pack: Pack; actions: PackAct
           <p className="muted pack-menu-name">{pack.name}</p>
           <div role="group" aria-label="Pack management">
             {item('Add word', actions.add)}
-            {item('Learning preferences', actions.preferences)}
+            {item('Pack settings', actions.preferences)}
             {item('Move to folder', actions.move)}
             {item('Export pack', actions.download)}
             {item('Edit pack', actions.edit)}

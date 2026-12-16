@@ -101,7 +101,7 @@ for (const missing of ['any', 'timeout'] as const) {
     await expect(page.getByText(/A recovery copy is saved on this device/)).toBeVisible();
     expect(remoteReads).toBeGreaterThan(0);
     await page.goto('/settings?section=audio');
-    await page.getByLabel('Neural voice').selectOption('ja-JP-KeitaNeural');
+    await page.getByLabel('Japanese voice').selectOption('ja-JP-KeitaNeural');
     await page.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => neuralCalls).toBe(1);
   });
@@ -601,7 +601,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.addInitScript(instrumentAudio);
     await pc.evaluate(instrumentAudio);
     await pc.goto('/settings?section=audio');
-    await pc.getByLabel('Neural voice').selectOption('ja-JP-KeitaNeural');
+    await pc.getByLabel('Japanese voice').selectOption('ja-JP-KeitaNeural');
     await pc.getByRole('button', { name: 'Test voice', exact: true }).click();
     await expect.poll(() => generations).toBe(1);
     await expect

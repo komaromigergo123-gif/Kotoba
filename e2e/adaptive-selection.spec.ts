@@ -37,7 +37,7 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   await setup.locator('.setup-exercises input').first().waitFor();
   const checked = setup.locator('.setup-exercises input:checked');
   while (await checked.count()) await checked.first().uncheck();
-  await setup.getByLabel('Kanji reading', { exact: true }).check();
+  await setup.getByLabel('Type the reading', { exact: true }).check();
   await setup.getByLabel('Question count').fill('10');
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.practice-active')).toBeVisible();
@@ -48,7 +48,7 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   expect([...exercises]).toEqual(['reading']);
   expect(session.questions.some((q) => q.recallDirection)).toBe(false);
   expect(session.questions).toHaveLength(10);
-  const bar = page.getByRole('progressbar', { name: 'Kanji reading progress' });
+  const bar = page.getByRole('progressbar', { name: 'Type the reading progress' });
   const position = page.locator('.exercise-count');
   for (const [index, question] of session.questions.entries()) {
     await expect(position).toHaveText(`${index + 1} / 10`);

@@ -648,11 +648,11 @@ test('the setting persists on the device; Always visible shows every reading (v0
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
   await page.goto('/settings?section=learning');
-  const select = page.getByLabel('Sentence furigana');
+  const select = page.getByLabel('Sentence readings (furigana) · this device');
   await expect(select).toHaveValue('on-demand');
   await select.selectOption('always');
   await page.reload();
-  await expect(page.getByLabel('Sentence furigana')).toHaveValue('always');
+  await expect(page.getByLabel('Sentence readings (furigana) · this device')).toHaveValue('always');
   expect(await page.evaluate(() => localStorage.getItem('kotoba.sentenceFurigana'))).toBe('always');
   // Nothing about the preference reaches settings, backups or sync.
   const settings = await readTable<Record<string, unknown>>(page, 'settings');

@@ -1,4 +1,12 @@
-import { test, expect, addStarter, customPractice, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  addStarter,
+  customPractice,
+  type Page,
+  openSection,
+  wordsPerGroup,
+} from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Example, Session } from '../src/domain/models';
 
@@ -51,7 +59,8 @@ test('Home: hero, Today with the goal and compact quick actions (PD-01)', async 
   const actions = page.locator('.quick-actions');
   await expect(actions.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
   // Library-wide count, the same pool as Difficult words practice over All vocabulary.
-  await expect(actions.getByRole('link', { name: 'Difficult words (1)' })).toBeVisible();
+  await expect(actions.getByRole('button', { name: 'Difficult words (1)' })).toBeEnabled();
+  await expect(actions.getByRole('button', { name: 'Difficult words options' })).toBeEnabled();
   await expect(actions.getByRole('button', { name: 'Add word', exact: true })).toBeVisible();
   await expect(page.getByText('Custom practice')).toHaveCount(0);
   const today = page.locator('.today-panel');
@@ -64,7 +73,8 @@ test('Home: hero, Today with the goal and compact quick actions (PD-01)', async 
     today.boundingBox(),
   ]);
   expect(panel!.x).toBeGreaterThan(hero!.x + hero!.width);
-  await actions.getByRole('link', { name: 'Difficult words (1)' }).click();
+  // v0.16.1: the options button opens the setup; the main action starts at once (below).
+  await actions.getByRole('button', { name: 'Difficult words options' }).click();
   await expect(page.getByRole('dialog', { name: 'Difficult words' })).toBeVisible();
   // Phones stack them and keep the quick actions above the navigation.
   await page.goto('/');
@@ -86,14 +96,19 @@ test('Practice hub: Quick practice hero and activity rows that open their setup 
   await seedPack(page, difficultFixture());
   await page.goto('/practice');
   const list = page.locator('.activity-list');
-  await expect(list.getByRole('button')).toHaveText([
+  await expect(list.locator('.activity-row')).toHaveText([
     /Difficult words \(1\)/,
     /Custom practice/,
     /Vocabulary review/,
   ]);
   await expect(page.getByRole('button', { name: 'Set up', exact: true })).toHaveCount(0);
-  for (const title of ['Difficult words', 'Custom practice', 'Vocabulary review']) {
-    await list.getByRole('button', { name: new RegExp(`^${title}`) }).click();
+  // v0.16.1: Difficult words starts at once; its options button opens the setup.
+  for (const [title, opener] of [
+    ['Difficult words', 'Difficult words options'],
+    ['Custom practice', 'Custom practice'],
+    ['Vocabulary review', 'Vocabulary review'],
+  ]) {
+    await list.getByRole('button', { name: new RegExp(`^${opener}`) }).click();
     const dialog = page.getByRole('dialog', { name: title });
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Escape');
@@ -112,7 +127,7 @@ test('results keep the primary action in a phone footer above the navigation (PD
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await addStarter(page);
-  const setup = await customPractice(page, ['Meaning recall'], { count: 1 });
+  const setup = await customPractice(page, ['Type the meaning'], { count: 1 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await page.getByLabel('Your answer').fill('synthetic wrong answer');
   await page.getByRole('button', { name: /^Check answer/ }).click();
@@ -216,7 +231,7 @@ test('Overview informs without launching; tabs, group filter and exam history re
   );
 });
 
-test('Manage pack holds management only, including Learning preferences (PD-05, PD-07)', async ({
+test('Manage pack holds management only, including Pack settings (PD-05, PD-07, v0.16.1)', async ({
   page,
 }) => {
   await seedPack(page, difficultFixture());
@@ -227,31 +242,23 @@ test('Manage pack holds management only, including Learning preferences (PD-05, 
   await card.getByRole('button', { name: /^Manage / }).click();
   const menu = page.getByRole('dialog', { name: 'Manage pack' });
   await expect(menu.getByRole('group', { name: 'Pack management' }).getByRole('button')).toHaveText(
-    [
-      'Add word',
-      'Learning preferences',
-      'Move to folder',
-      'Export pack',
-      'Edit pack',
-      'Delete pack',
-    ],
+    ['Add word', 'Pack settings', 'Move to folder', 'Export pack', 'Edit pack', 'Delete pack'],
   );
-  await menu.getByRole('button', { name: 'Learning preferences' }).click();
-  const preferences = page.getByRole('dialog', { name: 'Learning preferences' });
-  await expect(preferences.getByLabel('Words per group')).toHaveValue('10');
+  await menu.getByRole('button', { name: 'Pack settings' }).click();
+  const preferences = page.getByRole('dialog', { name: 'Pack settings' });
+  await expect(wordsPerGroup(preferences, 10)).toHaveAttribute('aria-pressed', 'true');
   await expect(preferences.getByLabel('Pack', { exact: true })).toHaveCount(0);
-  await preferences.getByLabel('Words per group').selectOption('5');
+  await wordsPerGroup(preferences, 5).click();
+  await expect(wordsPerGroup(preferences, 5)).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   const learning = await rows<{ packId: string; preferences: { groupSize: number } }>(
     page,
     'packLearning',
   );
   expect(learning[0].preferences.groupSize).toBe(5);
-  // Settings → Study preferences links to the same pack preferences.
+  // v0.16.1: global Study preferences no longer list packs.
   await page.goto('/settings?section=learning');
-  await page.getByRole('link', { name: /Synthetic refinement collection/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Learning preferences' })).toBeVisible();
-  await expect(page).toHaveURL(/\/packs\/synthetic-pack\/overview$/);
+  await expect(page.getByRole('link', { name: /Synthetic refinement collection/ })).toHaveCount(0);
 });
 
 test('Settings categories have plain names and old links still open them', async ({ page }) => {
@@ -280,7 +287,7 @@ test('Settings categories have plain names and old links still open them', async
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
   await expect(page.getByText('Restore backup', { exact: true })).toBeVisible();
   // Advanced options stay reachable behind one disclosure; reset stays separate.
-  await page.getByText('Automatic backups, storage and starter content').click();
+  await openSection(page, 'Storage');
   await expect(page.getByRole('button', { name: 'Request persistent storage' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Reset all application data' })).toBeVisible();
 });
@@ -320,7 +327,7 @@ test('a learner without packs adds a word with an example and practices it', asy
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
   await expect(setup.getByRole('radio', { name: 'Selected packs' })).toBeDisabled();
   await expect(setup.getByRole('status')).toContainText('1 word available');
-  await setup.getByRole('radio', { name: /Production/ }).check();
+  await setup.getByRole('radio', { name: /^Recall/ }).check();
   await setup.getByRole('button', { name: '20', exact: true }).click();
   await expect(setup.getByLabel('Question count')).toHaveValue('20');
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();

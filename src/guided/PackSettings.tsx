@@ -1,9 +1,43 @@
+import { useState } from 'react';
 import { useApp } from '../app/context';
-import { Field } from '../components/ui';
+import { Button } from '../components/ui';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
 import { saveGuidedPreferences } from './service';
 
-export function LearningPreferences({
+/**
+ * Learning focus for a pack's group practice (v0.16.1). Stored values are unchanged; the
+ * descriptions follow `planGuidedQuestions`: the focus chooses the recall exercises.
+ */
+export const packFocusOptions = [
+  ['balanced', 'Balanced', 'Recall practice types meanings and readings and builds words.'],
+  [
+    'comprehension',
+    'Comprehension',
+    'Recall practice types meanings and readings, without building words from English.',
+  ],
+  ['production', 'Recall', 'Recall practice builds the Japanese word from its English meaning.'],
+] as const;
+/** Practice style (formerly Practice interaction); stored values are unchanged (v0.16.1). */
+export const practiceStyleOptions = [
+  [
+    'mixed',
+    'Mixed',
+    'Typed answers, word building and choices, plus Flashcards for words that have not earned them yet.',
+  ],
+  [
+    'mental',
+    'Flashcards only',
+    'Recall each word, reveal it and rate yourself. No typing or choices.',
+  ],
+  [
+    'typed',
+    'Without flashcards',
+    'Typed answers, word building and choices. No self-rated Flashcards.',
+  ],
+] as const;
+
+/** Pack settings (v0.16.1, formerly Learning preferences), saved as each change is made. */
+export function PackSettings({
   packId,
   preferences,
 }: {
@@ -11,56 +45,92 @@ export function LearningPreferences({
   preferences?: GuidedPreferences;
 }) {
   const { run } = useApp();
-  const value = preferences ?? guidedPreferencesSchema.parse({});
-  const save = (change: Partial<GuidedPreferences>) =>
+  // Shown at once while the change is saved; the saved preferences stay authoritative.
+  const [pending, setPending] = useState<Partial<GuidedPreferences>>({});
+  const value = { ...(preferences ?? guidedPreferencesSchema.parse({})), ...pending };
+  const save = (change: Partial<GuidedPreferences>) => {
+    setPending((current) => ({ ...current, ...change }));
     void run(() => saveGuidedPreferences(packId, change));
+  };
   return (
-    <div className="stack">
-      <div className="stack">
-        <Field label="Words per group">
-          <select
-            value={value.groupSize}
-            onChange={(e) => save({ groupSize: Number(e.target.value) as 5 | 10 | 15 })}
-          >
-            {[5, 10, 15].map((n) => (
-              <option key={n} value={n}>
-                {n} words
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Learning objective">
-          <select
-            value={value.objective}
-            onChange={(e) => save({ objective: e.target.value as GuidedPreferences['objective'] })}
-          >
-            <option value="balanced">Balanced</option>
-            <option value="comprehension">Comprehension</option>
-            <option value="production">Production</option>
-          </select>
-        </Field>
-        <Field label="Practice interaction">
-          <select
-            value={value.retrieval}
-            onChange={(e) => save({ retrieval: e.target.value as GuidedPreferences['retrieval'] })}
-          >
-            <option value="mixed">Mixed</option>
-            <option value="mental">Mental / spoken</option>
-            <option value="typed">Typed</option>
-          </select>
-        </Field>
-        <label className="check-line">
-          <input
-            type="checkbox"
-            checked={value.includePrevious}
-            onChange={(e) => save({ includePrevious: e.target.checked })}
-          />
-          Include earlier vocabulary
-        </label>
-        <p className="muted">
-          Group size applies to future groups. Current questions stay unchanged.
+    <div className="stack pack-settings">
+      <fieldset className="setup-length">
+        <legend>Words per group</legend>
+        <div className="setup-presets" role="group" aria-label="Words per group">
+          {([5, 10, 15] as const).map((size) => (
+            <Button
+              key={size}
+              type="button"
+              variant="secondary"
+              aria-pressed={value.groupSize === size}
+              onClick={() => save({ groupSize: size })}
+            >
+              {size}
+            </Button>
+          ))}
+        </div>
+        <p className="muted field-hint">
+          Applies to groups not started yet. Group practice covers every word of its group; later
+          readiness practice plans 10 questions.
         </p>
-      </div>
+      </fieldset>
+      <fieldset className="setup-objective">
+        <legend>Learning focus</legend>
+        {packFocusOptions.map(([id, label, hint]) => (
+          <label className="setup-choice" key={id}>
+            <input
+              type="radio"
+              name={`pack-focus-${packId}`}
+              checked={value.objective === id}
+              onChange={() => save({ objective: id })}
+            />
+            <span>
+              <strong>{label}</strong>
+              <small>{hint}</small>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <label className="check-line">
+        <input
+          type="checkbox"
+          checked={value.includePrevious}
+          onChange={(e) => save({ includePrevious: e.target.checked })}
+        />
+        Include previously introduced words
+      </label>
+      <p className="muted field-hint">
+        Group practice mixes in a few words from earlier groups, favoring difficult ones.
+      </p>
+      <details className="setup-exercises-details">
+        <summary>
+          Advanced preferences
+          <span className="muted">
+            {' '}
+            · {practiceStyleOptions.find(([id]) => id === value.retrieval)?.[1]}
+          </span>
+        </summary>
+        <fieldset className="setup-objective setup-style">
+          <legend>Practice style</legend>
+          {practiceStyleOptions.map(([id, label, hint]) => (
+            <label className="setup-choice" key={id}>
+              <input
+                type="radio"
+                name={`pack-style-${packId}`}
+                checked={value.retrieval === id}
+                onChange={() => save({ retrieval: id })}
+              />
+              <span>
+                <strong>{label}</strong>
+                <small>{hint}</small>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      </details>
+      <p className="muted">
+        Changes apply to this pack’s next group practice. Questions already planned stay unchanged.
+      </p>
     </div>
   );
 }
