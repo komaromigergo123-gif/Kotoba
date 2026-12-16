@@ -198,6 +198,17 @@ async function phase(
   return count;
 }
 
+/** Waits until guided-pack's Pack settings are stored, before navigating away (v0.16.1). */
+async function savedPreferences(page: Page, expected: Partial<PackLearning['preferences']>) {
+  await expect
+    .poll(
+      async () =>
+        (await rows<PackLearning>(page, 'packLearning')).find((l) => l.packId === 'guided-pack')
+          ?.preferences,
+    )
+    .toMatchObject(expected);
+}
+
 test('complete mixed-evidence 50-word guided journey with earlier review and new imports', async ({
   page,
 }, info) => {
@@ -315,6 +326,7 @@ for (const size of [1, 5, 13, 220])
     const preferences = await openPackSettings(page, 'guided-pack');
     await choosePackOption(preferences, 'Flashcards only');
     await choosePackOption(preferences, 'Comprehension');
+    await savedPreferences(page, { retrieval: 'mental', objective: 'comprehension' });
     await page.keyboard.press('Escape');
     await page.goto('/packs/folders');
     await card.getByRole('button', { name: 'Start learning', exact: true }).click();
@@ -380,6 +392,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
     const preferences = await openPackSettings(page, 'guided-pack');
     await choosePackOption(preferences, 'Without flashcards');
     await choosePackOption(preferences, 'Comprehension');
+    await savedPreferences(page, { retrieval: 'typed', objective: 'comprehension' });
     await page.goto('/packs/folders');
     await page
       .locator('.pack-card')
@@ -532,7 +545,16 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   // v0.16.0 (PD-07): each pack's Learning preferences, opened from Manage pack's link.
   const groupSize = async (packId: string, size: number, choose = false) => {
     const dialog = await openPackSettings(page, packId);
-    if (choose) await wordsPerGroup(dialog, size).click();
+    if (choose) {
+      await wordsPerGroup(dialog, size).click();
+      await expect
+        .poll(async () =>
+          (await rows<PackLearning>(page, 'packLearning')).some(
+            (l) => l.packId === packId && l.preferences?.groupSize === size,
+          ),
+        )
+        .toBe(true);
+    }
     return wordsPerGroup(dialog, size);
   };
   await groupSize('guided-pack', 5, true);
@@ -764,6 +786,7 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   test.setTimeout(120000);
   const { words, examples } = await seed(page, 76, false);
   await choosePackOption(await openPackSettings(page, 'guided-pack'), 'Without flashcards');
+  await savedPreferences(page, { retrieval: 'typed' });
   await page.goto('/packs/folders');
   const card = page.locator('.pack-card').filter({ hasText: 'Synthetic 76-word pack' });
   await card.getByRole('button', { name: 'Start learning', exact: true }).click();

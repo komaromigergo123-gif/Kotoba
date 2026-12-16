@@ -235,7 +235,7 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   const edit = page.getByRole('button', { name: 'Edit Reveal answer', exact: true });
   await edit.click();
   await edit.press('Alt+q');
-  await expect(edit.locator('..')).toContainText('Alt+Q');
+  await expect(revealRow).toContainText('Alt+Q');
   const binding = page
     .locator('.shortcut-row')
     .filter({ hasText: 'Reveal answer' })

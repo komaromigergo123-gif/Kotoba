@@ -1,4 +1,12 @@
-import { test, confirmDialog, expect, readTable, type BrowserContext, type Page } from './fixtures';
+import {
+  test,
+  confirmDialog,
+  expect,
+  openSection,
+  readTable,
+  type BrowserContext,
+  type Page,
+} from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
 import type { Backup } from '../src/backup/snapshot';
@@ -718,6 +726,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       .getByRole('navigation', { name: 'Settings sections' })
       .getByRole('button', { name: 'Audio', exact: true })
       .click();
+    // v0.16.1: playback diagnostics are in Advanced audio settings.
+    await openSection(pc, 'Advanced audio settings');
     await expect(pc.getByText(/Last playback: Neural cache/)).toBeVisible();
     await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await phone.reload();

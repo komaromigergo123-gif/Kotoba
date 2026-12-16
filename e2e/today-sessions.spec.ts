@@ -29,6 +29,9 @@ test.describe('sessions completed today', () => {
     page,
     context,
   }) => {
+    // Actions under the installed clock wait long for stability: about 50 s on v0.16.0, over
+    // the 60 s default once the v0.16.1 setup has nine exercises to clear (V139).
+    test.setTimeout(120000);
     await page.clock.install({ time: new Date('2026-12-10T23:40:00+01:00') });
     await addStarter(page);
     await expect(completed(page)).toHaveText('0');

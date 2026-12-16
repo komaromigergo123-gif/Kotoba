@@ -390,7 +390,8 @@ test('missing and failing speech never prevent practice; settings persist across
   expect((await attempts(page))[0].audioAssisted).toBe(false);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Audio', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: /voice on this device/i })).toBeDisabled();
+  // v0.16.1: with this device's voice as the only source it is the Japanese voice.
+  await expect(page.getByRole('combobox', { name: 'Japanese voice' })).toBeDisabled();
   await page.getByLabel('Enable pronunciation audio').click();
   await expect(page.getByLabel('Enable pronunciation audio')).not.toBeChecked();
   await page.reload();

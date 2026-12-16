@@ -579,36 +579,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/dark/dialog-learning-preferences",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        19.2,
-        21.28,
-        23.04,
-        24.8,
-        27,
-        32,
-        46.08
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "desktop/dark/dialog-manage-pack",
       "overflowX": false,
       "fontSizes": [
@@ -677,6 +647,36 @@
         16,
         24.8,
         25.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/dark/dialog-pack-settings",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
         27,
         32,
         46.08
@@ -3671,36 +3671,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "desktop/light/dialog-learning-preferences",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        19.2,
-        21.28,
-        23.04,
-        24.8,
-        27,
-        32,
-        46.08
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "desktop/light/dialog-manage-pack",
       "overflowX": false,
       "fontSizes": [
@@ -3769,6 +3739,36 @@
         16,
         24.8,
         25.2,
+        27,
+        32,
+        46.08
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "desktop/light/dialog-pack-settings",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        21.28,
+        23.04,
+        24.8,
         27,
         32,
         46.08
@@ -6743,33 +6743,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/dark/dialog-learning-preferences",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        19.2,
-        20,
-        21.28,
-        32
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "phone/dark/dialog-manage-pack",
       "overflowX": false,
       "fontSizes": [
@@ -6832,6 +6805,33 @@
         16,
         20,
         20.8,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/dark/dialog-pack-settings",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
         32
       ],
       "textBelow12px": [],
@@ -8925,6 +8925,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -8949,6 +8950,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -8997,7 +8999,6 @@
         12,
         13,
         14,
-        16,
         20,
         32
       ],
@@ -9665,33 +9666,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "phone/light/dialog-learning-preferences",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        19.2,
-        20,
-        21.28,
-        32
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "phone/light/dialog-manage-pack",
       "overflowX": false,
       "fontSizes": [
@@ -9754,6 +9728,33 @@
         16,
         20,
         20.8,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "phone/light/dialog-pack-settings",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
         32
       ],
       "textBelow12px": [],
@@ -11847,6 +11848,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -11871,6 +11873,7 @@
         13,
         14,
         15,
+        16,
         20,
         32
       ],
@@ -11919,7 +11922,6 @@
         12,
         13,
         14,
-        16,
         20,
         32
       ],
@@ -12587,33 +12589,6 @@
       "unnamedButtons": 0
     },
     {
-      "screen": "short/dark/dialog-learning-preferences",
-      "overflowX": false,
-      "fontSizes": [
-        12,
-        13,
-        14,
-        15,
-        16,
-        19.2,
-        20,
-        21.28,
-        32
-      ],
-      "textBelow12px": [],
-      "touchTargetsBelow44px": {
-        "count": 0,
-        "examples": []
-      },
-      "overlappingTargets": {
-        "count": 0,
-        "examples": []
-      },
-      "brokenWords": [],
-      "dimmedEnabled": [],
-      "unnamedButtons": 0
-    },
-    {
       "screen": "short/dark/dialog-manage-pack",
       "overflowX": false,
       "fontSizes": [
@@ -12676,6 +12651,33 @@
         16,
         20,
         20.8,
+        32
+      ],
+      "textBelow12px": [],
+      "touchTargetsBelow44px": {
+        "count": 0,
+        "examples": []
+      },
+      "overlappingTargets": {
+        "count": 0,
+        "examples": []
+      },
+      "brokenWords": [],
+      "dimmedEnabled": [],
+      "unnamedButtons": 0
+    },
+    {
+      "screen": "short/dark/dialog-pack-settings",
+      "overflowX": false,
+      "fontSizes": [
+        12,
+        13,
+        14,
+        15,
+        16,
+        19.2,
+        20,
+        21.28,
         32
       ],
       "textBelow12px": [],

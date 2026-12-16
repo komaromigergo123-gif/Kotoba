@@ -167,8 +167,11 @@ export function HomePage() {
               )
             }
           >
-            <Target size={17} aria-hidden="true" /> Difficult words{' '}
-            <span className="pack-action-count">({difficultCount})</span>
+            <Target size={17} aria-hidden="true" />
+            {/* One label element, so the count wraps with the words in the phone tile. */}
+            <span>
+              Difficult words <span className="pack-action-count">({difficultCount})</span>
+            </span>
           </Button>
           <IconButton
             variant="secondary"

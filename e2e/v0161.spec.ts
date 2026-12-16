@@ -177,7 +177,7 @@ test('Pack settings: focus, style and group size persist with clear names', asyn
     .poll(async () => (await rows<PackLearning>(page, 'packLearning'))[0]?.preferences)
     .toMatchObject({ objective: 'production', retrieval: 'mental', includePrevious: false });
   await page.reload();
-  const reopened = page.getByRole('dialog', { name: 'Pack settings' });
+  const reopened = await openPackSettings(page, 'synthetic-pack');
   await expect(reopened.getByRole('radio', { name: /^Recall / })).toBeChecked();
   await expect(reopened.locator('summary')).toContainText('Flashcards only');
   await expect(reopened.getByText(/Questions already planned stay unchanged/)).toBeVisible();
@@ -214,4 +214,7 @@ test('settings: terminology, readings label, audio and keyboard sections', async
   await expect(page.locator('.shortcut-group').first().locator('kbd.keycap').first()).toHaveText(
     'Enter',
   );
+  // Keycaps stay visible on phones, where exercise shortcut labels are hidden.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator('kbd.keycap').first()).toBeVisible();
 });

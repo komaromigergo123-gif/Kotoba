@@ -999,7 +999,7 @@ kbd {
   font-size: var(--text-sm);
 }
 @media (pointer: coarse) {
-  .main kbd {
+  .main kbd:not(.keycap) {
     display: none;
   }
 }
@@ -1964,7 +1964,7 @@ progress {
     min-height: 52px;
     width: 100%;
   }
-  .main kbd {
+  .main kbd:not(.keycap) {
     display: none;
   }
   .answer-card {
@@ -5462,26 +5462,21 @@ input.range-slider:focus-visible::-moz-range-thumb {
   .quick-actions {
     gap: 8px;
   }
-  /* Phones keep three equal compact tiles; the options button is a 44 px corner control of the
-     Difficult words tile, clear of its icon and label (v0.16.1). */
-  .split-action {
-    position: relative;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+  /* Phones keep three compact tiles; the Difficult words column is wider so its 44 px options
+     button sits beside the tile without overlapping it (v0.16.1, D07). */
+  .quick-actions:has(.split-action) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
   }
-  .split-action > .tooltip-trigger {
-    position: absolute;
-    top: 0;
-    right: 0;
+  .split-action {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    gap: 4px;
   }
   .split-action .icon-button {
     width: 44px;
-    height: 44px;
-    min-height: 44px;
+    height: 100%;
+    min-height: 72px;
     padding: 0;
     justify-content: center;
-    border-color: transparent;
-    background: transparent;
   }
   /* Three compact tiles: icon above a label that may wrap between words. */
   .quick-actions > .btn,
@@ -5506,6 +5501,17 @@ input.range-slider:focus-visible::-moz-range-thumb {
   }
   .home-overview > .learning-hero {
     gap: 12px;
+  }
+}
+/* Very narrow phones: Quick practice and Add word share the first row and Difficult words with
+   its options takes the second, so no label breaks inside a word (v0.16.1). */
+@media (max-width: 359px) {
+  .quick-actions:has(.split-action) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .quick-actions > .split-action {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 

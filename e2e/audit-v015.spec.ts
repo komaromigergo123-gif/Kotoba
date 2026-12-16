@@ -183,7 +183,7 @@ test('Quick practice preferences hold the count and objective, edited without fi
     await expect(save).toBeDisabled();
   }
   await count.fill('250');
-  await dialog.getByRole('radio', { name: /^Production/ }).check();
+  await dialog.getByRole('radio', { name: /^Recall/ }).check();
   // All vocabulary or Selected packs; the pack list appears only for a selection.
   await expect(dialog.getByLabel('All vocabulary', { exact: true })).toBeChecked();
   await expect(dialog.getByRole('group', { name: 'Packs' })).toHaveCount(0);
@@ -210,7 +210,7 @@ test('Quick practice preferences hold the count and objective, edited without fi
   await page.goto('/practice');
   await page.getByRole('button', { name: 'Preferences', exact: true }).click();
   await expect(dialog.getByLabel('Question count', { exact: true })).toHaveValue('250');
-  await expect(dialog.getByRole('radio', { name: /^Production/ })).toBeChecked();
+  await expect(dialog.getByRole('radio', { name: /^Recall/ })).toBeChecked();
 });
 
 test('the unofficial Practice exam is gone; Review mistakes reads a finished session (PA-17, PA-09)', async ({
@@ -252,7 +252,8 @@ test('first run offers Start learning, and quick actions match the library (PA-0
 }) => {
   await page.goto('/');
   // v0.16.0: Home's compact quick actions; Custom practice lives in Practice.
-  for (const title of ['Quick practice', 'Difficult words'])
+  // v0.16.1: Difficult words starts at once and has a separate options button.
+  for (const title of ['Quick practice', 'Difficult words (0)', 'Difficult words options'])
     await expect(
       page.locator('.quick-actions').getByRole('button', { name: title, exact: true }),
     ).toBeDisabled();
@@ -261,7 +262,7 @@ test('first run offers Start learning, and quick actions match the library (PA-0
   await expect(hero.getByRole('button', { name: 'Start learning', exact: true })).toBeVisible();
   await expect(hero.getByRole('link', { name: /Browse packs/ })).toBeVisible();
   await expect(
-    page.locator('.quick-actions').getByRole('link', { name: /^Difficult words \(\d+\)$/ }),
+    page.locator('.quick-actions').getByRole('button', { name: /^Difficult words \(\d+\)$/ }),
   ).toBeVisible();
   await hero.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/[^/]+\/learn$/);
