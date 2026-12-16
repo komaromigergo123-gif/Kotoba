@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.1 — Usable practice defaults, one-click difficult words and settings refinement
+## v0.16.1 — Usable practice defaults, one-click difficult words and settings refinement (published 2026-12-16, `5c898ff`)
 
 - **Exercises are automatic by default:** Quick practice, Custom practice and Difficult words choose adaptively among all suitable exercises, so nothing has to be selected before starting. **Customize exercises** (collapsed) restricts them when you want to; an empty selection is explained with a Use all exercises action. Earlier preferences with no exercise selected, and the untouched former default, now read as automatic; other restrictions are kept.
 - **Difficult words starts in one click** from Home and Practice: every flagged word across all packs, ten questions, without inheriting the Quick practice pack scope. A separate **Difficult words options** button opens the compact setup for selected packs or exercises. Pack-card difficult practice still uses its own pack.
