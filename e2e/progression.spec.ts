@@ -684,7 +684,8 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   await expect(page).toHaveURL(/packs\/synthetic-pack$/);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  // Home's Resume opens the exact session as a link (v0.16.3).
+  await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(original);
   await page.reload();
   await expect(page).toHaveURL(original);

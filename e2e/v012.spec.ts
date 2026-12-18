@@ -75,7 +75,10 @@ for (const mobile of [false, true]) {
       await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
       await put(page, {
         words: fixture.words,
-        packs: fixture.packs,
+        // The pack was studied today (its introduction time below), after the older sessions.
+        packs: fixture.packs.map((pack) =>
+          pack.id === packId ? { ...pack, lastLearningAt: new Date().toISOString() } : pack,
+        ),
         sessions: fixture.sessions,
         attempts: fixture.attempts,
         examples: fixture.examples,

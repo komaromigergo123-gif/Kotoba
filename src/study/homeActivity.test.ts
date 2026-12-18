@@ -232,6 +232,16 @@ describe('Home Continue learning (v0.16.3)', () => {
     ).toMatchObject({ practice: { kind: 'custom', eligible: false } });
   });
 
+  it('continues a pack studied after the last session ended', () => {
+    const custom = session('custom', {}, { endedAt: at(5) });
+    const lib = library([custom], answered('custom', words.slice(0, 2), 4));
+    expect(homeActivity(lib)).toMatchObject({ kind: 'last', session: { id: 'custom' } });
+    lib.packs = lib.packs.map((pack) =>
+      pack.id === packId ? { ...pack, lastLearningAt: at(20) } : pack,
+    );
+    expect(homeActivity(lib)).toMatchObject({ kind: 'pack', pack: { id: packId } });
+  });
+
   it('never reruns a scored exam and never falls back to another pack', () => {
     const final = session(
       'final',

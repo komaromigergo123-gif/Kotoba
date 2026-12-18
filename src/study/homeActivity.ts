@@ -61,7 +61,7 @@ export type HomeActivity =
       summary: ReturnType<typeof sessionSummary>;
       practice: HomePractice;
     }
-  /** No session yet: the most recent pack's journey, or the first pack to start (PA-07). */
+  /** A pack journey without a later session, or the first pack to start (PA-07). */
   | { kind: 'pack'; pack: Pack; stage: Stage }
   | { kind: 'first'; suggested?: Pack };
 
@@ -197,6 +197,18 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
       planned: ongoing.config.unlimited ? undefined : ongoing.planned || undefined,
       action: sessionResumeAction(ongoing),
     };
+  }
+  // A pack studied more recently than the last session ended (an introduction, or a pack
+  // session finished without answers) is the last activity: continue that pack.
+  if (latest && recent && recentStage && packSessionId(latest) !== recent.id) {
+    const packAt = sessions
+      .filter((session) => packSessionId(session) === recent.id)
+      .reduce((time, session) => {
+        const at = activityTime(session, attemptsBySession.get(session.id) ?? []);
+        return at > time ? at : time;
+      }, recent.lastLearningAt ?? '');
+    if (packAt >= activityTime(latest, attemptsBySession.get(latest.id) ?? []))
+      return { kind: 'pack', pack: recent, stage: recentStage };
   }
   if (latest)
     return {

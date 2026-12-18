@@ -103,7 +103,7 @@ test('Continue learning follows Zelda, then global Difficult words, across reloa
   await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('Zelda');
   await expect(hero(page)).toContainText('Pack practice');
   await expect(hero(page)).toContainText(/1 of \d+ questions/);
-  await expect(page.getByRole('button', { name: /^Resume/ })).toHaveCount(1);
+  await expect(page.getByRole('link', { name: /^Resume/ })).toHaveCount(1);
   await capture(page, info, 'home-ongoing-pack');
 
   // Switching to the library-wide Difficult words finishes Zelda's practice after one prompt.
@@ -127,7 +127,7 @@ test('Continue learning follows Zelda, then global Difficult words, across reloa
     await expect(hero(page)).toContainText(/1 of \d+ questions/);
     await page.reload();
   }
-  await hero(page).getByRole('button', { name: 'Resume practice', exact: true }).click();
+  await hero(page).getByRole('link', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`session=${difficult.id}`));
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Finish session' }).click();

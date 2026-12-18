@@ -2,7 +2,17 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.2 — Last session on Home, one conflict prompt and no repeated review exercise (verified 2026-12-18, awaiting deployment)
+## v0.16.3 — Session-aware Continue learning and quieter synchronization (verified 2026-12-18, awaiting owner review before promotion)
+
+- **Home has two panels:** a large **Continue learning** and **Today** beside it, centered together; phones show Continue learning first. Quick practice and Difficult words are in Practice, and Add word is in Vocabulary and each pack's menu.
+- **Continue learning follows what you are doing**, even in another pack: an unfinished Difficult words, pack, group, custom or exam session, or an introduction in progress, with its scope, type and progress and one **Resume** that opens exactly that session.
+- **When nothing is unfinished** it shows your last activity (type, when, words, accuracy or exam score) with one action for the same scope: the pack's next step (normal practice or the next group after an introduction; practice after a Final exam, never another exam), **Practice difficult words (n)** over the same words, or **Practice again** for a custom practice. It says when nothing is eligible and never switches to an unrelated pack.
+- **No flashing sync warning during study:** a synchronization that meets an answer being saved or a short network or server interruption retries automatically without showing "Progress could not synchronize". The warning appears when retrying has not helped and stays until synchronization succeeds; conflicts and other failures that need you still show at once. A token refresh that could not reach the server is retried instead of asking you to sign in again.
+- **Session results:** continuing a pack shows a right arrow; circular arrows mean repeating Difficult words or Custom practice.
+- **Introduction practice, then pack practice:** the reported sequence was rebuilt with seeded data and in the browser across reloads. No case was found where pack practice repeated an exercise that the word had just answered correctly without help while other exercises remained, so the report was not reproduced. Repeats remain intended after a wrong, revealed or assisted answer, for retries and in review once every exercise is done. Tests now protect this behavior.
+- No migration, schema, portable-format, synchronization-protocol, scoring, threshold, unlock or progression change; devices update in place.
+
+## v0.16.2 — Last session on Home, one conflict prompt and no repeated review exercise (published 2026-12-18, `fe08b89`, Pages run 50318413270)
 
 - **Home shows your latest session**, also after it ended: the practice type (Practice, Pack practice, Group N practice, Difficult words, Final exam), its pack, packs or All vocabulary, when it ended, the words practiced and the accuracy (score and status for a Final exam), with View results. An unfinished session takes its place with a prominent **Resume practice** that opens exactly that session.
 - **One prompt when another session is ongoing:** starting Difficult words, Quick practice or another activity during an unfinished session asks once. Cancel keeps it, Resume opens it, and Finish session starts the new activity straight away without a second confirmation.

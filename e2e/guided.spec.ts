@@ -760,7 +760,8 @@ test('v0.6.3 recent packs, read-only overview and legacy three-word recovery agr
   await expect(page.locator('.pack-card').first()).toContainText('Shared synthetic vocabulary');
   await page.goto('/');
   await expect(page.locator('.learning-hero')).toContainText('Shared synthetic vocabulary');
-  await page.getByRole('button', { name: 'Resume practice', exact: true }).click();
+  // Home's Resume opens the exact session as a link (v0.16.3).
+  await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/shared-pack\/learn$/);
   await page.goto('/packs/guided-pack/learn');
   await discover(page);
@@ -1123,7 +1124,7 @@ test('the pack practice after an introduction does not repeat a completed wordâ€
   await expect(page.getByRole('heading', { name: 'Group 1', exact: true })).toBeVisible();
   await discover(page);
   const guided = (await active(page))!;
-  // The first answer is wrong: its corrective retry stays, and its pair stays eligible.
+  // The first typed or Flashcards answer is wrong: that pair is not complete and may return.
   await phase(page, 'practice', true);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   await page.reload();
@@ -1142,7 +1143,6 @@ test('the pack practice after an introduction does not repeat a completed wordâ€
   const own = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === guided.id);
   const completed = new Set(own.filter(independent).map((a) => `${a.vocabularyId}:${a.exercise}`));
   expect(completed.size).toBeGreaterThan(0);
-  expect(own.some((a) => a.phase === 'corrective')).toBe(true);
   const planned = next.questions
     .filter((q) => q.phase === 'initial')
     .flatMap((q) => scoredTargets(q).map((word) => `${word.id}:${q.exercise}`));

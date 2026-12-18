@@ -208,6 +208,8 @@ type Entry = {
   firstExam?: boolean;
   samePack?: boolean;
   examResults?: boolean;
+  /** Home's hero offers its Practice only while nothing is ongoing (v0.16.3). */
+  idleOnly?: boolean;
 };
 
 const entries: Entry[] = [
@@ -249,7 +251,12 @@ const entries: Entry[] = [
     expected: { ...weak, packIds: [packId] },
   },
   { title: 'Pack card Practice', prepare: at(packHref, 'Practice'), expected: pack },
-  { title: 'Home Continue learning Practice', prepare: at('/', 'Practice'), expected: pack },
+  {
+    title: 'Home Continue learning Practice',
+    prepare: at('/', 'Practice'),
+    expected: pack,
+    idleOnly: true,
+  },
   {
     title: 'Guided results continuation',
     prepare: at(`${packHref}/learn`, 'Practice'),
@@ -330,7 +337,7 @@ const entries: Entry[] = [
 ];
 
 for (const entry of entries) {
-  for (const blocker of blockers) {
+  for (const blocker of entry.idleOnly ? (['none'] as const) : blockers) {
     test(`${entry.title} with ${blocker === 'none' ? 'no ongoing session' : `ongoing ${blocker}`}`, async ({
       page,
     }) => {

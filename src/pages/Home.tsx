@@ -3,7 +3,6 @@ import { ArrowRight, ChevronRight, Play, RotateCcw } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
-import { useNavigate } from 'react-router-dom';
 import { ProgressLine } from '../components/LearningSummary';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
@@ -25,7 +24,6 @@ export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
   const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
-  const navigate = useNavigate();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const activity = homeActivity({
@@ -97,9 +95,9 @@ export function HomePage() {
               </p>
             )}
             {/* One primary action: the exact saved session (a group's practice opens its page). */}
-            <Button data-session-id={session.id} onClick={() => navigate(sessionHref(session))}>
+            <ButtonLink data-session-id={session.id} to={sessionHref(session)}>
               <Play size={16} aria-hidden="true" /> {activity.action}
-            </Button>
+            </ButtonLink>
           </>
         );
       }
