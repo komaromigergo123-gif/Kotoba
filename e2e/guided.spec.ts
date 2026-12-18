@@ -650,7 +650,6 @@ test('v0.6.3 switches paused packs, finishes early, and resumes ordinary pack pr
   await page
     .getByRole('button', { name: 'Finish session and start pack practice', exact: true })
     .click();
-  await confirmDialog(page, 'Finish session and start pack practice');
   await expect(page.locator('.practice-active')).toBeVisible();
   expect((await rows<Session>(page, 'sessions')).find((s) => s.id === ordinary.id)?.status).toBe(
     'completed',

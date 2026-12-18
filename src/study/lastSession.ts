@@ -1,0 +1,127 @@
+import { percent, summarize } from '../analytics/metrics';
+import {
+  isolatedSessionId,
+  ownSessionView,
+  type Attempt,
+  type Pack,
+  type Session,
+} from '../domain/models';
+import { packSessionId, sessionHref, sessionResumeAction } from '../guided/activity';
+import type { PackLearning } from '../guided/models';
+import { examResult, formatScore } from '../progression/policy';
+import { officialExamStatus } from '../progression/examHistory';
+
+/** Practice attempts that name a practiced word: no matching filler and no introduction card. */
+const practiced = (attempts: Attempt[]) =>
+  attempts.filter((a) => !a.preparationSupport && a.exercise !== 'introduction');
+
+const lastActivity = (session: Session, attempts: Attempt[]) =>
+  attempts.reduce(
+    (latest, a) => (a.timestamp > latest ? a.timestamp : latest),
+    session.endedAt ?? session.startedAt,
+  );
+
+/**
+ * The session Home shows (v0.16.2): an unfinished session takes priority, otherwise the most
+ * recently ended one with answers. Abandoned (retired) sessions and empty finishes are left out.
+ */
+export function latestSession(sessions: Session[], attemptsBySession: Map<string, Attempt[]>) {
+  const attemptsOf = (session: Session) => attemptsBySession.get(session.id) ?? [];
+  const newest = (candidates: Session[]) =>
+    candidates
+      .map((session) => ({ session, at: lastActivity(session, attemptsOf(session)) }))
+      .sort((a, b) => b.at.localeCompare(a.at) || b.session.id.localeCompare(a.session.id))[0]
+      ?.session;
+  const active = newest(
+    sessions.filter((s) => s.status === 'active' && s.guided?.phase !== 'check'),
+  );
+  if (active) return active;
+  return newest(
+    sessions.filter(
+      (s) =>
+        s.status === 'completed' &&
+        !!s.endedAt &&
+        (!!s.officialExam || practiced(attemptsOf(s)).length > 0),
+    ),
+  );
+}
+
+export function sessionTypeName(session: Session, journeys: PackLearning[] = []) {
+  if (session.officialExam) return 'Final exam';
+  if (session.config.mode === 'assessment') return 'Assessment';
+  if (session.config.mode === 'exam') return 'Practice exam';
+  if (isolatedSessionId(session.id) || session.guided?.phase === 'difficult')
+    return 'Difficult words';
+  if (session.guided) {
+    const groups = journeys.find((j) => j.packId === session.guided!.packId)?.groups ?? [];
+    const index = groups.findIndex((g) => g.id === session.guided!.groupId);
+    return index >= 0 ? `Group ${index + 1} practice` : 'Group practice';
+  }
+  if (packSessionId(session)) return 'Pack practice';
+  return 'Practice';
+}
+
+export function sessionScope(session: Session, packs: Pack[]) {
+  const packId = packSessionId(session);
+  const ids = packId ? [packId] : session.config.packIds;
+  const names = ids.flatMap((id) => packs.find((pack) => pack.id === id)?.name ?? []);
+  if (!ids.length) return session.config.wordIds?.length ? 'Selected words' : 'All vocabulary';
+  if (!names.length) return ids.length === 1 ? 'Unavailable pack' : 'Unavailable packs';
+  return names.length > 2 ? `${names.length} packs` : names.join(', ');
+}
+
+function when(iso: string, today = new Date()) {
+  const date = new Date(iso);
+  const day = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((day(today) - day(date)) / 86_400_000);
+  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (days === 0) return `Today ${time}`;
+  if (days === 1) return `Yesterday ${time}`;
+  return date.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/** The Home card's content, from the saved session and its attempts only. */
+export function sessionSummary(
+  session: Session,
+  attempts: Attempt[],
+  packs: Pack[],
+  journeys: PackLearning[] = [],
+  today = new Date(),
+) {
+  const own = practiced(attempts);
+  const words = new Set(own.map((a) => a.vocabularyId)).size;
+  const active = session.status === 'active';
+  const details: string[] = [];
+  if (active) {
+    const answered = new Set(
+      own.filter((a) => !a.phase || a.phase === 'initial').map((a) => a.questionId),
+    ).size;
+    details.push(
+      session.config.unlimited || !session.planned
+        ? `${plural(answered, 'question')} answered`
+        : `${answered} of ${plural(session.planned, 'question')} answered`,
+    );
+  } else {
+    details.push(when(session.endedAt ?? session.startedAt, today));
+    if (words) details.push(plural(words, 'word'));
+    if (session.officialExam) {
+      const result = examResult(session, attempts);
+      details.push(`Score ${formatScore(result.score)}%`, officialExamStatus(result));
+    } else {
+      const { accuracy } = summarize(isolatedSessionId(session.id) ? own.map(ownSessionView) : own);
+      if (accuracy !== null) details.push(`Accuracy ${percent(accuracy)}`);
+    }
+  }
+  // Group results are shown on the pack's learning page; ordinary results have their own link.
+  const href = active ? sessionHref(session) : session.guided ? undefined : sessionHref(session);
+  return {
+    active,
+    type: sessionTypeName(session, journeys),
+    scope: sessionScope(session, packs),
+    details,
+    href: href && isolatedSessionId(session.id) && !active ? `${href}&from=home` : href,
+    action: active ? sessionResumeAction(session) : 'View results',
+  };
+}

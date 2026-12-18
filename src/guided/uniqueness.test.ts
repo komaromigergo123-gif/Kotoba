@@ -13,6 +13,7 @@ import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
 import { guidedConfig, planGuidedQuestions } from './policy';
 import { rateIntroduction, revealIntroduction, startLearning } from './service';
+import { attempt } from '../test-fixtures';
 
 const packId = 'guided-pack';
 
@@ -103,6 +104,82 @@ describe('unique initial word–exercise combinations (item 6)', () => {
           duplicates(generateQuestions(pool, config, seed, undefined, { attempts: [], examples })),
         ).toEqual([]);
     }
+  });
+});
+
+// v0.16.2 (issue #13): a word whose Type the meaning succeeded in the previous ordinary practice
+// came back as Type the meaning in the next group's practice with previous words included. The
+// review exercise was drawn by confidence alone, which one success does not establish.
+describe('previous words in the next group (v0.16.2)', () => {
+  const { words } = guidedFixture(15, false);
+  const current = words.slice(10).map((word) => ({ ...word, familiarity: 'unfamiliar' as const }));
+  const previous = words.slice(0, 10);
+  const success = (
+    index: number,
+    wordId: string,
+    exercise: 'ja-en-type' | 'reading' | 'word-building',
+  ) =>
+    attempt(index, {
+      id: `${wordId}-${exercise}`,
+      sessionId: 'earlier-practice',
+      vocabularyId: wordId,
+      exercise,
+      variant: exercise,
+      skill:
+        exercise === 'ja-en-type' ? 'meaning' : exercise === 'reading' ? 'reading' : 'construction',
+      phase: 'initial',
+      result: 'correct',
+    });
+  const reviewExercises = (
+    attempts: ReturnType<typeof attempt>[],
+    preferences: Partial<GuidedPreferences>,
+    seed: number,
+  ) => {
+    const parsed = guidedPreferencesSchema.parse({ includePrevious: true, ...preferences });
+    const config = guidedConfig(
+      parsed,
+      packId,
+      [...previous, ...current].map(({ id }) => id),
+    );
+    const ids = new Set(previous.map(({ id }) => id));
+    return planGuidedQuestions(current, previous, attempts, [], parsed, config, seed)
+      .filter((q) => ids.has(q.targets[0].id))
+      .map((q) => [q.targets[0].id, q.exercise] as const);
+  };
+
+  it('does not repeat a completed word–exercise pair while another is incomplete', () => {
+    const attempts = previous.map((word, i) => success(i, word.id, 'ja-en-type'));
+    let reviewed = 0;
+    for (const retrieval of ['typed', 'mixed'] as const)
+      for (let seed = 0; seed < 40; seed++) {
+        const reviews = reviewExercises(attempts, { retrieval }, seed);
+        reviewed += reviews.length;
+        expect(reviews.filter(([, exercise]) => exercise === 'ja-en-type')).toEqual([]);
+      }
+    expect(reviewed).toBeGreaterThan(0);
+  });
+
+  it('keeps reviewing a fully completed word, avoiding its latest exercise', () => {
+    const attempts = previous.flatMap((word, i) => [
+      success(i * 3, word.id, 'reading'),
+      success(i * 3 + 1, word.id, 'word-building'),
+      success(i * 3 + 2, word.id, 'ja-en-type'),
+    ]);
+    let reviewed = 0;
+    for (let seed = 0; seed < 40; seed++) {
+      const reviews = reviewExercises(attempts, { retrieval: 'typed' }, seed);
+      reviewed += reviews.length;
+      expect(reviews.filter(([, exercise]) => exercise === 'ja-en-type')).toEqual([]);
+    }
+    // Intentional review still happens: previous words keep their share of the session.
+    // Five current words plus three extras leave room for two previous words.
+    expect(reviewed).toBe(40 * 2);
+  });
+
+  it('keeps previous words out when the option is off', () => {
+    const attempts = previous.map((word, i) => success(i, word.id, 'ja-en-type'));
+    for (let seed = 0; seed < 10; seed++)
+      expect(reviewExercises(attempts, { includePrevious: false }, seed)).toEqual([]);
   });
 });
 

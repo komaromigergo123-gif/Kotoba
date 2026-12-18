@@ -3,8 +3,8 @@ import type { packPreparation } from './policy';
 /** Display only: the change is in percentage points and shown with a percent sign. */
 export const sessionChange = (change: number) => {
   const rounded = Math.round(change) || 0;
-  // An unchanged word shows a dash rather than 0% (PA-24).
-  return rounded ? `${rounded > 0 ? '+' : ''}${rounded}%` : '—';
+  // An unchanged word says so rather than 0% (PA-24; a dash until v0.16.2).
+  return rounded ? `${rounded > 0 ? '+' : ''}${rounded}%` : 'Unchanged';
 };
 
 export function WordProgress({
@@ -42,7 +42,7 @@ export function WordProgress({
                 className={
                   change > 0 ? 'result-correct' : change < 0 ? 'result-incorrect' : 'muted'
                 }
-                aria-label={`This session ${Math.round(change) ? sessionChange(change) : 'unchanged'}`}
+                aria-label={`This session ${sessionChange(change).toLowerCase()}`}
               >
                 {sessionChange(change)}
               </span>

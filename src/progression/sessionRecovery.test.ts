@@ -38,7 +38,13 @@ describe('session recovery changes', () => {
         word,
         cleared: false,
         steps: [
-          { reason: 'meaning', label: 'Meaning recall', before: 0, after: 2, status: 'progress' },
+          {
+            reason: 'meaning',
+            label: 'Recalling the meaning',
+            before: 0,
+            after: 2,
+            status: 'progress',
+          },
         ],
       },
     ]);
@@ -70,7 +76,7 @@ describe('session recovery changes', () => {
   it('reports a reset streak', () => {
     const history = [...weak, meaning(5, 'b'), meaning(6, 'b'), meaning(10, 's', miss)];
     expect(changes('s', history)[0].steps).toEqual([
-      { reason: 'meaning', label: 'Meaning recall', before: 2, after: 0, status: 'reset' },
+      { reason: 'meaning', label: 'Recalling the meaning', before: 2, after: 0, status: 'reset' },
     ]);
   });
 

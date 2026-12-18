@@ -631,9 +631,8 @@ tbody tr:hover {
   margin-top: 20px;
   flex-wrap: wrap;
 }
-/* A confirmation is a short question: narrower than content dialogs. A confirmation step inside
-   another dialog keeps that dialog's width. */
-.dialog-content.confirm-dialog:not(.confirm-step) {
+/* A confirmation is a short question: narrower than content dialogs. */
+.dialog-content.confirm-dialog {
   max-width: 560px;
 }
 /* Confirmations on phones (D06): full-width stacked buttons, the action nearest the thumb. */
@@ -1922,7 +1921,6 @@ details > summary {
 /* v0.6.0: content-sized navigation and immersive, resumable learning. */
 .difficulty-toggle[aria-pressed='true'] {
   color: var(--accent);
-  background: var(--accent-dim);
 }
 progress {
   width: 100%;
@@ -5381,6 +5379,65 @@ input.range-slider:focus-visible::-moz-range-thumb {
   min-height: 52px;
   justify-content: center;
 }
+/* Home's latest session (v0.16.2): the unfinished session, or the last one ended. Text beside
+   its action on wider screens, stacked on phones. */
+.last-session {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 20px;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--panel);
+}
+.last-session[data-active] {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.last-session-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.last-session-text > * {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.last-session-text > h2 {
+  font-size: var(--text-md);
+  color: var(--muted);
+  font-weight: 600;
+}
+.last-session-identity {
+  color: var(--text);
+}
+.last-session-identity > strong {
+  font-size: var(--text-lg);
+}
+/* Unfinished: a full row under the hero and Today; on one column directly under the hero. */
+.home-overview > .last-session {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+@media (max-width: 820px) {
+  .home-overview > .last-session {
+    grid-row: 2;
+  }
+  .home-overview > .today-panel {
+    grid-row: 3;
+  }
+}
+.last-session > .btn {
+  min-height: 46px;
+  justify-content: center;
+}
+@media (max-width: 600px) {
+  .last-session {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+}
 /* Difficult words starts at once; its options button opens the setup (v0.16.1). */
 .split-action {
   display: grid;
@@ -6028,10 +6085,10 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 
 /* Difficulty flags (v0.16.0, PD-10): automatic difficulty amber, the manual mark violet, both
-   together violet with an amber dot. Labels and tooltips name each kind. */
+   together violet with an amber dot. Labels and tooltips name each kind. Only the icon is
+   coloured (v0.16.2): no filled box, the shared focus ring and 44 px target stay. */
 .difficulty-toggle[data-automatic]:not([aria-pressed='true']) {
   color: var(--amber);
-  background: var(--amber-dim);
 }
 .difficulty-toggle[data-automatic][aria-pressed='true'] {
   position: relative;

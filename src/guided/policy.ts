@@ -135,7 +135,22 @@ export function planGuidedQuestions(
       recallOnly || mentalOnly ? [...recallFor()] : [...recognition, ...recallFor()];
     // With Mental recall as the only recall form, a used Mental recall leaves no recall exercise.
     if (done && mentalOnly && done.has('mental')) return [];
-    return candidates.filter((id) => registry[id].eligible(word, pool) && !done?.has(id));
+    const open = candidates.filter((id) => registry[id].eligible(word, pool) && !done?.has(id));
+    // v0.16.2: an exercise the word has already completed (an independent initial success,
+    // `skillProgress`) earns nothing new, so prefer one it has not. When every candidate is
+    // complete the question is deliberate review: avoid the most recently practiced one.
+    const evidence = history.get(word.id) ?? [];
+    const complete = skillProgress(evidence);
+    const fresh = open.filter((id) => !complete.has(id));
+    if (fresh.length) return fresh;
+    const latest = evidence
+      .filter((a) => (!a.phase || a.phase === 'initial') && open.includes(a.exercise))
+      .reduce<Attempt | undefined>(
+        (last, a) => (!last || a.timestamp > last.timestamp ? a : last),
+        undefined,
+      );
+    const varied = open.filter((id) => id !== latest?.exercise);
+    return varied.length ? varied : open;
   };
   const mentalEarned = (id: string) => skillProgress(history.get(id) ?? []).has('mental');
   const mentalEligible = (word: Word, pool: Word[]) => registry.mental.eligible(word, pool);

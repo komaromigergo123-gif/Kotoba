@@ -42,11 +42,9 @@ export function usePackLaunch() {
   const lock = useRef(false);
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState<{ sessions: Session[]; launch: Launch }>();
-  const [finishing, setFinishing] = useState(false);
 
   function close() {
     setConflict(undefined);
-    setFinishing(false);
   }
 
   async function perform(launch: Launch, confirmedIds: string[] = []) {
@@ -84,7 +82,6 @@ export function usePackLaunch() {
           : attempt,
       );
       if (result && 'sessions' in result) {
-        setFinishing(false);
         setConflict({ sessions: result.sessions, launch });
       } else if (result) {
         close();
@@ -134,6 +131,8 @@ export function usePackLaunch() {
   const activity = session ? sessionActivityName(session) : 'practice';
   const action = actions[conflict?.launch.target ?? 'practice'];
   const finishLabel = `${exam ? 'Submit exam' : 'Finish session'}${guided ? ' and finish group' : ''} and ${action}`;
+  // One dialog per attempt (v0.16.2): it states what finishing keeps, and each choice acts at
+  // once. Finishing used to open a second confirmation step, which read as a duplicate prompt.
   const conflictDialog = (
     <Dialog
       open={!!conflict}
@@ -141,28 +140,26 @@ export function usePackLaunch() {
       busy={busy}
       title={`Ongoing ${activity}`}
       describedBy={descriptionId}
-      className={finishing ? 'confirm-dialog confirm-step' : undefined}
     >
       {session && conflict && (
         <>
           <p id={descriptionId}>
-            {finishing ? (
-              exam ? (
-                <>
-                  Saved answers will be scored now. Unanswered questions receive no credit.
-                  {session.officialExam && ' An incomplete Final exam cannot pass.'}
-                </>
-              ) : session.guided?.phase === 'practice' ? (
-                'Submitted answers will be kept. You can return to the remaining questions from the pack.'
-              ) : (
-                'Submitted answers and progress will be kept.'
-              )
-            ) : exam ? (
+            {exam ? (
               <>
-                You have a {activity} in progress{pack ? ` for ${pack.name}` : ''}.
+                You have a {activity} in progress{pack ? ` for ${pack.name}` : ''}. Submitting
+                scores saved answers now. Unanswered questions receive no credit.
+                {session.officialExam && ' An incomplete Final exam cannot pass.'}
+              </>
+            ) : session.guided?.phase === 'practice' ? (
+              <>
+                You have unfinished group practice{pack ? ` in ${pack.name}` : ''}. Finishing keeps
+                submitted answers, and you can return to the remaining questions from the pack.
               </>
             ) : (
-              <>You have an unfinished practice session{pack ? ` in ${pack.name}` : ''}.</>
+              <>
+                You have an unfinished practice session{pack ? ` in ${pack.name}` : ''}. Finishing
+                keeps submitted answers and progress.
+              </>
             )}
             {guided && (
               <>
@@ -173,40 +170,30 @@ export function usePackLaunch() {
             )}
           </p>
           <div className="dialog-actions">
-            {finishing ? (
-              <>
-                <Button variant="secondary" disabled={busy} onClick={() => setFinishing(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    void perform(
-                      conflict.launch,
-                      conflict.sessions.map(({ id }) => id),
-                    )
-                  }
-                >
-                  {finishLabel}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button onClick={() => setFinishing(true)}>{finishLabel}</Button>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    close();
-                    navigate(sessionHref(session));
-                  }}
-                >
-                  Resume {activity}
-                </Button>
-                <Button variant="ghost" onClick={close}>
-                  Cancel
-                </Button>
-              </>
-            )}
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void perform(
+                  conflict.launch,
+                  conflict.sessions.map(({ id }) => id),
+                )
+              }
+            >
+              {finishLabel}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                close();
+                navigate(sessionHref(session));
+              }}
+            >
+              Resume {activity}
+            </Button>
+            <Button variant="ghost" disabled={busy} onClick={close}>
+              Cancel
+            </Button>
           </div>
         </>
       )}

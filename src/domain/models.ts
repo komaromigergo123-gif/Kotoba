@@ -28,14 +28,17 @@ export const dimensions = [
 // Legacy skills remain valid in immutable v0.1 snapshots.
 export const skillSchema = z.enum([...dimensions, 'recall', 'context']);
 export type Skill = z.infer<typeof skillSchema>;
+// Plain task names for skill streaks (v0.16.2). Several exercises can share one skill and its
+// streak: choices and matching (recognition), Type the meaning and meaning Flashcards (meaning),
+// Type the reading and reading Flashcards (reading). Identifiers are unchanged.
 export const skillLabels: Record<Skill, string> = {
-  recognition: 'Recognition',
-  meaning: 'Meaning recall',
-  production: 'Japanese production',
-  construction: 'Word building',
-  reading: 'Reading recall',
-  understanding: 'Contextual understanding',
-  contextual: 'Contextual recall',
+  recognition: 'Recognizing words',
+  meaning: 'Recalling the meaning',
+  production: 'Recalling the Japanese',
+  construction: 'Building words',
+  reading: 'Recalling the reading',
+  understanding: 'Understanding sentences',
+  contextual: 'Completing sentences',
   recall: 'Legacy recall',
   context: 'Legacy context',
 };

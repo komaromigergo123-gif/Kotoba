@@ -2,6 +2,16 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.16.2 — Last session on Home, one conflict prompt and no repeated review exercise (published 2026-12-18)
+
+- **Home shows your latest session**, also after it ended: the practice type (Practice, Pack practice, Group N practice, Difficult words, Final exam), its pack, packs or All vocabulary, when it ended, the words practiced and the accuracy (score and status for a Final exam), with View results. An unfinished session takes its place with a prominent **Resume practice** that opens exactly that session.
+- **One prompt when another session is ongoing:** starting Difficult words, Quick practice or another activity during an unfinished session asks once. Cancel keeps it, Resume opens it, and Finish session starts the new activity straight away without a second confirmation.
+- **No unintended repeat of a completed exercise:** an earlier word reviewed in the next group's practice (with previously introduced words included) now gets an exercise it has not completed yet, instead of, for example, Type the meaning again right after it succeeded in the previous session. Retries and deliberate review of fully learned words remain.
+- **Session results** list every practiced word once and mark those whose progress did not change as **Unchanged**.
+- **Difficulty flags** color only the flag icon, without a colored box.
+- **Plain skill names** for difficulty reasons and streaks: Recognizing words, Recalling the meaning, Recalling the reading, Recalling the Japanese, Building words, Understanding sentences and Completing sentences.
+- No migration, schema, portable-format, synchronization, scoring, threshold, unlock or progression-credit change; devices update in place.
+
 ## v0.16.1 — Usable practice defaults, one-click difficult words and settings refinement (published 2026-12-16, `5c898ff`)
 
 - **Exercises are automatic by default:** Quick practice, Custom practice and Difficult words choose adaptively among all suitable exercises, so nothing has to be selected before starting. **Customize exercises** (collapsed) restricts them when you want to; an empty selection is explained with a Use all exercises action. Earlier preferences with no exercise selected, and the untouched former default, now read as automatic; other restrictions are kept.

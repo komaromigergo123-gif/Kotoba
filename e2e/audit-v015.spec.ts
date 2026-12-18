@@ -2,7 +2,6 @@ import {
   test,
   addStarter,
   customPractice,
-  confirmDialog,
   expect,
   readTable,
   type Locator,
@@ -134,8 +133,7 @@ test('Practice menu Quick practice offers Start while pack practice is ongoing (
   await start.click();
   const finish = 'Finish session and start new practice';
   await dialog.getByRole('button', { name: finish, exact: true }).click();
-  expect(await sessions(page)).toEqual(before[0]);
-  await confirmDialog(page, finish);
+  await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/\/practice\?session=/);
   const after = await sessions(page);
   expect(after).toHaveLength((before[0] as Session[]).length + 1);

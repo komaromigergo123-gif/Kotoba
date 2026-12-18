@@ -195,7 +195,7 @@ test('difficult-word practice advances and resets recovery live until the word c
   await overview.goto('/packs/synthetic-pack/overview?tab=difficult');
   const list = overview.getByRole('tabpanel');
   await expect(overview.getByRole('tab', { name: 'Difficult (1)' })).toBeVisible();
-  await expect(list).toContainText('Reading recall');
+  await expect(list).toContainText('Recalling the reading');
   await expect(list).toContainText('0/3');
   await page.goto('/packs/synthetic-pack');
   const before = await rows<{ packId: string }>(page, 'packLearning');

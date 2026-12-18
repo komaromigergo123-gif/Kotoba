@@ -168,7 +168,7 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
   const changes = page.getByRole('region', { name: 'Difficulty changes' });
   await expect(changes).toBeVisible();
   await expect(changes.locator('.difficult-list > li')).toHaveCount(1);
-  await expect(changes).toContainText('Reading recall');
+  await expect(changes).toContainText('Recalling the reading');
   await expect(changes).toContainText('2/3');
   await expect(changes).toContainText('Still difficult');
   await expect(changes.getByRole('img', { name: '2 of 3 correct in a row' })).toBeVisible();
@@ -378,7 +378,9 @@ test('automatic and manual difficulty flags look different and say why (PD-10)',
   const automatic = page.locator('.difficulty-toggle[data-automatic]');
   await expect(automatic).toHaveCount(1);
   await expect(automatic).toHaveAttribute('aria-pressed', 'false');
-  await expect(automatic).toHaveAccessibleDescription('Automatically difficult: Reading recall');
+  await expect(automatic).toHaveAccessibleDescription(
+    'Automatically difficult: Recalling the reading',
+  );
   expect(await flag.count()).toBeGreaterThan(1);
   const colors = await page.evaluate(() => {
     const auto = document.querySelector('.difficulty-toggle[data-automatic]')!;

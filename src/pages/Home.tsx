@@ -10,11 +10,12 @@ import { startSession } from '../practice/engine';
 import { globalDifficultConfig, quickPractice } from '../practice/quickPractice';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { installStarter } from '../domain/starter';
-import { packSessionId, recentPacks, sessionHref, sessionResumeAction } from '../guided/activity';
+import { recentPacks, sessionHref } from '../guided/activity';
 import { packProgression } from '../guided/progression';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { TodayStatistics } from '../study/TodayStatistics';
 import { libraryDifficultPool } from '../progression/DifficultWords';
+import { latestSession, sessionSummary } from '../study/lastSession';
 
 export function HomePage() {
   const { words, packs, examples, sessions, settings, run } = useApp();
@@ -23,8 +24,10 @@ export function HomePage() {
   const navigate = useNavigate();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const active = sessions.find((session) => session.status === 'active' && !session.guided);
-  const interrupted = active && !packSessionId(active) ? active : undefined;
+  // The latest session (v0.16.2): an unfinished one first, otherwise the last one ended.
+  const last = latestSession(sessions, attemptsBySession);
+  const summary =
+    last && sessionSummary(last, attemptsBySession.get(last.id) ?? [], packs, journeys);
   const available = words.filter((word) => !word.archived);
   const packIds = new Set(available.flatMap((word) => word.packIds));
   const pack = recentPacks(
@@ -61,6 +64,30 @@ export function HomePage() {
   const folder = folders.find((item) => item.id === pack?.folderId);
   // Library-wide, like the Practice hub's Difficult words row (v0.16.0 scope rules).
   const difficultCount = libraryDifficultPool(words, attempts, settings.config, metrics).length;
+  // An unfinished session follows the hero (below hero and Today on wider screens); a finished one
+  // follows the quick actions, so phones keep the three action tiles above the navigation
+  // (v0.16.0, PD-01).
+  const lastSessionCard = summary && (
+    <section
+      className="last-session"
+      data-active={summary.active || undefined}
+      aria-labelledby="last-session-title"
+    >
+      <div className="last-session-text">
+        <h2 id="last-session-title">{summary.active ? 'Unfinished session' : 'Last session'}</h2>
+        <p className="last-session-identity">
+          <strong>{summary.type}</strong> · {summary.scope}
+        </p>
+        <p className="muted">{summary.details.join(' · ')}</p>
+      </div>
+      {/* The hero's own Resume already opens this session: one control per action. */}
+      {summary.href && !(summary.active && stage?.active?.id === last?.id) && (
+        <ButtonLink variant={summary.active ? 'default' : 'secondary'} to={summary.href}>
+          {summary.active && <Play size={16} aria-hidden="true" />} {summary.action}
+        </ButtonLink>
+      )}
+    </section>
+  );
   return (
     <div className="dashboard stack">
       <div className="page-heading">
@@ -121,12 +148,8 @@ export function HomePage() {
               )}
             </>
           )}
-          {interrupted && (
-            <ButtonLink variant="secondary" to={sessionHref(interrupted)}>
-              {sessionResumeAction(interrupted)}
-            </ButtonLink>
-          )}
         </section>
+        {summary?.active && lastSessionCard}
         <TodayStatistics
           className="today-panel"
           action={
@@ -187,6 +210,7 @@ export function HomePage() {
           <Plus size={17} aria-hidden="true" /> Add word
         </Button>
       </section>
+      {summary && !summary.active && lastSessionCard}
       {conflictDialog}
     </div>
   );

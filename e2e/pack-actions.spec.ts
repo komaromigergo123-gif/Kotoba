@@ -1,4 +1,4 @@
-import { test, expect, confirmDialog, type Page } from './fixtures';
+import { test, expect, type Page } from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
@@ -114,9 +114,10 @@ test('ordinary practice paused elsewhere: cancel changes nothing, finish keeps a
   await expect(dialog).toHaveCount(0);
   expect((await active(page)).map(({ id }) => id)).toEqual([paused.id]);
   await difficultAction(page).click();
+  // One prompt (v0.16.2): the dialog names the consequence and Finish acts at once.
+  await expect(dialog).toContainText('Finishing keeps submitted answers and progress.');
   await dialog.getByRole('button', { name: 'Finish session and practice difficult words' }).click();
-  await expect(dialog).toContainText('Submitted answers and progress will be kept.');
-  await confirmDialog(page, 'Finish session and practice difficult words');
+  await expect(dialog).toHaveCount(0);
   await page.locator('.question-area').waitFor();
   const now = await active(page);
   expect(now).toHaveLength(1);
@@ -134,14 +135,17 @@ test('Retake exam while practice is paused finishes it only after confirmation a
   await page.goto('/packs/synthetic-pack');
   await card(page).getByRole('button', { name: 'Retake exam' }).click();
   const dialog = page.getByRole('dialog', { name: 'Ongoing practice' });
-  await dialog.getByRole('button', { name: 'Finish session and open the Final exam' }).click();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(await active(page)).toHaveLength(1);
+  await card(page).getByRole('button', { name: 'Retake exam' }).click();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   expect(await active(page)).toHaveLength(1);
   await card(page).getByRole('button', { name: 'Retake exam' }).click();
   await dialog.getByRole('button', { name: 'Finish session and open the Final exam' }).click();
-  await confirmDialog(page, 'Finish session and open the Final exam');
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Begin exam' })).toBeEnabled();
   expect(await active(page)).toHaveLength(0);
 });
@@ -163,19 +167,18 @@ test('an exam in progress is submitted only after a confirmation that names the 
   await difficultAction(page).click();
   const dialog = page.getByRole('dialog', { name: 'Ongoing Final exam' });
   await expect(dialog).toContainText('You have a Final exam in progress for');
-  await dialog.getByRole('button', { name: 'Submit exam and practice difficult words' }).click();
   await expect(dialog).toContainText(
-    'Saved answers will be scored now. Unanswered questions receive no credit. An incomplete Final exam cannot pass.',
+    'Submitting scores saved answers now. Unanswered questions receive no credit. An incomplete Final exam cannot pass.',
   );
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
   expect((await active(page)).map(({ id }) => id)).toEqual([exam.id]);
   expect((await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === exam.id)).toEqual(
     [],
   );
   await difficultAction(page).click();
   await dialog.getByRole('button', { name: 'Submit exam and practice difficult words' }).click();
-  await confirmDialog(page, 'Submit exam and practice difficult words');
+  await expect(dialog).toHaveCount(0);
   await page.locator('.question-area').waitFor();
   const submitted = (await rows<Session>(page, 'sessions')).find((s) => s.id === exam.id)!;
   expect(submitted.status).toBe('completed');
@@ -218,7 +221,6 @@ test('submitting an interrupted exam from the pack card scores its journaled ans
     .getByRole('dialog', { name: 'Ongoing Final exam' })
     .getByRole('button', { name: 'Submit exam and practice difficult words' })
     .click();
-  await confirmDialog(page, 'Submit exam and practice difficult words');
   await page.locator('.question-area').waitFor();
   const submitted = (await rows<Session>(page, 'sessions')).find((s) => s.id === exam.id)!;
   expect(submitted.status).toBe('completed');

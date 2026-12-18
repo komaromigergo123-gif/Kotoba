@@ -857,7 +857,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await expect(progress).toHaveCount(12);
   await expect(
     progress.filter({ hasText: fixture.words[0].japanese }).locator('.muted'),
-  ).toHaveText('—');
+  ).toHaveText('Unchanged');
   await expect(page.getByRole('button', { name: 'Practice difficult words' })).toBeEnabled();
   await expect(progress.filter({ hasText: 'As it is' }).locator('.result-correct')).toHaveText(
     '+24%',

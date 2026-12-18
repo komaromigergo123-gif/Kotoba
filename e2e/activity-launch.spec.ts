@@ -1,4 +1,4 @@
-import { confirmDialog, expect, readTable, test, type Page } from './fixtures';
+import { expect, readTable, test, type Page } from './fixtures';
 import { examReadyFixture, seedPack } from './exam-fixture';
 import {
   ISOLATED_SESSION_PREFIX,
@@ -389,14 +389,9 @@ for (const entry of entries) {
         }
         await (await entry.prepare(page)).click();
         const finish = dialog.getByRole('button', { name: /^(Finish session|Submit exam) and / });
-        const finishLabel = await finish.innerText();
         await finish.click();
-        await expect(page.locator('.confirm-step')).toBeVisible();
-        expect((await readState(page)).attempts).toEqual(before.attempts);
-        expect((await readState(page)).sessions.find(({ id }) => id === existing.id)?.status).toBe(
-          'active',
-        );
-        await confirmDialog(page, finishLabel);
+        // One dialog per attempt (v0.16.2): finishing acts at once, with no second prompt.
+        await expect(page.getByRole('dialog')).toHaveCount(0);
       }
       if (entry.entrance) {
         await expect(page).toHaveURL(new URL(examHref, origin).href);
@@ -451,7 +446,7 @@ test('a failed replacement rolls back the completion, the exam score and the new
   await start.click();
   const dialog = page.getByRole('dialog', { name: 'Ongoing Final exam' });
   const finish = 'Submit exam and start new practice';
-  await dialog.getByRole('button', { name: finish, exact: true }).click();
+  await expect(dialog).toBeVisible();
   await page.evaluate(() => {
     const original = IDBObjectStore.prototype.add;
     IDBObjectStore.prototype.add = function (value, key) {
@@ -460,13 +455,12 @@ test('a failed replacement rolls back the completion, the exam score and the new
       return original.call(this, value, key);
     };
   });
-  await confirmDialog(page, finish);
+  await dialog.getByRole('button', { name: finish, exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('Synthetic storage failure');
   expect(await readState(page)).toEqual(before);
   await page.reload();
   await start.click();
   await dialog.getByRole('button', { name: finish, exact: true }).click();
-  await confirmDialog(page, finish);
   await expect(page).toHaveURL(/\/practice\?session=/);
   const after = await readState(page);
   expect(after.sessions).toHaveLength(before.sessions.length + 1);
@@ -481,7 +475,7 @@ test('a different ongoing session requires a fresh confirmation', async ({ page 
   await start.click();
   const original = page.getByRole('dialog', { name: 'Ongoing practice' });
   const finish = 'Finish session and start new practice';
-  await original.getByRole('button', { name: finish, exact: true }).click();
+  await expect(original).toBeVisible();
   // Another tab can end the first session and start a different one while the dialog is open.
   // This is the storage state after those actions, without affecting this tab's modal.
   await page.evaluate(
@@ -542,7 +536,6 @@ test('older pack results ask before opening another group in the same pack', asy
   await start.click();
   const finish = 'Finish session and continue learning';
   await dialog.getByRole('button', { name: finish, exact: true }).click();
-  await confirmDialog(page, finish);
   await expect(page).toHaveURL(/\/packs\/synthetic-pack\/learn$/);
   await expect(page.getByRole('heading', { name: 'Group 2', exact: true })).toBeVisible();
   const after = await readState(page);
@@ -572,7 +565,6 @@ test('Take exam from older pack results still opens the entrance after submittin
   const dialog = page.getByRole('dialog', { name: 'Ongoing Final exam' });
   const finish = 'Submit exam and open the Final exam';
   await dialog.getByRole('button', { name: finish, exact: true }).click();
-  await confirmDialog(page, finish);
   await expect(page).toHaveURL(/\/packs\/synthetic-pack\/exam$/);
   await expect(button(page, 'Begin exam')).toBeEnabled();
   const after = await readState(page);

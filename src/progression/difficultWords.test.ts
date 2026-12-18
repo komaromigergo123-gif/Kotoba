@@ -38,8 +38,8 @@ describe('difficult words list (D31)', () => {
     const m = wordMetrics(history);
     expect(m.recoveryStreaks).toEqual({ meaning: 2, reading: 1 });
     expect(difficultyReasons(word, m)).toEqual([
-      { label: 'Meaning recall', streak: 2 },
-      { label: 'Reading recall', streak: 1 },
+      { label: 'Recalling the meaning', streak: 2 },
+      { label: 'Recalling the reading', streak: 1 },
     ]);
     // Clearing one skill leaves the word difficult while the other remains.
     const cleared = wordMetrics([...history, meaning(7)]);
@@ -49,6 +49,21 @@ describe('difficult words list (D31)', () => {
     expect(both.recoveryStreaks).toEqual({});
     expect(effectiveDifficulty(word, both)).toBe(false);
     expect(difficultyReasons(word, both)).toEqual([]);
+  });
+
+  // v0.16.2: one plain label per skill; every exercise of that skill shares its streak.
+  it('shares one labelled streak between the exercises of a skill', () => {
+    const matching = { exercise: 'matching' as const, variant: 'matching' as const };
+    const choice = { exercise: 'en-ja-choice' as const, variant: 'en-ja-choice' as const };
+    const history = [
+      recognition(0, miss),
+      recognition(1, { ...matching, ...miss }),
+      recognition(2, choice),
+      recognition(3, matching),
+    ];
+    const m = wordMetrics(history);
+    expect(m.recoveryStreaks).toEqual({ recognition: 2 });
+    expect(difficultyReasons(word, m)).toEqual([{ label: 'Recognizing words', streak: 2 }]);
   });
 
   it('never lets recognition clear recall weakness', () => {
