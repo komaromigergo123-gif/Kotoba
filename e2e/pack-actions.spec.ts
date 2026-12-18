@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { test, expect, startQuickPractice as openQuickPractice, type Page } from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
@@ -20,11 +20,7 @@ const active = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).filter((s) => s.status === 'active');
 
 async function startQuickPractice(page: Page) {
-  await page.goto('/');
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await openQuickPractice(page);
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Save & exit' }).click();
 }

@@ -192,6 +192,85 @@ describe('automatic retries (A38)', () => {
     expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: false });
   });
 
+  // v0.16.3 (issue #14): the global alert flashed while an automatic retry was about to succeed.
+  it('raises attention for a transient failure only once its retries are exhausted', async () => {
+    connected();
+    mocks.sync.mockRejectedValue(transient('server'));
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: true, attention: false });
+    await vi.advanceTimersByTimeAsync(1000 + 2000);
+    expect(syncSnapshot().attention).toBe(false);
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(mocks.sync).toHaveBeenCalledTimes(4);
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: true, attention: true });
+    // A later attempt keeps the persistent failure visible while it runs, then clears it.
+    let finish!: () => void;
+    mocks.sync.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    const running = syncNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(syncSnapshot()).toMatchObject({ phase: 'syncing', attention: true });
+    finish();
+    await running;
+    expect(syncSnapshot()).toMatchObject({ phase: 'synced', attention: false, message: '' });
+  });
+
+  it('never raises attention for local edits during a synchronization', async () => {
+    connected();
+    mocks.sync.mockRejectedValue(transient('local-edit'));
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(mocks.sync).toHaveBeenCalledTimes(4);
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: true, attention: false });
+    // Answers saved meanwhile are still pending and the next check delivers them.
+    mocks.sync.mockResolvedValue(undefined);
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({ phase: 'synced', attention: false });
+  });
+
+  it('keeps terminal failures and conflicts actionable at once', async () => {
+    connected();
+    mocks.sync.mockRejectedValueOnce(new Error('Update Kotoba before synchronizing.'));
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow('retry');
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: false, attention: true });
+    mocks.state.mockResolvedValue({ owner: 'owner', base: 'base', conflict: { revision: 2 } });
+    mocks.sync.mockRejectedValueOnce(transient('contention'));
+    await syncNow('retry');
+    expect(syncSnapshot().phase).toBe('conflict');
+  });
+
+  it('retries a token refresh that could not reach the server for the bound account', async () => {
+    connected();
+    const { AuthRetryableFetchError } = await import('@supabase/supabase-js');
+    mocks.getSession
+      .mockResolvedValueOnce({
+        data: { session: null },
+        error: new AuthRetryableFetchError('Failed to fetch', 0),
+      })
+      .mockResolvedValue(authenticated());
+    mocks.sync.mockResolvedValue(undefined);
+    const { syncNow, syncSnapshot } = await import('./service');
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({ phase: 'failed', retryable: true, attention: false });
+    expect(syncSnapshot().message).toContain('Authentication could not be refreshed');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(syncSnapshot()).toMatchObject({ phase: 'synced', attention: false });
+    // A refused refresh is still a terminal sign-in problem.
+    mocks.getSession.mockResolvedValueOnce({
+      data: { session: null },
+      error: { message: 'Invalid Refresh Token' },
+    });
+    await syncNow();
+    expect(syncSnapshot()).toMatchObject({
+      phase: 'failed',
+      retryable: false,
+      attention: true,
+      message: 'Unable to read authentication. Sign in again.',
+    });
+  });
+
   it('drops one account’s schedule and diagnostic when another account signs in', async () => {
     connected();
     mocks.sync.mockRejectedValueOnce(transient()).mockResolvedValue(undefined);

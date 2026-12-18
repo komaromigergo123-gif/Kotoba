@@ -7,6 +7,7 @@ import {
   writtenText,
   type Page,
   openSection,
+  startQuickPractice,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
@@ -167,11 +168,7 @@ test('quick practice introduces words, respects preferences and can finish immed
   page,
 }) => {
   await contextContent(page);
-  await page.goto('/');
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   // PA-08: reveal first, then the shared familiarity ratings.
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByRole('button', { name: /^Already familiar/ })).toBeVisible();

@@ -7,6 +7,7 @@ import {
   type Page,
   openExercisePreferences,
   openSection,
+  startQuickPractice,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
@@ -50,11 +51,7 @@ test.beforeEach(async ({ page }) => {
 test('readings default to introductions only, reveal per question and keep meaning credit (A26)', async ({
   page,
 }) => {
-  await page.goto('/');
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   let s = await current(page);
   // PA-08: the introduction reveals the word, its reading included, like pack introductions.
   await page.getByRole('button', { name: /^Continue/ }).click();
@@ -382,11 +379,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await expect(page.locator('.matching-board')).toBeVisible();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);
-  await page.goto('/');
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   await expect(page.locator('.question-area')).toBeVisible();
   const saved = await current(page);
   expect(saved.config.exercises).toEqual(['ja-en-type']);

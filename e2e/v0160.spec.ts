@@ -53,15 +53,15 @@ const noOverflow = async (page: Page) =>
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
   ).toBeLessThanOrEqual(1);
 
-test('Home: hero, Today with the goal and compact quick actions (PD-01)', async ({ page }) => {
+test('Home: the Continue learning hero and Today with the goal (PD-01, two panels since v0.16.3)', async ({
+  page,
+}) => {
   await seedPack(page, difficultFixture());
   await page.goto('/');
-  const actions = page.locator('.quick-actions');
-  await expect(actions.getByRole('button', { name: 'Quick practice', exact: true })).toBeEnabled();
-  // Library-wide count, the same pool as Difficult words practice over All vocabulary.
-  await expect(actions.getByRole('button', { name: 'Difficult words (1)' })).toBeEnabled();
-  await expect(actions.getByRole('button', { name: 'Difficult words options' })).toBeEnabled();
-  await expect(actions.getByRole('button', { name: 'Add word', exact: true })).toBeVisible();
+  // v0.16.3 (issue #14): Quick practice, Difficult words and Add word left Home for Practice,
+  // Vocabulary and Packs; Home keeps exactly two panels.
+  await expect(page.locator('.home-overview > *')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Quick practice', exact: true })).toHaveCount(0);
   await expect(page.getByText('Custom practice')).toHaveCount(0);
   const today = page.locator('.today-panel');
   await expect(today.getByRole('heading', { name: 'Today' })).toBeVisible();
@@ -73,20 +73,16 @@ test('Home: hero, Today with the goal and compact quick actions (PD-01)', async 
     today.boundingBox(),
   ]);
   expect(panel!.x).toBeGreaterThan(hero!.x + hero!.width);
-  // v0.16.1: the options button opens the setup; the main action starts at once (below).
-  await actions.getByRole('button', { name: 'Difficult words options' }).click();
-  await expect(page.getByRole('dialog', { name: 'Difficult words' })).toBeVisible();
-  // Phones stack them and keep the quick actions above the navigation.
-  await page.goto('/');
+  // Phones stack them, the hero's action above the navigation.
   await page.setViewportSize({ width: 390, height: 844 });
-  const [heroPhone, todayPhone, quick, nav] = await Promise.all([
+  const [heroPhone, todayPhone, action, nav] = await Promise.all([
     page.locator('.learning-hero').boundingBox(),
     today.boundingBox(),
-    actions.boundingBox(),
+    page.locator('.learning-hero .btn-primary').first().boundingBox(),
     page.locator('.sidebar').boundingBox(),
   ]);
   expect(todayPhone!.y).toBeGreaterThanOrEqual(heroPhone!.y + heroPhone!.height);
-  expect(quick!.y + quick!.height).toBeLessThanOrEqual(nav!.y);
+  expect(action!.y + action!.height).toBeLessThanOrEqual(nav!.y);
   await noOverflow(page);
 });
 

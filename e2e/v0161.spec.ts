@@ -116,9 +116,9 @@ test('one-click Difficult words covers every pack and ignores a narrowed Quick p
     exercises: ['matching'],
     packIds: ['synthetic-pack'],
   });
-  await page.goto('/');
-  const actions = page.locator('.quick-actions');
-  await actions.getByRole('button', { name: 'Difficult words (5)' }).click();
+  // v0.16.3: the one-click action is the Practice hub's row (Home no longer repeats it).
+  await page.goto('/practice');
+  await page.getByRole('button', { name: /^Difficult words \(5\)/ }).click();
   await page.locator('.question-area').waitFor();
   const session = (await active(page))!;
   expect(session.id.startsWith('isolated-')).toBe(true);
@@ -129,7 +129,6 @@ test('one-click Difficult words covers every pack and ignores a narrowed Quick p
   expect(targets.has(outside.id)).toBe(true);
   expect(targets.size).toBeGreaterThanOrEqual(5);
   expect((await settingsConfig(page)).packIds).toEqual([data.packs[0].id]);
-  await expect(page).toHaveURL(/from=home/);
 
   // Another start while it is paused asks about the ongoing session (D29 option C).
   await page.getByRole('button', { name: 'Save & exit' }).click();

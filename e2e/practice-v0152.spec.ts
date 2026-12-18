@@ -50,13 +50,10 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   page,
 }, info) => {
   const data = await fixture(page, true);
-  await page.goto('/');
+  await page.goto('/practice');
   // v0.16.1: Difficult words options opens the setup, which starts library-wide; this run
-  // restricts it to one pack and Type the meaning.
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Difficult words options' })
-    .click();
+  // restricts it to one pack and Type the meaning (Practice's options since v0.16.3).
+  await page.getByRole('button', { name: 'Difficult words options' }).click();
   const setup = page.getByRole('dialog', { name: 'Difficult words' });
   await setup.getByLabel('Selected packs').check();
   await setup.getByRole('group', { name: 'Packs' }).getByLabel(data.packs[0].name).check();
@@ -82,7 +79,7 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   expect(completed.status).toBe('completed');
   expect(await rows<Attempt>(page, 'attempts')).toHaveLength(10);
   expect(await rows(page, 'packLearning')).toEqual(packBefore);
-  await expect(page.getByRole('link', { name: 'Return to Home' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
   const repeatAction = page.getByRole('button', { name: /^Practice difficult words again/ });
   await expect(repeatAction).toHaveAccessibleName('Practice difficult words again (4)');
   await expect(repeatAction.locator('.pack-action-count')).toHaveText('(4)');

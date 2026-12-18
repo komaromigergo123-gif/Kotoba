@@ -179,18 +179,9 @@ const card = (page: Page, title: string) =>
   page.locator('.activity-card').filter({ hasText: title });
 const button = (page: Page, name: string | RegExp) =>
   page.getByRole('button', { name, exact: typeof name === 'string' });
-const selectActivity = async (page: Page, title: string, home = false) => {
-  // v0.16.1: Difficult words options opens its setup; other Practice rows open their setup.
-  if (home) {
-    await go(page, '/');
-    await page
-      .locator('.quick-actions')
-      .getByRole('button', { name: `${title} options` })
-      .click();
-  } else {
-    await go(page, '/practice');
-    await card(page, title).click();
-  }
+const selectActivity = async (page: Page, title: string) => {
+  await go(page, '/practice');
+  await card(page, title).click();
   return page
     .getByRole('dialog', { name: title })
     .getByRole('button', { name: 'Start practice', exact: true });
@@ -225,7 +216,6 @@ const entries: Entry[] = [
     prepare: at('/practice', 'Start practice'),
     expected: quick,
   },
-  { title: 'Home Quick practice', prepare: at('/', 'Quick practice'), expected: quick },
   {
     title: 'Custom practice from Practice',
     prepare: async (page) => {
@@ -238,20 +228,10 @@ const entries: Entry[] = [
     },
     expected: { ...quick, count: 4 },
   },
-  // v0.16.1: Difficult words starts at once from Home and Practice; its options open the setup.
+  // v0.16.1: Difficult words starts at once; v0.16.3 keeps the shortcut in Practice, not Home.
   {
     title: 'Difficult words from Practice',
     prepare: at('/practice', /^Difficult words \(\d+\)/),
-    expected: { ...weak, packIds: [] },
-  },
-  {
-    title: 'Difficult words from Home',
-    prepare: at('/', /^Difficult words \(\d+\)$/),
-    expected: { ...weak, packIds: [] },
-  },
-  {
-    title: 'Difficult words options from Home',
-    prepare: (page) => selectActivity(page, 'Difficult words', true),
     expected: { ...weak, packIds: [] },
   },
   {

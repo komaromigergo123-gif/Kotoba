@@ -5,6 +5,7 @@ import {
   expect,
   type BrowserContext,
   type Page,
+  startQuickPractice,
 } from './fixtures';
 import { examReadyFixture, seedPack } from './exam-fixture';
 import { countdown } from '../src/practice/examTiming';
@@ -158,10 +159,7 @@ test('tracks foreground prompts and feedback across tabs, interruptions, and und
     ],
   });
   await page.reload();
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await clockHeld(page);
   await tick(page, 4000);
@@ -252,10 +250,7 @@ test('a tab holding the clock discards time from before another tab replaced the
     ],
   });
   await page.reload();
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   await expect(page.getByLabel('Your answer')).toBeVisible();
   await clockHeld(page);
   await tick(page, 9000);

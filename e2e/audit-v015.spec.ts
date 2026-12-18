@@ -57,12 +57,12 @@ test('Practice always opens its hub, and a paused practice is never silently blo
   await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
   await expect(page.getByLabel('Your answer')).toBeVisible();
   expect(page.url()).toContain(paused.id);
-  // Home's Quick practice asks the same way instead of a disabled button.
+  // Quick practice (in Practice since v0.16.3) asks the same way instead of a disabled button.
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.goto('/');
+  await page.goto('/practice');
   const quick = page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true });
+    .locator('.practice-overview')
+    .getByRole('button', { name: 'Start practice', exact: true });
   await expect(quick).toBeEnabled();
   await quick.click();
   await expect(page.getByRole('dialog', { name: 'Ongoing practice' })).toBeVisible();
@@ -245,23 +245,14 @@ test('the unofficial Practice exam is gone; Review mistakes reads a finished ses
   expect([await sessions(page), await readTable<Attempt>(page, 'attempts')]).toEqual(before);
 });
 
-test('first run offers Start learning, and quick actions match the library (PA-07, PA-30, PA-15)', async ({
-  page,
-}) => {
+test('first run offers Start learning (PA-07, PA-30, PA-15)', async ({ page }) => {
   await page.goto('/');
-  // v0.16.0: Home's compact quick actions; Custom practice lives in Practice.
-  // v0.16.1: Difficult words starts at once and has a separate options button.
-  for (const title of ['Quick practice', 'Difficult words (0)', 'Difficult words options'])
-    await expect(
-      page.locator('.quick-actions').getByRole('button', { name: title, exact: true }),
-    ).toBeDisabled();
+  // v0.16.3: Home has no shortcut row; Quick practice and Difficult words are in Practice.
+  await expect(page.getByRole('button', { name: /Quick practice|Difficult words/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   const hero = page.locator('.learning-hero');
   await expect(hero.getByRole('button', { name: 'Start learning', exact: true })).toBeVisible();
   await expect(hero.getByRole('link', { name: /Browse packs/ })).toBeVisible();
-  await expect(
-    page.locator('.quick-actions').getByRole('button', { name: /^Difficult words \(\d+\)$/ }),
-  ).toBeVisible();
   await hero.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/[^/]+\/learn$/);
   // Packs: New pack and Import pack at the top level; the folder list stays (owner override).

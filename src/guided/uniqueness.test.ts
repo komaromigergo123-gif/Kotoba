@@ -2,17 +2,21 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/database';
 import {
   defaultConfig,
+  defaultSettings,
   scoredTargets,
   type Question,
   type Session,
   type Word,
 } from '../domain/models';
-import { generateQuestions, submitAnswer } from '../practice/engine';
+import { advance, generateQuestions, submitAnswer } from '../practice/engine';
+import { groupAttempts } from '../analytics/metrics';
+import { skillProgress } from '../progression/skills';
+import { continuePack } from './continuePack';
 import { preparationConfig } from '../progression/policy';
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
 import { guidedConfig, planGuidedQuestions } from './policy';
-import { rateIntroduction, revealIntroduction, startLearning } from './service';
+import { rateIntroduction, revealIntroduction, startLearning, syncLearning } from './service';
 import { attempt } from '../test-fixtures';
 
 const packId = 'guided-pack';
@@ -234,4 +238,102 @@ describe('saved guided sessions and corrective retries', () => {
     expect(retry!.targets[0].id).toBe(original.targets[0].id);
     expect(duplicates(saved.questions)).toEqual([]);
   });
+});
+
+// v0.16.3 (issue #14): introduction practice followed at once by the pack's next practice, the
+// opposite direction of A81. A word–exercise pair answered independently and correctly in the
+// group's practice is complete, so the next pack practice never schedules it again; incorrect,
+// self-assessed and assisted answers stay eligible, as do corrective retries within a session.
+describe('introduction practice, then the next pack practice (v0.16.3)', () => {
+  beforeEach(async () => {
+    await db.delete();
+    await db.open();
+  });
+
+  /** Answer the session's questions; every third initial answer is wrong when `wrong` is set. */
+  async function answerAll(sessionId: string, wrong: boolean) {
+    for (let i = 0; i < 400; i++) {
+      const s = (await db.sessions.get(sessionId))!;
+      if (s.status !== 'active') return;
+      if (s.feedback) {
+        await advance(s.id, s.feedback.id);
+        continue;
+      }
+      const q = s.questions[s.index];
+      const target = q.targets.find((word) => !s.resolved.includes(word.id))!;
+      const fail = wrong && q.phase === 'initial' && s.index % 3 === 0;
+      if (q.exercise === 'mental')
+        await db.sessions.update(s.id, {
+          mentalRevealedIds: [...(s.mentalRevealedIds ?? []), q.id],
+        });
+      const answer =
+        q.exercise === 'matching' || q.choices.length
+          ? fail
+            ? (q.choices.find((choice) => choice.id !== target.id)?.id ?? target.id)
+            : target.id
+          : fail
+            ? 'synthetic wrong answer'
+            : q.expected[0];
+      await submitAnswer(s.id, target.id, answer, {
+        hint: false,
+        durationMs: 100,
+        assessment: q.exercise === 'mental' ? (fail ? 'did-not-know' : 'knew') : undefined,
+        questionId: q.id,
+        revision: s.revision ?? 0,
+      });
+    }
+    throw new Error('Session did not finish');
+  }
+
+  for (const size of [10, 15])
+    for (const retrieval of ['typed', 'mixed'] as const)
+      it(`does not repeat a completed pair (${size} words, ${retrieval})`, async () => {
+        let checked = 0;
+        for (let run = 0; run < 4; run++) {
+          await db.delete();
+          await db.open();
+          const f = guidedFixture(size, false);
+          await db.words.bulkPut(f.words);
+          await db.packs.bulkPut(f.packs);
+          await db.examples.bulkPut(f.examples);
+          await db.settings.put(defaultSettings);
+          await startLearning(packId);
+          await db.packLearning.update(packId, { 'preferences.retrieval': retrieval });
+          for (;;) {
+            const group = (await db.packLearning.get(packId))!.groups.at(-1)!;
+            const id = group.wordIds.find((wordId) => !group.introduced[wordId]);
+            if (!id) break;
+            await revealIntroduction(packId, group.id, id);
+            const familiarity = (['unfamiliar', 'partial', 'familiar'] as const)[
+              group.wordIds.indexOf(id) % 3
+            ];
+            await rateIntroduction(packId, group.id, id, familiarity);
+          }
+          // The group's practice (and its recall check, when one follows), then the pack's
+          // next practice from the same state the pack card and Home use.
+          for (let guard = 0; guard < 3; guard++) {
+            const active = (await db.sessions.toArray()).find((s) => s.status === 'active');
+            if (!active) break;
+            await answerAll(active.id, run % 2 === 1);
+          }
+          await syncLearning(packId);
+          const before = new Set((await db.sessions.toArray()).map((s) => s.id));
+          const attempts = await db.attempts.toArray();
+          await continuePack(packId, false);
+          const next = (await db.sessions.toArray()).find(
+            (s) => s.status === 'active' && !before.has(s.id),
+          );
+          expect(next?.guided).toBeUndefined();
+          const history = groupAttempts(attempts);
+          for (const question of next!.questions)
+            for (const word of scoredTargets(question)) {
+              checked++;
+              const complete = skillProgress(history.get(word.id) ?? []);
+              expect(complete.has(question.exercise), `${word.id} ${question.exercise}`).toBe(
+                false,
+              );
+            }
+        }
+        expect(checked).toBeGreaterThan(0);
+      });
 });

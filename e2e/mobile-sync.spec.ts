@@ -6,6 +6,7 @@ import {
   readTable,
   type BrowserContext,
   type Page,
+  startQuickPractice,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import { defaultSettings } from '../src/domain/models';
@@ -544,18 +545,57 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
       name: /^(Mark .* as difficult|Remove difficult marking for .*)$/,
     });
     await expect(marking).toHaveAttribute('aria-pressed', 'false');
+    // v0.16.3 (issue #14): a transient failure that the automatic retry recovers raises no
+    // alert at any point; Account still shows the retry, never success.
+    const flashes: string[] = [];
+    await pc.exposeFunction('syntheticAlertSeen', (text: string) => flashes.push(text));
+    await pc.evaluate(() => {
+      const report = () =>
+        document
+          .querySelectorAll('.sync-attention')
+          .forEach((node) =>
+            (
+              window as unknown as { syntheticAlertSeen: (text: string) => void }
+            ).syntheticAlertSeen(node.textContent ?? ''),
+          );
+      new MutationObserver(report).observe(document.body, { childList: true, subtree: true });
+    });
     outage = 1;
     await marking.click();
     await pc
       .getByRole('dialog', { name: 'Remove automatically after a correct-answer streak?' })
       .getByRole('button', { name: 'No', exact: true })
       .click();
-    await expect(pc.getByRole('alert')).toContainText('Progress could not synchronize.');
     await expect
       .poll(() => remote?.snapshot.words[0].manuallyDifficult, { timeout: 10000 })
       .toBe(true);
-    await expect(pc.getByRole('alert')).toHaveCount(0);
     expect(outage).toBe(0);
+    expect(flashes).toEqual([]);
+    await expect(pc.getByRole('alert')).toHaveCount(0);
+    // A persistent outage is reported once the automatic retries are exhausted, stays visible
+    // through later attempts, survives a reload with the change still pending, and the change
+    // reaches the server once it recovers.
+    await pc.waitForTimeout(3000);
+    outage = 1000;
+    await marking.click();
+    await expect(pc.getByRole('alert')).toContainText('Progress could not synchronize.', {
+      timeout: 20000,
+    });
+    expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
+    await pc.reload();
+    await expect(
+      pc.getByRole('button', { name: /^(Mark .* as difficult|Remove difficult marking for .*)$/ }),
+    ).toHaveAttribute('aria-pressed', 'false');
+    await expect(pc.getByRole('alert')).toContainText('Progress could not synchronize.', {
+      timeout: 20000,
+    });
+    outage = 0;
+    await pc.goto('/settings?section=account');
+    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
+    await expect
+      .poll(() => remote?.snapshot.words[0].manuallyDifficult, { timeout: 10000 })
+      .toBe(false);
+    await expect(pc.getByRole('alert')).toHaveCount(0);
     await pc.goto('/settings?section=account');
     // Restore the note the later offline-reload checks expect on both devices.
     await mutate(pc, 'offline phone');
@@ -706,10 +746,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await confirmDialog(pc);
     await pc.goto('/');
     await expect(pc.getByText(/^Sync:/)).toHaveCount(0);
-    await pc
-      .locator('.quick-actions')
-      .getByRole('button', { name: 'Quick practice', exact: true })
-      .click();
+    await startQuickPractice(pc);
     await pc.getByLabel('Your answer', { exact: true }).fill('synthetic wrong');
     await pc.getByRole('button', { name: /Check answer/ }).click();
     await expect

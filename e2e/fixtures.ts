@@ -51,10 +51,19 @@ export const test = base.extend({
 export async function addStarter(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
-  // Home's compact quick actions (v0.16.0).
+  // The hero offers the first pack once the collection is installed (v0.16.3).
   await baseExpect(
-    page.locator('.quick-actions').getByRole('button', { name: 'Quick practice', exact: true }),
+    page.locator('.learning-hero').getByRole('button', { name: 'Start learning', exact: true }),
   ).toBeEnabled();
+}
+
+/** Practice → Quick practice → Start practice (Home's shortcut row was removed in v0.16.3). */
+export async function startQuickPractice(page: Page, tap = false) {
+  await page.goto('/practice');
+  const start = page
+    .locator('.practice-overview')
+    .getByRole('button', { name: 'Start practice', exact: true });
+  await (tap ? start.tap() : start.click());
 }
 
 /** Opens Practice → Custom practice with exactly the named exercises selected. */

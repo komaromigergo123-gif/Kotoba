@@ -1,4 +1,12 @@
-import { test, expect, addStarter, confirmDialog, readTable, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  addStarter,
+  confirmDialog,
+  readTable,
+  startQuickPractice,
+  type Page,
+} from './fixtures';
 import type { Example, Pack, Session, Word } from '../src/domain/models';
 import { readFile } from 'node:fs/promises';
 import type { Backup } from '../src/backup/snapshot';
@@ -230,11 +238,7 @@ test('a session finished in another tab while the dialog is open is left unchang
   context,
 }) => {
   await addStarter(page);
-  await page.goto('/');
-  await page
-    .locator('.quick-actions')
-    .getByRole('button', { name: 'Quick practice', exact: true })
-    .click();
+  await startQuickPractice(page);
   await page.locator('.question-area').waitFor();
   const url = page.url();
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -281,11 +285,7 @@ test.describe('phone', () => {
     page,
   }) => {
     await addStarter(page);
-    await page.goto('/');
-    await page
-      .locator('.quick-actions')
-      .getByRole('button', { name: 'Quick practice', exact: true })
-      .tap();
+    await startQuickPractice(page, true);
     await page.locator('.question-area').waitFor();
     await page.getByRole('button', { name: 'Finish session', exact: true }).tap();
     const dialog = page.locator('.confirm-dialog');

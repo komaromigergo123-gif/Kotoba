@@ -21,7 +21,14 @@ import { UndoButton } from '../practice/UndoButton';
 import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
-import { ChevronRight, Play, RotateCcw, Settings2, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronRight,
+  Play,
+  RotateCcw,
+  Settings2,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { ActionDialog, Button, ButtonLink, IconButton } from '../components/ui';
 import {
@@ -504,7 +511,12 @@ function Results({
           screens (v0.16.0, PD-03). */}
       <div className="results-actions results-footer">
         <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
-          <RotateCcw size={16} />
+          {/* A pack continues forward; circular arrows mean the same practice again (v0.16.3). */}
+          {!isolated && continuation ? (
+            <ArrowRight size={16} aria-hidden="true" />
+          ) : (
+            <RotateCcw size={16} aria-hidden="true" />
+          )}
           {isolated ? (
             <span>
               Practice difficult words again{' '}

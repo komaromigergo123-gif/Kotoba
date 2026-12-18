@@ -5,6 +5,7 @@ import { createTransport } from './transport';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { RetryableSyncError, retryDelay } from './errors';
 
 let status = {
@@ -16,6 +17,13 @@ let status = {
   stage: '',
   /** A transient failure: background synchronization continues and the diagnostic stays. */
   retryable: false,
+  /**
+   * A failure the learner should see outside Account (v0.16.3): every terminal failure, and a
+   * transient one only once its automatic retries are exhausted. It stays set through later
+   * attempts until one succeeds, so a persistent failure never flickers. A local edit during a
+   * synchronization never needs attention: the next attempt includes it.
+   */
+  attention: false,
 };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
@@ -83,7 +91,15 @@ export async function syncNow(
           data: { session },
           error: authError,
         } = await timed('authentication', () => client.auth.getSession());
-        if (authError) throw new Error('Unable to read authentication. Sign in again.');
+        // A token refresh that could not reach the server is a network failure, not an expired
+        // sign-in (v0.16.3); a refused refresh still asks to sign in again.
+        if (authError)
+          throw isAuthRetryableFetchError(authError)
+            ? new RetryableSyncError(
+                'Authentication could not be refreshed. Retrying; local data is preserved.',
+                'network',
+              )
+            : new Error('Unable to read authentication. Sign in again.');
         if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
         if (!session) {
           clearRetry();
@@ -94,6 +110,7 @@ export async function syncNow(
             message: '',
             stage: '',
             retryable: false,
+            attention: false,
           });
           return;
         }
@@ -125,6 +142,7 @@ export async function syncNow(
             message: 'Connect this device to begin synchronization.',
             stage: '',
             retryable: false,
+            attention: false,
           });
           return;
         }
@@ -135,20 +153,28 @@ export async function syncNow(
           stage: '',
           message: '',
           retryable: false,
+          attention: false,
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });
     } catch (error) {
       const state = await readSyncState().catch(() => undefined);
+      // A failed token refresh happens before the account is read: retry for the bound account.
+      const retryOwner =
+        owner ?? (error instanceof RetryableSyncError ? state?.owner || undefined : undefined);
       const transient =
         error instanceof RetryableSyncError &&
         (action === 'sync' || action === 'retry') &&
-        owner !== undefined;
-      if (transient) scheduleRetry(owner!, error.retryAfterMs);
+        retryOwner !== undefined;
+      if (transient) scheduleRetry(retryOwner!, error.retryAfterMs);
       update({
         phase: state?.conflict ? 'conflict' : 'failed',
         stage: '',
         retryable: transient,
+        attention:
+          !transient ||
+          status.attention ||
+          (error.kind !== 'local-edit' && retry?.timer === undefined),
         message:
           error instanceof ZodError
             ? `Backup validation failed: ${error.issues
@@ -208,6 +234,7 @@ export function startSync() {
         message: '',
         stage: '',
         retryable: false,
+        attention: false,
       });
     }
     setTimeout(() => void syncNow(), 0);

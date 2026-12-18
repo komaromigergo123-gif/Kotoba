@@ -36,7 +36,9 @@ const phaseLabels: Record<string, string> = {
 };
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
-  return navigator.locks && ['failed', 'conflict'].includes(state.phase) ? (
+  // Transient, automatically retried failures stay in Account (v0.16.3): during study a sync can
+  // meet an answer being saved or a short network loss, and the next attempt recovers.
+  return navigator.locks && (state.phase === 'conflict' || state.attention) ? (
     <p role="alert" className="sync-attention">
       {state.phase === 'conflict'
         ? 'Synchronization needs a conflict decision.'
@@ -235,7 +237,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         <>
           {lockSupported ? (
             <p role="status" className="sync-status" data-sync-phase={state.phase}>
-              {phaseLabels[state.phase] ?? state.phase}
+              {/* A retry in progress is neither success nor a final failure (v0.16.3). */}
+              {state.phase === 'failed' && state.retryable && !state.attention
+                ? 'Retrying synchronization automatically'
+                : (phaseLabels[state.phase] ?? state.phase)}
             </p>
           ) : (
             <p role="status">
@@ -306,7 +311,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                     ? 'Older recovery copies can be removed'
                     : 'Download copies of your library for recovery'
                 }
-                open={['conflict', 'failed'].includes(state.phase) || !!removable}
+                open={state.phase === 'conflict' || state.attention || !!removable}
               >
                 <div className="stack">
                   <Button
