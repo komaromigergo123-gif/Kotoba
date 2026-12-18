@@ -65,8 +65,8 @@ async function answerOne(page: Page) {
     .not.toMatchObject({ index: session.index, status: 'active', feedback: undefined });
 }
 
-/** Desktop and phone captures of Home in both themes, attached for review. */
-async function capture(page: Page, info: TestInfo, name: string) {
+/** Desktop and phone captures in both themes, attached for review. */
+async function capture(page: Page, info: TestInfo, name: string, ready = '.learning-hero') {
   for (const theme of ['light', 'dark'] as const) {
     await page.evaluate((value) => (document.documentElement.dataset.theme = value), theme);
     for (const [label, size] of [
@@ -74,9 +74,9 @@ async function capture(page: Page, info: TestInfo, name: string) {
       ['phone', { width: 390, height: 844 }],
     ] as const) {
       await page.setViewportSize(size);
-      await page.locator('.learning-hero').waitFor();
+      await page.locator(ready).waitFor();
       const path = info.outputPath(`${name}-${label}-${theme}.png`);
-      await page.screenshot({ path, fullPage: true });
+      await page.screenshot({ path, fullPage: true, animations: 'disabled' });
       await info.attach(`${name}-${label}-${theme}`, { path, contentType: 'image/png' });
     }
   }
@@ -157,6 +157,7 @@ test('Continue learning follows Zelda, then global Difficult words, across reloa
   // Zelda's finished practice continues the pack with a forward arrow on its results.
   await page.goto(`/packs/${pack.config.packIds[0]}/session?session=${pack.id}`);
   await expect(page.locator('[data-practice-primary] svg.lucide-arrow-right')).toHaveCount(1);
+  await capture(page, info, 'pack-results', '.session-results');
 });
 
 test('the idle hero practices a custom selection again and never reruns a scored exam', async ({

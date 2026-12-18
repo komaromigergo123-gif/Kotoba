@@ -450,6 +450,7 @@ function Results({
   const primaryShortcut = !isolated && continuation ? 'next' : 'repeat';
   const primaryEnabled = !busy && (isolated ? difficultWords > 0 : canRestart);
   const primaryAction = isolated ? onDifficult : onNew;
+  const forward = !isolated && !!continuation;
   useShortcuts({ [primaryShortcut]: primaryEnabled ? primaryAction : undefined });
   return (
     <div className="session-results">
@@ -511,12 +512,9 @@ function Results({
           screens (v0.16.0, PD-03). */}
       <div className="results-actions results-footer">
         <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
-          {/* A pack continues forward; circular arrows mean the same practice again (v0.16.3). */}
-          {!isolated && continuation ? (
-            <ArrowRight size={16} aria-hidden="true" />
-          ) : (
-            <RotateCcw size={16} aria-hidden="true" />
-          )}
+          {/* A pack continues forward (a trailing arrow, like other forward actions); circular
+              arrows mean the same Difficult words or Custom practice again (v0.16.3). */}
+          {!forward && <RotateCcw size={16} aria-hidden="true" />}
           {isolated ? (
             <span>
               Practice difficult words again{' '}
@@ -524,7 +522,8 @@ function Results({
             </span>
           ) : (
             (continuation ?? 'New session')
-          )}{' '}
+          )}
+          {forward && <ArrowRight size={16} aria-hidden="true" />}{' '}
           <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
         </Button>
         <ButtonLink variant="ghost" to={back}>
