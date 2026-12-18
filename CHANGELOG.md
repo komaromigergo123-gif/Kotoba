@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.2 — Last session on Home, one conflict prompt and no repeated review exercise (published 2026-12-18)
+## v0.16.2 — Last session on Home, one conflict prompt and no repeated review exercise (verified 2026-12-18, awaiting deployment)
 
 - **Home shows your latest session**, also after it ended: the practice type (Practice, Pack practice, Group N practice, Difficult words, Final exam), its pack, packs or All vocabulary, when it ended, the words practiced and the accuracy (score and status for a Final exam), with View results. An unfinished session takes its place with a prominent **Resume practice** that opens exactly that session.
 - **One prompt when another session is ongoing:** starting Difficult words, Quick practice or another activity during an unfinished session asks once. Cancel keeps it, Resume opens it, and Finish session starts the new activity straight away without a second confirmation.
