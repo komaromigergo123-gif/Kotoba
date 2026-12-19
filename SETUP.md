@@ -150,6 +150,10 @@ v0.14.6 needs no migration and keeps format 15. The daily goal is stored in the 
 
 If the installed app opens to a blank screen, use the same origin and browser profile to open `recover.html` and choose **Update application files**. Reopen the existing app and check Settings → Application. The recovery path refreshes app files while preserving local learning data. Historical upgrade evidence is available at Git revision `3c66075:VERIFICATION.md`.
 
+### Updating to v0.16.4 (questions per pack session)
+
+v0.16.4 needs no migration and keeps format 16. A pack's **Questions per session** is stored in that pack's synchronized preferences, which v0.16.3 and earlier do not know (D34 option A, the D19 pattern). Until every device runs v0.16.4, an older device that changes that pack's Pack settings, or uploads its whole library, resets the pack's count to 10 on every device; progress and every other preference are unaffected. Update every installed device in place (Settings → Application), reload or close other Kotoba tabs, check that each reads “Kotoba v0.16.4”, then choose the count; if a device updated later reset it, choose it again.
+
 ### v0.14.7 release procedure
 
 An older format-15 build strips timing when parsing a session and can submit without checking expiry. A device-local clock would also be lost on restore or device transfer. Format 16 therefore requires a full first upload and refuses older writers after adoption. A schema version alone cannot exclude old tabs (A51).

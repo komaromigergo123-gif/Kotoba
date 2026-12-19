@@ -9,7 +9,12 @@ import {
   startQuickPractice,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
-import { defaultConfig, defaultSettings, type Session } from '../src/domain/models';
+import {
+  defaultConfig,
+  defaultPronunciation,
+  defaultSettings,
+  type Session,
+} from '../src/domain/models';
 import { registry, seeded } from '../src/practice/exercises';
 import type { Backup } from '../src/backup/snapshot';
 import { loadEnv } from 'vite';
@@ -900,7 +905,7 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
   const settings = {
     ...defaultSettings,
     pronunciation: {
-      ...defaultSettings.pronunciation,
+      ...defaultPronunciation,
       provider: 'neural',
       autoWord: true,
       autoSentence: false,

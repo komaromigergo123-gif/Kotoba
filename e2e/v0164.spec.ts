@@ -16,7 +16,11 @@ const count = (dialog: ReturnType<Page['getByRole']>) =>
 
 async function practice(page: Page) {
   await page.goto('/packs/synthetic-pack');
-  await page.locator('.pack-card').first().getByRole('button', { name: 'Practice', exact: true }).click();
+  await page
+    .locator('.pack-card')
+    .first()
+    .getByRole('button', { name: 'Practice', exact: true })
+    .click();
   await page.locator('.question-area').waitFor();
   return (await active(page))!;
 }
