@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.4 — Audio ready before you need it and a pack session length (2026-12-19)
+## v0.16.4 — Audio ready before you need it and a pack session length (published 2026-12-19, `bb9de9d`, Pages run 50528711453)
 
 - **Automatic audio starts sooner:** with automatic word or sentence audio and the neural voice, practice prepares the recordings for the current question and the next four in the background, so the pronunciation after an answer plays from the device instead of waiting for the service. Preparation never plays anything, is never counted as help, follows your audio settings, stays within the service limits, stops when you leave or go offline, and never runs in exams or protected checks.
 - **Missing pronunciation after an English → Japanese choice (A68):** listening to the correct option before answering now prepares the same recording the automatic playback uses, instead of a second, slower one that a quick Continue could cut off. Real-device causes outside the app (browser autoplay blocks, a missing local voice) remain possible; see Settings → Audio for the last playback status.
