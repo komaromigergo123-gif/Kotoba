@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useApp } from '../app/context';
-import { Button } from '../components/ui';
-import { guidedPreferencesSchema, type GuidedPreferences } from './models';
+import { Button, Field } from '../components/ui';
+import { MAX_QUESTION_COUNT, validQuestionCount } from '../practice/PracticeSetup';
+import { guidedPreferencesSchema, readinessQuestionCount, type GuidedPreferences } from './models';
 import { saveGuidedPreferences } from './service';
 
 /**
@@ -52,6 +53,19 @@ export function PackSettings({
     setPending((current) => ({ ...current, ...change }));
     void run(() => saveGuidedPreferences(packId, change));
   };
+  // Questions per session (D34): the draft may be empty or invalid while typing; only a valid
+  // whole number is saved, with the same limits as Session length in practice setup.
+  const questionCount = readinessQuestionCount(value);
+  const [countDraft, setCountDraft] = useState<string>();
+  const countText = countDraft ?? String(questionCount);
+  const countValid = validQuestionCount(Number(countText));
+  const countHintId = useId();
+  const setCount = (text: string) => {
+    setCountDraft(text);
+    const count = Number(text);
+    if (text !== '' && validQuestionCount(count) && count !== questionCount)
+      save({ questionCount: count });
+  };
   return (
     <div className="stack pack-settings">
       <fieldset className="setup-length">
@@ -70,8 +84,50 @@ export function PackSettings({
           ))}
         </div>
         <p className="muted field-hint">
-          Applies to groups not started yet. Group practice covers every word of its group; later
-          readiness practice plans 10 questions.
+          Applies to groups not started yet. Group practice covers every word of its group.
+        </p>
+      </fieldset>
+      <fieldset className="setup-length">
+        <legend>Questions per session</legend>
+        <div className="setup-presets" role="group" aria-label="Questions per session presets">
+          {[10, 20, 50].map((count) => (
+            <Button
+              key={count}
+              type="button"
+              variant="secondary"
+              aria-pressed={countValid && Number(countText) === count}
+              onClick={() => setCount(String(count))}
+            >
+              {count}
+            </Button>
+          ))}
+        </div>
+        <div className="form-grid">
+          <Field label="Question count">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_QUESTION_COUNT}
+              step={1}
+              required
+              aria-invalid={countText !== '' && !countValid}
+              aria-describedby={countText !== '' && !countValid ? countHintId : undefined}
+              value={countText}
+              onChange={(event) => setCount(event.target.value)}
+              onBlur={() => setCountDraft(undefined)}
+            />
+          </Field>
+          {countText !== '' && !countValid && (
+            <p className="muted field-hint full" id={countHintId}>
+              Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
+            </p>
+          )}
+        </div>
+        <p className="muted field-hint">
+          Applies to readiness practice once every group is introduced. Fewer questions are planned
+          when fewer remain. Group practice keeps its own length, and a learned pack’s practice
+          continues until you finish it.
         </p>
       </fieldset>
       <fieldset className="setup-objective">
@@ -129,7 +185,8 @@ export function PackSettings({
         </fieldset>
       </details>
       <p className="muted">
-        Changes apply to this pack’s next group practice. Questions already planned stay unchanged.
+        Changes apply to this pack’s next practice session. Questions already planned stay
+        unchanged.
       </p>
     </div>
   );

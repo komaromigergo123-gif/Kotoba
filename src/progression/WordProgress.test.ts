@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { sessionChange } from './WordProgress';
+import { sessionChange, WordProgress } from './WordProgress';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { packPreparation } from './policy';
 import { guidedFixture } from '../guided/fixture';
 import { attempt } from '../test-fixtures';
@@ -49,5 +51,30 @@ describe('session results word rows', () => {
     expect(labels.filter((label) => label === 'Unchanged')).toHaveLength(3);
     expect(labels.filter((label) => label.startsWith('+'))).toHaveLength(7);
     expect(labels.slice(0, 3)).toEqual(['Unchanged', 'Unchanged', 'Unchanged']);
+  });
+});
+
+describe('word progress column captions (A86, v0.16.4)', () => {
+  const entries = (count: number) =>
+    guidedFixture(count, false).words.map((word, i) => ({ word, percent: 10 * i, change: i }));
+  const captions = (count: number) =>
+    (
+      renderToStaticMarkup(createElement(WordProgress, { entries: entries(count) }))
+        .split('class="word-progress-list"')[0]
+        .match(/<span>Progress<\/span>/g) ?? []
+    ).length;
+  it('captions only the columns that hold rows', () => {
+    // One practiced word fills only the first column of the desktop grid.
+    expect(captions(1)).toBe(1);
+    expect(captions(2)).toBe(2);
+    expect(captions(3)).toBe(2);
+    expect(captions(10)).toBe(2);
+    // Rows themselves are unchanged: one per word.
+    for (const count of [1, 2, 3])
+      expect(
+        renderToStaticMarkup(createElement(WordProgress, { entries: entries(count) })).match(
+          /class="word-progress-row"/g,
+        ),
+      ).toHaveLength(count);
   });
 });

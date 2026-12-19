@@ -951,7 +951,12 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                         </button>
                         {q.exercise === 'en-ja-choice' &&
                           c.id !== feedbackWord?.id &&
-                          audio.button(c.reading || c.label, target.id, 'option', c.id)}
+                          // Keyed by the option's own word, as its word playback is, so one
+                          // recording serves both and a played option warms autoplay (A68).
+                          audio.button(c.reading || c.label, target.id, 'option', c.id, {
+                            text: c.label,
+                            reading: c.reading,
+                          })}
                       </div>
                     ))}
                   </div>

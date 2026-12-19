@@ -5,7 +5,9 @@ import { audioEligibility, audioIsAssistance, vocabularySpeech, type AudioKind }
 import { recordAudioAssistance } from './assistance';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 import { speech } from './speech';
+import { audioPrefetch, prefetchPlan } from './prefetch';
 import { registry } from '../practice/exercises';
+import type { AudioSource } from './neural';
 
 export function useSessionAudio(session: Session, selectedId: string) {
   const { settings, run } = useApp();
@@ -17,8 +19,31 @@ export function useSessionAudio(session: Session, selectedId: string) {
   // Cleanup belongs to the question even when it has no eligible primary shortcut.
   useEffect(() => () => speech.cancelMatching(`${q.id}:`), [q.id]);
   const preferences = settings.pronunciation ?? defaultPronunciation;
+  // Prepare the recordings automatic audio will play for this and the next questions (v0.16.4).
+  // The plan is replaced on every question and stopped when the session view closes.
+  useEffect(() => {
+    audioPrefetch.schedule(prefetchPlan(latest.current, preferences));
+  }, [
+    session.id,
+    session.index,
+    session.status,
+    session.questions.length,
+    preferences.enabled,
+    preferences.provider,
+    preferences.neuralVoice,
+    preferences.autoWord,
+    preferences.autoSentence,
+  ]);
+  useEffect(() => () => audioPrefetch.stop(), [session.id]);
   const canPlay = (id: string, kind: AudioKind) => audioEligibility(latest.current, q, id, kind);
-  function play(text: string, id: string, kind: AudioKind, onEnd?: () => void, optionId?: string) {
+  function play(
+    text: string,
+    id: string,
+    kind: AudioKind,
+    onEnd?: () => void,
+    optionId?: string,
+    optionSource?: AudioSource,
+  ) {
     speech.play(
       text,
       audioKey(text, id, kind, optionId),
@@ -35,7 +60,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
             text: q.targets.find((w) => w.id === id)?.japanese ?? text,
             reading: q.targets.find((w) => w.id === id)?.reading,
           }
-        : undefined,
+        : optionSource,
     );
   }
   function audioKey(text: string, id: string, kind: AudioKind, optionId?: string) {
@@ -70,7 +95,13 @@ export function useSessionAudio(session: Session, selectedId: string) {
   return {
     settled: () => pending.current,
     wasAssisted: (id: string) => startedKeys.current.has(`${q.id}:${id}`),
-    button: (text: string, id = q.targets[0].id, kind: AudioKind = 'word', optionId?: string) => (
+    button: (
+      text: string,
+      id = q.targets[0].id,
+      kind: AudioKind = 'word',
+      optionId?: string,
+      optionSource?: AudioSource,
+    ) => (
       <PronunciationButton
         text={text}
         audioKey={audioKey(text, id, kind, optionId)}
@@ -85,7 +116,7 @@ export function useSessionAudio(session: Session, selectedId: string) {
         shortcutAction={kind === 'sentence' ? 'sentenceAudio' : 'audio'}
         answerInput={!session.feedback && registry[q.exercise].render === 'typing'}
         allowed={() => canPlay(id, kind)}
-        play={() => play(text, id, kind, undefined, optionId)}
+        play={() => play(text, id, kind, undefined, optionId, optionSource)}
       />
     ),
   };

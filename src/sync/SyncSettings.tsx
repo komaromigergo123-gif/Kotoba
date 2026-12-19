@@ -12,7 +12,8 @@ import { download } from '../transfer/download';
 import { prepareFullBackup, serializeBackup } from '../backup/capacity';
 import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';
-import { audioCache } from '../pronunciation/neural';
+import { audioCache, resetNeuralRequests } from '../pronunciation/neural';
+import { audioPrefetch } from '../pronunciation/prefetch';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { GENERATION_KEY, generationOf } from '../study/generation';
 import {
@@ -220,6 +221,9 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       await checkAccount();
       const { error } = await client.auth.signOut({ scope: 'local' });
       if (error) throw error;
+      // No prepared or in-flight neural request outlives the account (v0.16.4).
+      audioPrefetch.stop();
+      resetNeuralRequests();
       await audioCache.recordings.clear();
       await initialize();
       location.reload();

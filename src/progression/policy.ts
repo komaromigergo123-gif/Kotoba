@@ -122,6 +122,8 @@ export function preparationConfig(
   attempts: Attempt[],
   examples: Example[] = [],
   scope?: { allowed: Word[]; newest: ReadonlySet<string>; examples: Example[] },
+  /** Readiness practice only (D34); group practice keeps its fixed plan. */
+  questionCount = 10,
 ): Config {
   const grouped = groupAttempts(attempts);
   const allowed = new Set(scope?.allowed.map((word) => word.id));
@@ -159,7 +161,7 @@ export function preparationConfig(
   return {
     ...packPracticeConfig(base, packId, false),
     wordIds: targets.map(({ word }) => word.id),
-    count: 10,
+    count: scope ? 10 : questionCount,
     unlimited: false,
     adaptive: true,
     preparation: true,

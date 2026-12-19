@@ -105,39 +105,46 @@ export const audioCache = new AudioCache();
 export type AudioSource = { text: string; reading?: string };
 export const recordingKey = (text: string, voice: string, source?: AudioSource) =>
   JSON.stringify(['azure-v1-mp3', source?.text ?? text, source?.reading ?? '', text, voice]);
-export async function neuralAudio(
-  text: string,
-  voice: string,
-  signal: AbortSignal,
-  source?: AudioSource,
-  report: (source: 'Neural cache' | 'Azure' | '', reason: string) => void = () => {},
-): Promise<Blob | undefined> {
-  const key = recordingKey(text, voice, source);
-  try {
-    const cached = await audioCache.getAudio(key);
-    if (cached) {
-      report('Neural cache', '');
-      return cached;
-    }
-  } catch {
-    /* Cache/storage denial must not block local voice fallback. */
-  }
-  if (signal.aborted) return;
-  if (!cloud || !navigator.onLine) {
-    report(
-      '',
-      !navigator.onLine ? 'Offline; recording not cached.' : 'Neural service is not configured.',
-    );
-    return;
-  }
+type Origin = 'Neural cache' | 'Azure' | '';
+type Generation = { blob?: Blob; origin: Origin; reason: string; refused?: boolean };
+/**
+ * One network generation per recording key at a time (v0.16.4). Playback and prefetch join the
+ * same request, so a prefetch in flight is reused by playback; the request is aborted only when
+ * every caller that joined it has stopped waiting.
+ */
+const generations = new Map<
+  string,
+  { result: Promise<Generation>; controller: AbortController; users: number; foreground: number }
+>();
+/** Accounts whose neural requests were refused (quota or authorization); prefetch stops for them. */
+const refusedAccounts = new Set<string>();
+/** True while playback waits for a network generation, so optional prefetch yields to it. */
+export const foregroundGenerating = () => [...generations.values()].some((g) => g.foreground > 0);
+export const neuralRefused = (account: string) => refusedAccounts.has(account);
+/** Forget refusals and in-flight requests, for sign-out and account changes. */
+export function resetNeuralRequests() {
+  refusedAccounts.clear();
+  for (const generation of generations.values()) generation.controller.abort();
+  generations.clear();
+}
+
+async function generate(key: string, text: string, voice: string, signal: AbortSignal) {
+  if (!cloud || !navigator.onLine)
+    return {
+      origin: '',
+      reason: !navigator.onLine
+        ? 'Offline; recording not cached.'
+        : 'Neural service is not configured.',
+    } satisfies Generation;
   const {
     data: { session },
   } = await cloud.auth.getSession();
-  if (signal.aborted) return;
-  if (!session) {
-    report('', 'Sign in to generate uncached neural audio.');
-    return;
-  }
+  if (signal.aborted) return { origin: '', reason: '' } satisfies Generation;
+  if (!session)
+    return {
+      origin: '',
+      reason: 'Sign in to generate uncached neural audio.',
+    } satisfies Generation;
   // Read binary directly: functions-js treats audio/mpeg as text in some releases.
   const deadline = requestDeadline(20_000, signal);
   let data: Blob;
@@ -153,29 +160,146 @@ export async function neuralAudio(
       body: JSON.stringify({ text, voice }),
     });
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) {
-      report(
-        '',
-        response.status === 429
-          ? 'Neural generation quota reached.'
-          : response.status === 401 || response.status === 403
-            ? 'Neural authorization was rejected.'
-            : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
-      );
-      return;
+      const refused = [401, 403, 429].includes(response.status);
+      if (refused) refusedAccounts.add(session.user?.id ?? '');
+      return {
+        origin: '',
+        refused,
+        reason:
+          response.status === 429
+            ? 'Neural generation quota reached.'
+            : response.status === 401 || response.status === 403
+              ? 'Neural authorization was rejected.'
+              : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
+      } satisfies Generation;
     }
     data = await response.blob();
   } finally {
     deadline.dispose();
   }
-  if (!data.size || data.size > 1024 * 1024) {
-    report('', 'Neural recording has an invalid size.');
-    return;
-  }
+  if (!data.size || data.size > 1024 * 1024)
+    return { origin: '', reason: 'Neural recording has an invalid size.' } satisfies Generation;
   try {
     await audioCache.saveAudio(key, data);
   } catch {
     /* Playback still works without cache. */
   }
-  report('Azure', '');
-  return data;
+  return { blob: data, origin: 'Azure', reason: '' } satisfies Generation;
+}
+
+/** Join the generation for `key`, starting it when none is in flight. */
+function joinGeneration(
+  key: string,
+  text: string,
+  voice: string,
+  signal: AbortSignal,
+  foreground: boolean,
+  onRequest?: () => void,
+): Promise<Generation | undefined> {
+  let entry = generations.get(key);
+  if (!entry) {
+    onRequest?.();
+    const controller = new AbortController();
+    const created = {
+      controller,
+      users: 0,
+      foreground: 0,
+      result: generate(key, text, voice, controller.signal).finally(() => {
+        if (generations.get(key) === created) generations.delete(key);
+      }),
+    };
+    generations.set(key, created);
+    entry = created;
+  }
+  const joined = entry;
+  joined.users++;
+  if (foreground) joined.foreground++;
+  return new Promise((resolve, reject) => {
+    let left = false;
+    const leave = () => {
+      if (left) return false;
+      left = true;
+      signal.removeEventListener('abort', stop);
+      joined.users--;
+      if (foreground) joined.foreground--;
+      return true;
+    };
+    function stop() {
+      if (!leave()) return;
+      if (!joined.users) joined.controller.abort();
+      resolve(undefined);
+    }
+    if (signal.aborted) return stop();
+    signal.addEventListener('abort', stop, { once: true });
+    joined.result.then(
+      (result) => leave() && resolve(result),
+      (error) => leave() && reject(error),
+    );
+  });
+}
+
+async function cachedAudio(key: string) {
+  try {
+    return await audioCache.getAudio(key);
+  } catch {
+    /* Cache/storage denial must not block local voice fallback. */
+  }
+}
+
+export async function neuralAudio(
+  text: string,
+  voice: string,
+  signal: AbortSignal,
+  source?: AudioSource,
+  report: (source: Origin, reason: string) => void = () => {},
+): Promise<Blob | undefined> {
+  const key = recordingKey(text, voice, source);
+  const cached = await cachedAudio(key);
+  if (cached) {
+    report('Neural cache', '');
+    return cached;
+  }
+  if (signal.aborted) return;
+  const result = await joinGeneration(key, text, voice, signal, true);
+  if (!result || signal.aborted) return;
+  report(result.origin, result.reason);
+  return result.blob;
+}
+
+/**
+ * Store a recording for later playback without playing it (v0.16.4 prefetch). Never reports a
+ * playback status. Resolves to `refused` after a quota or authorization refusal, `unavailable`
+ * when nothing could be generated (offline, signed out, not configured, failure), `generated`
+ * after a network request and `cached` when the device already had it.
+ */
+export async function prefetchNeuralAudio(
+  text: string,
+  voice: string,
+  signal: AbortSignal,
+  source?: AudioSource,
+  /** Called when a new network request starts (not for a cache hit or a joined request). */
+  onRequest?: () => void,
+): Promise<'cached' | 'generated' | 'unavailable' | 'refused' | 'stopped'> {
+  const key = recordingKey(text, voice, source);
+  if (await cachedAudio(key)) return 'cached';
+  if (signal.aborted) return 'stopped';
+  const result = await joinGeneration(key, text, voice, signal, false, onRequest).catch(
+    () => undefined,
+  );
+  if (signal.aborted) return 'stopped';
+  if (result?.blob) return 'generated';
+  return result?.refused ? 'refused' : 'unavailable';
+}
+
+/** The account neural requests would use now, or '' when signed out or unconfigured. */
+export async function neuralAccount() {
+  if (!cloud) return '';
+  try {
+    const {
+      data: { session },
+    } = await cloud.auth.getSession();
+    return session?.user?.id ?? '';
+  } catch {
+    return '';
+  }
 }

@@ -3,6 +3,7 @@ import { defaultSettings, type Config, type ExamState, type Word } from '../doma
 import { startSession } from '../practice/engine';
 import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progression/policy';
 import { sessionHref } from './activity';
+import { readinessQuestionCount } from './models';
 import { orderedMembers } from './policy';
 import { packProgression } from './progression';
 import { isActiveRecallCheck } from './reconcile';
@@ -69,7 +70,15 @@ export function continuePack(packId: string, resume = true) {
     const config =
       stage.next === 'learned' || stage.next === 'exam-review'
         ? packPracticeConfig(base, packId, false)
-        : preparationConfig(base, packId, members, attempts, examples, scope);
+        : preparationConfig(
+            base,
+            packId,
+            members,
+            attempts,
+            examples,
+            scope,
+            readinessQuestionCount(saved?.preferences),
+          );
     if (scope && !hasRecallCheck) await syncLearning(packId);
     return sessionHref(
       await startSession({

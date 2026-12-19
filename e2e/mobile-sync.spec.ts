@@ -9,7 +9,8 @@ import {
   startQuickPractice,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
-import { defaultSettings } from '../src/domain/models';
+import { defaultConfig, defaultSettings, type Session } from '../src/domain/models';
+import { registry, seeded } from '../src/practice/exercises';
 import type { Backup } from '../src/backup/snapshot';
 import { loadEnv } from 'vite';
 import { createHash } from 'node:crypto';
@@ -825,4 +826,133 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
   } finally {
     await Promise.all(contexts.map((c) => c.close()));
   }
+});
+
+test('audio prefetch prepares the next recordings once over a delayed service (v0.16.4)', async ({
+  page,
+  context,
+}) => {
+  await authenticate(context);
+  // Neural transport is mocked with a delayed silent body; never a paid or audible request.
+  const generated: string[] = [];
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': '*',
+    'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  };
+  await page.route(`${cloudUrl}/**`, async (route) => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.url().includes('/functions/v1/japanese-audio')) {
+      generated.push(request.postDataJSON().text);
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return route.fulfill({ headers, contentType: 'audio/mpeg', body: Buffer.alloc(64) });
+    }
+    if (request.url().includes('/rest/v1/')) return route.fulfill({ headers, json: [] });
+    return route.fulfill({ headers, json: { id: owner, email: 'synthetic@example.test' } });
+  });
+  await page.addInitScript(() => {
+    const state = { plays: 0 };
+    Object.assign(window, { prefetchFixture: state });
+    HTMLMediaElement.prototype.play = function () {
+      state.plays++;
+      queueMicrotask(() => this.dispatchEvent(new Event('playing')));
+      return Promise.resolve();
+    };
+  });
+  const plays = () =>
+    page.evaluate(
+      () => (window as unknown as { prefetchFixture: { plays: number } }).prefetchFixture.plays,
+    );
+  await page.goto('/settings?section=account');
+  await page.getByRole('heading', { name: 'Account', exact: true }).waitFor();
+  test.skip(
+    await page
+      .getByText('Synchronization isn’t available in this build.', { exact: false })
+      .isVisible(),
+    'Requires configured Supabase public build variables.',
+  );
+  const words = starterWords().slice(0, 8);
+  const config = {
+    ...defaultConfig,
+    adaptive: false,
+    maxRetries: 0,
+    count: 7,
+    exercises: ['en-ja-choice' as const],
+  };
+  const questions = words.slice(0, 7).map((word, i) => {
+    const q = registry['en-ja-choice'].generate(word, words, seeded(i + 1), config, 4, []);
+    q.phase = 'initial';
+    return q;
+  });
+  const session: Session = {
+    id: 'synthetic-prefetch',
+    config,
+    questions,
+    index: 0,
+    status: 'active',
+    resolved: [],
+    hintedQuestionIds: [],
+    seed: 1,
+    planned: questions.length,
+    startedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const settings = {
+    ...defaultSettings,
+    pronunciation: {
+      ...defaultSettings.pronunciation,
+      provider: 'neural',
+      autoWord: true,
+      autoSentence: false,
+    },
+  };
+  await page.evaluate(
+    ({ words, session, settings }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result,
+            tx = db.transaction(['words', 'sessions', 'settings'], 'readwrite');
+          for (const word of words) tx.objectStore('words').put(word);
+          tx.objectStore('sessions').put(session);
+          tx.objectStore('settings').put(settings);
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    { words, session, settings },
+  );
+  const speech = (i: number) => questions[i].targets[0].reading || questions[i].targets[0].japanese;
+  await page.goto(`/practice?session=${session.id}`);
+  await page.locator('.question-area').waitFor();
+  // The current question first, then the next four, one request each and in order; nothing plays.
+  await expect.poll(() => generated, { timeout: 15_000 }).toEqual([0, 1, 2, 3, 4].map(speech));
+  expect(await plays()).toBe(0);
+  const answer = async (i: number) => {
+    const index = questions[i].choices.findIndex((c) => c.id === questions[i].targets[0].id);
+    await page.locator('.answer-card').nth(index).click();
+    await expect(page.locator('.feedback-correct')).toBeVisible();
+  };
+  // Warm automatic playback: immediate, from the device cache, no further request.
+  const before = generated.length;
+  const started = Date.now();
+  await answer(0);
+  await expect.poll(plays).toBe(1);
+  expect(Date.now() - started).toBeLessThan(600);
+  expect(generated).toHaveLength(before);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await expect.poll(() => generated, { timeout: 10_000 }).toEqual([0, 1, 2, 3, 4, 5].map(speech));
+  await answer(1);
+  await expect.poll(plays).toBe(2);
+  // Offline: nothing optional is requested; the prepared recording still plays.
+  await context.setOffline(true);
+  await page.getByRole('button', { name: 'Continue', exact: true }).click();
+  await page.waitForTimeout(800);
+  expect(generated).toHaveLength(6);
+  await answer(2);
+  await expect.poll(plays).toBe(3);
+  await context.setOffline(false);
 });

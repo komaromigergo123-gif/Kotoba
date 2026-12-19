@@ -1094,3 +1094,58 @@ describe('daily study goal (v0.14.6)', () => {
     expect(await db.studyTime.count()).toBe(2);
   });
 });
+
+describe('pack questions per session (D34, v0.16.4)', () => {
+  const learning = (questionCount?: number) => ({
+    version: 1 as const,
+    packId: starterWords()[0].packIds[0],
+    preferences: {
+      groupSize: 10 as const,
+      objective: 'balanced' as const,
+      retrieval: 'mixed' as const,
+      includePrevious: true,
+      ...(questionCount === undefined ? {} : { questionCount }),
+    },
+    completedCollection: false,
+    packDeleted: false,
+    deletedVocabularyIds: [],
+    groups: [],
+  });
+
+  it('a pack without the preference keeps its acknowledged bytes and needs no upload', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.packLearning.put(learning());
+    await engine().connect(true);
+    expect('questionCount' in remote.snapshot!.packLearning[0].preferences).toBe(false);
+    const revision = remote.revision;
+    await engine().sync();
+    expect(remote.revision).toBe(revision);
+    expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
+  });
+
+  it('synchronizes the count between devices with the other preferences intact', async () => {
+    await db.words.put(starterWords()[0]);
+    await db.packLearning.put(learning());
+    await engine().connect(true);
+    await db.packLearning.put(learning(25));
+    await engine().sync();
+    expect(remote.snapshot!.packLearning[0].preferences.questionCount).toBe(25);
+    // The other device changes it.
+    remote.snapshot!.packLearning[0].preferences.questionCount = 40;
+    remote.revision++;
+    await engine().sync();
+    expect((await db.packLearning.get(starterWords()[0].packIds[0]))?.preferences).toEqual(
+      learning(40).preferences,
+    );
+    // An older client that strips the field uploads the pack without it: this device reads 10.
+    delete remote.snapshot!.packLearning[0].preferences.questionCount;
+    remote.revision++;
+    await engine().sync();
+    expect((await db.packLearning.get(starterWords()[0].packIds[0]))?.preferences).toEqual(
+      learning().preferences,
+    );
+    const revision = remote.revision;
+    await engine().sync();
+    expect(remote.revision).toBe(revision);
+  });
+});

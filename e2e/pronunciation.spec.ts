@@ -738,3 +738,72 @@ for (const phone of [false, true])
         .toEqual([q.targets[0].reading]);
     });
   });
+
+test('a played Japanese option and the automatic word share one neural recording (A68)', async ({
+  page,
+}) => {
+  // Before v0.16.4 an option was cached under a key without its authored form, so playing the
+  // correct option before answering left the automatic playback uncached: a second, cold
+  // generation that a quick Continue could cancel before it began.
+  await mockSpeech(page);
+  await page.addInitScript(() => {
+    const keys: string[] = [];
+    Object.assign(window, { recordingLookups: keys });
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key: IDBValidKey | IDBKeyRange) {
+      if (this.name === 'recordings' && typeof key === 'string') keys.push(key);
+      return get.call(this, key);
+    };
+  });
+  const lookups = () =>
+    page.evaluate(() => [
+      ...(window as unknown as { recordingLookups: string[] }).recordingLookups,
+    ]);
+  const s = await seed(page, 'en-ja-choice', {}, true);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('settings', 'readwrite');
+          const store = tx.objectStore('settings');
+          const get = store.get('user');
+          get.onsuccess = () =>
+            store.put({
+              ...get.result,
+              pronunciation: { ...get.result.pronunciation, provider: 'neural' },
+            });
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+        };
+      }),
+  );
+  await page.reload();
+  await page.locator('.question-area').waitFor();
+  const q = s.questions[0];
+  const index = q.choices.findIndex((c) => c.id === q.targets[0].id);
+  await page
+    .locator('.choice-item')
+    .nth(index)
+    .getByRole('button', { name: 'Pronounce option' })
+    .click();
+  await expect.poll(async () => (await lookups()).length).toBe(1);
+  await page.locator('.answer-card').nth(index).click();
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await expect.poll(async () => (await lookups()).length).toBe(2);
+  const [option, automatic] = await lookups();
+  expect(automatic).toBe(option);
+  expect(JSON.parse(option)).toEqual([
+    'azure-v1-mp3',
+    q.targets[0].japanese,
+    q.targets[0].reading,
+    q.targets[0].reading,
+    'ja-JP-NanamiNeural',
+  ]);
+  // Local build: no service, so both played through the local fallback voice.
+  await expect
+    .poll(async () => (await audioState(page)).spoken)
+    .toEqual([q.targets[0].reading, q.targets[0].reading]);
+});

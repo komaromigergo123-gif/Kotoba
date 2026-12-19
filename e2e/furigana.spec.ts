@@ -63,7 +63,8 @@ test('sentence completion reads the context, never the blank or the tested word'
     '食(た)',
   ]);
   await page.locator('.feedback .learning-sentence ruby[data-known]').click();
-  expect(await ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
+  // A mouse reveal renders just after the click returns (A82): wait for it rather than read once.
+  await expect.poll(() => ruby(page, '.feedback .learning-sentence')).toContain('食[た]');
   const attempts = await readTable<Attempt>(page, 'attempts');
   expect(attempts.map((a) => [a.answer, a.result])).toEqual([['たべ', 'correct']]);
   // Nothing about readings is stored with the content.
@@ -510,8 +511,18 @@ test('fully learned words are plain in every pack; others keep their readings (v
   const prompt = page.locator('.question-prompt');
   const before = await prompt.boundingBox();
   await prompt.locator('ruby[data-known]').click();
-  expect(await ruby(page, '.question-prompt')).toContain('友達[ともだち]');
+  // The mouse hover reveal renders just after the click returns: a one-shot read raced it (A82).
+  await expect.poll(() => ruby(page, '.question-prompt')).toContain('友達[ともだち]');
   expect(await prompt.boundingBox()).toEqual(before);
+  // The mouse leaving hides it again; keyboard focus shows it (A82 checks every input path; touch
+  // shares the tap handler covered by the On demand case).
+  await page.mouse.move(2, 2);
+  await expect.poll(() => ruby(page, '.question-prompt')).toContain('友達(ともだち)');
+  await page.getByLabel('Your answer').focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => ruby(page, '.question-prompt')).toContain('友達[ともだち]');
+  await page.getByLabel('Your answer').focus();
+  await expect.poll(() => ruby(page, '.question-prompt')).toContain('友達(ともだち)');
   // Answering is unchanged.
   await page.getByLabel('Your answer').fill('たべ');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
@@ -573,17 +584,21 @@ test('on demand hides every reading; hover shows one word until the pointer leav
   const before = await prompt.boundingBox();
   const lines = await prompt.evaluate((node) => node.getClientRects().length);
   await prompt.locator('ruby', { hasText: '友達' }).hover();
-  expect(await shownReadings(page, '.question-prompt')).toEqual(['友達[ともだち]']);
+  // Hover renders just after the pointer event (A82): wait for it rather than read once.
+  await expect.poll(() => shownReadings(page, '.question-prompt')).toEqual(['友達[ともだち]']);
   // Nothing moves or rewraps.
   expect(await prompt.boundingBox()).toEqual(before);
   expect(await prompt.evaluate((node) => node.getClientRects().length)).toBe(lines);
   await prompt.locator('ruby', { hasText: '料理' }).hover();
-  expect(await shownReadings(page, '.question-prompt')).toEqual(['料理[りょうり]']);
+  await expect.poll(() => shownReadings(page, '.question-prompt')).toEqual(['料理[りょうり]']);
   await page.mouse.move(2, 2);
-  expect(await shownReadings(page, '.question-prompt')).toEqual([]);
+  await expect.poll(() => shownReadings(page, '.question-prompt')).toEqual([]);
   // A mouse click never pins a reading.
   await prompt.locator('ruby', { hasText: '今日' }).click();
+  await expect.poll(() => shownReadings(page, '.question-prompt')).toEqual(['今日[きょう]']);
   await page.mouse.move(2, 2);
+  await expect.poll(() => shownReadings(page, '.question-prompt')).toEqual([]);
+  await page.waitForTimeout(200);
   expect(await shownReadings(page, '.question-prompt')).toEqual([]);
   // Answering is unchanged, and feedback follows the same setting.
   await page.getByLabel('Your answer').fill('たべ');

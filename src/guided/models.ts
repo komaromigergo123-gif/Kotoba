@@ -5,8 +5,17 @@ export const guidedPreferencesSchema = z.object({
   objective: z.enum(['comprehension', 'production', 'balanced']).default('balanced'),
   retrieval: z.enum(['mental', 'typed', 'mixed']).default('mixed'),
   includePrevious: z.boolean().default(true),
+  /**
+   * Questions per readiness practice session (D34 option A, v0.16.4). Optional and never
+   * defaulted on read, so libraries without it stay byte-identical; `readinessQuestionCount`
+   * reads the default. An older client's schema strips it (back to 10 there).
+   */
+  questionCount: z.number().int().min(1).max(10000).optional(),
 });
 export type GuidedPreferences = z.infer<typeof guidedPreferencesSchema>;
+export const DEFAULT_READINESS_QUESTIONS = 10;
+export const readinessQuestionCount = (preferences?: Partial<GuidedPreferences>) =>
+  preferences?.questionCount ?? DEFAULT_READINESS_QUESTIONS;
 export const learningGroupSchema = z.object({
   id: z.string().min(1),
   wordIds: z.array(z.string().min(1)).min(1).max(15),

@@ -17,9 +17,9 @@ export function WordProgress({
   return (
     <section className="word-progress">
       <h2>Word progress</h2>
-      {/* Column captions once at the top of each list column (PA-24). */}
+      {/* Column captions once at the top of each list column that has rows (PA-24, A86). */}
       <div className="word-progress-head" aria-hidden="true">
-        {[0, 1].map((column) => (
+        {(entries.length > 1 ? [0, 1] : [0]).map((column) => (
           <div className="word-progress-value" key={column}>
             <span />
             <span>Progress</span>
