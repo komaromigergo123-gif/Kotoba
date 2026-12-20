@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.6 — Simpler settings and backups, live editors, a clearer pack Overview (published 2026-12-20)
+## v0.16.6 — Simpler settings and backups, live editors, a clearer pack Overview (published 2026-12-20, `aaae1c3`, Pages run 50672834421)
 
 - **Settings on phones and tablets** opens on a list of categories; each opens as its own page with a **Settings** back control (browser back works too). The desktop sidebar is unchanged.
 - **Account** shows your email, one status and what to do: **Up to date** with the last sync (“Today at 14:32”), **Sync now** and **Sign out**. When the space for backups kept by sync is full it reads **Synchronization paused** with **Free up space**; a conflict explains both choices. Recovery tools and diagnostics are gone from Account, and connection choices appear only for a device that isn't connected yet. Sign out explains that your synchronized data stays in your account and this device's copy is removed.
