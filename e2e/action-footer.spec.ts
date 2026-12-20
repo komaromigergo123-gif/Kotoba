@@ -121,7 +121,8 @@ test('Mental recall: Check answer and the ratings sit in the footer', async ({ p
   await expect(reveal).toBeInViewport({ ratio: 1 });
   await reveal.click();
   const ratings = footer(page).locator('.recall-ratings').getByRole('button');
-  await expect(ratings).toHaveCount(3);
+  // Did not know and Knew it (v0.16.6).
+  await expect(ratings).toHaveCount(2);
   for (const rating of await ratings.all()) await expect(rating).toBeInViewport({ ratio: 1 });
   await expectFooter(page);
 });

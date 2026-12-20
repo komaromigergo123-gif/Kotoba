@@ -252,16 +252,12 @@ test('shortcut capture, conflicts, removals and reset persist', async ({ page })
   await page.reload();
 
   await expect(revealRow).toContainText('Alt+Q');
-  await page
-    .getByRole('button', { name: 'Edit Partially familiar / Partially knew', exact: true })
-    .click();
-  await page
-    .getByRole('button', { name: 'Edit Partially familiar / Partially knew', exact: true })
-    .press('3');
+  await page.getByRole('button', { name: 'Edit Partially familiar', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Partially familiar', exact: true }).press('3');
   await expect(page.getByRole('alert')).toContainText('Conflicting actions');
   expect((await rows<Settings>(page, 'settings'))[0].shortcuts?.partial).toBeUndefined();
   await expect(
-    page.getByRole('button', { name: 'Remove 2 from Partially familiar / Partially knew' }),
+    page.getByRole('button', { name: 'Remove 2 from Partially familiar' }),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Reset all to defaults', exact: true }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -701,7 +697,7 @@ test.describe('mobile exercise polish', () => {
     await page.screenshot({ path: info.outputPath('mental-unanswered-412.png') });
     await page.getByRole('button', { name: 'Check answer', exact: true }).tap();
     const ratings = page.locator('.recall-ratings').getByRole('button');
-    await expect(ratings).toHaveText(['Did not know', 'Partially knew', 'Knew it'], {
+    await expect(ratings).toHaveText(['Did not know', 'Knew it'], {
       useInnerText: true,
     });
     expect((await prompt.boundingBox())!.y).toBe(before);

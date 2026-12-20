@@ -488,11 +488,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           : available && introductionRevealed
             ? () => rateIntroduction(0)
             : undefined,
-      // Introductions offer Unfamiliar and Already familiar only (v0.16.5).
-      partial:
-        available && mentalRevealed
-          ? () => void submit('', target.id, undefined, 'partial')
-          : undefined,
+      // Introductions (v0.16.5) and Flashcards (v0.16.6) offer two choices: no partial key.
       known:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'knew')
@@ -630,6 +626,19 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     !!feedback &&
     !feedback.reveal &&
     q.targets.every(({ id }) => s.resolved.includes(id));
+  // Edit word, Edit sentence and, on wider layouts, Undo form one centered row on an ordinary
+  // feedback or Flashcards reveal screen (v0.16.6, issue #18 §6). On phones Undo stays in the
+  // action footer (AGENTS.md); exams and protected checks show neither.
+  const secondaryRow =
+    !deferred &&
+    !assessment &&
+    (feedback
+      ? !!feedbackWord && !matchingComplete
+      : exercise.render === 'mental' && mentalRevealed);
+  const undoInRow = secondaryRow && !phoneFooter && undoAllowed(s);
+  const undoButton = undoAllowed(s) && (
+    <UndoButton scope={undoScope(s)} disabled={busy || editing} answerInput={typing && !feedback} />
+  );
   const allMatched = q.targets.every(({ id }) => s.matchingResults?.[id]?.result === 'correct');
   const builtAnswer = selectedTiles.map((i) => tiles[i]);
   const formId = `answer-${q.id}`;
@@ -1024,13 +1033,16 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               ) : null}
             </>
           )}
-          {mentalRevealed && !assessment && !deferred && (
-            <PracticeEditor
-              session={s}
-              wordId={target.id}
-              exampleId={q.example?.id}
-              onOpenChange={setEditing}
-            />
+          {secondaryRow && !feedback && (
+            <div className="feedback-secondary">
+              <PracticeEditor
+                session={s}
+                wordId={target.id}
+                exampleId={q.example?.id}
+                onOpenChange={setEditing}
+              />
+              {undoInRow && undoButton}
+            </div>
           )}
           {showAmbiguity && (
             <p className="muted">
@@ -1078,13 +1090,16 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 )
               }
             >
-              {!deferred && !assessment && (
-                <PracticeEditor
-                  session={s}
-                  wordId={feedback.vocabularyId}
-                  exampleId={q.example?.id}
-                  onOpenChange={setEditing}
-                />
+              {secondaryRow && (
+                <div className="feedback-secondary">
+                  <PracticeEditor
+                    session={s}
+                    wordId={feedback.vocabularyId}
+                    exampleId={q.example?.id}
+                    onOpenChange={setEditing}
+                  />
+                  {undoInRow && undoButton}
+                </div>
               )}
               <FooterSlot>
                 <Button data-practice-primary disabled={busy} onClick={() => next()}>
@@ -1107,13 +1122,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           </div>
         )}
         <ExerciseActions busy={busy || editing} onFinish={() => leave(true)}>
-          {undoAllowed(s) && (
-            <UndoButton
-              scope={undoScope(s)}
-              disabled={busy || editing}
-              answerInput={typing && !feedback}
-            />
-          )}
+          {!undoInRow && undoButton}
         </ExerciseActions>
       </ExerciseStage>
       {confirmation}

@@ -355,7 +355,7 @@ test('mental recall keeps its prompt in place when revealing the answer', async 
   await reveal.tap();
   expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
   await page.screenshot({ path: info.outputPath('mental-feedback.png'), fullPage: true });
-  for (const rating of ['Did not know', 'Partially knew', 'Knew it'])
+  for (const rating of ['Did not know', 'Knew it'])
     await expectAction(page.getByRole('button', { name: rating, exact: true }));
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });

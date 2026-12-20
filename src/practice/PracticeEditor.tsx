@@ -4,7 +4,7 @@ import { useApp } from '../app/context';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { WordForm } from '../components/WordForm';
 import { SentenceForm } from '../components/SentenceForm';
-import type { Session } from '../domain/models';
+import type { Example, Session, Word } from '../domain/models';
 import { protectedAnswers } from './readings';
 import { refreshFutureQuestions, savePracticeWord } from './editing';
 import { speech } from '../pronunciation/speech';
@@ -67,28 +67,62 @@ export function PracticeEditor({
           <Pencil size={16} /> Edit sentence
         </Button>
       )}
-      <Dialog
-        className="editor-dialog"
-        open={!!mode}
-        onOpenChange={(value) => {
-          if (!value) open();
-        }}
-        title={mode === 'sentence' ? 'Edit sentence' : 'Edit word'}
-      >
-        <p className="muted">
-          Submitted and revealed questions keep their saved content. Future questions use your
-          edits.
-        </p>
-        {mode === 'word' && <WordForm word={word} save={savePracticeWord} onClose={() => open()} />}
-        {mode === 'word' && <ExcludeAction word={word} packId={packId} onDone={() => open()} />}
-        {mode === 'sentence' && example && (
-          <SentenceForm
-            example={example}
-            afterSave={refreshFutureQuestions}
-            onClose={() => open()}
-          />
-        )}
-      </Dialog>
+      <EditorDialog
+        mode={mode}
+        word={word}
+        example={example}
+        packId={packId}
+        onClose={() => open()}
+      />
     </div>
+  );
+}
+
+/**
+ * The shared Edit word and Edit sentence window (practice, introductions and Overview's Word
+ * readiness): the word form with Exclude from practice for `packId`, or the sentence form.
+ */
+export function EditorDialog({
+  mode,
+  word,
+  example,
+  packId,
+  onClose,
+  onSaved,
+}: {
+  mode?: 'word' | 'sentence';
+  word: Word;
+  example?: Example;
+  packId?: string;
+  onClose: () => void;
+  onSaved?: (word: Word) => void;
+}) {
+  return (
+    <Dialog
+      className="editor-dialog"
+      open={!!mode}
+      onOpenChange={(value) => {
+        if (!value) onClose();
+      }}
+      title={mode === 'sentence' ? 'Edit sentence' : 'Edit word'}
+    >
+      <p className="muted editor-note">
+        Submitted and revealed questions keep their saved content. Future questions use your edits.
+      </p>
+      {mode === 'word' && (
+        <WordForm
+          word={word}
+          save={async (next, original) => {
+            await savePracticeWord(next, original);
+            onSaved?.(next);
+          }}
+          onClose={onClose}
+        />
+      )}
+      {mode === 'word' && <ExcludeAction word={word} packId={packId} onDone={onClose} />}
+      {mode === 'sentence' && example && (
+        <SentenceForm example={example} afterSave={refreshFutureQuestions} onClose={onClose} />
+      )}
+    </Dialog>
   );
 }

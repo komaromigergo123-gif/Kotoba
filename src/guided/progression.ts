@@ -12,7 +12,7 @@ import { introducedIds } from './policy';
 import { formatScore, packExamUnlocked, packPreparation } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
 import { groupAttempts } from '../analytics/metrics';
-import { packSessionId, sessionResumeAction } from './activity';
+import { packSessionId, sessionProgress, sessionResumeAction } from './activity';
 import { packExerciseEligibility } from '../progression/skills';
 import { db } from '../db/database';
 import { noCredits, readCredits } from '../progression/credit';
@@ -203,6 +203,13 @@ export type PackNext =
   | 'exam-review'
   | 'learned';
 
+/** The pack's own status shown beneath an ongoing session on the pack card. */
+export interface PackStatus {
+  label: string;
+  percent?: number;
+  detail?: string;
+}
+
 export function packProgression(
   packId: string,
   members: Word[],
@@ -307,56 +314,89 @@ export function packProgression(
     canRetake: unlocked && exams.history.length > 0,
   };
   function stage(next: PackNext, label: string, action: string, percent?: number, detail?: string) {
-    return { ...info, next, label, action, percent, detail };
+    return {
+      ...info,
+      next,
+      label,
+      action,
+      percent,
+      detail,
+      session: undefined as ReturnType<typeof sessionProgress> | undefined,
+      status: undefined as PackStatus | undefined,
+    };
   }
   if (active) {
     const action = sessionResumeAction(active);
+    // An ongoing card shows the session's real progress and the pack's own status beneath it
+    // (v0.16.6, issue #18 §5), never an empty block or an invented percentage.
+    const settled = settledStage();
+    const status: PackStatus | undefined =
+      settled.percent !== undefined && !nextGroupUnlock
+        ? { label: settled.label, percent: settled.percent, detail: settled.detail }
+        : settled.next === 'exam' || settled.next === 'exam-review' || settled.next === 'learned'
+          ? { label: settled.label }
+          : nextGroupUnlock || !members.length
+            ? undefined
+            : {
+                label: EXAM_READINESS_LABEL,
+                percent: preparation.percent,
+                detail: `${preparation.ready} of ${members.length} words ready`,
+              };
+    return {
+      ...stage(
+        'resume',
+        action === 'Resume exam' ? 'Exam in progress' : 'Practice in progress',
+        action,
+        undefined,
+        learned ? examDetail : undefined,
+      ),
+      session: sessionProgress(active),
+      status,
+    };
+  }
+  return settledStage();
+
+  /** The stage without an ongoing session. */
+  function settledStage() {
+    if (!members.length) return stage('empty', 'Not started', 'Add word');
+    if (group && group.phase !== 'complete') {
+      if (group.phase !== 'discover')
+        return stage('finish-intro', `Practicing group ${groupNumber}`, groupAction(group));
+      // The introduction's percentage is the group's own, never the pack's (PA-05).
+      const live = new Set(members.map((word) => word.id));
+      const groupWords = group.wordIds.filter((id) => live.has(id));
+      const groupIntroduced = groupWords.filter((id) => group.introduced[id]).length;
+      return stage(
+        'finish-intro',
+        `Introducing group ${groupNumber}`,
+        groupAction(group),
+        groupWords.length ? (100 * groupIntroduced) / groupWords.length : 0,
+        `${groupIntroduced} of ${groupWords.length} words introduced`,
+      );
+    }
+    if (!group) return stage('introduce', 'Not started', 'Start learning');
+    if (frontier?.ready || nextGroupUnlock) {
+      return stage(
+        frontier?.ready ? 'introduce' : 'group-practice',
+        frontier?.ready ? `Group ${nextNumber} ready` : `Practicing group ${groupNumber}`,
+        frontier?.ready ? (interrupted ? groupAction(nextGroup) : 'Learn new words') : 'Practice',
+        nextGroupUnlock?.percent,
+        nextGroupUnlock?.detail,
+      );
+    }
+    if (learned) return stage('learned', 'Learned', 'Practice', undefined, examDetail);
+    if (unlocked)
+      return exams.history.length
+        ? stage('exam-review', 'Ready for exam', 'Practice', undefined, examDetail)
+        : stage('exam', 'Ready for exam', 'Take exam');
     return stage(
-      'resume',
-      learned ? 'Learned' : action === 'Resume exam' ? 'Exam in progress' : 'Practice in progress',
-      action,
-      undefined,
-      learned ? examDetail : undefined,
+      'prepare',
+      EXAM_READINESS_LABEL,
+      'Practice',
+      preparation.percent,
+      `${preparation.ready} of ${members.length} words ready`,
     );
   }
-  if (!members.length) return stage('empty', 'Not started', 'Add word');
-  if (group && group.phase !== 'complete') {
-    if (group.phase !== 'discover')
-      return stage('finish-intro', `Practicing group ${groupNumber}`, groupAction(group));
-    // The introduction's percentage is the group's own, never the pack's (PA-05).
-    const live = new Set(members.map((word) => word.id));
-    const groupWords = group.wordIds.filter((id) => live.has(id));
-    const groupIntroduced = groupWords.filter((id) => group.introduced[id]).length;
-    return stage(
-      'finish-intro',
-      `Introducing group ${groupNumber}`,
-      groupAction(group),
-      groupWords.length ? (100 * groupIntroduced) / groupWords.length : 0,
-      `${groupIntroduced} of ${groupWords.length} words introduced`,
-    );
-  }
-  if (!group) return stage('introduce', 'Not started', 'Start learning');
-  if (frontier?.ready || nextGroupUnlock) {
-    return stage(
-      frontier?.ready ? 'introduce' : 'group-practice',
-      frontier?.ready ? `Group ${nextNumber} ready` : `Practicing group ${groupNumber}`,
-      frontier?.ready ? (interrupted ? groupAction(nextGroup) : 'Learn new words') : 'Practice',
-      nextGroupUnlock?.percent,
-      nextGroupUnlock?.detail,
-    );
-  }
-  if (learned) return stage('learned', 'Learned', 'Practice', undefined, examDetail);
-  if (unlocked)
-    return exams.history.length
-      ? stage('exam-review', 'Ready for exam', 'Practice', undefined, examDetail)
-      : stage('exam', 'Ready for exam', 'Take exam');
-  return stage(
-    'prepare',
-    EXAM_READINESS_LABEL,
-    'Practice',
-    preparation.percent,
-    `${preparation.ready} of ${members.length} words ready`,
-  );
 }
 
 export function startsOrdinaryPackSession(next: PackNext) {

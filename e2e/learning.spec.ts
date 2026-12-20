@@ -61,9 +61,9 @@ test('mental recall reveals and assesses with keyboard, retaining state after re
   await page.locator('.question-area').waitFor();
   await page.getByRole('button', { name: 'Check answer', exact: true }).focus();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Knew it/ })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Knew it/ })).toBeVisible();
   await page.keyboard.press('3');
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   // Self-assessment stays separate from checked accuracy.

@@ -1,5 +1,12 @@
 import { db } from '../db/database';
-import { now, type Pack, type Session, type Attempt } from '../domain/models';
+import {
+  now,
+  plannedCount,
+  scoredTargets,
+  type Pack,
+  type Session,
+  type Attempt,
+} from '../domain/models';
 
 export async function touchPackActivity(packIds: string[]) {
   const timestamp = now();
@@ -32,6 +39,27 @@ export function sessionActivityName(session: Session) {
   if (session.config.mode === 'assessment') return 'assessment';
   if (session.config.mode === 'exam') return 'practice exam';
   return packSessionId(session) ? 'pack practice' : 'practice';
+}
+
+/**
+ * How far a saved session is, as its exercise screen counts it: planned questions completed
+ * (matching support never counts, A18) of the planned total, or a Final exam's saved responses
+ * of its questions. An unlimited session has no total.
+ */
+export function sessionProgress(session: Session) {
+  if (session.exam)
+    return {
+      answered: Object.keys(session.exam.responses).length,
+      planned: session.questions.length,
+    };
+  const current = session.questions[session.index];
+  const answered =
+    plannedCount(session.questions.slice(0, session.index)) +
+    (current ? scoredTargets(current).filter(({ id }) => session.resolved.includes(id)).length : 0);
+  return {
+    answered,
+    planned: session.config.unlimited ? undefined : plannedCount(session.questions),
+  };
 }
 
 export function sessionResumeAction(session: Session) {

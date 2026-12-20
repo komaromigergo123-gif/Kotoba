@@ -1793,6 +1793,10 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
+/* The shared Edit word / Edit sentence note keeps its distance from the form (v0.16.6). */
+.editor-note {
+  margin: 0 0 16px;
+}
 /* Exclude from practice (v0.16.5, D38): a low-emphasis action below the word form. */
 .exclude-word {
   display: flex;
@@ -2648,6 +2652,14 @@ progress::-moz-progress-bar {
 }
 .pack-stage p {
   margin: 0;
+}
+/* The pack's own status beneath an ongoing session (v0.16.6). */
+.pack-stage-status {
+  display: grid;
+  gap: 7px;
+}
+.pack-stage-status > span {
+  font-weight: 600;
 }
 .pack-stage progress {
   appearance: none;
@@ -4223,7 +4235,7 @@ progress::-moz-progress-bar {
 }
 .practice-active .recall-ratings {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: stretch;
   gap: 6px;
   margin-top: 8px;
@@ -4238,15 +4250,17 @@ progress::-moz-progress-bar {
   align-content: center;
   row-gap: 4px;
 }
-/* Two introduction choices (v0.16.5, D39), centered within the content. */
-.practice-active .recall-ratings.introduction-ratings {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+/* Two choices for introductions (v0.16.5, D39) and Flashcards (v0.16.6), centered within the
+   content. */
+.practice-active .recall-ratings {
   width: 100%;
   max-width: 28rem;
   margin-inline: auto;
 }
-/* Edit word, Edit sentence and Undo in one centered row; wraps on narrow screens (v0.16.5). */
-.introduction-secondary {
+/* Edit word, Edit sentence and Undo in one centered row; wraps on narrow screens (v0.16.5;
+   ordinary feedback and Flashcards since v0.16.6). */
+.introduction-secondary,
+.feedback-secondary {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -4254,10 +4268,12 @@ progress::-moz-progress-bar {
   gap: 10px;
   margin-top: 12px;
 }
-.introduction-secondary:empty {
+.introduction-secondary:empty,
+.feedback-secondary:empty {
   display: none;
 }
-.introduction-secondary .practice-edit {
+.introduction-secondary .practice-edit,
+.feedback-secondary .practice-edit {
   margin-top: 0;
   justify-content: center;
 }
@@ -4278,6 +4294,12 @@ progress::-moz-progress-bar {
 }
 .practice-active .feedback > .btn {
   margin-top: 12px;
+}
+/* Continue sits centered beneath the centered secondary row (v0.16.6). */
+.practice-active .feedback:not(.matching-complete) > .btn {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
 }
 .practice-active .vocabulary-feedback blockquote {
   margin-block: 8px;
@@ -5724,22 +5746,30 @@ input.range-slider:focus-visible::-moz-range-thumb {
   font-size: 1.2rem;
   font-variant-numeric: tabular-nums;
 }
+/* overflow-x: auto turns overflow-y into auto as well, so the old -1px tab margin over the
+   strip's border overflowed vertically and showed a scrollbar (v0.16.6). The base line is an
+   inset shadow, the tabs stay inside the strip and their focus ring is drawn inside them. */
 .overview-tabs {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 -1px 0 var(--border);
   overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 .overview-tabs > button {
+  flex: none;
   min-height: var(--touch-min);
   padding: 8px 14px;
   border: 0;
   border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   background: none;
   color: var(--muted);
   font-weight: 600;
   white-space: nowrap;
+}
+.overview-tabs > button:focus-visible {
+  outline-offset: -3px;
 }
 .overview-tabs > button[aria-selected='true'] {
   color: var(--text);
@@ -5750,6 +5780,106 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 .overview-panel {
   gap: 22px;
+}
+/* Search words beside the group filter; stacked on narrow screens (v0.16.6). */
+.overview-word-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem);
+  align-items: end;
+  gap: 10px 14px;
+}
+.overview-word-tools .field {
+  margin: 0;
+}
+.overview-search {
+  min-height: var(--touch-min);
+  padding-inline: 13px 4px;
+  background: var(--input);
+}
+.overview-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.overview-search .icon-button {
+  flex: none;
+}
+.overview-no-results {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+@media (max-width: 600px) {
+  .overview-word-tools {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .overview-tabs > button {
+    padding-inline: 11px;
+  }
+}
+/* Word readiness rows open Edit word: the Japanese button covers the row, the speaker sits
+   above it (v0.16.6). */
+.preparation-list[data-editable] > li {
+  position: relative;
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: var(--radius-md);
+}
+.preparation-list[data-editable] > li:has(.preparation-edit:hover) {
+  background: var(--panel-hover);
+}
+.preparation-list[data-editable] > li:has(.preparation-edit:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.preparation-edit {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.preparation-edit:focus-visible {
+  outline: none;
+}
+.preparation-edit::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.preparation-list[data-editable] .pronunciation-button {
+  position: relative;
+  z-index: 1;
+}
+/* Overview's Excluded tab (v0.16.6). */
+.excluded-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.excluded-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--border);
+}
+.excluded-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.excluded-word strong {
+  font-size: 1.2rem;
+}
+.excluded-list .btn {
+  flex: none;
 }
 .overview-panel h2 {
   margin: 0;
@@ -5812,21 +5942,12 @@ input.range-slider:focus-visible::-moz-range-thumb {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-.overview-words-heading {
-  align-items: end;
-}
-.overview-words-heading .field {
-  min-width: 12rem;
-}
 @media (max-width: 640px) {
   .overview-summary {
     grid-template-columns: minmax(0, 1fr);
   }
   .group-row {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .overview-words-heading .field {
-    width: 100%;
   }
 }
 .overview-summary:not(:has(> .overview-facts)) > .overview-readiness {

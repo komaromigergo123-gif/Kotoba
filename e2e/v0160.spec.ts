@@ -192,7 +192,7 @@ test('Overview informs without launching; tabs, group filter and exam history re
     await expect(page.locator('main').getByRole('button', { name })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Final exam' })).toContainText('Exam passed');
   const tabs = page.getByRole('tab');
-  await expect(tabs).toHaveText(['Progress', 'Difficult (1)', 'Exams (1)']);
+  await expect(tabs).toHaveText(['Progress', 'Difficult (1)', 'Exams (1)', 'Excluded (0)']);
   // One group row selects the word readiness filter.
   await page.locator('.group-row').first().click();
   await expect(page.getByLabel('Show')).toHaveValue('introduced');

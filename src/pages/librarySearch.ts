@@ -1,12 +1,16 @@
 import { isRomaji, toHiragana } from 'wanakana';
 import { meaningAnswers } from '../domain/meanings';
 import type { Word } from '../domain/models';
-export function searchIndex(words: Word[]) {
+/**
+ * Searchable text per word: written form, kana readings and every accepted English meaning, and
+ * the notes unless `notes` is false (Overview's Search words, v0.16.6).
+ */
+export function searchIndex(words: Word[], notes = true) {
   return new Map(
     words.map((w) => [
       w.id,
       {
-        text: `${w.japanese} ${w.reading} ${w.readings.join(' ')} ${meaningAnswers(w).join(' ')} ${w.notes}`
+        text: `${w.japanese} ${w.reading} ${w.readings.join(' ')} ${meaningAnswers(w).join(' ')}${notes ? ` ${w.notes}` : ''}`
           .normalize('NFKC')
           .toLowerCase(),
         kana: [w.reading, ...w.readings].map((reading) => toHiragana(reading)),

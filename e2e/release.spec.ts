@@ -200,7 +200,7 @@ for (const width of [360, 390, 412, 430])
     await noOverflow(page);
     await page.getByRole('button', { name: /Mark .* as difficult/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
-    await page.getByRole('button', { name: /Partially knew/ }).click();
+    await page.getByRole('button', { name: /^Did not know/ }).click();
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await expect(page.getByRole('navigation')).toBeVisible();
