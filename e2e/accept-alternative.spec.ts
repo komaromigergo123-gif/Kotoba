@@ -54,7 +54,7 @@ test('saves the answer for the only meaning and shows it in the word editor', as
   expect(saved.meaningDetails).toMatchObject([{ meaning: 'water', acceptedAnswers: [answer] }]);
   await page.getByRole('button', { name: 'Edit word' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit word' });
-  await expect(editor.getByLabel('Alternatives for “water” · one per line')).toHaveValue(answer);
+  await expect(editor.getByLabel('Also accept for “water”')).toHaveValue(answer);
 });
 
 test('asks which meaning the answer belongs to when there are several', async ({ page }) => {

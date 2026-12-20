@@ -309,15 +309,12 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByLabel('Configure authored exercise answers').check();
-  await page.getByLabel('Text before target').fill('氷が溶けると');
-  await page.getByLabel('Target surface / blank text').fill('水');
-  await page.getByLabel('Text after target').fill('になります。');
+  await page.getByLabel('Japanese sentence', { exact: true }).fill('氷が溶けると水になります。');
   await page.getByLabel('English translation').fill('When ice melts, it becomes water.');
-  await page.getByLabel('Context meanings (optional) · one per line').fill('water');
-  await page
-    .getByLabel('Accepted blank answers · include contextual kana, one per line')
-    .fill('水\nみず');
+  await page.getByLabel('Practice this sentence').check();
+  await expect(page.getByLabel('Text to hide')).toHaveValue('水');
+  await page.getByLabel('Meaning in this sentence (optional) · one per line').fill('water');
+  await page.getByLabel('Other correct answers · one per line').fill('みず');
   await expect(page.getByText(/Japanese-only/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);

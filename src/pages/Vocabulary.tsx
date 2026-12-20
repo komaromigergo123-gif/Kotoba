@@ -593,6 +593,7 @@ export function VocabularyPage() {
         </div>
       )}
       <Dialog
+        className="editor-dialog"
         open={!!form}
         onOpenChange={() => setForm(null)}
         title={form === 'new' ? 'Add word' : 'Edit word'}

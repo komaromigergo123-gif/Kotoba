@@ -68,6 +68,7 @@ export function PracticeEditor({
         </Button>
       )}
       <Dialog
+        className="editor-dialog"
         open={!!mode}
         onOpenChange={(value) => {
           if (!value) open();

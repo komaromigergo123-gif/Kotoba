@@ -79,18 +79,16 @@ test('sentence editor previews authored questions, saves and practices contextua
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByLabel('Configure authored exercise answers').check();
-  await page.getByLabel('Text before target').fill('冷たい');
-  await page.getByLabel('Target surface / blank text').fill('水');
-  await page.getByLabel('Text after target').fill('をください。');
+  await page.getByLabel('Japanese sentence', { exact: true }).fill('冷たい水をください。');
   await page.getByLabel('English translation').fill('Please give me cold water.');
-  await page.getByLabel('Context meanings (optional) · one per line').fill('water');
-  await page
-    .getByLabel('Accepted blank answers · include contextual kana, one per line')
-    .fill('水\nみず');
-  await page.getByLabel('Optional incorrect choices · one per line').fill('本\n犬');
-  await page.getByRole('button', { name: 'Preview questions', exact: true }).click();
-  await expect(page.getByText('冷たい＿＿＿をください。', { exact: true }).first()).toBeVisible();
+  await page.getByLabel('Practice this sentence').check();
+  await expect(page.getByLabel('Text to hide')).toHaveValue('水');
+  await page.getByLabel('Meaning in this sentence (optional) · one per line').fill('water');
+  await page.getByLabel('Other correct answers · one per line').fill('みず');
+  await page.getByLabel('Wrong answer choices · one per line').fill('本\n犬');
+  // The live preview shows the generated question without a separate button (v0.16.6).
+  await page.getByRole('tab', { name: 'Sentence typing' }).click();
+  await expect(page.locator('.preview-panel .question-prompt')).toContainText('＿＿＿をください。');
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
