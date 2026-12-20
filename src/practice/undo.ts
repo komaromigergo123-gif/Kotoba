@@ -21,6 +21,19 @@ const learningState = (learning?: UndoCheckpoint['learning']) =>
     ...learning,
     groups: learning.groups.map((g) => ({ ...g, revealedWordId: undefined })),
   };
+/**
+ * Revealing the current Flashcard (Mental recall) before rating it is not a conflicting change
+ * (v0.16.6): Undo still returns to the previous answer, and that reveal is discarded with it.
+ */
+const sessionState = (current?: Session, expected?: Session) => {
+  if (!current || !expected || current.feedback) return current;
+  const before = expected.mentalRevealedIds ?? [];
+  const added = (current.mentalRevealedIds ?? []).filter((id) => !before.includes(id));
+  const shown = current.questions[current.index]?.id;
+  return added.length && added.every((id) => id === shown)
+    ? { ...current, mentalRevealedIds: expected.mentalRevealedIds }
+    : current;
+};
 // Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
 export async function readUndoGuard() {
   const [words, packs, examples] = await Promise.all([
@@ -83,7 +96,11 @@ export async function canUndo(c: UndoCheckpoint) {
   if (c.guard !== (await readUndoGuard())) return false;
   if (
     c.session &&
-    (!undoAllowed(c.session) || !equal(await db.sessions.get(c.session.id), c.expectedSession))
+    (!undoAllowed(c.session) ||
+      !equal(
+        sessionState(await db.sessions.get(c.session.id), c.expectedSession),
+        c.expectedSession,
+      ))
   )
     return false;
   if (

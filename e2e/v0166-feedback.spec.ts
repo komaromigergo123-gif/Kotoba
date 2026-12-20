@@ -37,7 +37,9 @@ async function expectCenteredRow(page: Page, container: string) {
       return { top: r.top, left: r.left, right: r.right, height: r.height };
     }),
   );
-  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1);
+  // One line: every button's vertical middle within 2 px (an enabled Undo carries a keycap).
+  const middles = boxes.map((b) => b.top + b.height / 2);
+  expect(Math.max(...middles) - Math.min(...middles)).toBeLessThan(2);
   for (let i = 1; i < boxes.length; i++)
     expect(boxes[i].left - boxes[i - 1].right).toBeGreaterThanOrEqual(8);
   const rowBox = (await row.boundingBox())!;
@@ -144,6 +146,19 @@ for (const [name, viewport] of layouts)
         page.locator('.exercise-actions').getByRole('button', { name: /^Undo/ }),
       ).toBeVisible();
     await shoot(page, `flashcards-undo-${name}`);
+    // Revealing the next card does not block Undo of the previous rating (v0.16.6 regression).
+    const undoHere = (name === 'desktop' ? row : page.locator('.exercise-actions')).getByRole(
+      'button',
+      { name: /^Undo/ },
+    );
+    await expect(undoHere).toBeEnabled();
+    await undoHere.click();
+    await expect.poll(async () => (await readTable<Attempt>(page, 'attempts')).length).toBe(0);
+    await expect(ratings).toHaveText([/^Did not know/, /^Knew it/]);
+    await ratings.last().click();
+    await expect.poll(async () => (await readTable<Attempt>(page, 'attempts')).length).toBe(1);
+    await page.getByRole('button', { name: /^Check answer/ }).click();
+    await expect(ratings).toHaveCount(2);
     await page.keyboard.press('1');
     await expect
       .poll(async () =>
