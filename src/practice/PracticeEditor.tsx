@@ -105,7 +105,7 @@ export function EditorDialog({
       }}
       title={mode === 'sentence' ? 'Edit sentence' : 'Edit word'}
     >
-      <p className="muted">
+      <p className="muted editor-note">
         Submitted and revealed questions keep their saved content. Future questions use your edits.
       </p>
       {mode === 'word' && (

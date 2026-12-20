@@ -1778,6 +1778,10 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
+/* The shared Edit word / Edit sentence note keeps its distance from the form (v0.16.6). */
+.editor-note {
+  margin: 0 0 16px;
+}
 /* Exclude from practice (v0.16.5, D38): a low-emphasis action below the word form. */
 .exclude-word {
   display: flex;
@@ -4275,6 +4279,12 @@ progress::-moz-progress-bar {
 }
 .practice-active .feedback > .btn {
   margin-top: 12px;
+}
+/* Continue sits centered beneath the centered secondary row (v0.16.6). */
+.practice-active .feedback:not(.matching-complete) > .btn {
+  display: flex;
+  width: fit-content;
+  margin-inline: auto;
 }
 .practice-active .vocabulary-feedback blockquote {
   margin-block: 8px;

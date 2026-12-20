@@ -241,8 +241,9 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
     const before = (await current(page)).index;
     await bodyFocus(page);
     await page.keyboard.press(i % 2 ? 'Space' : 'Enter');
-    await expect(page.getByRole('button', { name: /Partially knew/ })).toBeVisible();
-    await page.keyboard.press(String(3 - i));
+    // Flashcards rate Did not know (1) or Knew it (3) since v0.16.6.
+    await expect(page.getByRole('button', { name: /^Knew it/ })).toBeVisible();
+    await page.keyboard.press(i % 2 ? '1' : '3');
     await expect
       .poll(async () => {
         const s = await current(page);
@@ -252,7 +253,7 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   }
   await expect(page.locator('.results-metrics')).toContainText('Not assessed');
   const attempts = await rows<Attempt>(page, 'attempts');
-  expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'partial']);
+  expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'knew']);
   // v0.16.5: without difficult words the ordinary results offer no difficult action.
   await expect(page.getByRole('button', { name: /^Practice difficult words/ })).toHaveCount(0);
   await page.goto('/history');

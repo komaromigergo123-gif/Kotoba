@@ -54,19 +54,25 @@ test('old preferences open with active exercises and Mental recall hides the rea
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await page.keyboard.press(key);
     if (index === 0) {
-      await expect(area.getByRole('button', { name: 'Partially knew', exact: true })).toBeVisible();
+      // Two Flashcards ratings since v0.16.6: the 2 key rates nothing.
+      await expect(area.getByRole('button', { name: /Partially knew/ })).toHaveCount(0);
+      await expect(area.getByRole('button', { name: 'Knew it', exact: true })).toBeVisible();
       await page.reload();
     }
     await expect(area.locator('.learning-reading')).toContainText('水 · みず');
     await expect(area.locator('.learning-meaning')).toHaveText('water');
-    await page.keyboard.press(index === 0 ? '2' : '3');
+    if (index === 0) {
+      await page.keyboard.press('2');
+      await expect(area.locator('.learning-meaning')).toHaveText('water');
+    }
+    await page.keyboard.press(index === 0 ? '1' : '3');
     if (index === 0) await expect(area.locator('.learning-meaning')).toHaveCount(0);
   }
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const ratings = (await rows<Attempt>(page, 'attempts')).filter(
     (attempt) => attempt.variant === 'mental-meaning-reading',
   );
-  expect(ratings.map((attempt) => attempt.assessment).sort()).toEqual(['knew', 'partial']);
+  expect(ratings.map((attempt) => attempt.assessment).sort()).toEqual(['did-not-know', 'knew']);
   expect(
     ratings.every((attempt) => attempt.result === 'self-assessed' && !attempt.automaticResult),
   ).toBe(true);

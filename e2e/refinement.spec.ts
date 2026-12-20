@@ -202,8 +202,8 @@ for (const direction of ['meaning', 'production', 'reading'])
     await expect.poll(async () => (await active(page))?.index).toBe(1);
     await bodyFocus(page);
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: /Partially knew/ }).waitFor();
-    await page.keyboard.press('2');
+    await page.getByRole('button', { name: /^Did not know/ }).waitFor();
+    await page.keyboard.press('1');
     await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
     const attempts = (await rows<Attempt>(page, 'attempts')).filter((a) => a.sessionId === s.id);
     expect(attempts).toHaveLength(2);
