@@ -55,7 +55,7 @@ test('a sentence linked to a removed meaning is flagged and kept until the autho
   expect(kept.meaningId).toBe('removed-sense');
   expect(kept.contextMeanings).toEqual(['synthetic context']);
   await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
-  await page.getByLabel('Meaning shown by this sentence').selectOption('sense-1');
+  await page.getByLabel('Meaning used in this sentence').selectOption('sense-1');
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect(
     page.getByText('Linked meaning removed. Edit the sentence to relink it.'),

@@ -45,7 +45,10 @@ export function SentenceForm({
   const [search, setSearch] = useState('');
   const [error, setError] = useState('');
   const target = words.find((w) => w.id === draft.targetId);
-  const update = (patch: Partial<SentenceDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const update = (patch: Partial<SentenceDraft>) => {
+    setDraft((d) => ({ ...d, ...patch }));
+    setError('');
+  };
   // Preselect the word's written form when it appears in the sentence (v0.16.6).
   const surface =
     surfaceTouched || draft.surface || !draft.practice
@@ -182,15 +185,17 @@ export function SentenceForm({
               />
             </Field>
           )}
-          <Field label="English translation">
-            <textarea
-              name="translation"
-              required
-              rows={2}
-              value={draft.translation}
-              onChange={(e) => update({ translation: e.target.value })}
-            />
-          </Field>
+          <div className={locked ? 'full field-with-hint' : 'field-with-hint'}>
+            <Field label="English translation">
+              <textarea
+                name="translation"
+                required
+                rows={2}
+                value={draft.translation}
+                onChange={(e) => update({ translation: e.target.value })}
+              />
+            </Field>
+          </div>
           {unresolved && (
             <p className="error full">
               The meaning linked to this sentence no longer exists. Sentence exercises skip it until

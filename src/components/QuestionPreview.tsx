@@ -418,7 +418,7 @@ function PreviewQuestion({ question: q }: { question: Question }) {
         </form>
       )}
       {feedback}
-      {summary}
+      {!result && summary}
     </div>
   );
 }

@@ -107,13 +107,8 @@ export function draftFromExample(example: Example | undefined, wordId?: string):
     translation: example?.translation ?? '',
     practice: !!blank,
     surface,
-    occurrence: blank
-      ? starts.indexOf(before.length)
-      : starts.length === 1
-        ? 0
-        : starts.length
-          ? -1
-          : 0,
+    // Unchosen until the learner picks one when the text appears more than once.
+    occurrence: blank ? starts.indexOf(before.length) : starts.length === 1 ? 0 : -1,
     answers: (leadingSurface(example)
       ? (blank?.acceptedAnswers.slice(1) ?? [])
       : blank!.acceptedAnswers

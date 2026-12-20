@@ -129,7 +129,7 @@ test('examples belong to vocabulary and old routes redirect without losing histo
   await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
   await page.getByLabel('Japanese sentence', { exact: true }).fill('自然な例文です。');
   await page.getByLabel('English translation', { exact: true }).fill('This is a natural example.');
-  await expect(page.getByLabel('Target surface / blank text')).toHaveCount(0);
+  await expect(page.getByLabel('Text to hide')).toHaveCount(0);
   await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
   // The saved sentence is shown with its readings (D22): matched around them.
   await expect(
