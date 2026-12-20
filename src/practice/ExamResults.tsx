@@ -40,7 +40,7 @@ export function ExamResults({
   /** Read-only history opened from Overview returns there (v0.16.0, PD-09). */
   fromOverview?: boolean;
 }) {
-  const { examples, sessions, settings, words } = useApp();
+  const { examples, sessions, settings, words, credits } = useApp();
   const { attempts, attemptsBySession } = useAttemptHistory();
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
   const [offset, setOffset] = useState(0);
@@ -103,7 +103,16 @@ export function ExamResults({
   // v0.15.0 (PA-17) and its earlier results stay readable here.
   const stage =
     !historical && official && pack
-      ? packProgression(pack.id, members, learning, sessions, attempts, examples, attemptsBySession)
+      ? packProgression(
+          pack.id,
+          members,
+          learning,
+          sessions,
+          attempts,
+          examples,
+          attemptsBySession,
+          credits,
+        )
       : undefined;
   const canRetake = !!stage?.unlocked;
   const date = session.endedAt ?? session.startedAt;

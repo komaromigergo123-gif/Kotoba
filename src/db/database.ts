@@ -1,4 +1,5 @@
 import { recordPackUnlocks } from '../guided/progression';
+import { forgetExclusions } from '../vocabulary/exclusionRows';
 import { discardLegacyWordFields } from '../domain/legacyVocabulary';
 import { undoGuard } from '../practice/undo';
 import { upgradeSyncBase } from '../sync/snapshot';
@@ -232,16 +233,19 @@ export async function deleteWords(ids: string[]) {
         });
     }
     await db.words.bulkDelete([...deleted]);
+    await forgetExclusions(db.metadata, (row) => deleted.has(row.wordId));
     await recordPackUnlocks(packIds);
   });
 }
 export async function deletePack(id: string) {
   await db.transaction(
     'rw',
-    [db.packs, db.words, db.sessions, db.packLearning, db.undoCheckpoints],
+    [db.packs, db.words, db.sessions, db.packLearning, db.undoCheckpoints, db.metadata],
     async () => {
       await db.undoCheckpoints.clear();
       await db.packs.delete(id);
+      // Excluded words return to library-wide practice like the pack's other former members.
+      await forgetExclusions(db.metadata, (row) => row.packId === id);
       await db.packLearning.update(id, { packDeleted: true });
       await db.sessions
         .where('status')

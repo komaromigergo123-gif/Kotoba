@@ -42,7 +42,7 @@ export function PackCard({
   continueLearning: (next: PackNext, active?: Session) => void;
   actions: PackActions;
 }) {
-  const { words, examples, sessions, settings } = useApp();
+  const { words, examples, sessions, settings, credits } = useApp();
   const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const members = useMemo(
     () => orderedMembers(words, pack.id, pack.wordOrder),
@@ -62,8 +62,17 @@ export function PackCard({
   );
   const stage = useMemo(
     () =>
-      packProgression(pack.id, members, journey, sessions, evidence, authored, attemptsBySession),
-    [pack.id, members, journey, sessions, evidence, authored, attemptsBySession],
+      packProgression(
+        pack.id,
+        members,
+        journey,
+        sessions,
+        evidence,
+        authored,
+        attemptsBySession,
+        credits,
+      ),
+    [pack.id, members, journey, sessions, evidence, authored, attemptsBySession, credits],
   );
   const { exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);

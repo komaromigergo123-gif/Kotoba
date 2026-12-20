@@ -15,6 +15,7 @@ import { groupAttempts } from '../analytics/metrics';
 import { packSessionId, sessionResumeAction } from './activity';
 import { packExerciseEligibility } from '../progression/skills';
 import { db } from '../db/database';
+import { noCredits, readCredits } from '../progression/credit';
 
 export const NEXT_GROUP_THRESHOLD = 40;
 
@@ -210,12 +211,13 @@ export function packProgression(
   attempts: Attempt[],
   examples: Example[],
   attemptsBySession?: Map<string, Attempt[]>,
+  credits: ReadonlySet<string> = noCredits,
 ) {
   const learning = recoverLearning(saved, members, sessions);
   const introduced = introducedIds(learning);
   const allowed = members.filter((word) => introduced.has(word.id));
   const pending = members.filter((word) => !introduced.has(word.id));
-  const preparation = packPreparation(members, attempts, examples);
+  const preparation = packPreparation(members, attempts, examples, undefined, credits);
   const frontier = groupFrontier(learning, members, examples, () => preparation);
   const group = frontier?.group;
   const groupProgress = group && groupPreparation(group, preparation);
@@ -373,8 +375,9 @@ export async function recordGroupUnlock(
   examples: Example[],
   attempts: Attempt[],
 ) {
+  const credits = await readCredits(db.metadata);
   const frontier = groupFrontier(learning, members, examples, () =>
-    packPreparation(members, attempts, examples),
+    packPreparation(members, attempts, examples, undefined, credits),
   );
   if (frontier?.ready && !frontier.group.nextGroupUnlocked) {
     if (frontier.next) frontier.next.deferred = true;

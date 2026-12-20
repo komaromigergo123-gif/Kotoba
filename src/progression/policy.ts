@@ -12,6 +12,7 @@ import { assessmentPreset } from '../practice/assessmentPolicy';
 import { difficultPracticeConfig } from '../practice/quickPractice';
 
 import { weightedPreparation } from './weights';
+import { noCredits } from './credit';
 import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
 import { registry } from '../practice/exercises';
 
@@ -20,6 +21,7 @@ export function packPreparation(
   attempts: Attempt[],
   examples: Example[] = [],
   activity?: string | { sessionIds: ReadonlySet<string>; through?: string },
+  credits: ReadonlySet<string> = noCredits,
 ) {
   const grouped = groupAttempts(attempts);
   const authored = new Map<string, Example[]>();
@@ -34,7 +36,7 @@ export function packPreparation(
   const entries = words.map((word) => {
     const evidence = grouped.get(word.id) ?? [];
     const examples = authored.get(word.id) ?? [];
-    const progress = preparationSkills(word, evidence, examples, eligible);
+    const progress = preparationSkills(word, evidence, examples, eligible, credits.has(word.id));
     return { word, ...progress };
   });
   const inActivity = (a: Attempt) =>
@@ -65,9 +67,10 @@ export function packPreparation(
       atCompletion.filter((a) => !inActivity(a)),
       wordExamples,
       eligible,
+      credits.has(id),
     );
     const after = through
-      ? preparationSkills(entry.word, atCompletion, wordExamples, eligible)
+      ? preparationSkills(entry.word, atCompletion, wordExamples, eligible, credits.has(id))
       : entry;
     return [
       {
@@ -124,6 +127,7 @@ export function preparationConfig(
   scope?: { allowed: Word[]; newest: ReadonlySet<string>; examples: Example[] },
   /** Readiness practice only (D34); group practice keeps its fixed plan. */
   questionCount = 10,
+  credits: ReadonlySet<string> = noCredits,
 ): Config {
   const grouped = groupAttempts(attempts);
   const allowed = new Set(scope?.allowed.map((word) => word.id));
@@ -135,7 +139,7 @@ export function preparationConfig(
     list.push(example);
     authored.set(example.targetVocabularyId, list);
   }
-  const entries = packPreparation(words, attempts, examples).entries.filter(
+  const entries = packPreparation(words, attempts, examples, undefined, credits).entries.filter(
     ({ word, remaining }) =>
       scope && eligible
         ? allowed.has(word.id) &&

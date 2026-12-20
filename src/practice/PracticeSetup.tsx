@@ -72,7 +72,7 @@ export function PracticeSetup({
   onLaunch: (config: Config) => void;
   onSave: (config: Config) => void;
 }) {
-  const { packs, settings, words } = useApp();
+  const { packs, settings, practiceWords: words } = useApp();
   const { attempts, metrics } = useAttemptHistory();
   const preferences = activity === 'preferences';
   const review = activity === 'review';

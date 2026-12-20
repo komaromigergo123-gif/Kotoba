@@ -28,6 +28,8 @@ export type HomeLibrary = {
   metrics: Map<string, Metrics>;
   journeys: PackLearning[];
   config: Config;
+  /** Words with familiarity credit (D39); absent reads none. */
+  credits?: ReadonlySet<string>;
 };
 
 type Stage = ReturnType<typeof packProgression>;
@@ -78,6 +80,7 @@ function stageOf(library: HomeLibrary, pack: Pack) {
     own.flatMap((word) => library.attemptsByWord.get(word.id) ?? []),
     library.examples,
     library.attemptsBySession,
+    library.credits,
   );
 }
 

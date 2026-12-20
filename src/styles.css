@@ -1763,6 +1763,25 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
+/* Exclude from practice (v0.16.5, D38): a low-emphasis action below the word form. */
+.exclude-word {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.excluded-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.exclude-word p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
 /* Keyboard settings grouped in workflow order (PA-22); each group a bordered section with a
    clear heading and aligned keycaps (v0.16.1). */
 .shortcut-group {
@@ -4189,6 +4208,29 @@ progress::-moz-progress-bar {
   align-content: center;
   row-gap: 4px;
 }
+/* Two introduction choices (v0.16.5, D39), centered within the content. */
+.practice-active .recall-ratings.introduction-ratings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  max-width: 28rem;
+  margin-inline: auto;
+}
+/* Edit word, Edit sentence and Undo in one centered row; wraps on narrow screens (v0.16.5). */
+.introduction-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+.introduction-secondary:empty {
+  display: none;
+}
+.introduction-secondary .practice-edit {
+  margin-top: 0;
+  justify-content: center;
+}
 .final-introduction-note {
   margin: 8px 0 0;
   text-align: center;
@@ -5496,6 +5538,9 @@ input.range-slider:focus-visible::-moz-range-thumb {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+.results-secondary:empty {
+  display: none;
 }
 .results-secondary > .dialog-action {
   display: contents;

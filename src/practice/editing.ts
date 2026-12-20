@@ -6,7 +6,7 @@ import { japanese, now, plannedCount, type Question, type Word } from '../domain
 import { registry, replacementExercise, seeded } from './exercises';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
-import { exerciseEligible } from './engine';
+import { exerciseEligible, libraryWords } from './engine';
 import { eligibleTileWords } from './wordBuilding';
 
 function constructionForms(q: Question) {
@@ -17,7 +17,7 @@ function constructionForms(q: Question) {
 /** Only unanswered future snapshots can change. Submitted/revealed prompts stay immutable. */
 export async function refreshFutureQuestions() {
   await db.transaction('rw', db.tables, async () => {
-    const words = (await db.words.toArray()).filter((w) => !w.archived);
+    const words = (await libraryWords()).filter((w) => !w.archived);
     const byId = new Map(words.map((w) => [w.id, w]));
     const examples = await db.examples.toArray();
     const sessions = await db.sessions.where('status').equals('active').toArray();
@@ -61,17 +61,24 @@ export async function refreshFutureQuestions() {
               s.resolved.length))
         )
           return [q];
+        // A word that left the session's packs (D38 exclusion) leaves its pending questions.
+        const inScope = (id: string) =>
+          !scope.length || !!byId.get(id)?.packIds.some((packId) => scope.includes(packId));
         const target = byId.get(q.targets[0].id);
         if (introduced && !introduced.has(q.targets[0].id)) return [];
         if (!target) return [];
         const authored = available.filter((e) => e.vocabularyIds.includes(target.id));
         // Matching must preserve its planned target identities/count and unambiguous round.
         if (q.exercise === 'matching') {
-          const targets = q.targets.flatMap((w) => byId.get(w.id) ?? []);
+          const present = q.targets.flatMap((w) => byId.get(w.id) ?? []);
+          // Excluded words leave the round; the remaining pairs keep their identities.
+          const targets = present.filter((word) => inScope(word.id));
+          const excluded = present.length - targets.length;
           if (
-            targets.length !== q.targets.length ||
+            present.length !== q.targets.length ||
+            (excluded && targets.length < 2) ||
             registry.matching.generate(
-              target,
+              targets[0],
               targets,
               seeded(s.seed + i),
               s.config,
@@ -79,17 +86,24 @@ export async function refreshFutureQuestions() {
             ).targets.length !== targets.length
           )
             return [];
+          const kept = new Set(targets.map((w) => w.id));
+          const support = q.matchingSupportIds?.filter((id) => kept.has(id));
+          if (excluded && targets.every((w) => support?.includes(w.id))) return [];
           return [
             {
               ...q,
               targets,
-              choices: q.choices.map((c) => ({
-                ...c,
-                label: byId.get(c.id)?.meanings.join(' / ') ?? c.label,
-              })),
+              ...(q.matchingSupportIds ? { matchingSupportIds: support } : {}),
+              choices: q.choices
+                .filter((c) => !excluded || kept.has(c.id))
+                .map((c) => ({
+                  ...c,
+                  label: byId.get(c.id)?.meanings.join(' / ') ?? c.label,
+                })),
             },
           ];
         }
+        if (!inScope(target.id)) return [];
         const config = {
           ...s.config,
           mentalDirection: q.recallDirection ?? s.config.mentalDirection,

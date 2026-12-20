@@ -9,6 +9,7 @@ import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
 import { packSessionId, touchPackActivity } from './activity';
 import { isActiveRecallCheck, reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
+import { creditKey, readCredits } from '../progression/credit';
 import { readUndoGuard, sealLearning } from '../practice/undo';
 import {
   now,
@@ -68,16 +69,17 @@ export async function saveGuidedPreferences(
 }
 async function learningContext(packId: string, includeEvidence = true) {
   const { words, learning: saved } = await context(packId);
-  const [sessions, attempts, examples] = await Promise.all([
+  const [sessions, attempts, examples, credits] = await Promise.all([
     db.sessions.toArray(),
     includeEvidence ? db.attempts.toArray() : [],
     includeEvidence ? db.examples.toArray() : [],
+    readCredits(db.metadata),
   ]);
   const learning = recoverLearning(saved, words, sessions);
   const frontier = groupFrontier(learning, words, examples, () =>
-    packPreparation(words, attempts, examples),
+    packPreparation(words, attempts, examples, undefined, credits),
   );
-  return { words, saved, learning, sessions, attempts, examples, frontier };
+  return { words, saved, learning, sessions, attempts, examples, credits, frontier };
 }
 
 async function parkOtherGroups(
@@ -228,6 +230,10 @@ export async function rateIntroduction(
     group.introduced[wordId] = { source: 'discovered', familiarity };
     group.revealedWordId = undefined;
     await db.words.update(wordId, { familiarity, updatedAt: now() });
+    // Already familiar grants the recognition preparation credit (D39); Undo removes it.
+    if (familiarity === 'familiar')
+      await db.metadata.put({ key: creditKey(wordId, packId), value: now() });
+    else await db.metadata.delete(creditKey(wordId, packId));
     await db.packLearning.put(learning);
     await db.undoCheckpoints.put({
       scope: `guided:${packId}`,
@@ -276,6 +282,7 @@ async function sync(
   group: LearningGroup,
   attempts: Attempt[],
   allExamples: Example[],
+  credits: ReadonlySet<string>,
 ) {
   if (group.finishedEarly || group.resumeSessionId) return;
   const liveIds = new Set(words.map((w) => w.id));
@@ -345,6 +352,7 @@ async function sync(
       Math.floor(Math.random() * 2 ** 31),
       false,
       reviewCounts,
+      credits,
     );
     if (questions.length) {
       const session = makeSession(learning, group, questions, config, 'practice');
@@ -362,7 +370,7 @@ async function sync(
 }
 export async function syncLearning(packId: string) {
   await transaction(async () => {
-    const { saved, learning, words, frontier, sessions, attempts, examples } =
+    const { saved, learning, words, frontier, sessions, attempts, examples, credits } =
       await learningContext(packId);
     if (!learning) return;
     const before = structuredClone(saved);
@@ -399,7 +407,7 @@ export async function syncLearning(packId: string) {
       )
     )
       await db.packLearning.put(learning);
-    await sync(learning, words, group, attempts, examples);
+    await sync(learning, words, group, attempts, examples, credits);
     await sealLearning(packId, before);
   });
 }
@@ -410,7 +418,8 @@ export async function finishGroup(
   phase?: LearningGroup['phase'],
 ) {
   await transaction(async () => {
-    const { learning, words, frontier, attempts, examples } = await learningContext(packId);
+    const { learning, words, frontier, attempts, examples, credits } =
+      await learningContext(packId);
     const group = frontier?.group;
     if (!learning || !group || group.phase === 'complete') return;
     if ((groupId && groupId !== group.id) || (phase && phase !== group.phase)) return;
@@ -420,7 +429,7 @@ export async function finishGroup(
         (session) => session?.guided?.phase === group.phase && session?.status === 'completed',
       )
     ) {
-      await sync(learning, words, group, attempts, examples);
+      await sync(learning, words, group, attempts, examples, credits);
       return;
     }
     for (const session of phaseSessions)

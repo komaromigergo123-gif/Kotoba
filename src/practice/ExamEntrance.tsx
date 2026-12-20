@@ -26,7 +26,7 @@ type Plan = { seed: number; sections: ExamState['sections']; contents: string };
  */
 export function ExamEntrancePage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, settings } = useApp();
+  const { packs, words, examples, sessions, settings, credits } = useApp();
   const { attemptsBySession, attemptsByWord } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
@@ -45,7 +45,16 @@ export function ExamEntrancePage() {
   const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
   const stage =
     pack &&
-    packProgression(packId, members, saved, sessions, evidence, examples, attemptsBySession);
+    packProgression(
+      packId,
+      members,
+      saved,
+      sessions,
+      evidence,
+      examples,
+      attemptsBySession,
+      credits,
+    );
   const contents = stage?.exams.contents;
   const ready = !!stage?.unlocked;
   useEffect(() => {

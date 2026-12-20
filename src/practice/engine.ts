@@ -98,7 +98,21 @@ import {
   undoAllowed,
   readUndoGuard,
 } from './undo';
+import { readCredits } from '../progression/credit';
+import { activeExclusions, practiceLibrary, readExclusions } from '../vocabulary/exclusionRows';
 
+/**
+ * The vocabulary new questions may use: words excluded from every pack they belonged to (D38)
+ * leave library-wide practice as they left their packs. Call inside a transaction.
+ */
+export async function libraryWords() {
+  const [words, packs, rows] = await Promise.all([
+    db.words.toArray(),
+    db.packs.toCollection().primaryKeys(),
+    readExclusions(db.metadata),
+  ]);
+  return practiceLibrary(words, activeExclusions(rows, words, new Set(packs)));
+}
 export function selectPool(
   words: Word[],
   attempts: Attempt[],
@@ -158,6 +172,8 @@ export interface GenerationEvidence {
   officialExam?: boolean;
   targetExercises?: ReadonlyMap<string, ReadonlySet<ExerciseId>>;
   prioritizeTargetOrder?: boolean;
+  /** Words with familiarity credit (D39); preparation treats their credited exercises as done. */
+  credits?: ReadonlySet<string>;
 }
 const PACK_PRACTICE_WORD_LIMIT = 10;
 
@@ -234,7 +250,9 @@ export function generateQuestions(
     adaptiveIntroduction(config) && !config.exercises.includes('introduction');
   const eligible = new Map(
     pool.map((word) => {
-      const completed = config.preparation ? skillProgress(groups.get(word.id) ?? []) : undefined;
+      const completed = config.preparation
+        ? skillProgress(groups.get(word.id) ?? [], !!evidence.credits?.has(word.id))
+        : undefined;
       const wordExamples = examplesByWord.get(word.id) ?? [];
       const ids = requested.filter((id) => {
         if (evidence.targetExercises && !evidence.targetExercises.get(word.id)?.has(id))
@@ -374,7 +392,10 @@ export function generateQuestions(
   const matchingComplete = new Map<string, boolean>();
   const needsMatching = (word: Word) => {
     if (!matchingComplete.has(word.id))
-      matchingComplete.set(word.id, skillProgress(groups.get(word.id) ?? []).has('matching'));
+      matchingComplete.set(
+        word.id,
+        skillProgress(groups.get(word.id) ?? [], !!evidence.credits?.has(word.id)).has('matching'),
+      );
     return !matchingComplete.get(word.id);
   };
   while (total < count) {
@@ -678,10 +699,11 @@ async function planSession(
       furigana: false,
       readingDisplay: 'hidden',
     };
-  const [words, attempts, examples] = await Promise.all([
-    db.words.toArray(),
+  const [words, attempts, examples, credits] = await Promise.all([
+    libraryWords(),
     db.attempts.toArray(),
     db.examples.toArray(),
+    readCredits(db.metadata),
   ]);
   if (officialExam) {
     const members = words.filter((w) => !w.archived && w.packIds.includes(officialExam.packId));
@@ -694,7 +716,7 @@ async function planSession(
         attempts,
         await db.sessions.toArray(),
         members.every((w) => introduced.has(w.id)),
-        packPreparation(members, attempts, examples).ready,
+        packPreparation(members, attempts, examples, undefined, credits).ready,
       ) ||
       packContents(members, examples) !== officialExam.contents
     )
@@ -714,6 +736,7 @@ async function planSession(
     selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
   const questions = generateQuestions(pool, config, seed, undefined, {
     attempts,
+    credits,
     officialExam: !!officialExam,
     targetExercises,
     prioritizeTargetOrder:
@@ -1173,6 +1196,7 @@ async function advanceSaved(s: Session) {
       const eligible = packExerciseEligibility(fullPack, s.config.acceptKana);
       const available = packExerciseEligibility(packWords, s.config.acceptKana);
       const matchingWords = packWords.filter((word) => savedPackWordIds.has(word.id));
+      const credits = await readCredits(db.metadata);
       const prefix = questions.slice(0, s.index + 1);
       const pending = questions.slice(s.index + 1);
       while (pending.length) {
@@ -1189,7 +1213,13 @@ async function advanceSaved(s: Session) {
         const entries = ids.flatMap((id) => {
           const word = members.get(id);
           if (!word) return [];
-          const progress = preparationSkills(word, grouped.get(id) ?? [], examples, eligible);
+          const progress = preparationSkills(
+            word,
+            grouped.get(id) ?? [],
+            examples,
+            eligible,
+            credits.has(id),
+          );
           const authored = availablePackExamples(examples, fullPack, packWords);
           const remaining = progress.remaining.filter(
             (id) =>
@@ -1289,7 +1319,7 @@ async function advanceSaved(s: Session) {
             1,
             nextContextExamples(chosen, target, examples, history, new Map()),
             // The same answer pool as the session's initial questions (AUD-12).
-            await sessionAnswerWords(s.config, await db.words.toArray()),
+            await sessionAnswerWords(s.config, await libraryWords()),
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
           replacement.retryOf = next.retryOf;
@@ -1310,10 +1340,11 @@ async function advanceSaved(s: Session) {
     return;
   }
   if (s.config.unlimited) {
-    const [words, attempts, examples] = await Promise.all([
-      db.words.toArray(),
+    const [words, attempts, examples, credits] = await Promise.all([
+      libraryWords(),
       db.attempts.toArray(),
       db.examples.toArray(),
+      readCredits(db.metadata),
     ]);
     const fullPack = scopedMembers(words, s.config) ?? [];
     const introduced = await sessionIntroductions(s.config, words);
@@ -1345,6 +1376,7 @@ async function advanceSaved(s: Session) {
         q.targets.at(-1)?.id,
         {
           attempts,
+          credits,
           examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
           savedPackWordIds,
           covered: [...covered],

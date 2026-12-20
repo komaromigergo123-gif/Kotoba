@@ -25,8 +25,21 @@ import {
   type AttemptHistory,
 } from '../analytics/attemptHistory';
 import { timed } from './startup';
+import {
+  activeExclusions,
+  practiceLibrary,
+  readExclusions,
+  type Exclusion,
+} from '../vocabulary/exclusionRows';
+import { noCredits, readCredits } from '../progression/credit';
 interface Data {
   words: Word[];
+  /** Pack exclusions in effect (D38). */
+  exclusions: Exclusion[];
+  /** The library for library-wide practice: without words excluded from all their packs. */
+  practiceWords: Word[];
+  /** Words with introduction familiarity credit (D39). */
+  credits: ReadonlySet<string>;
   packs: Pack[];
   examples: Example[];
   sessions: Session[];
@@ -73,6 +86,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const examples = useLiveQuery(() => timed('examples-query', () => db.examples.toArray()), []);
   const sessions = useLiveQuery(() => timed('sessions-query', () => db.sessions.toArray()), []);
   const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
+  const exclusionRows = useLiveQuery(() => readExclusions(db.metadata), []);
+  const credits = useLiveQuery(() => readCredits(db.metadata), []);
+  const exclusions = useMemo(
+    () =>
+      activeExclusions(exclusionRows ?? [], words ?? [], new Set((packs ?? []).map((p) => p.id))),
+    [exclusionRows, words, packs],
+  );
   const [history] = useState(historyStore);
   const [historyError, setHistoryError] = useState<{ error: unknown }>();
   useEffect(
@@ -92,15 +112,38 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const data = useMemo(
     () => ({
       words: words ?? [],
+      exclusions,
+      practiceWords: practiceLibrary(words ?? [], exclusions),
+      credits: credits ?? noCredits,
       packs: packs ?? [],
       examples: examples ?? [],
       sessions: sessions ?? [],
       settings: settings ?? defaultSettings,
-      ready: !!(words && packs && examples && sessions && historyReady && settings),
+      ready: !!(
+        words &&
+        packs &&
+        examples &&
+        sessions &&
+        historyReady &&
+        settings &&
+        exclusionRows &&
+        credits
+      ),
       run,
       notify: setMessage,
     }),
-    [words, packs, examples, sessions, historyReady, settings, run],
+    [
+      words,
+      exclusions,
+      exclusionRows,
+      credits,
+      packs,
+      examples,
+      sessions,
+      historyReady,
+      settings,
+      run,
+    ],
   );
   if (historyError) throw historyError.error;
   return (

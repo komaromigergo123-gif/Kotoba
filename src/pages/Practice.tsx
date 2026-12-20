@@ -17,8 +17,6 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { useShortcuts } from '../practice/shortcuts';
 import { packDifficultConfig, packPreparation } from '../progression/policy';
-import { UndoButton } from '../practice/UndoButton';
-import { undoScope, undoAllowed } from '../practice/undo';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -30,7 +28,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { ActionDialog, Button, ButtonLink, IconButton } from '../components/ui';
+import { Button, ButtonLink, IconButton } from '../components/ui';
 import {
   isolatedSessionId,
   ownSessionView,
@@ -39,11 +37,7 @@ import {
   type Attempt,
 } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
-import {
-  DifficultWordsList,
-  RecoveryChanges,
-  libraryDifficultPool,
-} from '../progression/DifficultWords';
+import { RecoveryChanges, libraryDifficultPool } from '../progression/DifficultWords';
 import { sessionRecoveryChanges } from '../progression/sessionRecovery';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
@@ -62,7 +56,7 @@ import { usePackLaunch } from '../guided/PackLaunch';
 const practiceOriginKey = (id: string) => `kotoba.practiceOrigin.${id}`;
 
 export function PracticePage() {
-  const { sessions, settings, packs, words, examples, run } = useApp();
+  const { sessions, settings, packs, practiceWords: words, examples, run, credits } = useApp();
   const location = useLocation();
   const [params] = useSearchParams();
   const initialPack = params.get('pack') ?? undefined;
@@ -180,7 +174,7 @@ export function PracticePage() {
     const packPractice =
       members.length && !isolated && (!session.config.mode || session.config.mode === 'practice');
     const preparation = packPractice
-      ? packPreparation(members, attempts, examples, session.id)
+      ? packPreparation(members, attempts, examples, session.id, credits)
       : undefined;
     // A previous result's next action is a new activity. The pack's hub owns ordinary Resume.
     const stage =
@@ -192,6 +186,8 @@ export function PracticePage() {
         sessions.filter((s) => s !== interrupted),
         attempts,
         examples,
+        undefined,
+        credits,
       );
     // Pack difficult-word practice is limited to introduced vocabulary at every stage (D10).
     const groupId = isolated ? session.config.preparationGroupId : stage?.group?.id;
@@ -256,18 +252,6 @@ export function PracticePage() {
             (!packId || pack) && (!selectedPacks.length || selectedLearning)
               ? difficultPool.length
               : 0
-          }
-          difficultList={
-            (!packId || pack) &&
-            (!selectedPacks.length || selectedLearning) &&
-            difficultPool.length > 0 && (
-              <ActionDialog
-                title="Difficult words"
-                label={`Difficult words list (${difficultPool.length})`}
-              >
-                {() => <DifficultWordsList words={difficultPool} metrics={metrics} />}
-              </ActionDialog>
-            )
           }
           recovery={<RecoveryChanges changes={recovery} />}
           onDifficult={() =>
@@ -419,7 +403,6 @@ function Results({
   busy,
   continuation,
   difficultWords,
-  difficultList,
   recovery,
   onNew,
   onDifficult,
@@ -433,7 +416,6 @@ function Results({
   busy: boolean;
   continuation?: string;
   difficultWords: number;
-  difficultList?: ReactNode;
   recovery?: ReactNode;
   onNew: () => void;
   onDifficult: () => void;
@@ -495,8 +477,6 @@ function Results({
             </span>
           </Button>
         )}
-        {difficultList}
-        {undoAllowed(session) && <UndoButton scope={undoScope(session)} />}
       </div>
       {isolated && !difficultWords && (
         <p className="muted results-note">No difficult words to practice</p>

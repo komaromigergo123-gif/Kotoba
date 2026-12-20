@@ -21,7 +21,7 @@ type Stage = Extract<HomeActivity, { kind: 'pack' }>['stage'];
  * scope. Quick practice, Difficult words and Add word live in Practice, Vocabulary and Packs.
  */
 export function HomePage() {
-  const { words, packs, examples, sessions, settings, run } = useApp();
+  const { practiceWords: words, packs, examples, sessions, settings, run, credits } = useApp();
   const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
@@ -37,6 +37,7 @@ export function HomePage() {
     metrics,
     journeys,
     config: settings.config,
+    credits,
   });
   const available = words.filter((word) => !word.archived);
   const wordCount = (pack: Pack) =>

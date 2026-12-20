@@ -25,7 +25,7 @@ import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, settings } = useApp();
+  const { packs, words, examples, sessions, settings, credits } = useApp();
   const { attemptsBySession, attemptsByWord, metrics } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
@@ -80,6 +80,7 @@ export function LearningOverviewPage() {
     evidence,
     examples,
     attemptsBySession,
+    credits,
   );
   const { learning, group, preparation, exams, allowed, pending } = stage;
   const groups = learning?.groups ?? [];

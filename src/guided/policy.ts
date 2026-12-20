@@ -12,6 +12,7 @@ import {
 import { dimension, groupAttempts, effectiveDifficulty, wordMetrics } from '../analytics/metrics';
 import { chooseAdaptive } from '../practice/policy';
 import { skillProgress } from '../progression/skills';
+import { noCredits } from '../progression/credit';
 import { generateQuestions } from '../practice/engine';
 import { registry, seeded } from '../practice/exercises';
 import type { GuidedPreferences, PackLearning } from './models';
@@ -102,6 +103,8 @@ export function planGuidedQuestions(
   seed: number,
   recallOnly = false,
   reviewCounts = new Map<string, number>(),
+  /** Words with familiarity credit (D39): their credited recognition exercises are complete. */
+  credits: ReadonlySet<string> = noCredits,
 ) {
   const history = groupAttempts(attempts);
   const rng = seeded(seed);
@@ -140,7 +143,7 @@ export function planGuidedQuestions(
     // `skillProgress`) earns nothing new, so prefer one it has not. When every candidate is
     // complete the question is deliberate review: avoid the most recently practiced one.
     const evidence = history.get(word.id) ?? [];
-    const complete = skillProgress(evidence);
+    const complete = skillProgress(evidence, credits.has(word.id));
     const fresh = open.filter((id) => !complete.has(id));
     if (fresh.length) return fresh;
     const latest = evidence
@@ -246,6 +249,7 @@ export function planGuidedQuestions(
       answerWords: [...current, ...previous],
       tileWords: [...current, ...previous],
       targetIds: targets.map((w) => w.id),
+      credits,
     })) {
       // Check the generated exercise, after any fallback, rather than the planned candidate.
       const word = question.targets[0].id;

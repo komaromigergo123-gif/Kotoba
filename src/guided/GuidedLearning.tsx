@@ -5,6 +5,7 @@ import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useShortcuts } from '../practice/shortcuts';
 import { UndoButton } from '../practice/UndoButton';
+import { usePhoneFooter } from '../practice/ExerciseFooter';
 import { PracticeEditor } from '../practice/PracticeEditor';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
@@ -43,7 +44,7 @@ import {
 
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
-  const { packs, sessions, ready, run } = useApp();
+  const { packs, sessions, ready, run, credits } = useApp();
   const { attemptsByWord, attemptsBySession } = useAttemptHistory();
   const navigate = useNavigate();
   const { launchPack, conflictDialog, busy: launching } = usePackLaunch();
@@ -71,7 +72,16 @@ export function GuidedLearningPage() {
     [members, attemptsByWord],
   );
   const stage = loaded
-    ? packProgression(packId, members, data.saved, sessions, attempts, examples, attemptsBySession)
+    ? packProgression(
+        packId,
+        members,
+        data.saved,
+        sessions,
+        attempts,
+        examples,
+        attemptsBySession,
+        credits,
+      )
     : undefined;
   const group = stage?.group;
   const current = group?.wordIds.flatMap((id) => members.find((w) => w.id === id) ?? []) ?? [];
@@ -90,6 +100,7 @@ export function GuidedLearningPage() {
   const [confirm, confirmation] = useConfirm();
   const lock = useRef(false);
   const [editing, setEditing] = useState(false);
+  const phone = usePhoneFooter();
   useStudyTime(
     pack &&
       group?.phase === 'discover' &&
@@ -177,7 +188,6 @@ export function GuidedLearningPage() {
             ? continueGroup
             : undefined,
     unknown: discovering && revealed ? () => rate(0) : undefined,
-    partial: discovering && revealed ? () => rate(1) : undefined,
     known: discovering && revealed ? () => rate(2) : undefined,
   });
   if (!loaded || !ready) return <p role="status">Opening learning…</p>;
@@ -211,10 +221,13 @@ export function GuidedLearningPage() {
       .flatMap(({ endedAt }) => endedAt ?? [])
       .sort()
       .at(-1);
-    const preparation = packPreparation(members, attempts, examples, {
-      sessionIds: practiceIds,
-      through,
-    });
+    const preparation = packPreparation(
+      members,
+      attempts,
+      examples,
+      { sessionIds: practiceIds, through },
+      credits,
+    );
     const wordProgress = [
       ...preparation.wordProgress,
       ...preparation.entries
@@ -353,16 +366,22 @@ export function GuidedLearningPage() {
                     onReveal={reveal}
                     onRate={rate}
                   />
-                  {revealed && (
-                    <PracticeEditor
-                      wordId={discovery.id}
-                      exampleId={discoveryExample?.id}
-                      onOpenChange={setEditing}
-                    />
-                  )}
+                  {/* One centered row of secondary actions (v0.16.5); on phones Undo stays in
+                      the action footer. */}
+                  <div className="introduction-secondary">
+                    {revealed && (
+                      <PracticeEditor
+                        packId={packId}
+                        wordId={discovery.id}
+                        exampleId={discoveryExample?.id}
+                        onOpenChange={setEditing}
+                      />
+                    )}
+                    {!phone && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
+                  </div>
                 </section>
                 <ExerciseActions busy={busy || editing} onFinish={finishEarly}>
-                  <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />
+                  {phone && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
                 </ExerciseActions>
               </ExerciseStage>
             </>

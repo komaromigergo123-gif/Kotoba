@@ -12,6 +12,9 @@ import {
   mentalRatingLabels,
 } from '../domain/labels';
 
+const ratingActions = ['unknown', 'partial', 'known'] as const;
+const introductionChoices = [0, 2] as const;
+
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
   word,
@@ -80,19 +83,19 @@ export function RecallCard({
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
           <FooterSlot>
             <>
-              <div className="inline recall-ratings">
+              <div className={`inline recall-ratings${discovery ? ' introduction-ratings' : ''}`}>
+                {/* Introductions offer two choices (v0.16.5, D39): no Partially familiar. */}
                 {(discovery
-                  ? familiarities.map((value) => familiarityLabels[value])
-                  : mentalRatings.map((value) => mentalRatingLabels[value])
-                ).map((label, i) => (
-                  <Button
-                    key={label}
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => onRate(i as 0 | 1 | 2)}
-                  >
+                  ? introductionChoices.map(
+                      (i) => [familiarityLabels[familiarities[i]], i] as const,
+                    )
+                  : mentalRatings.map(
+                      (value, i) => [mentalRatingLabels[value], i as 0 | 1 | 2] as const,
+                    )
+                ).map(([label, i]) => (
+                  <Button key={label} variant="secondary" disabled={busy} onClick={() => onRate(i)}>
                     {label}
-                    <ShortcutKey action={['unknown', 'partial', 'known'][i]} active={!busy} />
+                    <ShortcutKey action={ratingActions[i]} active={!busy} />
                   </Button>
                 ))}
               </div>

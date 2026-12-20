@@ -1,3 +1,4 @@
+import { creditKey } from '../progression/credit';
 import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
 import { discardLegacyWordFields, ignoreLegacyWordFields } from '../domain/legacyVocabulary';
@@ -146,6 +147,14 @@ export async function undoAnswer(scope: string) {
       await db.packLearning.put(retainGroupUnlocks(c.learning, current));
     }
     if (c.word) await db.words.put(discardLegacyWordFields(c.word));
+    // Undoing an introduction rating withdraws the familiarity credit it granted (D39).
+    if (c.learning && c.word) {
+      const wordId = c.word.id;
+      const restored = c.learning.groups.some(
+        (group) => group.introduced[wordId]?.familiarity === 'familiar',
+      );
+      if (!restored) await db.metadata.delete(creditKey(wordId, c.learning.packId));
+    }
     await db.sessions.bulkDelete(c.createdSessions.map((s) => s.id));
     await db.undoCheckpoints.delete(scope);
     return true;

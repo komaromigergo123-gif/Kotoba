@@ -17,6 +17,7 @@ import {
   Trash2,
   SlidersHorizontal,
   Tags,
+  RotateCcw,
 } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { IconButton, Button, Dialog, Empty } from '../components/ui';
@@ -37,9 +38,10 @@ import { startSession } from '../practice/engine';
 import { setFamiliarity } from '../db/database';
 import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
+import { restoreToPack } from '../vocabulary/exclusions';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
-  const { words, packs, settings, run, notify } = useApp();
+  const { words, packs, exclusions, settings, run, notify } = useApp();
   const { attemptsByWord, metrics: savedMetrics } = useAttemptHistory();
   const { busy: launching, conflictDialog, switchActivity } = usePackLaunch();
   const [confirm, confirmation] = useConfirm();
@@ -56,6 +58,16 @@ export function VocabularyPage() {
   const [status, setStatus] = useState('');
   const [sort, setSort] = useState('japanese');
   const [archived, setArchived] = useState(false);
+  // Words excluded from a pack's practice (D38), found here to restore them.
+  const [excludedView, setExcludedView] = useState(false);
+  const showExcluded = excludedView && !!exclusions.length;
+  const excludedFrom = useMemo(() => {
+    const byWord = new Map<string, string[]>();
+    for (const row of exclusions)
+      if (!pack || row.packId === pack)
+        byWord.set(row.wordId, [...(byWord.get(row.wordId) ?? []), row.packId]);
+    return byWord;
+  }, [exclusions, pack]);
   const [form, setForm] = useState<Word | 'new' | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
   const detailFamiliarity = detail && words.find((w) => w.id === detail.id)?.familiarity;
@@ -79,8 +91,9 @@ export function VocabularyPage() {
       words
         .filter(
           (w) =>
-            w.archived === archived &&
-            (!pack || w.packIds.includes(pack)) &&
+            (showExcluded
+              ? excludedFrom.has(w.id)
+              : w.archived === archived && (!pack || w.packIds.includes(pack))) &&
             (!activeTag || w.tags.some((item) => tagKey(item) === activeTag)) &&
             (!status || metrics.get(w.id)?.status === status) &&
             matchesQuery(index.get(w.id)!, query),
@@ -100,9 +113,21 @@ export function VocabularyPage() {
                     ? (mb.last ?? '').localeCompare(ma.last ?? '')
                     : a.japanese.localeCompare(b.japanese, 'ja');
         }),
-    [words, archived, pack, activeTag, status, query, index, sort, metrics],
+    [
+      words,
+      archived,
+      showExcluded,
+      excludedFrom,
+      pack,
+      activeTag,
+      status,
+      query,
+      index,
+      sort,
+      metrics,
+    ],
   );
-  const pageKey = JSON.stringify([search, pack, tag, status, sort, archived]);
+  const pageKey = JSON.stringify([search, pack, tag, status, sort, archived, showExcluded]);
   const [lastPageKey, setLastPageKey] = useState(pageKey);
   if (lastPageKey !== pageKey) {
     setLastPageKey(pageKey);
@@ -197,12 +222,27 @@ export function VocabularyPage() {
             <Tags size={16} /> Manage tags
           </Button>
           <Button
-            variant={archived ? 'secondary' : 'ghost'}
-            aria-pressed={archived}
-            onClick={() => setArchived(!archived)}
+            variant={archived && !showExcluded ? 'secondary' : 'ghost'}
+            aria-pressed={archived && !showExcluded}
+            onClick={() => {
+              setArchived(showExcluded || !archived);
+              setExcludedView(false);
+            }}
           >
             Show archived
           </Button>
+          {!!exclusions.length && (
+            <Button
+              variant={showExcluded ? 'secondary' : 'ghost'}
+              aria-pressed={showExcluded}
+              onClick={() => {
+                setExcludedView(!showExcluded);
+                setArchived(false);
+              }}
+            >
+              Show excluded
+            </Button>
+          )}
         </div>
       </div>
       {/* Bulk selection appears once something is selected (PA-28); the row checkboxes and
@@ -417,6 +457,14 @@ export function VocabularyPage() {
                       </td>
                       <td className="vocab-meaning">
                         {w.meanings.join(' / ')}
+                        {showExcluded && (
+                          <small className="excluded-note">
+                            Excluded from{' '}
+                            {(excludedFrom.get(w.id) ?? [])
+                              .map((id) => packs.find((p) => p.id === id)?.name)
+                              .join(', ')}
+                          </small>
+                        )}
                         {!!w.tags.length && (
                           <div className="tag-chips compact">
                             {uniqueTags(w.tags)
@@ -448,6 +496,21 @@ export function VocabularyPage() {
                       </td>
                       <td className="vocab-actions">
                         <div className="row-actions">
+                          {showExcluded && (
+                            <IconButton
+                              tooltip="Restore to practice"
+                              aria-label={`Restore ${w.japanese} to practice`}
+                              onClick={() =>
+                                void run(async () => {
+                                  for (const id of excludedFrom.get(w.id) ?? [])
+                                    await restoreToPack(w.id, id);
+                                  notify(`${w.japanese} is back in practice.`);
+                                })
+                              }
+                            >
+                              <RotateCcw size={16} />
+                            </IconButton>
+                          )}
                           <DifficultyButton wordId={w.id} />
                           <IconButton
                             tooltip="Edit word"

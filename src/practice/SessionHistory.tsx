@@ -67,8 +67,17 @@ export function SessionHistory({
  * Review mistakes on Session results (PA-09): the read-only history of a finished session limited
  * to its mistakes. It reads saved attempts and question snapshots only and changes nothing.
  */
+/** Review mistakes, shown only when the session has a reviewable mistake (v0.16.5). */
 export function ReviewMistakes({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
+  const reviewable = useLiveQuery(async () => {
+    const [session, attempts] = await Promise.all([
+      db.sessions.get(sessionId),
+      db.attempts.where('sessionId').equals(sessionId).toArray(),
+    ]);
+    return !!session && sessionMistakes(sessionHistory(session, attempts)).length > 0;
+  }, [sessionId]);
+  if (!reviewable && !open) return null;
   return (
     <>
       <Button variant="secondary" aria-haspopup="dialog" onClick={() => setOpen(true)}>

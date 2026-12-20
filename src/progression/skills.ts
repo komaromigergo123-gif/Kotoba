@@ -11,6 +11,7 @@ import {
 } from '../domain/models';
 import { meaningAnswers } from '../domain/meanings';
 import { exercises, registry, replacementExercise } from '../practice/exercises';
+import { FAMILIARITY_CREDIT } from './credit';
 
 export const packExercises = exercises.flatMap(({ id }) =>
   id === 'introduction' || id === 'en-ja-type' || id === 'context-meaning' ? [] : [id],
@@ -68,9 +69,13 @@ export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
   };
 }
 
-export function skillProgress(attempts: Attempt[]) {
+/**
+ * Exercises the word has completed: independent initial successes, plus the self-reported
+ * familiarity credit (D39) when `credited`, which is never an attempt.
+ */
+export function skillProgress(attempts: Attempt[], credited = false) {
   const observations = new Set<string>();
-  const completed = new Set<ExerciseId>();
+  const completed = new Set<ExerciseId>(credited ? FAMILIARITY_CREDIT : []);
   for (const a of [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
     if (
       !progressionEvidence(a) ||
@@ -120,9 +125,10 @@ export function preparationSkills(
   attempts: Attempt[],
   examples: Example[],
   eligible: ReturnType<typeof packExerciseEligibility>,
+  credited = false,
 ) {
   const applicable = packExercises.filter((id) => eligible(id, word, examples));
-  const complete = skillProgress(attempts);
+  const complete = skillProgress(attempts, credited);
   const remaining = applicable.filter((id) => !complete.has(id));
   const total = applicable.reduce((sum, id) => sum + preparationWeights[id], 0);
   const incomplete = remaining.reduce((sum, id) => sum + preparationWeights[id], 0);
