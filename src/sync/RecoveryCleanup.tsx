@@ -116,61 +116,63 @@ export function RecoveryCleanup({
       className="recovery-cleanup"
       busy={busy}
     >
-      <p>
-        Before synchronization replaces or compares your library, Kotoba saves a full copy of it on
-        this device so nothing is lost. Up to {MAX_RECOVERY_COPIES} copies or 256 MB fit.
-      </p>
-      {!copies ? (
-        !error && <p role="status">Reading recovery copies…</p>
-      ) : (
-        <>
-          <p className="muted">
-            {copies.length} {copies.length === 1 ? 'copy' : 'copies'} · {megabytes(total)}. Removing
-            copies changes neither your current library nor the account.
-          </p>
-          <ul className="recovery-list">
-            {copies.map((copy) => (
-              <li key={copy.key}>
-                <label className={copy.kept ? 'recovery-kept' : undefined}>
-                  <input
-                    type="checkbox"
-                    disabled={copy.kept || busy}
-                    checked={selected.has(copy.key)}
-                    onChange={(event) => {
-                      const next = new Set(selected);
-                      if (event.target.checked) next.add(copy.key);
-                      else next.delete(copy.key);
-                      setSelected(next);
-                    }}
-                  />
-                  <span>
-                    <strong>{copyLabel(copy)}</strong>
-                    <small>
-                      {copy.savedAt ? new Date(copy.savedAt).toLocaleString() : 'Earlier copy'} ·{' '}
-                      {megabytes(copy.bytes)}
-                    </small>
-                    <small className="muted">
-                      {copy.kept
-                        ? 'Kept: the latest copy, or needed by an open decision'
-                        : copy.synchronized
-                          ? 'Same as your synchronized library'
-                          : downloaded.has(copy.key)
-                            ? 'Downloaded'
-                            : 'A version that may exist only here'}
-                    </small>
-                  </span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          {!!unsaved.length && (
+      <div className="stack recovery-cleanup-body">
+        <p>
+          Before synchronization replaces or compares your library, Kotoba saves a full copy of it
+          on this device so nothing is lost. Up to {MAX_RECOVERY_COPIES} copies or 256 MB fit.
+        </p>
+        {!copies ? (
+          !error && <p role="status">Reading recovery copies…</p>
+        ) : (
+          <>
             <p className="muted">
-              Download the selected copies first if you may need these versions later.
+              {copies.length} {copies.length === 1 ? 'copy' : 'copies'} · {megabytes(total)}.
+              Removing copies changes neither your current library nor the account.
             </p>
-          )}
-        </>
-      )}
-      {error && <p role="alert">{error}</p>}
+            <ul className="recovery-list">
+              {copies.map((copy) => (
+                <li key={copy.key}>
+                  <label className={copy.kept ? 'recovery-kept' : undefined}>
+                    <input
+                      type="checkbox"
+                      disabled={copy.kept || busy}
+                      checked={selected.has(copy.key)}
+                      onChange={(event) => {
+                        const next = new Set(selected);
+                        if (event.target.checked) next.add(copy.key);
+                        else next.delete(copy.key);
+                        setSelected(next);
+                      }}
+                    />
+                    <span>
+                      <strong>{copyLabel(copy)}</strong>
+                      <small>
+                        {copy.savedAt ? new Date(copy.savedAt).toLocaleString() : 'Earlier copy'} ·{' '}
+                        {megabytes(copy.bytes)}
+                      </small>
+                      <small className="muted">
+                        {copy.kept
+                          ? 'Kept: the latest copy, or needed by an open decision'
+                          : copy.synchronized
+                            ? 'Same as your synchronized library'
+                            : downloaded.has(copy.key)
+                              ? 'Downloaded'
+                              : 'A version that may exist only here'}
+                      </small>
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            {!!unsaved.length && (
+              <p className="muted">
+                Download the selected copies first if you may need these versions later.
+              </p>
+            )}
+          </>
+        )}
+        {error && <p role="alert">{error}</p>}
+      </div>
       <div className="dialog-actions">
         <Button
           variant="secondary"

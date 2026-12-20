@@ -462,10 +462,11 @@ function Results({
       {/* Secondary actions sit with the metrics (v0.16.0, PD-03). */}
       <div className="results-secondary">
         <ReviewMistakes sessionId={session.id} />
-        {!isolated && (
+        {/* Only when relevant (v0.16.5): a session with difficult words to practice. */}
+        {!isolated && difficultWords > 0 && (
           <Button
             variant="secondary"
-            disabled={busy || !difficultWords}
+            disabled={busy}
             aria-label={`Practice difficult words (${difficultWords})`}
             onClick={onDifficult}
           >

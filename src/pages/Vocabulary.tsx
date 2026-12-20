@@ -519,19 +519,21 @@ export function VocabularyPage() {
                           >
                             <Pencil size={16} />
                           </IconButton>
-                          <IconButton
-                            tooltip={w.archived ? 'Restore word' : 'Archive word'}
-                            aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
-                            onClick={() =>
-                              void confirm({
-                                title: `${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`,
-                                confirmLabel: w.archived ? 'Restore' : 'Archive',
-                                action: () => run(() => archiveWords([w.id], !w.archived)),
-                              })
-                            }
-                          >
-                            <Archive size={16} />
-                          </IconButton>
+                          {!showExcluded && (
+                            <IconButton
+                              tooltip={w.archived ? 'Restore word' : 'Archive word'}
+                              aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
+                              onClick={() =>
+                                void confirm({
+                                  title: `${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`,
+                                  confirmLabel: w.archived ? 'Restore' : 'Archive',
+                                  action: () => run(() => archiveWords([w.id], !w.archived)),
+                                })
+                              }
+                            >
+                              <Archive size={16} />
+                            </IconButton>
+                          )}
                           <IconButton
                             tooltip="Permanently delete word"
                             aria-label={`Permanently delete ${w.japanese}`}

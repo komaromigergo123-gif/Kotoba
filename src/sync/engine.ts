@@ -308,8 +308,7 @@ export class SyncEngine {
     } else {
       // Nothing changes before the upload is confirmed, so only a confirmed upload saves its
       // recovery copy (v0.16.5: repeated attempts no longer add copies).
-      if (!confirmUpload)
-        throw new Error('Confirm the initial upload to connect this library.');
+      if (!confirmUpload) throw new Error('Confirm the initial upload to connect this library.');
       await saveRecovery(this.owner, [migration]);
       this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);

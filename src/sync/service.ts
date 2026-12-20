@@ -150,6 +150,7 @@ export async function syncNow(
             stage: '',
             retryable: false,
             attention: false,
+            storageFull: false,
           });
           return;
         }

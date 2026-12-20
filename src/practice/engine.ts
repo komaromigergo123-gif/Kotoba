@@ -1437,9 +1437,7 @@ async function difficultQueue(s: Session) {
   const grouped = groupAttempts(history);
   const recovered = new Set(
     targets.flatMap((word, i) =>
-      !word || !effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? []))
-        ? [ids[i]]
-        : [],
+      !word || !effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? [])) ? [ids[i]] : [],
     ),
   );
   if (!recovered.size) return s.questions;

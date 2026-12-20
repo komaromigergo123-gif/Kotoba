@@ -5900,6 +5900,12 @@ input.range-slider:focus-visible::-moz-range-thumb {
   color: var(--amber);
 }
 /* The guided recovery cleanup lists one copy per row with its checkbox. */
+.recovery-cleanup-body {
+  gap: 12px;
+}
+.recovery-cleanup-body p {
+  margin: 0;
+}
 .recovery-list {
   display: grid;
   gap: 8px;
