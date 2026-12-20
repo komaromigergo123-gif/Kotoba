@@ -8,9 +8,8 @@ import type { Session } from '../domain/models';
 import { protectedAnswers } from './readings';
 import { refreshFutureQuestions, savePracticeWord } from './editing';
 import { speech } from '../pronunciation/speech';
-import { useConfirm } from '../components/ConfirmDialog';
 import { isPackPractice } from '../progression/skills';
-import { excludeFromPack } from '../vocabulary/exclusions';
+import { ExcludeAction } from '../vocabulary/ExcludeAction';
 
 /** The one pack an in-practice exclusion applies to: the guided or pack session's pack. */
 export function sessionPack(session?: Session) {
@@ -37,27 +36,11 @@ export function PracticeEditor({
   onOpenChange?: (open: boolean) => void;
   compact?: boolean;
 }) {
-  const { words, examples, packs, run, notify } = useApp();
+  const { words, examples } = useApp();
   const [mode, setMode] = useState<'word' | 'sentence'>();
-  const [confirm, confirmation] = useConfirm();
   const word = words.find((w) => w.id === wordId);
   const example = examples.find((e) => e.id === exampleId);
-  const pack = packs.find((p) => p.id === packId);
-  if (!word || (session && protectedAnswers(session.config))) return confirmation;
-  const exclude = () => {
-    if (!pack) return;
-    open();
-    void confirm({
-      title: `Exclude ${word.japanese} from practice?`,
-      message: `It leaves ${pack.name}'s introductions, practice and exams. Its progress, sentences and history are kept, and you can restore it in Vocabulary with Show excluded.`,
-      confirmLabel: 'Exclude',
-      action: () =>
-        run(async () => {
-          await excludeFromPack(word.id, pack.id);
-          notify(`${word.japanese} is excluded from ${pack.name}.`);
-        }),
-    });
-  };
+  if (!word || (session && protectedAnswers(session.config))) return null;
   const open = (next?: typeof mode) => {
     speech.cancel();
     setMode(next);
@@ -96,14 +79,7 @@ export function PracticeEditor({
           edits.
         </p>
         {mode === 'word' && <WordForm word={word} save={savePracticeWord} onClose={() => open()} />}
-        {mode === 'word' && pack && word.packIds.includes(pack.id) && (
-          <div className="exclude-word">
-            <Button variant="ghost" onClick={exclude}>
-              Exclude from practice
-            </Button>
-            <p className="muted">Only in {pack.name}. Progress is kept.</p>
-          </div>
-        )}
+        {mode === 'word' && <ExcludeAction word={word} packId={packId} onDone={() => open()} />}
         {mode === 'sentence' && example && (
           <SentenceForm
             example={example}
@@ -112,7 +88,6 @@ export function PracticeEditor({
           />
         )}
       </Dialog>
-      {confirmation}
     </div>
   );
 }

@@ -32,6 +32,9 @@ export async function refreshFutureQuestions() {
         s.guided?.packId ??
         (s.config.introducedOnly && !selected ? s.config.packIds[0] : undefined);
       const scope = selected ? s.config.packIds : packId ? [packId] : [];
+      // Pending questions keep only words still in the session's packs (D38), also for
+      // ordinary practice over selected packs, whose generation scope is the library.
+      const membership = scope.length ? scope : s.config.packIds;
       const members = scope.length
         ? words.filter((word) => word.packIds.some((id) => scope.includes(id)))
         : words;
@@ -63,7 +66,8 @@ export async function refreshFutureQuestions() {
           return [q];
         // A word that left the session's packs (D38 exclusion) leaves its pending questions.
         const inScope = (id: string) =>
-          !scope.length || !!byId.get(id)?.packIds.some((packId) => scope.includes(packId));
+          !membership.length ||
+          !!byId.get(id)?.packIds.some((packId) => membership.includes(packId));
         const target = byId.get(q.targets[0].id);
         if (introduced && !introduced.has(q.targets[0].id)) return [];
         if (!target) return [];

@@ -150,6 +150,10 @@ v0.14.6 needs no migration and keeps format 15. The daily goal is stored in the 
 
 If the installed app opens to a blank screen, use the same origin and browser profile to open `recover.html` and choose **Update application files**. Reopen the existing app and check Settings → Application. The recovery path refreshes app files while preserving local learning data. Historical upgrade evidence is available at Git revision `3c66075:VERIFICATION.md`.
 
+### Updating to v0.16.5 (word exclusion and familiarity credit)
+
+v0.16.5 needs no migration and keeps format 16. Exclusions and familiarity credit are synchronized `metadata` rows (D38, D39), which every earlier version keeps unchanged, so no device can lose them. An excluded word is already outside its pack on an older device (the exclusion removes the pack membership); an older device does not list it under Show excluded, and if it adds the word to that pack again the word is simply back in practice. An older device shows progress without the familiarity credit and still offers Partially familiar in introductions. Update every installed device in place (Settings → Application) and check that each reads “Kotoba v0.16.5”. Recovery copies stored by earlier versions are measured again once on first use; nothing is removed except copies of the very same library.
+
 ### Updating to v0.16.4 (questions per pack session)
 
 v0.16.4 needs no migration and keeps format 16. A pack's **Questions per session** is stored in that pack's synchronized preferences, which v0.16.3 and earlier do not know (D34 option A, the D19 pattern). Until every device runs v0.16.4, an older device that changes that pack's Pack settings, or uploads its whole library, resets the pack's count to 10 on every device; progress and every other preference are unaffected. Update every installed device in place (Settings → Application), reload or close other Kotoba tabs, check that each reads “Kotoba v0.16.4”, then choose the count; if a device updated later reset it, choose it again.

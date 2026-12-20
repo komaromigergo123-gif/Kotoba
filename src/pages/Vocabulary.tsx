@@ -39,6 +39,7 @@ import { setFamiliarity } from '../db/database';
 import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
 import { restoreToPack } from '../vocabulary/exclusions';
+import { ExcludeAction } from '../vocabulary/ExcludeAction';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
   const { words, packs, exclusions, settings, run, notify } = useApp();
@@ -598,6 +599,9 @@ export function VocabularyPage() {
       >
         {form && (
           <WordForm word={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
+        )}
+        {form && form !== 'new' && !showExcluded && (
+          <ExcludeAction word={form} packId={pack || undefined} onDone={() => setForm(null)} />
         )}
       </Dialog>
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="Vocabulary details">

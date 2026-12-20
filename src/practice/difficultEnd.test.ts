@@ -139,7 +139,9 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
       });
       first = false;
     }
-    const answers = await db.attempts.where('sessionId').equals(s.id).toArray();
+    const answers = (await db.attempts.where('sessionId').equals(s.id).toArray()).sort((a, b) =>
+      a.timestamp.localeCompare(b.timestamp),
+    );
     expect(answers[0].result).toBe('incorrect');
     // One failure, then three successes recover the word and the practice ends.
     expect(answers.filter((a) => a.result === 'correct')).toHaveLength(3);
