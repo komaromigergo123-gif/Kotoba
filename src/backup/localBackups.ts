@@ -74,7 +74,9 @@ export async function writeLocalBackup(
   if (!directory) return status('Choose a backup folder.');
   try {
     if ((await directory.queryPermission({ mode: 'readwrite' })) !== 'granted')
-      return status('Folder permission required. Allow folder access in Settings → Data & backups.');
+      return status(
+        'Folder permission required. Allow folder access in Settings → Data & backups.',
+      );
     // Validated and capacity-checked before anything is written (A32).
     const { backup, text: serialized } = await prepareFullBackup(env.create);
     const fingerprint = await digest(JSON.stringify({ ...backup, exportedAt: '' }));

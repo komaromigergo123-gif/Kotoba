@@ -46,4 +46,3 @@ export async function downloadRecoveryCopies(owner: string | undefined, only?: R
   if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
   if (failures.length) throw new Error(failures.join(' '));
 }
-
