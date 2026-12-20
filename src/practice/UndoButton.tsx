@@ -37,7 +37,7 @@ export function UndoButton({
     void run(async () => {
       speech.cancel();
       const undone = await undoAnswer(scope);
-      if (!undone) notify('Undo unavailable because the session or vocabulary changed.');
+      if (!undone) notify('Undo unavailable because the session or vocabulary changed.', 'warning');
       return undone;
     }).then((undone) => {
       // A failed attempt leaves nothing consumed; a retained checkpoint stays usable.

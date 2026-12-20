@@ -49,7 +49,7 @@ export function usePackManagement({
     download: () =>
       void run(async () => {
         const warning = await exportPack(pack);
-        if (warning) notify(warning);
+        if (warning) notify(warning, 'warning');
       }),
     preferences: () => setPreferences(pack.id),
     remove: () =>

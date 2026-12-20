@@ -773,24 +773,39 @@ fieldset {
   right: 24px;
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   z-index: 100;
-  background: var(--panel-hover);
-  border: 1px solid var(--accent-line);
-  padding: 16px 20px;
+  /* Tinted by tone (v0.16.6); the icon and spoken tone name carry it as well. */
+  --tone: var(--green);
+  background: color-mix(in srgb, var(--tone) 12%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  color: var(--text);
+  padding: 12px 8px 12px 16px;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
   max-width: min(570px, calc(100vw - 48px));
   font-size: var(--text-sm);
   overflow-wrap: anywhere;
-  pointer-events: none;
+}
+.toast[data-tone='warning'] {
+  --tone: var(--amber);
+}
+.toast[data-tone='error'] {
+  --tone: var(--red);
+}
+.toast > span {
+  flex: 1;
+}
+.toast-icon {
+  flex: none;
+  color: var(--tone);
 }
 .toast button {
+  flex: none;
   background: none;
   border: 0;
   color: var(--muted);
   font-size: 22px;
-  pointer-events: auto;
 }
 mark {
   background: var(--accent-dim);

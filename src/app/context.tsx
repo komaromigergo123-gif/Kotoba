@@ -1,4 +1,5 @@
 import { IconButton } from '../components/ui';
+import { AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -46,8 +47,18 @@ interface Data {
   settings: Settings;
   ready: boolean;
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
-  notify: (message: string) => void;
+  /**
+   * A global notification (v0.16.6): success closes itself after a few seconds; warnings and
+   * errors stay until dismissed or replaced. Failures thrown inside `run` are errors.
+   */
+  notify: (message: string, tone?: NoticeTone) => void;
 }
+export type NoticeTone = 'success' | 'warning' | 'error';
+/** How long a success notification stays (v0.16.6). */
+export const SUCCESS_NOTICE_MS = 3000;
+type Notice = { id: number; text: string; tone: NoticeTone };
+const noticeIcons = { success: CheckCircle2, warning: AlertTriangle, error: XCircle };
+const noticeNames = { success: 'Success', warning: 'Warning', error: 'Error' };
 const Context = createContext<Data | null>(null);
 
 function historyStore() {
@@ -100,15 +111,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [history],
   );
   const historyReady = useSyncExternalStore(history.subscribe, () => !!history.get());
-  const [message, setMessage] = useState('');
-  const run = useCallback(async <T,>(work: () => Promise<T>) => {
-    try {
-      return await work();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Something went wrong. Please try again.');
-      return undefined;
-    }
+  const [notice, setNotice] = useState<Notice>();
+  // Each notice has its own identity, so a repeated message restarts its timer and an earlier
+  // timer can never dismiss a newer notice.
+  const notify = useCallback((text: string, tone: NoticeTone = 'success') => {
+    setNotice((previous) => ({ id: (previous?.id ?? 0) + 1, text, tone }));
   }, []);
+  const run = useCallback(
+    async <T,>(work: () => Promise<T>) => {
+      try {
+        return await work();
+      } catch (e) {
+        notify(e instanceof Error ? e.message : 'Something went wrong. Please try again.', 'error');
+        return undefined;
+      }
+    },
+    [notify],
+  );
   const data = useMemo(
     () => ({
       words: words ?? [],
@@ -130,7 +149,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         credits
       ),
       run,
-      notify: setMessage,
+      notify,
     }),
     [
       words,
@@ -143,24 +162,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       historyReady,
       settings,
       run,
+      notify,
     ],
+  );
+  const dismiss = useCallback(
+    (id: number) => setNotice((current) => (current?.id === id ? undefined : current)),
+    [],
   );
   if (historyError) throw historyError.error;
   return (
     <Context.Provider value={data}>
       <HistoryContext.Provider value={history}>{children}</HistoryContext.Provider>
-      {message && (
-        <div className="toast" role="status">
-          <span>{message}</span>
-          <IconButton
-            tooltip="Dismiss notification"
-            aria-label="Dismiss notification"
-            onClick={() => setMessage('')}
-          >
-            ×
-          </IconButton>
-        </div>
-      )}
+      {notice && <Toast key={notice.id} notice={notice} onDismiss={dismiss} />}
     </Context.Provider>
   );
 }
@@ -168,4 +181,42 @@ export function useApp() {
   const data = useContext(Context);
   if (!data) throw new Error('Missing app provider');
   return data;
+}
+
+/**
+ * One notification (v0.16.6): tinted by tone with an icon and a spoken tone name, so the tone
+ * never depends on color alone. A success closes itself unless the pointer or focus is on it.
+ */
+function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: number) => void }) {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (notice.tone !== 'success' || held) return;
+    const timer = setTimeout(() => onDismiss(notice.id), SUCCESS_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice, held, onDismiss]);
+  const Icon = noticeIcons[notice.tone];
+  return (
+    <div
+      className="toast"
+      data-tone={notice.tone}
+      role={notice.tone === 'success' ? 'status' : 'alert'}
+      onPointerEnter={() => setHeld(true)}
+      onPointerLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
+      <Icon size={18} aria-hidden="true" className="toast-icon" />
+      <span>
+        <span className="sr-only">{noticeNames[notice.tone]}: </span>
+        {notice.text}
+      </span>
+      <IconButton
+        tooltip="Dismiss notification"
+        aria-label="Dismiss notification"
+        onClick={() => onDismiss(notice.id)}
+      >
+        ×
+      </IconButton>
+    </div>
+  );
 }
