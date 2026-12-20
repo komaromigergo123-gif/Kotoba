@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.5 — Exclude known words, a faster start for familiar words and clearer synchronization (published 2026-12-20)
+## v0.16.5 — Exclude known words, a faster start for familiar words and clearer synchronization (published 2026-12-20, `681eb26`, Pages run 50645218754)
 
 - **Exclude from practice:** in the Edit word window of a pack's introduction or practice (or in Vocabulary with the pack selected), **Exclude from practice** removes a word you already know from that pack's introductions, practice, difficult-word practice, matching partners and exams after one confirmation. An introduction continues with the next word. Its other packs, progress, sentences and history are untouched, and nothing counts as answered or learned. Find it again with **Show excluded** in Vocabulary and **Restore to practice**.
 - **Already familiar counts:** in an introduction choose **Unfamiliar** or **Already familiar** (Partially familiar is gone there; Flashcards and Familiarize keep it). Already familiar marks the four easiest recognition exercises (both choices, Matching pairs and the sentence choice) as prepared, 21% of the word when all nine exercises apply, so practice moves on to typing, reading, building and Flashcards. It is not a recorded answer; Undo takes it back, and earlier ratings are unchanged.
