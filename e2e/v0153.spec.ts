@@ -243,7 +243,9 @@ test('difficult-word practice advances and resets recovery live until the word c
   expect(await rows(page, 'packLearning')).toEqual(before);
 });
 
-test('difficult session results list the same scope on demand', async ({ page }) => {
+test('difficult session results keep the same scope without the list (v0.16.5)', async ({
+  page,
+}) => {
   const fixture = examReadyFixture(6);
   for (const word of fixture.words.slice(0, 5)) word.manuallyDifficult = true;
   fixture.words[0] = {
@@ -268,11 +270,11 @@ test('difficult session results list the same scope on demand', async ({ page })
   await expect(
     page.getByText('Difficult-word practice does not change exam readiness or group unlocks'),
   ).toBeVisible();
-  // The same scope's list opens on demand from the results.
-  await page.getByRole('button', { name: 'Difficult words list (5)' }).click();
-  await expect(
-    page.getByRole('dialog', { name: 'Difficult words' }).locator('.difficult-list > li'),
-  ).toHaveCount(5);
+  // v0.16.5: completed results no longer offer the list; the repeat keeps the same scope.
+  await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Practice difficult words again/ })).toContainText(
+    '(5)',
+  );
 });
 
 test('two ordinary paused sessions are never described as group practice', async ({ page }) => {

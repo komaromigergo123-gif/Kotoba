@@ -215,11 +215,12 @@ test('custom submit and multiple bindings preserve spaces, IME, undo and reload'
   await input.fill('eat');
   await input.press('Alt+s');
   await expect(page.locator('.feedback-correct')).toBeVisible();
-  await page.locator('h2').first().click();
-  await page.keyboard.press('n');
-  await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
+  // v0.16.5: completed Session results offer no Undo, so the answer is undone after a reload
+  // while its feedback is shown, with the custom binding.
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  await expect(page.locator('.feedback-correct')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Undo/ })).toBeEnabled();
+  await page.locator('h2').first().click();
   await page.keyboard.press('Control+z');
   await expect(page.getByLabel('Your answer')).toBeVisible();
   expect(await rows(page, 'attempts')).toHaveLength(0);

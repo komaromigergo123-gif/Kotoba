@@ -175,9 +175,10 @@ test('matching records attempts per target and completes the round', async ({ pa
   await expect(metrics.filter({ hasText: 'Accuracy' }).locator('strong')).toHaveText('100%');
   // v0.14.12: session results no longer repeat Words practiced (Statistics keeps it).
   await expect(metrics.filter({ hasText: 'Words practiced' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
+  // v0.16.5: completed Session results offer no Undo, and its shortcut changes nothing there.
+  await expect(page.getByRole('button', { name: /^Undo/ })).toHaveCount(0);
   await page.keyboard.press('Alt+z');
-  await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuetext', '4 of 5 completed');
+  await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
 });
 test('both multiple-choice variants work with keyboard controls', async ({ page }) => {
   await starter(page);

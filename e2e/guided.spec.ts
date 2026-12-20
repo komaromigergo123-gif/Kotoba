@@ -121,7 +121,9 @@ async function discover(page: Page) {
       else await unfamiliar.click();
     } else {
       await page.getByRole('button', { name: /Unfamiliar/ }).waitFor();
-      await page.keyboard.press(count % 3 === 0 ? '2' : '1');
+      // v0.16.5: introductions offer Unfamiliar and Already familiar only; Partially familiar
+      // recorded the same studied value as Unfamiliar, which keeps these journeys' evidence.
+      await page.keyboard.press('1');
     }
     await expect.poll(async () => !!(await journey(page)).groups.at(-1)!.introduced[id]).toBe(true);
     count++;
@@ -821,14 +823,15 @@ test('76-word introduction shows shared results on desktop and mobile after norm
   ).toHaveAttribute('aria-label', /This session \+[1-9]\d*%/);
   await expect(page.getByRole('progressbar', { name: 'Next group' })).toBeVisible();
   const reviewBefore = [await journey(page), await rows<Attempt>(page, 'attempts')];
-  await page.getByRole('button', { name: 'Review mistakes', exact: true }).click();
-  const review = page.getByRole('dialog', { name: 'Review mistakes' });
-  await expect(
-    review
-      .getByRole('list', { name: 'Mistakes, newest first' })
-      .or(review.getByText('No mistakes in this session', { exact: true })),
-  ).toBeVisible();
-  await review.getByRole('button', { name: 'Close', exact: true }).click();
+  // v0.16.5: Review mistakes appears only when the practice had a mistake (read once settled).
+  await page.waitForTimeout(500);
+  const reviewMistakes = page.getByRole('button', { name: 'Review mistakes', exact: true });
+  if (await reviewMistakes.count()) {
+    await reviewMistakes.click();
+    const review = page.getByRole('dialog', { name: 'Review mistakes' });
+    await expect(review.getByRole('list', { name: 'Mistakes, newest first' })).toBeVisible();
+    await review.getByRole('button', { name: 'Close', exact: true }).click();
+  }
   expect([await journey(page), await rows<Attempt>(page, 'attempts')]).toEqual(reviewBefore);
   await expect(page.getByRole('button', { name: 'Continue group', exact: true })).toHaveCount(0);
   expect((await journey(page)).groups).toHaveLength(1);

@@ -173,7 +173,7 @@ test.describe('sessions completed today', () => {
           .poll(() => page.evaluate(() => new Date().getDate()), { timeout: 40_000 })
           .toBe(11);
       const last = await page.locator('.final-introduction-note').isVisible();
-      await ratings.getByRole('button', { name: 'Partially familiar' }).click();
+      await ratings.getByRole('button', { name: 'Unfamiliar' }).click();
       if (last) break;
     }
     await expect(page.locator('.discovery-question')).toHaveCount(0);

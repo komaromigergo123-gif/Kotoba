@@ -259,7 +259,8 @@ test('vocabulary introduction lists introduced words with their familiarity', as
   await expect(historyDialog(page)).toContainText('No words introduced yet');
   await page.keyboard.press('Escape');
   // The revealed introduction survives opening and closing the history.
-  const partial = page.getByRole('button', { name: /Partially familiar/ });
+  // v0.16.5: introductions offer Unfamiliar and Already familiar.
+  const partial = page.getByRole('button', { name: /^Already familiar/ });
   await expect(partial).toBeVisible();
   const [before] = await rows<PackLearning>(page, 'packLearning');
   const id = before.groups[0].wordIds.find((wordId) => !before.groups[0].introduced[wordId])!;
@@ -276,7 +277,7 @@ test('vocabulary introduction lists introduced words with their familiarity', as
   await expect(entry).toHaveCount(1);
   await expect(entry).toContainText(word.japanese);
   await expect(entry).toContainText('Vocabulary introduction');
-  await expect(entry).toContainText('Partially familiar');
+  await expect(entry).toContainText('Already familiar');
   await entry.click();
   await expect(dialog).toContainText(word.meanings[0]);
   await page.keyboard.press('Escape');

@@ -282,7 +282,7 @@ test('a started introduction shows its own group percentage on the pack and Home
   await page.goBack();
   await page.locator('.pack-card').first().getByRole('button', { name: 'Start learning' }).click();
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await page.getByRole('button', { name: /^Partially familiar/ }).click();
+  await page.getByRole('button', { name: /^Unfamiliar/ }).click();
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
   const packCard = page.locator('.pack-card');
   await expect(

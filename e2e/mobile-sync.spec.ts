@@ -147,7 +147,9 @@ test('an authenticated account without Web Locks explains unavailable sync and s
     page.getByText(/Synchronization and clearing this device on sign-out require Web Locks/),
   ).toBeVisible();
   await expect(page.getByText('synthetic@example.test', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toBeDisabled();
+  // v0.16.5: without Web Locks there is no Sync now; sign-out sits in Advanced options.
+  await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toHaveCount(0);
+  await page.locator('summary', { hasText: 'Advanced options' }).click();
   await expect(page.getByRole('button', { name: 'Sign out & clear this device' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Download recovery copies' })).toBeEnabled();
   expect(requests).toBe(0);
@@ -496,11 +498,13 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         .map((row) => row.value.snapshot.words[0]?.notes ?? '')
         .sort();
     expect(await copyNotes()).toEqual(['', 'another desktop edit', 'new desktop', 'offline phone']);
+    // v0.16.5: recovery tools are in Advanced options.
+    await phone.locator('summary', { hasText: 'Advanced options' }).click();
     await phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }).click();
     const review = phone.locator('.confirm-dialog');
     await expect(review).toContainText('Remove 2 older recovery copies?');
-    await expect(review).toContainText('migration copy from');
-    await expect(review).toContainText('remote conflict copy from');
+    await expect(review).toContainText('This device’s library before connecting from');
+    await expect(review).toContainText('Account library from');
     await confirmDialog(phone, 'Remove copies');
     await expect.poll(copyNotes).toEqual(['another desktop edit', 'offline phone']);
     await expect(
@@ -804,7 +808,8 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     // the library, and confirming clears this device under the lock.
     await pc.goto('/settings?section=account');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
-    await expect(pc.locator('[data-sync-phase=synced]').first()).toBeVisible();
+    await expect(pc.locator('[data-sync-phase=synced]').first()).toHaveText('Up to date');
+    await pc.locator('summary', { hasText: 'Advanced options' }).click();
     const signOut = pc.getByRole('button', { name: 'Sign out & clear this device', exact: true });
     await signOut.click();
     const confirmation = pc.locator('.confirm-dialog');

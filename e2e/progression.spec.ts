@@ -708,16 +708,12 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await expect(page.locator('.word-progress-row')).toHaveCount(1);
   await expect(page.locator('.word-progress-row')).toContainText(first.japanese);
   await expect(page.locator('.word-progress-row .result-correct')).toBeVisible();
-  // PA-24: column captions once at the top; Review mistakes is offered on pack results (PA-09).
+  // PA-24: column captions once at the top. v0.16.5: Review mistakes appears only after a
+  // mistake, so this session without one (the accepted answer counts as correct) has none.
   await expect(page.locator('.word-progress-head > :visible').first()).toHaveText(
     /Progress\s*This session/,
   );
-  const attemptsBeforeReview = await rows<Attempt>(page, 'attempts');
-  await page.getByRole('button', { name: 'Review mistakes', exact: true }).click();
-  const mistakes = page.getByRole('dialog', { name: 'Review mistakes' });
-  await expect(mistakes.getByText('No mistakes in this session', { exact: true })).toBeVisible();
-  await mistakes.getByRole('button', { name: 'Close', exact: true }).click();
-  expect(await rows<Attempt>(page, 'attempts')).toEqual(attemptsBeforeReview);
+  await expect(page.getByRole('button', { name: 'Review mistakes', exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Return to pack' })).toHaveAttribute(
     'href',
     '/packs/synthetic-pack',

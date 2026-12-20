@@ -253,10 +253,8 @@ test('mental recall uses Enter and Space, advances after ratings and presents me
   await expect(page.locator('.results-metrics')).toContainText('Not assessed');
   const attempts = await rows<Attempt>(page, 'attempts');
   expect(attempts.map((a) => a.assessment).sort()).toEqual(['did-not-know', 'knew', 'partial']);
-  // v0.16.0: the ordinary difficult action shows its live count and is disabled at zero.
-  await expect(
-    page.getByRole('button', { name: 'Practice difficult words (0)', exact: true }),
-  ).toBeDisabled();
+  // v0.16.5: without difficult words the ordinary results offer no difficult action.
+  await expect(page.getByRole('button', { name: /^Practice difficult words/ })).toHaveCount(0);
   await page.goto('/history');
   await expect(page.getByRole('heading', { name: 'Statistics', exact: true })).toBeVisible();
 });

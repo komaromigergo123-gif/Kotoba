@@ -141,12 +141,11 @@ test('results keep the primary action in a phone footer above the navigation (PD
   expect(Math.abs(box!.y + box!.height - nav!.y)).toBeLessThanOrEqual(2);
   expect(back!.y).toBeGreaterThan(primary!.y + primary!.height - 1);
   expect(primary!.height).toBeGreaterThanOrEqual(44);
-  // Secondary actions sit with the metrics; the ordinary difficult action shows its live count.
+  // Secondary actions sit with the metrics; v0.16.5: the ordinary difficult action appears only
+  // with difficult words (one wrong answer makes none), and Review mistakes after a mistake.
   const secondary = page.locator('.results-secondary');
   await expect(secondary.getByRole('button', { name: 'Review mistakes' })).toBeVisible();
-  await expect(
-    secondary.getByRole('button', { name: /^Practice difficult words \(\d+\)$/ }),
-  ).toBeVisible();
+  await expect(secondary.getByRole('button', { name: /^Practice difficult words/ })).toHaveCount(0);
   await noOverflow(page);
 });
 
@@ -168,12 +167,8 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
   await expect(changes).toContainText('2/3');
   await expect(changes).toContainText('Still difficult');
   await expect(changes.getByRole('img', { name: '2 of 3 correct in a row' })).toBeVisible();
-  // The whole list opens only on demand.
-  await page.getByRole('button', { name: 'Difficult words list (1)' }).click();
-  await expect(page.getByRole('dialog', { name: 'Difficult words' })).toContainText(
-    'exam meaning 0',
-  );
-  await page.keyboard.press('Escape');
+  // v0.16.5: completed results no longer offer the Difficult words list button.
+  await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
   // A third correct answer recovers the skill and the word.
   await page.evaluate(
     (attempt) =>

@@ -86,7 +86,7 @@ test('U07: Settings categories keep whole-word labels on phones and a single rai
   expect(lefts.size).toBe(1);
 });
 
-test('U08 (v0.14.5): every introduction keeps the same three familiarity ratings, the final one with a quiet practice note', async ({
+test('U08 (v0.14.5, v0.16.5): every introduction keeps the same two familiarity choices, the final one with a quiet practice note', async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -117,14 +117,10 @@ test('U08 (v0.14.5): every introduction keeps the same three familiarity ratings
     expect(current).toEqual(first);
     if (await note.isVisible()) break;
     const prompt = (await progress.locator('h2').textContent())!;
-    await ratings.nth(1).click();
+    await ratings.nth(0).click();
     await expect(progress.locator('h2')).not.toHaveText(prompt);
   }
-  expect(first!.map(({ name }) => name)).toEqual([
-    'Unfamiliar',
-    'Partially familiar',
-    'Already familiar',
-  ]);
+  expect(first!.map(({ name }) => name)).toEqual(['Unfamiliar', 'Already familiar']);
   expect(first!.every(({ primary, description }) => !primary && !description)).toBe(true);
   await expect(note).toHaveText('Practice begins after this word.');
   await expect(page.getByRole('button', { name: 'Start practice', exact: true })).toHaveCount(0);
