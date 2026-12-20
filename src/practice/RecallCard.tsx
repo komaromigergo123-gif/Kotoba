@@ -30,6 +30,7 @@ export function RecallCard({
   otherMeanings,
   direction,
   audio,
+  readOnly = false,
 }: {
   word: Word;
   example?: Example;
@@ -44,6 +45,8 @@ export function RecallCard({
   otherMeanings?: string[];
   direction?: RecallDirection;
   audio?: (text: string, kind: 'word' | 'sentence') => ReactNode;
+  /** An editor preview: no difficulty control. */
+  readOnly?: boolean;
 }) {
   return (
     <div className="recall-answer stack">
@@ -79,6 +82,7 @@ export function RecallCard({
                 : undefined
             }
             sentenceAudio={example && audio?.(example.japanese, 'sentence')}
+            readOnly={readOnly}
           />
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
           <FooterSlot>

@@ -1,5 +1,9 @@
+import { createContext, useContext } from 'react';
 import { useApp } from '../app/context';
 import { exerciseShortcutLabel } from './shortcutPolicy';
+
+/** False where exercise shortcuts do not apply, such as an editor's question preview. */
+export const ShortcutHints = createContext(true);
 
 export function ShortcutKey({
   action,
@@ -13,8 +17,11 @@ export function ShortcutKey({
   submitActive?: boolean;
 }) {
   const { settings } = useApp();
+  const hints = useContext(ShortcutHints);
   const label =
-    active && exerciseShortcutLabel(settings.shortcuts, action, { answerInput, submitActive });
+    hints &&
+    active &&
+    exerciseShortcutLabel(settings.shortcuts, action, { answerInput, submitActive });
   return label ? (
     <kbd className="shortcut-key" aria-hidden="true">
       {label}
