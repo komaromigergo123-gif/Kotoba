@@ -1,5 +1,6 @@
 import { recordPackUnlocks } from '../guided/progression';
 import { forgetExclusions } from '../vocabulary/exclusionRows';
+import { CREDIT_PREFIX, parseCredits } from '../progression/credit';
 import { discardLegacyWordFields } from '../domain/legacyVocabulary';
 import { undoGuard } from '../practice/undo';
 import { upgradeSyncBase } from '../sync/snapshot';
@@ -234,6 +235,12 @@ export async function deleteWords(ids: string[]) {
     }
     await db.words.bulkDelete([...deleted]);
     await forgetExclusions(db.metadata, (row) => deleted.has(row.wordId));
+    // Familiarity credit of a deleted word has nothing left to apply to (D39).
+    await db.metadata
+      .where('key')
+      .startsWith(CREDIT_PREFIX)
+      .filter((row) => [...parseCredits([row])].some((id) => deleted.has(id)))
+      .delete();
     await recordPackUnlocks(packIds);
   });
 }

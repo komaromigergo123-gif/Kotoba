@@ -488,12 +488,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           : available && introductionRevealed
             ? () => rateIntroduction(0)
             : undefined,
+      // Introductions offer Unfamiliar and Already familiar only (v0.16.5).
       partial:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'partial')
-          : available && introductionRevealed
-            ? () => rateIntroduction(1)
-            : undefined,
+          : undefined,
       known:
         available && mentalRevealed
           ? () => void submit('', target.id, undefined, 'knew')

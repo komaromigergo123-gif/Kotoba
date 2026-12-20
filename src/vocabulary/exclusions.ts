@@ -16,7 +16,7 @@ export async function excludeFromPack(wordId: string, packId: string) {
       updatedAt: now(),
     });
     await db.metadata.put({ key: exclusionKey(packId, wordId), value: now() });
-    await closeEmptyGroups(packId);
+    await closeEmptyGroups(packId, wordId);
     await recordPackUnlocks([packId]);
     // Pending questions of active sessions drop the word; answered ones stay as they are.
     await refreshFutureQuestions();
@@ -40,7 +40,7 @@ export async function restoreToPack(wordId: string, packId: string) {
  * A group whose every word left the pack has nothing to introduce or practice: it is complete,
  * so the pack continues with the next group. Restoring a word reopens it (`recoverLearning`).
  */
-async function closeEmptyGroups(packId: string) {
+async function closeEmptyGroups(packId: string, wordId: string) {
   const learning = await db.packLearning.get(packId);
   if (!learning) return;
   const live = new Set(
@@ -50,7 +50,12 @@ async function closeEmptyGroups(packId: string) {
   );
   let changed = false;
   const groups = learning.groups.map((group) => {
-    if (group.phase === 'complete' || group.wordIds.some((id) => live.has(id))) return group;
+    if (
+      group.phase === 'complete' ||
+      !group.wordIds.includes(wordId) ||
+      group.wordIds.some((id) => live.has(id))
+    )
+      return group;
     changed = true;
     return { ...group, phase: 'complete' as const, revealedWordId: undefined };
   });

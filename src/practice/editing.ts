@@ -44,10 +44,13 @@ export async function refreshFutureQuestions() {
           ? introducedIds(await db.packLearning.get(packId))
           : undefined;
       const pool = s.guided
-        ? words.filter((w) =>
-            s.questions.some(
-              (q) => q.targets.some((t) => t.id === w.id) || q.choices.some((c) => c.id === w.id),
-            ),
+        ? words.filter(
+            (w) =>
+              // A word excluded from the pack (D38) is no longer a choice either.
+              w.packIds.some((id) => membership.includes(id)) &&
+              s.questions.some(
+                (q) => q.targets.some((t) => t.id === w.id) || q.choices.some((c) => c.id === w.id),
+              ),
           )
         : introduced
           ? members.filter((word) => introduced.has(word.id))

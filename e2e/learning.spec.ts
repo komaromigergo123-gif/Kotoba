@@ -8,6 +8,7 @@ import {
   type Page,
   openSection,
   startQuickPractice,
+  readTable,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
@@ -172,6 +173,13 @@ test('quick practice introduces words, respects preferences and can finish immed
   // PA-08: reveal first, then the shared familiarity ratings.
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByRole('button', { name: /^Already familiar/ })).toBeVisible();
+  // v0.16.5: two choices; the Partially familiar key does nothing in an introduction.
+  await expect(page.locator('.recall-ratings > .btn')).toHaveCount(2);
+  await page.locator('body').click({ position: { x: 5, y: 5 } });
+  await page.keyboard.press('2');
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('button', { name: /^Already familiar/ })).toBeVisible();
+  expect(await readTable(page, 'attempts')).toEqual([]);
   await page.getByRole('button', { name: /^Already familiar/ }).click();
   await expect(page.locator('.question-area')).toBeVisible();
   await expect(page.locator('.feedback')).toHaveCount(0);

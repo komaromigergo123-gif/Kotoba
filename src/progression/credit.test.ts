@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db } from '../db/database';
+import { db, deleteWord } from '../db/database';
 import { guidedFixture } from '../guided/fixture';
 import { guidedConfig, planGuidedQuestions } from '../guided/policy';
 import { guidedPreferencesSchema } from '../guided/models';
@@ -81,6 +81,8 @@ describe('introduction familiarity credit (D39)', () => {
     expect(parseCredits(backup.metadata)).toEqual(new Set([f.words[4].id]));
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
     expect(await readCredits(db.metadata)).toEqual(new Set([f.words[4].id]));
+    await deleteWord(f.words[4].id);
+    expect(await readCredits(db.metadata)).toEqual(new Set());
   });
 
   it('skips credited recognition exercises in introduction practice when recall remains', () => {
