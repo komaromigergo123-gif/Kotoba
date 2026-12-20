@@ -2,6 +2,9 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+// The learner's origin is fixed. KOTOBA_TEST_PORT only lets isolated test checkouts run side by side.
+const port = Number(process.env.KOTOBA_TEST_PORT || 4173);
+const origin = `http://127.0.0.1:${port}`;
 const root = path.resolve(fileURLToPath(new URL('../dist/', import.meta.url)));
 const types = {
   '.html': 'text/html; charset=utf-8',
@@ -17,7 +20,7 @@ const types = {
 };
 const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1:4173');
+    const url = new URL(req.url ?? '/', origin);
     let filename = path.resolve(root, '.' + decodeURIComponent(url.pathname));
     if (filename !== root && !filename.startsWith(root + path.sep)) {
       res.writeHead(403).end();
@@ -49,17 +52,17 @@ const server = http.createServer(async (req, res) => {
 server.on('error', (error) => {
   console.error(
     error.code === 'EADDRINUSE'
-      ? 'Port 4173 is occupied. Close the existing server before launching Kotoba; the port will not change.'
+      ? `Port ${port} is occupied. Close the existing server before launching Kotoba; the port will not change.`
       : error.message,
   );
   process.exitCode = 1;
 });
-server.listen(4173, '127.0.0.1', () => {
-  console.log('Kotoba is ready: http://127.0.0.1:4173');
+server.listen(port, '127.0.0.1', () => {
+  console.log(`Kotoba is ready: ${origin}`);
   if (process.argv.includes('--open')) {
     import('node:child_process').then(({ spawn }) => {
       if (process.platform === 'win32')
-        spawn('rundll32.exe', ['url.dll,FileProtocolHandler', 'http://127.0.0.1:4173'], {
+        spawn('rundll32.exe', ['url.dll,FileProtocolHandler', origin], {
           detached: true,
           stdio: 'ignore',
           windowsHide: true,
