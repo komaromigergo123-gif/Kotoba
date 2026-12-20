@@ -232,11 +232,11 @@ for (const cpu of [1, 4]) {
     await peer.getByRole('button', { name: 'Undo', exact: true }).click();
     await expect(page.getByText(/^50000 checked answers/)).toBeVisible();
     await peer.goto('/settings?section=data');
-    await peer.getByRole('button', { name: 'Reset all application data' }).click();
+    await peer.getByRole('button', { name: 'Reset Kotoba' }).click();
     await peer.getByLabel('Reset confirmation').fill('RESET');
     await clear();
     const replaceStart = performance.now();
-    await confirmDialog(peer, 'Reset all data');
+    await confirmDialog(peer, 'Reset Kotoba');
     await expect(page.getByText(/^50000 checked answers/)).toHaveCount(0);
     samples.push({
       stage: 'cross-tab reset',

@@ -1,10 +1,10 @@
 import Dexie from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { cloud } from './client';
 import { readSyncState } from './engine';
 import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './service';
-import { Button, Field, SectionDisclosure } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { createBackup } from '../backup/snapshot';
@@ -14,13 +14,10 @@ import { audioCache, resetNeuralRequests } from '../pronunciation/neural';
 import { audioPrefetch } from '../pronunciation/prefetch';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { GENERATION_KEY, generationOf } from '../study/generation';
-import {
-  conflictSnapshot,
-  hasUnpinnedRecovery,
-  removableRecovery,
-  removeRecovery,
-} from './recovery';
-import { RecoveryCleanup, copyLabel, downloadRecoveryCopies } from './RecoveryCleanup';
+import { conflictSnapshot } from './recovery';
+import { downloadRecoveryCopies } from './savedCopies';
+import { SavedBackups } from '../backup/SavedBackups';
+import { formatWhen } from '../app/when';
 
 /** Plain-language synchronization states (v0.16.0); `data-sync-phase` keeps the raw state. */
 const phaseLabels: Record<string, string> = {
@@ -33,7 +30,7 @@ const phaseLabels: Record<string, string> = {
   conflict: 'Needs a decision: two versions of the library',
   failed: 'Synchronization failed',
 };
-const STORAGE_FULL = 'Synchronization paused: recovery storage is full';
+const STORAGE_FULL = 'Synchronization paused';
 /** The headline of the Account status: real state only, never success before it happens. */
 function headline(state: ReturnType<typeof syncSnapshot>) {
   if (state.storageFull && state.phase !== 'conflict') return STORAGE_FULL;
@@ -44,6 +41,9 @@ function headline(state: ReturnType<typeof syncSnapshot>) {
 }
 export function SyncAttention() {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
+  const location = useLocation();
+  // Account itself shows the status and its action (v0.16.6): no link to the open page.
+  if (location.pathname === '/settings' && location.search.includes('section=account')) return null;
   // Transient, automatically retried failures stay in Account (v0.16.3): during study a sync can
   // meet an answer being saved or a short network loss, and the next attempt recovers.
   return navigator.locks && (state.phase === 'conflict' || state.attention) ? (
@@ -51,7 +51,7 @@ export function SyncAttention() {
       {state.phase === 'conflict'
         ? 'Synchronization needs a conflict decision.'
         : state.storageFull
-          ? 'Synchronization is paused: recovery storage is full.'
+          ? 'Synchronization is paused: space for saved backups is full.'
           : 'Progress could not synchronize.'}{' '}
       <Link to="/settings?section=account">Open Account</Link>
     </p>
@@ -59,9 +59,13 @@ export function SyncAttention() {
 }
 export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
-  const { run, notify } = useApp();
+  const { run } = useApp();
   const [confirm, confirmation] = useConfirm();
   const [cleaning, setCleaning] = useState(false);
+  const paused = state.storageFull && state.phase !== 'conflict';
+  // Initial connection is offered only to a device not bound to this account (v0.16.6).
+  const unconnected =
+    !state.connected && (state.phase === 'migration' || state.phase === 'failed') && !paused;
   // A37: when the two versions hold different study-time ledgers, a choice keeps one whole.
   const separateLedgers = useLiveQuery(async () => {
     if (state.phase !== 'conflict') return false;
@@ -70,11 +74,6 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
     const local = (await db.metadata.get(GENERATION_KEY))?.value ?? null;
     return !!conflict && generationOf(conflict) !== local;
   }, [state.phase]);
-  // A16: copies the learner may remove after reviewing them (never the pinned pair).
-  const removable = useLiveQuery(
-    async () => !!state.owner && hasUnpinnedRecovery(state.owner),
-    [state.owner],
-  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -145,40 +144,22 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       };
     });
     await confirm({
-      title: upload ? 'Upload this local library?' : `Use the complete ${action} library?`,
+      title: upload
+        ? 'Upload this device’s library?'
+        : action === 'local'
+          ? 'Keep this device’s version?'
+          : 'Use the account version?',
       message: upload
-        ? 'It is uploaded to the account only if no remote library exists. A recoverable local copy will be saved first.'
-        : 'Both recovery copies remain on this device.',
-      confirmLabel: upload ? 'Upload library' : `Use ${action} version`,
+        ? 'It becomes your account’s library, only if the account has none yet. A backup of it is saved on this device first.'
+        : action === 'local'
+          ? 'Your account’s library is replaced by this device’s library, and your other devices receive it. Both versions stay saved on this device.'
+          : 'This device’s library is replaced by your account’s library. Both versions stay saved on this device.',
+      confirmLabel: upload
+        ? 'Upload library'
+        : action === 'local'
+          ? 'Keep this device’s version'
+          : 'Use account version',
       action: () => syncNow(action, decision),
-    });
-  }
-  async function removeOlderCopies() {
-    const owner = state.owner;
-    const copies = await removableRecovery(owner);
-    if (!copies.length) throw new Error('No older recovery copies of this account to remove.');
-    const size = copies.reduce((sum, copy) => sum + copy.bytes, 0) / 2 ** 20;
-    await confirm({
-      title: `Remove ${copies.length} older recovery ${copies.length === 1 ? 'copy' : 'copies'}?`,
-      message: (
-        <>
-          {copies
-            .map(
-              (copy) =>
-                `${copyLabel(copy)}${copy.savedAt ? ` from ${new Date(copy.savedAt).toLocaleString()}` : ''}`,
-            )
-            .join(', ')}{' '}
-          ({size.toFixed(1)} MB). The latest copies of both libraries and any copy an open conflict
-          needs are kept. Download recovery copies first if you may need these.
-        </>
-      ),
-      confirmLabel: 'Remove copies',
-      destructive: true,
-      action: () =>
-        removeRecovery(
-          owner,
-          copies.map((copy) => copy.key),
-        ),
     });
   }
   async function signOut() {
@@ -203,10 +184,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       });
     });
     await confirm({
-      title: 'Sign out and clear this device?',
+      title: 'Sign out?',
       message:
-        'This removes this account’s learning data and recovery copies from this device. Remote data is retained. Download a backup first.',
-      confirmLabel: 'Sign out & clear this device',
+        'Your synchronized words, progress and preferences stay in your account. Kotoba removes its copy from this device, including backups saved before sync. Sign in again to download it.',
+      confirmLabel: 'Sign out',
       destructive: true,
       action: () => navigator.locks.request('kotoba-sync', clearDevice),
     });
@@ -257,155 +238,134 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
           )}
           {signedInEmail && !locked ? (
             <>
-              {/* The primary status and action first (v0.16.5): Up to date with Sync now, or
-                  paused storage with Free up space. Every decision stays visible. */}
-              {lockSupported && (
-                <div className="sync-summary">
-                  <div>
-                    <p
-                      role="status"
-                      className="sync-status"
-                      data-sync-phase={state.phase}
-                      data-storage-full={state.storageFull || undefined}
-                    >
-                      {headline(state)}
+              {/* One status and the action it needs (v0.16.6). Healthy: status, last sync,
+                  Sync now and Sign out. Saved backups are managed in Data & backups. */}
+              {lockSupported ? (
+                <div className="account-status">
+                  <p className="account-email">{signedInEmail}</p>
+                  <p
+                    role="status"
+                    className="sync-status"
+                    data-sync-phase={state.phase}
+                    data-storage-full={paused || undefined}
+                    data-tone={
+                      paused ||
+                      state.phase === 'conflict' ||
+                      (state.phase === 'failed' && state.attention)
+                        ? 'warning'
+                        : undefined
+                    }
+                  >
+                    {headline(state)}
+                  </p>
+                  {paused ? (
+                    <p className="muted">
+                      The space for backups saved before sync is full on this device. Free up space
+                      to continue; your learning data is unchanged.
                     </p>
-                    {state.storageFull && state.phase !== 'conflict' ? (
-                      <p className="muted">
-                        Free up space to continue. Your learning data on this device is unchanged.
-                      </p>
-                    ) : (
-                      state.lastSuccess && (
-                        <p className="muted">
-                          Last synchronized: {new Date(state.lastSuccess).toLocaleString()}
-                        </p>
-                      )
-                    )}
-                    <p className="muted">{signedInEmail}</p>
-                  </div>
-                  {state.storageFull && state.phase !== 'conflict' ? (
-                    <Button onClick={() => setCleaning(true)}>Free up space</Button>
                   ) : (
-                    <Button
-                      variant="secondary"
-                      disabled={state.phase === 'syncing'}
-                      onClick={() => void syncNow('retry')}
-                    >
-                      Sync now
-                    </Button>
+                    state.lastSuccess &&
+                    !unconnected && (
+                      <p className="muted">Last synchronized: {formatWhen(state.lastSuccess)}</p>
+                    )
                   )}
+                  {/* The reason of a failure that needs attention, or of a refused decision. */}
+                  {((state.phase === 'failed' && state.attention) || state.phase === 'conflict') &&
+                    !paused &&
+                    !unconnected &&
+                    state.message && <p className="muted">{state.message}</p>}
                 </div>
+              ) : (
+                <p>{signedInEmail}</p>
               )}
-              {!lockSupported && <p>{signedInEmail}</p>}
-              {lockSupported &&
-                ['migration', 'failed'].includes(state.phase) &&
-                !state.storageFull && (
-                  <div className="inline">
-                    <Button onClick={() => void syncNow('connect')}>
-                      Connect device / download existing library
-                    </Button>
+              {lockSupported && unconnected && (
+                <div className="stack sync-decision">
+                  <p>
+                    This device isn’t connected to your account yet. Connect it to use the library
+                    in your account; if both have different libraries, you choose which to keep.
+                  </p>
+                  {state.phase === 'failed' && state.message && (
+                    <p className="muted">{state.message}</p>
+                  )}
+                  <div className="settings-actions">
+                    <Button onClick={() => void syncNow('connect')}>Connect this device</Button>
                     <Button
                       variant="secondary"
                       onClick={() => void run(() => confirmSync('upload'))}
                     >
-                      Confirm initial library upload
+                      Upload this device’s library
                     </Button>
                   </div>
-                )}
+                  <p className="muted">Upload only when your account has no library yet.</p>
+                </div>
+              )}
               {lockSupported && state.phase === 'conflict' && (
                 <div className="stack sync-decision">
                   <p>
-                    Both versions are preserved. Download both before selecting the complete library
-                    to continue with. No automatic merge is attempted.
+                    This device and your account have different versions of your library. Choose the
+                    one to continue with; the other is not merged. Both stay saved on this device,
+                    and you can download them first.
                   </p>
                   {separateLedgers && (
                     <p>
                       Study time was reset or replaced separately on each side. The chosen version
-                      keeps only its own study time; the other stays in the recovery copies.
+                      keeps only its own study time.
                     </p>
                   )}
-                  <div className="inline">
+                  <ul className="sync-choices">
+                    <li>
+                      <strong>Keep this device’s version</strong>: your account and other devices
+                      receive this device’s library.
+                    </li>
+                    <li>
+                      <strong>Use account version</strong>: this device’s library is replaced by the
+                      one in your account.
+                    </li>
+                  </ul>
+                  <div className="settings-actions">
                     <Button
                       variant="secondary"
+                      onClick={() => void run(() => confirmSync('local'))}
+                    >
+                      Keep this device’s version
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => void run(() => confirmSync('remote'))}
+                    >
+                      Use account version
+                    </Button>
+                    <Button
+                      variant="ghost"
                       onClick={() => void run(() => downloadRecoveryCopies(state.owner))}
                     >
                       Download both versions
                     </Button>
-                    {(['local', 'remote'] as const).map((choice) => (
-                      <Button
-                        key={choice}
-                        variant="secondary"
-                        onClick={() => void run(() => confirmSync(choice))}
-                      >
-                        Use {choice} version
-                      </Button>
-                    ))}
                   </div>
                 </div>
               )}
-              {lockSupported &&
-                state.message &&
-                !(state.storageFull && state.phase !== 'conflict') && (
-                  <p role="status">{state.message}</p>
+              <div className="settings-actions">
+                {lockSupported && paused && (
+                  <Button onClick={() => setCleaning(true)}>Free up space</Button>
                 )}
-              {/* Recovery tools, diagnostics and account management (v0.16.5). */}
-              <SectionDisclosure
-                title="Advanced options"
-                summary="Recovery copies, diagnostics and sign-out"
-              >
-                <div className="stack">
-                  <p className="muted">
-                    Recovery copies are full versions of your library saved on this device before
-                    synchronization replaces or compares data.
-                  </p>
-                  <div className="inline">
-                    <Button
-                      variant="secondary"
-                      onClick={() =>
-                        void run(async () =>
-                          downloadRecoveryCopies(
-                            (await cloud?.auth.getSession())?.data.session?.user.id,
-                          ),
-                        )
-                      }
-                    >
-                      Download recovery copies
-                    </Button>
-                    {removable && (
-                      <Button variant="secondary" onClick={() => void run(removeOlderCopies)}>
-                        Remove older recovery copies
-                      </Button>
-                    )}
-                    {!!state.owner && (
-                      <Button variant="secondary" onClick={() => setCleaning(true)}>
-                        Free up space
-                      </Button>
-                    )}
-                  </div>
-                  {state.stage && <p className="muted">Sync stage: {state.stage}</p>}
+                {lockSupported && !paused && !unconnected && state.phase !== 'conflict' && (
                   <Button
                     variant="secondary"
-                    disabled={!lockSupported}
-                    onClick={() => void run(signOut)}
+                    disabled={state.phase === 'syncing'}
+                    onClick={() => void syncNow('retry')}
                   >
-                    Sign out & clear this device
+                    Sync now
                   </Button>
-                </div>
-              </SectionDisclosure>
-              {!!state.owner && (
-                <RecoveryCleanup
-                  owner={state.owner}
-                  open={cleaning}
-                  onClose={() => setCleaning(false)}
-                  onFreed={(removed) => {
-                    setCleaning(false);
-                    notify(
-                      `${removed} recovery ${removed === 1 ? 'copy' : 'copies'} removed. Synchronizing again.`,
-                    );
-                    void syncNow('retry');
-                  }}
-                />
-              )}
+                )}
+                <Button
+                  variant="secondary"
+                  disabled={!lockSupported}
+                  onClick={() => void run(signOut)}
+                >
+                  Sign out
+                </Button>
+              </div>
+              <SavedBackups open={cleaning} onClose={() => setCleaning(false)} />
             </>
           ) : (
             <form
@@ -445,9 +405,12 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
               {signedInEmail && !locked ? message : (lockSupported && state.message) || message}
             </p>
           )}
-          <p className="muted">
-            Sync runs while Kotoba is open. Offline changes upload after reconnection.
-          </p>
+          {!(signedInEmail && !locked) && (
+            <p className="muted">
+              Sign in to keep your words and progress in sync across devices. Sync runs while Kotoba
+              is open.
+            </p>
+          )}
         </>
       )}
     </section>

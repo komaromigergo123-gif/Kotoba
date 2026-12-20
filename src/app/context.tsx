@@ -206,10 +206,8 @@ function Toast({ notice, onDismiss }: { notice: Notice; onDismiss: (id: number) 
       onBlur={() => setHeld(false)}
     >
       <Icon size={18} aria-hidden="true" className="toast-icon" />
-      <span>
-        <span className="sr-only">{noticeNames[notice.tone]}: </span>
-        {notice.text}
-      </span>
+      <span className="sr-only">{noticeNames[notice.tone]}:</span>
+      <span>{notice.text}</span>
       <IconButton
         tooltip="Dismiss notification"
         aria-label="Dismiss notification"

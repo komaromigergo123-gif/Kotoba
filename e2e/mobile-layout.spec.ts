@@ -1,4 +1,4 @@
-import { test, expect, type Page, openSection } from './fixtures';
+import { test, expect, type Page, addStarterContent } from './fixtures';
 
 async function checkNavigation(page: Page, safeBottom: number) {
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
@@ -35,11 +35,7 @@ for (const width of [360, 390, 412, 430])
     expect(dialog.y + dialog.height).toBeLessThanOrEqual(430 - 24 - 15);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 844 });
-    await page.goto('/settings?section=data');
-    await openSection(page, 'Starter vocabulary');
-    await page
-      .getByRole('button', { name: 'Add starter collection · 60 words', exact: true })
-      .click();
+    await addStarterContent(page, 'starter');
     const toast = page.getByRole('status').filter({ hasText: 'Starter collection added.' });
     await expect(toast).toBeVisible();
     const toastBox = (await toast.boundingBox())!,

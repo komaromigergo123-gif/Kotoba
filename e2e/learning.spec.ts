@@ -6,7 +6,7 @@ import {
   seedPracticeExam,
   writtenText,
   type Page,
-  openSection,
+  addStarterContent,
   startQuickPractice,
   readTable,
 } from './fixtures';
@@ -46,9 +46,7 @@ async function rows(page: Page, table: string): Promise<unknown[]> {
   );
 }
 async function contextContent(page: Page) {
-  await page.goto('/settings?section=data');
-  await openSection(page, 'Starter vocabulary');
-  await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
+  await addStarterContent(page, 'context');
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 }
 async function selectExercise(page: Page, name: string) {

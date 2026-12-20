@@ -35,7 +35,7 @@ export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion'>> & {
 export class RecoveryCapacityError extends Error {
   constructor() {
     super(
-      `Recovery copies on this device are full (${MAX_RECOVERY_COPIES} copies or 256 MiB). Download recovery copies, then remove older ones in Settings → Account. Local data is unchanged.`,
+      `The space for backups saved before sync is full on this device (${MAX_RECOVERY_COPIES} backups or 256 MiB). Free up space in Settings → Account. Local data is unchanged.`,
     );
   }
 }

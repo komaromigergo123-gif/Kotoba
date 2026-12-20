@@ -66,14 +66,18 @@ async function usableTargets(page: Page, selector: string) {
 test('U07: Settings categories keep whole-word labels on phones and a single rail on desktop', async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.goto('/settings');
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
-  const buttons = nav.getByRole('button');
-  await expect(buttons).toHaveCount(7);
+  // v0.16.6: below the desktop rail, Settings opens on a list of category rows.
+  const rows = nav.getByRole('link');
+  await expect(rows).toHaveCount(7);
   for (const width of [360, 390, 412, 600, 768]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const button of await buttons.all()) {
-      expect(await lines(button), `${await button.textContent()} at ${width}px`).toBe(1);
+    for (const button of await rows.all()) {
+      expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      const label = button.locator('span');
+      expect(await lines(label), `${await button.textContent()} at ${width}px`).toBe(1);
       expect(await button.evaluate((b) => b.scrollWidth <= b.clientWidth + 1)).toBe(true);
     }
     expect(
@@ -81,6 +85,8 @@ test('U07: Settings categories keep whole-word labels on phones and a single rai
     ).toBeLessThanOrEqual(1);
   }
   await page.setViewportSize({ width: 1440, height: 1000 });
+  const buttons = nav.getByRole('button');
+  await expect(buttons).toHaveCount(7);
   const lefts = new Set<number>();
   for (const button of await buttons.all()) lefts.add(Math.round((await button.boundingBox())!.x));
   expect(lefts.size).toBe(1);

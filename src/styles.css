@@ -793,7 +793,7 @@ fieldset {
 .toast[data-tone='error'] {
   --tone: var(--red);
 }
-.toast > span {
+.toast > span:not(.sr-only) {
   flex: 1;
 }
 .toast-icon {
@@ -1166,18 +1166,33 @@ kbd {
 .recharts-cartesian-axis-tick text {
   fill: var(--muted);
 }
+/* A file chooser that looks and sizes like the secondary button beside it (v0.16.6). */
 .file-button {
-  display: flex;
+  display: inline-flex;
+  justify-content: center;
   align-items: center;
   gap: 9px;
-  padding: 11px 15px;
+  padding: 10px 17px;
+  min-height: 40px;
   background: var(--panel-hover);
-  border: 1px solid var(--border);
+  border: 1px solid var(--action-border);
   border-radius: var(--radius-md);
+  color: var(--text);
   cursor: pointer;
   font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.4;
   position: relative;
   overflow: hidden;
+}
+.settings-content .file-button {
+  min-height: 44px;
+}
+@media (min-width: 1000px) {
+  .settings-content .file-button {
+    min-height: 46px;
+    font-size: var(--text-base);
+  }
 }
 .file-button input {
   position: absolute;
@@ -5892,34 +5907,42 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .sync-status {
   font-weight: 650;
 }
-/* Account status and its primary action (v0.16.5): one row, wrapping on narrow screens. */
-.sync-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px 16px;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.sync-summary p {
-  margin: 0;
-}
-.sync-summary > div {
+/* Account (v0.16.6): email, one status and its explanation, directly in the panel. */
+.account-status {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
-.sync-summary [data-storage-full] {
+.account-status p {
+  margin: 0;
+}
+.account-email {
+  color: var(--text);
+  font-weight: 600;
+}
+.sync-status[data-tone='warning'] {
   color: var(--amber);
 }
-/* The guided recovery cleanup lists one copy per row with its checkbox. */
-.recovery-cleanup-body {
-  gap: 12px;
-}
-.recovery-cleanup-body p {
+.sync-choices {
+  display: grid;
+  gap: 6px;
   margin: 0;
+  padding-left: 1.2em;
+  color: var(--muted);
+  font-size: var(--text-md);
+}
+/* Saved backups (v0.16.6): the three kinds in order, saved-by-sync copies one per row. */
+.saved-backups-body {
+  gap: 20px;
+}
+.saved-group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.saved-group + .saved-group {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
 }
 .recovery-list {
   display: grid;
@@ -5949,6 +5972,151 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 .app-version {
   font-size: var(--text-lg);
+}
+/* A short tinted message with its tone (v0.16.6); the text states the problem as well. */
+.notice {
+  --tone: var(--amber);
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tone) 12%, var(--panel));
+  color: var(--text);
+}
+/* Automatic backups inside the Backups panel, separated from the actions above. */
+.backup-auto {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.backup-auto h3 {
+  font-size: var(--text-lg);
+}
+.backup-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 8px 20px;
+  margin: 0;
+}
+.backup-facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.backup-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+/* A full-width row opening a dialog or page: text left, chevron right, 56 px target. */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.settings-row:hover {
+  background: var(--panel-hover);
+}
+.settings-row > span,
+.reset-row > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.settings-row small,
+.reset-row small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.settings-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+/* Reset Kotoba: a compact, low-emphasis row; consequences live in its confirmation. */
+.settings-content .reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-block: 14px;
+}
+.danger-text.btn-ghost {
+  color: var(--red);
+  border-color: var(--danger-panel-border);
+}
+/* Starter content inside Import pack (v0.16.6). */
+.starter-offer {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+/* Phones and tablets (v0.16.6): Settings opens on a category list; each category is a page with
+   a back control. The desktop sidebar is unchanged. */
+.settings-list ul {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+  overflow: hidden;
+}
+.settings-list li + li {
+  border-top: 1px solid var(--border);
+}
+.settings-list a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+  padding: 10px 16px;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 550;
+  text-decoration: none;
+}
+.settings-list a:hover {
+  background: var(--panel-hover);
+}
+.settings-list a:focus-visible {
+  outline-offset: -3px;
+}
+.settings-list a > svg {
+  flex: none;
+  color: var(--accent);
+}
+.settings-list a > span {
+  flex: 1;
+  min-width: 0;
+}
+.settings-list .settings-list-chevron {
+  color: var(--muted);
+}
+.settings-page-heading {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.settings-back.btn {
+  margin-inline-start: -10px;
+  padding-inline: 8px 12px;
+  min-height: var(--touch-min);
+  color: var(--accent);
+}
+.settings-content h2[hidden] {
+  display: none;
+}
+.settings-page-heading h1:focus {
+  outline: none;
 }
 /* Data & backups reads top to bottom: backups, more options, then the separate reset. */
 .settings-single {

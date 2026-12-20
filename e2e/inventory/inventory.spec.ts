@@ -309,7 +309,7 @@ for (const device of Object.keys(devices) as Device[])
         await dialog(page, rec, 'pack-settings', button('Pack settings'));
         await page.goto('/settings?section=data');
         await settled(page);
-        await dialog(page, rec, 'delete-all', button('Reset all application data'));
+        await dialog(page, rec, 'delete-all', button('Reset Kotoba'));
         await page.goto('/vocabulary');
         await settled(page);
         await dialog(page, rec, 'import-vocabulary', button('Import'));

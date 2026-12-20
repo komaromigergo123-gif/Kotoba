@@ -198,16 +198,16 @@ test('settings: terminology, readings label, audio and keyboard sections', async
   await openSection(page, 'Advanced audio settings');
   await expect(page.getByText(/10,000 recordings/)).toBeVisible();
   await page.goto('/settings?section=data');
-  const titles = page.locator('.section-disclosure-title');
-  await expect(titles).toHaveText(['Automatic backups', 'Storage', 'Starter vocabulary']);
-  // Each section is a large keyboard-operable control.
-  const storage = page.locator('details.section-disclosure').nth(1);
-  const summary = storage.locator('summary');
-  expect((await summary.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await summary.focus();
+  // v0.16.6: one Backups panel without disclosures; Manage saved backups is a large
+  // keyboard-operable row.
+  await expect(page.locator('.settings-content .section-disclosure')).toHaveCount(0);
+  const manage = page.getByRole('button', { name: /Manage saved backups/ });
+  expect((await manage.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await manage.focus();
   await page.keyboard.press('Enter');
-  await expect(storage).toHaveAttribute('open');
-  await expect(page.getByRole('button', { name: 'Reset all application data' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Saved backups' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Reset Kotoba' })).toBeVisible();
   await page.goto('/settings?section=keyboard');
   await expect(page.locator('.shortcut-group > h3').first()).toHaveText('Answering');
   await expect(page.locator('.shortcut-group').first().locator('kbd.keycap').first()).toHaveText(

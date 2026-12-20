@@ -1,12 +1,4 @@
-import {
-  test,
-  expect,
-  addStarter,
-  customPractice,
-  type Page,
-  openSection,
-  wordsPerGroup,
-} from './fixtures';
+import { test, expect, addStarter, customPractice, type Page, wordsPerGroup } from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Example, Session } from '../src/domain/models';
 
@@ -277,10 +269,9 @@ test('Settings categories have plain names and old links still open them', async
   await page.goto('/settings?section=data');
   await expect(page.getByRole('button', { name: 'Download backup' })).toBeVisible();
   await expect(page.getByText('Restore backup', { exact: true })).toBeVisible();
-  // Advanced options stay reachable behind one disclosure; reset stays separate.
-  await openSection(page, 'Storage');
-  await expect(page.getByRole('button', { name: 'Request persistent storage' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Reset all application data' })).toBeVisible();
+  // v0.16.6: no Storage section (persistent storage is requested automatically).
+  await expect(page.getByRole('button', { name: 'Request persistent storage' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reset Kotoba' })).toBeVisible();
 });
 
 test('a learner without packs adds a word with an example and practices it', async ({ page }) => {

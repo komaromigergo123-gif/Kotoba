@@ -288,10 +288,10 @@ test('full backup, explicit reset, and restore recover actual progress', async (
   const download = await downloadPromise;
   const filepath = (await download.path())!;
   const buffer = await (await import('node:fs/promises')).readFile(filepath);
-  await page.getByRole('button', { name: 'Reset all application data' }).click();
+  await page.getByRole('button', { name: 'Reset Kotoba' }).click();
   await page.getByLabel('Reset confirmation').fill('RESET');
-  await page.getByRole('button', { name: 'Reset all data', exact: true }).click();
-  await expect(page.getByText('Application data reset.', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Reset Kotoba', exact: true }).click();
+  await expect(page.getByText('Kotoba was reset.', { exact: true })).toBeVisible();
   await page
     .getByLabel('Restore backup file')
     .setInputFiles({ name: 'backup.json', buffer, mimeType: 'application/json' });

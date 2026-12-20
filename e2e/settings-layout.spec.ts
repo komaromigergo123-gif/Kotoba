@@ -3,6 +3,7 @@ import {
   expect,
   addStarter,
   openPackSettings,
+  openSettings,
   readTable,
   wordsPerGroup,
   type Page,
@@ -41,18 +42,13 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   page.on('pageerror', (e) => errors.push(e.message));
   await addStarter(page);
   await page.goto('/settings');
-  const nav = page.getByRole('navigation', { name: 'Settings sections' });
   for (const width of [1280, 1920, 2560, 390]) {
     await page.setViewportSize({
       width,
       height: width === 1280 ? 720 : width === 2560 ? 1440 : width === 390 ? 844 : 1080,
     });
     for (const name of sections) {
-      await nav.getByRole('button', { name, exact: true }).click();
-      await expect(nav.getByRole('button', { name, exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await openSettings(page, name);
       await contained(page);
       if (name === 'Appearance') {
         await expect(page.getByRole('button', { name: 'Check for updates' })).toHaveCount(0);
@@ -77,11 +73,11 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       }
     }
   }
-  await nav.getByRole('button', { name: 'Appearance', exact: true }).click();
+  await openSettings(page, 'Appearance');
   await persist(page, () => page.getByLabel('Theme', { exact: true }).selectOption('light'));
   await page.reload();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('light');
-  await nav.getByRole('button', { name: 'Study preferences', exact: true }).click();
+  await openSettings(page, 'Study preferences');
   await persist(page, () =>
     page.getByLabel('Word readings', { exact: true }).selectOption('hidden'),
   );
@@ -109,15 +105,15 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   await page.keyboard.press('Escape');
   await page.goto('/settings?section=learning');
   await page.screenshot({ path: info.outputPath('learning-mobile-light.png'), fullPage: true });
-  await nav.getByRole('button', { name: 'Audio', exact: true }).click();
+  await openSettings(page, 'Audio');
   await persist(page, () =>
     page.getByLabel('Japanese voice', { exact: true }).selectOption('ja-JP-KeitaNeural'),
   );
   await page.reload();
   await expect(page.getByLabel('Japanese voice', { exact: true })).toHaveValue('ja-JP-KeitaNeural');
-  await nav.getByRole('button', { name: 'Data & backups', exact: true }).click();
-  await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Reset all data', exact: true })).toBeDisabled();
+  await openSettings(page, 'Data & backups');
+  await page.getByRole('button', { name: 'Reset Kotoba', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Reset Kotoba', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup', exact: true }).click();

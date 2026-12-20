@@ -85,9 +85,9 @@ test('a destructive confirmation cancels without changes and runs its action onc
 test('busy confirmations block closing and repeat until the action settles', async ({ page }) => {
   await addStarter(page);
   await page.goto('/settings?section=data');
-  await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
+  await page.getByRole('button', { name: 'Reset Kotoba', exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
-  const confirm = dialog.getByRole('button', { name: 'Reset all data' });
+  const confirm = dialog.getByRole('button', { name: 'Reset Kotoba' });
   await expect(confirm).toBeDisabled();
   await dialog.getByLabel('Reset confirmation').fill('RESET');
   // Hold the backup lock that reset waits for, so the action stays in progress.
@@ -109,7 +109,7 @@ test('busy confirmations block closing and repeat until the action settles', asy
   expect((await readTable<Word>(page, 'words')).length).toBeGreaterThan(0);
   await page.evaluate(() => (window as unknown as { release: () => void }).release());
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByText('Application data reset.')).toBeVisible();
+  await expect(page.getByText('Kotoba was reset.')).toBeVisible();
   await expect.poll(async () => (await readTable<Word>(page, 'words')).length).toBe(0);
 });
 

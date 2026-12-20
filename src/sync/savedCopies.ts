@@ -1,0 +1,49 @@
+import { prepareFullBackup, serializeBackup } from '../backup/capacity';
+import { download } from '../transfer/download';
+import { readSyncState } from './engine';
+import { recoveryCopies, type RecoveryCopy } from './recovery';
+
+/**
+ * Learner-facing names of the copies synchronization saves (v0.16.6: “saved backups”, not
+ * recovery copies). The internal labels and storage are unchanged.
+ */
+const copyLabels: Record<string, string> = {
+  migration: 'Before connecting this device',
+  'local-conflict': 'This device’s version',
+  'remote-conflict': 'Account version',
+};
+const copyDescriptions: Record<string, string> = {
+  migration: 'This device’s library, saved before it first synchronized',
+  'local-conflict': 'Saved when this device and the account had different versions',
+  'remote-conflict': 'Saved when this device and the account had different versions',
+};
+export const copyLabel = (copy: Pick<RecoveryCopy, 'label'>) =>
+  copyLabels[copy.label] ?? 'Saved library';
+export const copyDescription = (copy: Pick<RecoveryCopy, 'label'>) =>
+  copyDescriptions[copy.label] ?? 'Saved automatically before sync';
+
+/**
+ * Offers each copy as a compact file under the shared local backup limit (A32). One oversized
+ * copy is reported without preventing the others; nothing is removed.
+ */
+export async function downloadRecoveryCopies(owner: string | undefined, only?: RecoveryCopy[]) {
+  const failures: string[] = [];
+  const offer = (value: () => unknown, name: string) => {
+    try {
+      download(serializeBackup(value()), name, 'application/json');
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
+  };
+  if (!only) {
+    const current = (await prepareFullBackup()).backup;
+    offer(() => current, 'kotoba-backup-current.json');
+  }
+  for (const copy of only ?? (owner ? await recoveryCopies(owner) : []))
+    offer(() => copy.snapshot, `kotoba-backup-${copy.key}.json`);
+  // Builds before v0.14.0 held the conflicting remote library in the state.
+  const conflict = only ? undefined : (await readSyncState())?.conflict?.snapshot;
+  if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
+  if (failures.length) throw new Error(failures.join(' '));
+}
+

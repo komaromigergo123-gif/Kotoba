@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, writtenText, type Page, openSection } from './fixtures';
+import { test, confirmDialog, expect, writtenText, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -485,7 +485,8 @@ test('native browser filesystem streams, handle persistence, retention and multi
   context,
 }) => {
   // This exercises native File System Access I/O; it does NOT verify the external-folder chooser.
-  await page.addInitScript(() => {
+  test.setTimeout(90000);
+  await context.addInitScript(() => {
     Object.defineProperty(window, 'showDirectoryPicker', {
       configurable: true,
       value: async () =>
@@ -494,27 +495,17 @@ test('native browser filesystem streams, handle persistence, retention and multi
         }),
     });
   });
+  type Device = { key: string; value: { files: { name: string }[]; lastSuccess?: string } };
+  const device = async () =>
+    (await rows<Device>(page, 'deviceState')).find((r) => r.key === 'backups')?.value;
   await page.goto('/settings?section=data');
-  await openSection(page, 'Automatic backups');
-  await page.getByRole('button', { name: 'Choose backup folder', exact: true }).click();
-  await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
-  await page.getByLabel('Backups to retain').fill('1');
-  await page.getByLabel('Enable automatic backups').click();
-  await expect(page.getByLabel('Enable automatic backups')).toBeChecked();
-  await expect
-    .poll(
-      async () =>
-        (await rows<{ key: string; value: { files: unknown[] } }>(page, 'deviceState')).find(
-          (r) => r.key === 'backups',
-        )?.value.files.length,
-      { timeout: 20000 },
-    )
-    .toBe(1);
-  await page.getByRole('button', { name: 'Back up now', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Back up now', exact: true })).toBeEnabled();
-  await expect(page.getByText('Backup saved.', { exact: true }).first()).toBeVisible();
+  // v0.16.6: setup writes and verifies a first backup, then turns automatic backups on.
+  await page.getByRole('button', { name: 'Set up automatic backups', exact: true }).click();
+  await expect(page.locator('.backup-auto')).toContainText('kotoba-isolated-backup-test');
+  expect((await device())?.files).toHaveLength(1);
   await page.reload();
-  await expect(page.getByText('Folder: kotoba-isolated-backup-test')).toBeVisible();
+  await expect(page.locator('.backup-auto')).toContainText('kotoba-isolated-backup-test');
+  // Another tab holding the backup lock makes a folder change wait, never interleave.
   const second = await context.newPage();
   await second.goto('/settings?section=data');
   await page.evaluate(() => {
@@ -524,44 +515,43 @@ test('native browser filesystem streams, handle persistence, retention and multi
         new Promise<void>((resolve) => Object.assign(window, { releaseBackupTestLock: resolve })),
     );
   });
-  await second.getByRole('button', { name: 'Back up now', exact: true }).click();
-  await expect(
-    second.getByText('Another Kotoba tab is backing up.', { exact: true }),
-  ).toBeVisible();
+  await second.getByRole('button', { name: 'Change folder', exact: true }).click();
+  await expect(second.getByText('Saving a first backup…')).toBeVisible();
+  await page.waitForTimeout(500);
+  expect((await device())?.files).toHaveLength(1);
   await page.evaluate(() =>
     (window as unknown as { releaseBackupTestLock: () => void }).releaseBackupTestLock(),
   );
+  await expect(second.getByText('Saving a first backup…')).toHaveCount(0);
   await second.close();
+  const beforeFinalBackup = (await device())!.files[0].name;
+  // Retention: an earlier saved schedule keeping 1 file, changed data and an old last backup
+  // make the next automatic check write a new file and remove the older verified one.
+  await page.evaluate(async () => {
+    const open = indexedDB.open('kotoba');
+    await new Promise((resolve) => (open.onsuccess = resolve));
+    const tx = open.result.transaction(['settings', 'deviceState'], 'readwrite');
+    const settings = tx.objectStore('settings');
+    const get = settings.get('user');
+    await new Promise((resolve) => (get.onsuccess = resolve));
+    settings.put({
+      ...get.result,
+      animations: !get.result.animations,
+      automaticBackups: { enabled: true, frequencyHours: 1, retain: 1 },
+    });
+    const backups = tx.objectStore('deviceState').get('backups');
+    await new Promise((resolve) => (backups.onsuccess = resolve));
+    tx.objectStore('deviceState').put({
+      key: 'backups',
+      value: { ...backups.result.value, lastSuccess: '2026-01-01T00:00:00.000Z' },
+    });
+    await new Promise((resolve) => (tx.oncomplete = resolve));
+  });
+  await page.reload();
   await expect
-    .poll(() =>
-      page.evaluate(
-        async () =>
-          (await navigator.locks.query()).held?.some((lock) => lock.name === 'kotoba-backup') ??
-          false,
-      ),
-    )
-    .toBe(false);
-  const beforeFinalBackup = (
-    await rows<{ key: string; value: { files: { name: string }[] } }>(page, 'deviceState')
-  ).find((r) => r.key === 'backups')!.value.files[0].name;
-  await page.getByRole('button', { name: 'Back up now', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Back up now', exact: true })).toBeEnabled();
-  await expect
-    .poll(
-      async () =>
-        (
-          await rows<{ key: string; value: { files: { name: string }[] } }>(page, 'deviceState')
-        ).find((r) => r.key === 'backups')?.value.files[0]?.name,
-    )
+    .poll(async () => (await device())?.files[0]?.name, { timeout: 30000 })
     .not.toBe(beforeFinalBackup);
-  await expect
-    .poll(
-      async () =>
-        (await rows<{ key: string; value: { files: unknown[] } }>(page, 'deviceState')).find(
-          (r) => r.key === 'backups',
-        )?.value.files.length,
-    )
-    .toBe(1);
+  await expect.poll(async () => (await device())?.files.length).toBe(1);
   const files = await page.evaluate(async () => {
     const dir = await (
       await navigator.storage.getDirectory()
@@ -574,7 +564,9 @@ test('native browser filesystem streams, handle persistence, retention and multi
     const file = await dir.getFileHandle(entries[0]);
     return { entries, backup: JSON.parse(await (await file.getFile()).text()) };
   });
-  expect(files.entries).toHaveLength(1);
+  // The second tab's folder change wrote one more verified file that its own list keeps.
+  expect(files.entries.length).toBeGreaterThanOrEqual(1);
+  expect(files.entries).toContain((await device())!.files[0].name);
   expect(files.backup.version).toBe(16); // current backup format
   expect(files.backup).not.toHaveProperty('deviceState');
 });
@@ -583,8 +575,7 @@ test('unsupported folder backups retain manual downloads', async ({ page }) => {
     Reflect.deleteProperty(window, 'showDirectoryPicker');
   });
   await page.goto('/settings?section=data');
-  await openSection(page, 'Automatic backups');
-  await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
+  await expect(page.getByText(/This browser can’t save backups to a folder/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Download backup', exact: true })).toBeEnabled();
 });
 
@@ -603,8 +594,7 @@ test('missing Web Locks leaves practice and manual backup round trips available'
     page.getByText('This browser needs Web Locks support to record study time.'),
   ).toBeVisible();
   await page.goto('/settings?section=data');
-  await openSection(page, 'Automatic backups');
-  await expect(page.getByText(/Folder backups are unavailable in this browser/)).toBeVisible();
+  await expect(page.getByText(/This browser can’t save backups to a folder/)).toBeVisible();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup', exact: true }).click();
   await page.getByLabel('Restore backup file').setInputFiles((await (await download).path())!);

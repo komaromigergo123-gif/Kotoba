@@ -6,7 +6,7 @@ import {
   seedPracticeExam,
   type Page,
   openExercisePreferences,
-  openSection,
+  addStarterContent,
   startQuickPractice,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
@@ -42,9 +42,7 @@ async function bodyFocus(page: Page) {
   await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
 }
 test.beforeEach(async ({ page }) => {
-  await page.goto('/settings?section=data');
-  await openSection(page, 'Starter vocabulary');
-  await page.getByRole('button', { name: /Add contextual example sentences/ }).click();
+  await addStarterContent(page, 'context');
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);
 });
 

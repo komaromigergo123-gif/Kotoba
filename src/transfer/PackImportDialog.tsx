@@ -5,6 +5,8 @@ import { useApp } from '../app/context';
 import { Button, Dialog, Field } from '../components/ui';
 import { db } from '../db/database';
 import { ImportDialog } from './ImportDialog';
+import { installStarter } from '../domain/starter';
+import { installContextExamples } from '../domain/contextExamples';
 import {
   canAddMeaning,
   combineNewRows,
@@ -46,6 +48,18 @@ export function PackImportDialog({
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<{ index: number; json: string }>();
+  async function addStarter(install: () => Promise<void>, done: string) {
+    setBusy(true);
+    setError('');
+    try {
+      await install();
+      notify(done);
+      onClose();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not add the starter content.');
+      setBusy(false);
+    }
+  }
   async function process(load: () => Promise<PackPreview>) {
     setBusy(true);
     setError('');
@@ -127,6 +141,37 @@ export function PackImportDialog({
                 Import workbook with library metadata
               </Button>
             </div>
+            {/* Kotoba's optional starter content (moved from Data & backups in v0.16.6). */}
+            <section className="stack starter-offer" aria-labelledby="starter-offer">
+              <h3 id="starter-offer">Kotoba starter content</h3>
+              <p className="muted">
+                Optional example packs and sentences, added beside your own words. Existing words
+                and progress are kept, and adding them again changes nothing.
+              </p>
+              <div className="settings-actions">
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void addStarter(
+                      installStarter,
+                      'Starter collection added. Existing words and progress are kept.',
+                    )
+                  }
+                >
+                  Add starter collection · 60 words
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void addStarter(installContextExamples, 'Contextual example sentences added.')
+                  }
+                >
+                  Add contextual example sentences · 3 sentences
+                </Button>
+              </div>
+            </section>
           </>
         )}
         {busy && <p role="status">Processing pack…</p>}

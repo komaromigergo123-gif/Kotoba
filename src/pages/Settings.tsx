@@ -5,19 +5,33 @@ import { BackupSettings } from '../backup/BackupSettings';
 import { withBackupLock } from '../backup/lock';
 import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Download, Upload } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  DatabaseBackup,
+  Download,
+  Info,
+  Keyboard,
+  Palette,
+  Upload,
+  UserRound,
+  Volume2,
+} from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Field, SectionDisclosure } from '../components/ui';
+import { Button, Field } from '../components/ui';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { db, initialize } from '../db/database';
 import { freshGeneration } from '../study/generation';
 import { restoreBackup } from '../backup/snapshot';
-import { download } from '../transfer/download';
-import { prepareFullBackup, readBackupFile } from '../backup/capacity';
-import { installStarter } from '../domain/starter';
-import { installContextExamples } from '../domain/contextExamples';
+import { readBackupFile } from '../backup/capacity';
+import { SavedBackups, downloadCurrentBackup } from '../backup/SavedBackups';
+import { usePersistedStorage } from '../backup/persistence';
+import { readSyncState } from '../sync/engine';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { cloud } from '../sync/client';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
 import {
   furiganaModeLabels,
@@ -44,51 +58,135 @@ const readingDisplayHints: Record<ReadingDisplay, string> = {
   introductions: 'Readings are shown when a word is introduced; otherwise on request.',
   always: 'Readings are shown wherever they do not give away the answer.',
 };
+const sections = [
+  ['appearance', 'Appearance', Palette],
+  ['learning', 'Study preferences', BookOpen],
+  ['audio', 'Audio', Volume2],
+  ['keyboard', 'Keyboard', Keyboard],
+  ['data', 'Data & backups', DatabaseBackup],
+  ['account', 'Account', UserRound],
+  ['app', 'About Kotoba', Info],
+] as const;
+/** Below the desktop sidebar's width, Settings is a category list with one page each (v0.16.6). */
+export const SETTINGS_LIST = '(max-width: 999px)';
+function useMedia(query: string) {
+  return useSyncExternalStore(
+    (change) => {
+      const media = matchMedia(query);
+      media.addEventListener('change', change);
+      return () => media.removeEventListener('change', change);
+    },
+    () => matchMedia(query).matches,
+  );
+}
+/** The category last opened from the list, so returning to the list focuses it again. */
+let lastOpened: string | undefined;
 export function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const furiganaMode = useFuriganaMode();
   // Keyboard shortcuts are mentioned only where a keyboard is likely (PA-11).
   const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  const sections = [
-    ['appearance', 'Appearance'],
-    ['learning', 'Study preferences'],
-    ['audio', 'Audio'],
-    ['keyboard', 'Keyboard'],
-    ['data', 'Data & backups'],
-    ['account', 'Account'],
-    ['app', 'About Kotoba'],
-  ] as const;
-  const section = sections.some(([id]) => id === params.get('section'))
-    ? params.get('section')!
-    : 'appearance';
+  const requested = sections.find(([id]) => id === params.get('section'));
+  const section = requested?.[0] ?? 'appearance';
+  const listLayout = useMedia(SETTINGS_LIST);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const pageHeading = useRef<HTMLHeadingElement>(null);
+  const pageTitle = sections.find(([id]) => id === section)![1];
+  const fromList = !!(location.state as { fromList?: boolean } | null)?.fromList;
   const key = useShortcutLabel();
   const { settings, run, notify } = useApp();
-  const [persistent, setPersistent] = useState<boolean | null>(null);
+  const persisted = usePersistedStorage();
+  // A device bound to an account replaces the account's library on reset as well.
+  const connected = useLiveQuery(async () => !!(await readSyncState()), [], false);
   const [confirmRestore, restoreConfirmation] = useConfirm();
   const [reset, setReset] = useState(false);
+  const [managing, setManaging] = useState(false);
   const [confirmation, setConfirmation] = useState('');
+  const content = useRef<HTMLDivElement>(null);
+  // On a category page the page title already names the category: a first panel heading that
+  // repeats it is left out (v0.16.6), so the page never shows the same title twice.
   useEffect(() => {
-    void navigator.storage?.persisted?.().then(setPersistent);
-  }, []);
+    const heading = content.current?.querySelector(
+      ':scope > .panel:first-child > h2, :scope > * > .panel:first-child > h2',
+    );
+    if (!(heading instanceof HTMLElement)) return;
+    heading.hidden = listLayout && heading.textContent?.trim() === pageTitle;
+  });
+  // A category opened from the list starts at its title (focus and scroll).
+  useEffect(() => {
+    if (!listLayout || !requested) return;
+    window.scrollTo(0, 0);
+    if (fromList) pageHeading.current?.focus();
+  }, [listLayout, requested?.[0]]);
+  if (listLayout && !requested)
+    return (
+      <>
+        <div className="page-heading">
+          <h1>Settings</h1>
+        </div>
+        <nav className="settings-list" aria-label="Settings sections">
+          <ul>
+            {sections.map(([id, label, Icon]) => (
+              <li key={id}>
+                <Link
+                  to={`/settings?section=${id}`}
+                  state={{ fromList: true }}
+                  onClick={() => (lastOpened = id)}
+                  ref={(link) => {
+                    if (link && lastOpened === id && document.activeElement === document.body) {
+                      link.focus();
+                      lastOpened = undefined;
+                    }
+                  }}
+                >
+                  <Icon size={20} aria-hidden="true" />
+                  <span>{label}</span>
+                  <ChevronRight size={20} aria-hidden="true" className="settings-list-chevron" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </>
+    );
   return (
     <>
-      <div className="page-heading">
-        <h1>Settings</h1>
-      </div>
+      {listLayout ? (
+        <div className="page-heading settings-page-heading">
+          <Button
+            variant="ghost"
+            className="settings-back"
+            onClick={() => (fromList ? navigate(-1) : navigate('/settings', { replace: true }))}
+          >
+            <ChevronLeft size={20} aria-hidden="true" />
+            Settings
+          </Button>
+          <h1 ref={pageHeading} tabIndex={-1}>
+            {pageTitle}
+          </h1>
+        </div>
+      ) : (
+        <div className="page-heading">
+          <h1>Settings</h1>
+        </div>
+      )}
       <div className="settings-layout">
-        <nav className="settings-nav" aria-label="Settings sections">
-          {sections.map(([id, label]) => (
-            <Button
-              key={id}
-              variant="ghost"
-              aria-pressed={section === id}
-              onClick={() => setParams({ section: id })}
-            >
-              {label}
-            </Button>
-          ))}
-        </nav>
-        <div className="settings-content" key={section}>
+        {!listLayout && (
+          <nav className="settings-nav" aria-label="Settings sections">
+            {sections.map(([id, label]) => (
+              <Button
+                key={id}
+                variant="ghost"
+                aria-pressed={section === id}
+                onClick={() => setParams({ section: id })}
+              >
+                {label}
+              </Button>
+            ))}
+          </nav>
+        )}
+        <div className="settings-content" key={section} ref={content}>
           {section === 'appearance' && (
             <section className="panel stack">
               <h2>Appearance</h2>
@@ -209,22 +307,13 @@ export function SettingsPage() {
           {section === 'keyboard' && <ShortcutSettings />}
           {section === 'data' && (
             <div className="settings-single">
-              {/* Backups first (v0.16.0): download, restore and what each does. */}
+              {/* One Backups panel (v0.16.6): download, restore, automatic backups and the
+                  single entry to every saved backup. */}
               <section className="panel stack">
                 <h2>Backups</h2>
-                <p>A full backup contains your library, progress and preferences in one file.</p>
+                <p>A backup file holds your words, progress and preferences.</p>
                 <div className="settings-actions">
-                  <Button
-                    onClick={() =>
-                      run(async () =>
-                        download(
-                          (await prepareFullBackup()).text,
-                          `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`,
-                          'application/json',
-                        ),
-                      )
-                    }
-                  >
+                  <Button onClick={() => void run(downloadCurrentBackup)}>
                     <Download size={16} />
                     Download backup
                   </Button>
@@ -263,123 +352,53 @@ export function SettingsPage() {
                     />
                   </label>
                 </div>
-                <p className="muted">
-                  Restoring replaces everything on this device, and the synchronized library when
-                  sync is connected. You confirm before anything changes.
-                </p>
-              </section>
-              {/* Full-width sections (v0.16.1) replace the single advanced disclosure. */}
-              <SectionDisclosure
-                title="Automatic backups"
-                summary={
-                  settings.automaticBackups?.enabled
-                    ? 'On · saves backups to a folder on this device'
-                    : 'Off · save backups to a folder on this device'
-                }
-                open={settings.automaticBackups?.enabled}
-              >
+                {persisted === false && !settings.automaticBackups?.enabled && (
+                  <p className="notice" data-tone="warning">
+                    This browser may remove Kotoba’s data when the device runs low on space. Keep a
+                    backup: download one now or set up automatic backups.
+                  </p>
+                )}
                 <BackupSettings />
-              </SectionDisclosure>
-              <SectionDisclosure
-                title="Storage"
-                summary={
-                  persistent === true
-                    ? 'Persistent storage granted'
-                    : 'Browser storage for this library'
-                }
-              >
-                <p>
-                  {persistent === true
-                    ? 'Persistent storage granted.'
-                    : persistent === false
-                      ? 'Storage may be cleared when this device runs low on space.'
-                      : 'Persistent storage status is unavailable in this browser.'}
-                </p>
+                <button type="button" className="settings-row" onClick={() => setManaging(true)}>
+                  <span>
+                    <strong>Manage saved backups</strong>
+                    <small>Download or remove backups kept on this device</small>
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+              </section>
+              <SavedBackups open={managing} onClose={() => setManaging(false)} />
+              <section className="panel reset-row">
+                <span>
+                  <strong>Reset Kotoba</strong>
+                  <small>Delete all data on this device and start again</small>
+                </span>
                 <Button
-                  variant="secondary"
-                  onClick={() =>
-                    run(async () => {
-                      if (!navigator.storage?.persist) {
-                        notify('Your browser does not support persistent storage requests.');
-                        return;
-                      }
-                      const granted = await navigator.storage.persist();
-                      setPersistent(granted);
-                      notify(
-                        granted
-                          ? 'Persistent storage granted.'
-                          : 'The browser did not grant persistent storage. Keep regular backups.',
-                      );
-                    })
-                  }
-                >
-                  Request persistent storage
-                </Button>
-                <p className="muted">
-                  Clearing site data removes this browser’s library. Keep a backup.
-                </p>
-              </SectionDisclosure>
-              {/* Import help lives in Vocabulary → Import (PA-20). */}
-              <SectionDisclosure
-                title="Starter vocabulary"
-                summary="Optional example words and sentences"
-              >
-                <p className="muted">
-                  Optional examples, added beside your own words. Existing words and progress are
-                  kept.
-                </p>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    run(async () => {
-                      await installStarter();
-                      notify(
-                        'Starter collection added. Existing starter words and all progress preserved.',
-                      );
-                    })
-                  }
-                >
-                  Add starter collection · 60 words
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    run(async () => {
-                      await installContextExamples();
-                      notify('Contextual example sentences added.');
-                    })
-                  }
-                >
-                  Add contextual example sentences · 3 sentences
-                </Button>
-              </SectionDisclosure>
-              <section className="panel stack danger-panel">
-                <h2>Reset application</h2>
-                <p>
-                  Deletes this browser’s library and progress. If sync is connected, it also
-                  replaces the synchronized library. Download a backup first.
-                </p>
-                <Button
-                  variant="destructive"
+                  variant="ghost"
+                  className="danger-text"
                   onClick={() => {
                     setReset(true);
                     setConfirmation('');
                   }}
                 >
-                  Reset all application data
+                  Reset Kotoba
                 </Button>
               </section>
             </div>
           )}
-          {section === 'account' && <SyncSettings />}
+          {section === 'account' && (
+            <div className="settings-single">
+              <SyncSettings />
+            </div>
+          )}
         </div>
       </div>
       {restoreConfirmation}
       <ConfirmDialog
         open={reset}
-        title="Reset all application data?"
-        message="This deletes this browser’s library, progress and preferences. If sync is connected, the synchronized library is replaced too, so your other devices receive the empty library. This cannot be undone without a backup. Type RESET to confirm."
-        confirmLabel="Reset all data"
+        title="Reset Kotoba?"
+        message="This deletes every word, pack, progress record and preference on this device."
+        confirmLabel="Reset Kotoba"
         destructive
         confirmDisabled={confirmation !== 'RESET'}
         onCancel={() => setReset(false)}
@@ -396,15 +415,30 @@ export function SettingsPage() {
             );
             await initialize();
             setReset(false);
-            notify('Application data reset.');
+            notify('Kotoba was reset.');
           })
         }
       >
-        <input
-          aria-label="Reset confirmation"
-          value={confirmation}
-          onChange={(e) => setConfirmation(e.target.value)}
-        />
+        <p className={connected ? 'error' : 'muted'}>
+          {connected
+            ? 'Sync is connected: the library in your account is replaced as well, and your other devices receive the empty library.'
+            : cloud
+              ? 'This device isn’t connected to an account, so no account data changes.'
+              : 'Data in other browsers and devices is not affected.'}
+        </p>
+        <p className="muted">
+          This can’t be undone without a backup.{' '}
+          <Button variant="ghost" onClick={() => void run(downloadCurrentBackup)}>
+            <Download size={16} /> Download backup
+          </Button>
+        </p>
+        <Field label="Type RESET to confirm">
+          <input
+            aria-label="Reset confirmation"
+            value={confirmation}
+            onChange={(e) => setConfirmation(e.target.value)}
+          />
+        </Field>
       </ConfirmDialog>
     </>
   );

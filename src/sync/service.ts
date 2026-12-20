@@ -30,6 +30,11 @@ let status = {
    * in the guided cleanup, which then retries. Set only by `RecoveryCapacityError`.
    */
   storageFull: false,
+  /**
+   * This device holds a library bound to the signed-in account (v0.16.6). Initial connection
+   * and upload choices are offered only while it is false, never for an ordinary failure.
+   */
+  connected: false,
 };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
@@ -118,6 +123,7 @@ export async function syncNow(
             retryable: false,
             attention: false,
             storageFull: false,
+            connected: false,
           });
           return;
         }
@@ -151,6 +157,7 @@ export async function syncNow(
             retryable: false,
             attention: false,
             storageFull: false,
+            connected: false,
           });
           return;
         }
@@ -163,6 +170,7 @@ export async function syncNow(
           retryable: false,
           attention: false,
           storageFull: false,
+          connected: true,
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });
@@ -181,6 +189,7 @@ export async function syncNow(
         stage: '',
         retryable: transient,
         storageFull: error instanceof RecoveryCapacityError,
+        connected: !!state?.owner && state.owner === (owner ?? status.owner),
         attention:
           !transient ||
           status.attention ||
@@ -245,6 +254,7 @@ export function startSync() {
         stage: '',
         retryable: false,
         attention: false,
+        connected: false,
       });
     }
     setTimeout(() => void syncNow(), 0);

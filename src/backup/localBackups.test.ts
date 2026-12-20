@@ -2,7 +2,13 @@ import { beforeEach, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { defaultSettings } from '../domain/models';
 import { createBackup, restoreBackup, validateBackup } from './snapshot';
-import { writeLocalBackup, type BackupDevice, type BackupDirectory } from './localBackups';
+import {
+  STANDARD_BACKUPS,
+  adoptBackupFolder,
+  writeLocalBackup,
+  type BackupDevice,
+  type BackupDirectory,
+} from './localBackups';
 
 beforeEach(async () => {
   await db.delete();
@@ -128,4 +134,32 @@ it('recovers an interrupted retention manifest when an owned older file is alrea
   expect(f.state().files).toHaveLength(1);
   expect(f.state().files[0].name).not.toBe(missing);
   expect(f.files.get('personal-notes.json')).toBe('never remove');
+});
+
+it('adopts a new folder only after a verified first backup; refusal or failure changes nothing (v0.16.6)', async () => {
+  const previous = await setup();
+  await writeLocalBackup(preferences, true, previous.env);
+  const before = structuredClone({ ...previous.state(), directory: undefined });
+  const candidate = await setup();
+  // The earlier folder's device state; each candidate brings its own folder I/O.
+  const env = previous.env;
+  candidate.permission('denied');
+  const refused = await adoptBackupFolder(candidate.state().directory!, STANDARD_BACKUPS, env);
+  expect(refused.saved).toBe(false);
+  expect(refused.status).toContain('permission required');
+  expect({ ...previous.state(), directory: undefined }).toEqual(before);
+  candidate.permission('granted');
+  candidate.fail();
+  const failed = await adoptBackupFolder(candidate.state().directory!, STANDARD_BACKUPS, env);
+  expect(failed.saved).toBe(false);
+  expect(failed.status).toMatch(/^Backup failed/);
+  expect({ ...previous.state(), directory: undefined }).toEqual(before);
+  const fresh = await setup();
+  const adopted = await adoptBackupFolder(fresh.state().directory!, STANDARD_BACKUPS, env);
+  expect(adopted).toEqual({ saved: true, status: 'Backup saved.' });
+  // The new folder starts its own list: earlier files are never removed by its retention.
+  expect(previous.state().directory).toBe(fresh.state().directory);
+  expect(previous.state().files).toHaveLength(1);
+  expect([...fresh.files.keys()]).toContain(previous.state().files[0].name);
+  expect(fresh.files.get('personal-notes.json')).toBe('never remove');
 });

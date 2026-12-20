@@ -2,6 +2,7 @@ import { folderHref, rememberPacks, useRememberedPacks } from '../pages/packFold
 import { QuickCapture } from '../capture/QuickCapture';
 import { SyncAttention } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
+import { usePersistentStorageRequest } from '../backup/persistence';
 import { speech } from '../pronunciation/speech';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
@@ -45,7 +46,7 @@ const links = [
   ['/settings', 'Settings', Settings],
 ] as const;
 export default function App() {
-  const { settings, ready, packs } = useApp();
+  const { settings, ready, packs, words } = useApp();
   const location = useLocation();
   const packsHref = useRememberedPacks();
   const activityPackId = /^\/packs\/([^/]+)\/(?:learn|overview|session|exam)$/.exec(
@@ -59,6 +60,7 @@ export default function App() {
   const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
   useAutomaticBackups();
+  usePersistentStorageRequest(ready, words.length > 0);
   useEffect(() => {
     const element = sidebar.current;
     if (!element) return;

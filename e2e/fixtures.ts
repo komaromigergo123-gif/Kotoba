@@ -57,6 +57,41 @@ export async function addStarter(page: Page) {
   ).toBeEnabled();
 }
 
+/**
+ * Opens a Settings category the way the layout offers it (v0.16.6): the desktop sidebar, or on
+ * narrower screens the category list and its page.
+ */
+export async function openSettings(page: Page, name: string) {
+  const nav = page.getByRole('navigation', { name: 'Settings sections' });
+  if (!page.url().includes('/settings')) await page.goto('/settings');
+  if (await page.evaluate(() => matchMedia('(max-width: 999px)').matches)) {
+    if (!(await nav.getByRole('link').count())) await page.goto('/settings');
+    await nav.getByRole('link', { name, exact: true }).click();
+    await baseExpect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  } else {
+    await nav.getByRole('button', { name, exact: true }).click();
+    await baseExpect(nav.getByRole('button', { name, exact: true })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  }
+}
+
+/** Packs → Import pack → Kotoba starter content (moved from Data & backups in v0.16.6). */
+export async function addStarterContent(page: Page, which: 'starter' | 'context') {
+  await page.goto('/packs');
+  await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+  await page
+    .getByRole('dialog', { name: 'Import pack' })
+    .getByRole('button', {
+      name:
+        which === 'starter'
+          ? 'Add starter collection · 60 words'
+          : 'Add contextual example sentences · 3 sentences',
+    })
+    .click();
+}
+
 /** Practice → Quick practice → Start practice (Home's shortcut row was removed in v0.16.3). */
 export async function startQuickPractice(page: Page, tap = false) {
   await page.goto('/practice');

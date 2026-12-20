@@ -394,16 +394,11 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   ]);
   await page.goto('/settings?section=data');
   await expect(page.getByRole('button', { name: 'Import format' })).toHaveCount(0);
-  await openSection(page, 'Starter vocabulary');
-  await expect(
-    page.getByRole('button', { name: /Add contextual example sentences · 3 sentences/ }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole('button', { name: /Add starter collection · 60 words/ }),
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Reset all application data', exact: true }).click();
-  const reset = page.getByRole('dialog', { name: 'Reset all application data?' });
-  await expect(reset).toContainText('synchronized library is replaced too');
+  // v0.16.6: starter content moved to Import pack; Reset Kotoba is a compact row.
+  await expect(page.getByText('Starter vocabulary')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reset Kotoba', exact: true }).click();
+  const reset = page.getByRole('dialog', { name: 'Reset Kotoba?' });
+  await expect(reset).toContainText('deletes every word');
   await reset.getByRole('button', { name: 'Cancel', exact: true }).click();
   // Import help sits beside the import in Vocabulary.
   await page.goto('/vocabulary');

@@ -30,15 +30,15 @@ export const backupSupported = () =>
 export const getBackupDevice = async () =>
   ((await db.deviceState.get('backups'))?.value as BackupDevice | undefined) ?? { files: [] };
 const saveDevice = (value: BackupDevice) => db.deviceState.put({ key: 'backups', value });
-export async function chooseBackupFolder() {
-  const directory = await (
+/** The automatic backup policy (v0.16.6): daily while Kotoba is open, the last 14 verified files. */
+export const STANDARD_BACKUPS = { frequencyHours: 24 as const, retain: 14 };
+/** Opens the browser's folder picker; cancelling rejects with an `AbortError`. */
+export function pickBackupFolder() {
+  return (
     window as unknown as {
       showDirectoryPicker(options: { mode: string; id: string }): Promise<BackupDirectory>;
     }
   ).showDirectoryPicker({ mode: 'readwrite', id: 'kotoba-backups' });
-  await navigator.locks.request('kotoba-backup', async () => {
-    await saveDevice({ directory, files: [], status: 'Folder ready.' });
-  });
 }
 async function digest(text: string) {
   return Array.from(
@@ -74,7 +74,7 @@ export async function writeLocalBackup(
   if (!directory) return status('Choose a backup folder.');
   try {
     if ((await directory.queryPermission({ mode: 'readwrite' })) !== 'granted')
-      return status('Folder permission required. Use Grant folder access in Settings.');
+      return status('Folder permission required. Allow folder access in Settings → Data & backups.');
     // Validated and capacity-checked before anything is written (A32).
     const { backup, text: serialized } = await prepareFullBackup(env.create);
     const fingerprint = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
@@ -147,6 +147,41 @@ export async function writeLocalBackup(
       `Backup failed: ${error instanceof Error ? error.message : 'folder unavailable or storage full'}. Earlier backups retained.`,
     );
   }
+}
+/**
+ * Adopts `directory` for automatic backups only after a first verified backup was written there
+ * (v0.16.6). Until then the earlier folder, its file list and the settings stay unchanged, so a
+ * cancelled, refused or failed setup changes nothing. The new folder starts its own file list:
+ * retention never touches files Kotoba did not write and verify there.
+ */
+export async function adoptBackupFolder(
+  directory: BackupDirectory,
+  preferences: { frequencyHours: number; retain: number },
+  env = environment,
+) {
+  let candidate: BackupDevice = { directory, files: [] };
+  const status = await writeLocalBackup(preferences, true, {
+    ...env,
+    getDevice: async () => candidate,
+    saveDevice: async (value) => {
+      candidate = value;
+    },
+  });
+  const saved = !!candidate.lastSuccess;
+  if (saved) await env.saveDevice(candidate);
+  return { saved, status };
+}
+/** `adoptBackupFolder` under the backup lock, then automatic backups on with `preferences`. */
+export async function setUpBackupFolder(
+  directory: BackupDirectory,
+  preferences: { frequencyHours: 1 | 24 | 168; retain: number },
+) {
+  const result = await navigator.locks.request('kotoba-backup', () =>
+    adoptBackupFolder(directory, preferences),
+  );
+  if (result.saved)
+    await db.settings.update('user', { automaticBackups: { enabled: true, ...preferences } });
+  return result;
 }
 export async function runLocalBackup(manual = false) {
   if (!backupSupported()) return 'Folder backups are unavailable. Use Download full backup.';

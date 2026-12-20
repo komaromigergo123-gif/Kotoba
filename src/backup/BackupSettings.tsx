@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
-import { Button, Field } from '../components/ui';
+import { Button } from '../components/ui';
+import { useConfirm } from '../components/ConfirmDialog';
 import { db } from '../db/database';
+import { formatWhen } from '../app/when';
 import {
+  STANDARD_BACKUPS,
   backupSupported,
-  chooseBackupFolder,
   getBackupDevice,
+  pickBackupFolder,
   runLocalBackup,
+  setUpBackupFolder,
 } from './localBackups';
 
 export function useAutomaticBackups() {
@@ -25,7 +29,7 @@ export function useAutomaticBackups() {
             /failed|permission required|Choose a backup folder/i.test(status)
           ) {
             warned = true;
-            notify('Automatic backup needs attention. See Settings → Data & backups.');
+            notify('Automatic backup needs attention. See Settings → Data & backups.', 'warning');
           }
         })
         .catch(() => {
@@ -45,117 +49,208 @@ export function useAutomaticBackups() {
     settings.automaticBackups?.retain,
   ]);
 }
+
+const frequencyNames: Record<number, string> = { 1: 'Hourly', 24: 'Daily', 168: 'Weekly' };
+/** The policy in one line; a schedule saved before v0.16.6 is shown as it really runs. */
+const policy = (value: { frequencyHours: number; retain: number }) =>
+  `${frequencyNames[value.frequencyHours] ?? 'Daily'} while Kotoba is open · keeps the last ${value.retain} ${value.retain === 1 ? 'backup' : 'backups'}`;
+const isStandard = (value: { frequencyHours: number; retain: number }) =>
+  value.frequencyHours === STANDARD_BACKUPS.frequencyHours &&
+  value.retain === STANDARD_BACKUPS.retain;
+
+/**
+ * Automatic folder backups (v0.16.6): off shows one setup action; setup picks a folder, writes a
+ * first verified backup and turns backups on only when that succeeds. On shows the last backup,
+ * the folder, Change folder and Turn off. Folder access lost after a browser restart offers
+ * Allow folder access. A schedule saved by an earlier version keeps running unchanged until the
+ * learner chooses the standard one, after a disclosure of any older files that would be removed.
+ */
 export function BackupSettings() {
   const { settings, run, notify } = useApp();
-  const state = useLiveQuery(getBackupDevice, []);
+  const device = useLiveQuery(getBackupDevice, []);
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [confirm, confirmation] = useConfirm();
   const supported = backupSupported();
-  const value = settings.automaticBackups ?? {
-    enabled: false,
-    frequencyHours: 24 as const,
-    retain: 14,
-  };
-  const save = (change: Partial<typeof value>) =>
-    void run(() =>
-      db.transaction('rw', db.settings, async () => {
-        const latest = await db.settings.get('user');
-        return db.settings.update('user', {
-          automaticBackups: { ...value, ...latest?.automaticBackups, ...change },
-        });
-      }),
-    );
-  const backup = () =>
-    void run(async () => {
-      setBusy(true);
-      try {
-        notify(await runLocalBackup(true));
-      } finally {
-        setBusy(false);
+  const value = settings.automaticBackups;
+  const on = !!value?.enabled && !!device?.directory;
+  const needsAccess = on && /permission required/i.test(device?.status ?? '');
+  const failed = on && !needsAccess && /failed|could not be removed/i.test(device?.status ?? '');
+
+  async function chooseFolder(changing: boolean) {
+    setProblem('');
+    let directory;
+    try {
+      directory = await pickBackupFolder();
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setProblem(
+          changing ? 'No folder chosen. Nothing changed.' : 'Setup cancelled. Nothing changed.',
+        );
+        return;
       }
-    });
-  return (
-    <div className="stack">
-      {!supported && (
-        <p>Folder backups are unavailable in this browser. Use Download full backup.</p>
-      )}
-      <label className="check-line">
-        <input
-          type="checkbox"
-          disabled={!supported}
-          checked={value.enabled}
-          onChange={(e) => save({ enabled: e.target.checked })}
-        />
-        Enable automatic backups
-      </label>
-      <div className="inline">
-        <Button
-          disabled={!supported || busy}
-          variant="secondary"
-          onClick={() =>
-            void run(async () => {
-              try {
-                await chooseBackupFolder();
-              } catch (error) {
-                if (!(error instanceof DOMException && error.name === 'AbortError')) throw error;
-              }
-            })
-          }
-        >
-          {state?.directory ? 'Change backup folder' : 'Choose backup folder'}
-        </Button>
-        {state?.directory && (
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                const result = await state.directory!.requestPermission({ mode: 'readwrite' });
-                notify(
-                  result === 'granted'
-                    ? 'Folder access granted.'
-                    : 'Folder access denied. Manual downloads remain available.',
-                );
-              })
-            }
-          >
-            Grant folder access
-          </Button>
-        )}
+      throw error;
+    }
+    setBusy(true);
+    try {
+      // Changing the folder keeps the schedule; a new setup uses the standard one.
+      const preferences =
+        changing && value
+          ? { frequencyHours: value.frequencyHours, retain: value.retain }
+          : STANDARD_BACKUPS;
+      const result = await setUpBackupFolder(directory, preferences);
+      if (!result.saved) {
+        setProblem(
+          /permission/i.test(result.status)
+            ? 'Kotoba was not allowed to save in that folder. Nothing changed.'
+            : `${result.status.replace(/ Earlier backups retained\.$/, '')} Nothing changed.`,
+        );
+        return;
+      }
+      notify(
+        changing
+          ? `Backups now go to “${directory.name}”. A first backup was saved.`
+          : 'Automatic backups are on. A first backup was saved.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!supported)
+    return (
+      <div className="stack backup-auto">
+        <h3>Automatic backups</h3>
+        <p className="muted">
+          This browser can’t save backups to a folder. Use Download backup to keep a copy.
+        </p>
       </div>
-      {state?.directory && <p>Folder: {state.directory.name}</p>}
-      <Field label="Backup frequency">
-        <select
-          value={value.frequencyHours}
-          onChange={(e) => save({ frequencyHours: Number(e.target.value) as 1 | 24 | 168 })}
-        >
-          <option value="1">Hourly during use</option>
-          <option value="24">Daily during use</option>
-          <option value="168">Weekly during use</option>
-        </select>
-      </Field>
-      <Field label="Backups to retain">
-        <input
-          type="number"
-          min="1"
-          max="100"
-          value={value.retain}
-          onChange={(e) => {
-            const n = Number(e.target.value);
-            if (Number.isInteger(n) && n >= 1 && n <= 100) save({ retain: n });
-          }}
-        />
-      </Field>
-      <Button disabled={!supported || !state?.directory || busy} onClick={backup}>
-        Back up now
-      </Button>
-      <p>
-        Last backup: {state?.lastSuccess ? new Date(state.lastSuccess).toLocaleString() : 'None'}
-      </p>
-      <p role="status">{state?.status ?? 'Choose a folder and enable backups to start.'}</p>
-      <p className="muted">
-        Runs while Kotoba is open with folder access. Retention removes only verified Kotoba
-        backups. Choose the folder again after restoring.
-      </p>
+    );
+  return (
+    <div className="stack backup-auto" data-automatic-backups={on ? 'on' : 'off'}>
+      {confirmation}
+      <h3>Automatic backups</h3>
+      {!on ? (
+        <>
+          <p className="muted">
+            Saves a backup to a folder on this device once a day while Kotoba is open.
+          </p>
+          <div className="settings-actions">
+            <Button disabled={busy} onClick={() => void run(() => chooseFolder(false))}>
+              Set up automatic backups
+            </Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <dl className="backup-facts">
+            <div>
+              <dt>Last backup</dt>
+              <dd>{device?.lastSuccess ? formatWhen(device.lastSuccess) : 'Not yet'}</dd>
+            </div>
+            <div>
+              <dt>Folder</dt>
+              <dd>{device?.directory?.name}</dd>
+            </div>
+          </dl>
+          <p className="muted">{policy(value!)}</p>
+          {needsAccess && (
+            <p className="notice" data-tone="warning" role="status">
+              Kotoba needs permission to keep saving to this folder.
+            </p>
+          )}
+          {failed && (
+            <p className="notice" data-tone="warning" role="status">
+              {device?.status}
+            </p>
+          )}
+          <div className="settings-actions">
+            {needsAccess && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await device!.directory!.requestPermission({
+                      mode: 'readwrite',
+                    });
+                    if (result !== 'granted') {
+                      notify(
+                        'Folder access was not allowed. Download backup still works.',
+                        'warning',
+                      );
+                      return;
+                    }
+                    notify(await runLocalBackup(true));
+                  })
+                }
+              >
+                Allow folder access
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void run(() => chooseFolder(true))}
+            >
+              Change folder
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await db.settings.update('user', {
+                    automaticBackups: { ...value!, enabled: false },
+                  });
+                  notify('Automatic backups are off. Saved files stay in the folder.');
+                })
+              }
+            >
+              Turn off
+            </Button>
+            {!isStandard(value!) && (
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const extra = Math.max(
+                      0,
+                      (device?.files.length ?? 0) - STANDARD_BACKUPS.retain,
+                    );
+                    await confirm({
+                      title: 'Use the standard schedule?',
+                      message: `Backups run daily while Kotoba is open and the last ${STANDARD_BACKUPS.retain} are kept.`,
+                      children:
+                        extra > 0 ? (
+                          <p className="error">
+                            At the next backup, the {extra} oldest{' '}
+                            {extra === 1 ? 'backup Kotoba saved' : 'backups Kotoba saved'} in this
+                            folder will be removed. Other files are never touched.
+                          </p>
+                        ) : undefined,
+                      confirmLabel: 'Use standard schedule',
+                      destructive: extra > 0,
+                      action: () =>
+                        db.settings.update('user', {
+                          automaticBackups: { enabled: true, ...STANDARD_BACKUPS },
+                        }),
+                    });
+                  })
+                }
+              >
+                Use standard schedule
+              </Button>
+            )}
+          </div>
+        </>
+      )}
+      {problem && (
+        <p className="notice" data-tone="warning" role="status">
+          {problem}
+        </p>
+      )}
+      {busy && <p role="status">Saving a first backup…</p>}
     </div>
   );
 }

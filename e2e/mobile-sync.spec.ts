@@ -112,7 +112,7 @@ for (const missing of ['any', 'timeout'] as const) {
         .isVisible(),
       'Requires configured Supabase public build variables.',
     );
-    await page.getByRole('button', { name: 'Connect device / download existing library' }).click();
+    await page.getByRole('button', { name: 'Connect this device' }).click();
     await expect(
       page.getByText(/Confirm the initial upload to connect this library/),
     ).toBeVisible();
@@ -147,11 +147,9 @@ test('an authenticated account without Web Locks explains unavailable sync and s
     page.getByText(/Synchronization and clearing this device on sign-out require Web Locks/),
   ).toBeVisible();
   await expect(page.getByText('synthetic@example.test', { exact: true })).toBeVisible();
-  // v0.16.5: without Web Locks there is no Sync now; sign-out sits in Advanced options.
+  // v0.16.6: without Web Locks there is no Sync now and Sign out is unavailable.
   await expect(page.getByRole('button', { name: 'Sync now', exact: true })).toHaveCount(0);
-  await page.locator('summary', { hasText: 'Advanced options' }).click();
-  await expect(page.getByRole('button', { name: 'Sign out & clear this device' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Download recovery copies' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeDisabled();
   expect(requests).toBe(0);
 });
 
@@ -427,22 +425,21 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         .count()) > 0,
       'Requires the documented synthetic Supabase build configuration.',
     );
-    await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
+    await pc.getByRole('button', { name: 'Upload this device’s library', exact: true }).click();
     await confirmAfterAccountSwitch(pc);
     await expect(pc.getByText('Account changed. Review the action again.')).toBeVisible();
     expect(remote).toBeNull();
     expect(await notes(pc)).toBe('desktop');
     await restoreTestAccount(pc);
-    await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
-    await pc.getByRole('button', { name: 'Confirm initial library upload', exact: true }).click();
+    // v0.16.6: an unconnected device offers only the connection choices (no Sync now).
+    await expect(pc.getByRole('button', { name: 'Sync now', exact: true })).toHaveCount(0);
+    await pc.getByRole('button', { name: 'Upload this device’s library', exact: true }).click();
     await confirmDialog(pc);
     await expect.poll(() => remote?.revision).toBe(1);
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(true);
     await expect(pc.locator('[data-sync-phase=synced]').first()).toBeVisible();
     await phone.goto('/settings?section=account');
-    await phone
-      .getByRole('button', { name: 'Connect device / download existing library', exact: true })
-      .click();
+    await phone.getByRole('button', { name: 'Connect this device', exact: true }).click();
     await expect.poll(() => notes(phone)).toBe('desktop');
     // Let the worker install before navigating to the page that goes offline.
     await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
@@ -473,7 +470,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(phone.getByRole('alert')).toContainText('conflict decision');
     await expect(phone.getByText(/^Sync:/)).toHaveCount(0);
     await phone.getByRole('link', { name: 'Open Account', exact: true }).click();
-    await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
+    await phone.getByRole('button', { name: 'Keep this device’s version', exact: true }).click();
     await mutate(pc, 'another desktop edit');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('another desktop edit');
@@ -483,7 +480,7 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     ).toBeVisible();
     expect(remote?.snapshot.words[0].notes).toBe('another desktop edit');
     expect(await notes(phone)).toBe('offline phone');
-    await phone.getByRole('button', { name: 'Use local version', exact: true }).click();
+    await phone.getByRole('button', { name: 'Keep this device’s version', exact: true }).click();
     await confirmDialog(phone);
     await expect.poll(() => remote?.snapshot.words[0].notes).toBe('offline phone');
     expect(remote?.snapshot.words[0].manuallyDifficult).toBe(false);
@@ -498,18 +495,23 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         .map((row) => row.value.snapshot.words[0]?.notes ?? '')
         .sort();
     expect(await copyNotes()).toEqual(['', 'another desktop edit', 'new desktop', 'offline phone']);
-    // v0.16.5: recovery tools are in Advanced options.
-    await phone.locator('summary', { hasText: 'Advanced options' }).click();
-    await phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }).click();
+    // v0.16.6: saved backups are managed in Data & backups → Manage saved backups.
+    await phone.goto('/settings?section=data');
+    await phone.getByRole('button', { name: /Manage saved backups/ }).click();
+    const saved = phone.getByRole('dialog', { name: 'Saved backups' });
+    const removable = saved.locator('.recovery-list input:not([disabled])');
+    await expect(removable).toHaveCount(2);
+    for (const box of await removable.all()) await box.check();
+    await saved.getByRole('button', { name: 'Remove selected', exact: true }).click();
     const review = phone.locator('.confirm-dialog');
-    await expect(review).toContainText('Remove 2 older recovery copies?');
-    await expect(review).toContainText('This device’s library before connecting from');
-    await expect(review).toContainText('Account library from');
-    await confirmDialog(phone, 'Remove copies');
+    await expect(review).toContainText('Remove 2 saved backups?');
+    await expect(review).toContainText('Before connecting this device (');
+    await expect(review).toContainText('Account version (');
+    await confirmDialog(phone, 'Remove backups');
     await expect.poll(copyNotes).toEqual(['another desktop edit', 'offline phone']);
-    await expect(
-      phone.getByRole('button', { name: 'Remove older recovery copies', exact: true }),
-    ).toHaveCount(0);
+    await expect(removable).toHaveCount(0);
+    await phone.keyboard.press('Escape');
+    await phone.goto('/settings?section=account');
     expect(new Set(uploads.map((upload) => upload.rpc))).toEqual(
       new Set(['save_learning_snapshot_v16']),
     );
@@ -780,10 +782,10 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(pc.getByText(/Last playback: Neural cache/)).toBeVisible();
     await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     await phone.reload();
-    await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(phone.getByRole('heading', { name: 'Account', level: 1 })).toBeVisible();
     await contexts[1].setOffline(true);
     await phone.reload();
-    await expect(phone.getByRole('heading', { name: 'Settings', exact: true })).toBeVisible();
+    await expect(phone.getByRole('heading', { name: 'Account', level: 1 })).toBeVisible();
     expect(await notes(phone)).toBe('offline phone');
     const offlineIcon = await phone.evaluate(async () => {
       const response = await fetch('icon-maskable-512.png?v=0.5.2');
@@ -809,11 +811,12 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await pc.goto('/settings?section=account');
     await pc.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect(pc.locator('[data-sync-phase=synced]').first()).toHaveText('Up to date');
-    await pc.locator('summary', { hasText: 'Advanced options' }).click();
-    const signOut = pc.getByRole('button', { name: 'Sign out & clear this device', exact: true });
+    const signOut = pc
+      .locator('.settings-content')
+      .getByRole('button', { name: 'Sign out', exact: true });
     await signOut.click();
     const confirmation = pc.locator('.confirm-dialog');
-    await expect(confirmation).toContainText('Remote data is retained.');
+    await expect(confirmation).toContainText('stay in your account');
     await expect(confirmation.getByRole('button', { name: 'Cancel' })).toBeFocused();
     const heldLocks = () =>
       pc.evaluate(async () => (await navigator.locks.query()).held?.map((lock) => lock.name));
