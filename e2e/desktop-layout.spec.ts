@@ -180,7 +180,7 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
   await expect(page.locator('.sidebar')).toBeHidden();
   await page.screenshot({ path: info.outputPath('guided-mobile.png'), fullPage: true });
   await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-  await page.goto('/settings');
+  await page.goto('/settings?section=appearance');
   await page.getByLabel('Theme', { exact: true }).selectOption('light');
   await page.goto('/vocabulary');
   await expect(page.locator('.word-link').first()).toBeVisible();

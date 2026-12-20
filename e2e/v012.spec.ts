@@ -149,6 +149,12 @@ for (const mobile of [false, true]) {
       await expect(page.getByRole('heading', { name: 'Accuracy by exercise' })).toBeVisible();
       await shot(page, info, 'statistics');
       await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      // v0.16.6: phones and tablets open Settings on its category list.
+      if (mobile)
+        await page
+          .getByRole('navigation', { name: 'Settings sections' })
+          .getByRole('link', { name: 'Appearance', exact: true })
+          .click();
       await expect(page.getByLabel('Theme')).toBeVisible();
       await shot(page, info, 'settings');
       await page.getByLabel('Theme').selectOption('light');
