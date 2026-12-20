@@ -5,19 +5,38 @@ import { preparationPercent } from '../guided/progression';
 import { sessionHref } from '../guided/activity';
 import { formatScore, type examResult, type packPreparation } from './policy';
 import type { packExamHistory } from './examHistory';
+import type { Word } from '../domain/models';
 
+/**
+ * Per-word readiness. With `onEdit` each row opens the shared Edit word window (v0.16.6): the
+ * Japanese is the row's one button, stretched over the row, and the speaker stays its own
+ * button above it, so nothing is nested.
+ */
 export function WordPreparation({
   progress,
+  onEdit,
 }: {
   progress: Pick<ReturnType<typeof packPreparation>, 'entries'>;
+  onEdit?: (word: Word) => void;
 }) {
   return (
-    <ul className="preparation-list">
+    <ul className="preparation-list" data-editable={onEdit ? '' : undefined}>
       {progress.entries.map(({ word, percent }) => (
         <li key={word.id}>
           <div>
             <div className="inline">
-              <strong lang="ja">{word.japanese}</strong>
+              {onEdit ? (
+                <button
+                  type="button"
+                  className="preparation-edit"
+                  aria-label={`Edit ${word.japanese}`}
+                  onClick={() => onEdit(word)}
+                >
+                  <strong lang="ja">{word.japanese}</strong>
+                </button>
+              ) : (
+                <strong lang="ja">{word.japanese}</strong>
+              )}
               <PronunciationButton
                 text={vocabularySpeech(word)}
                 source={{ text: word.japanese, reading: word.reading }}

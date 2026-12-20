@@ -22,6 +22,11 @@ import {
   type PackNext,
 } from '../guided/progression';
 import { formatStudyTime } from '../study/ledger';
+import { ProgressLine } from '../components/LearningSummary';
+
+/** An ongoing session's progress as its exercise screen counts it. */
+export const answeredText = ({ answered, planned }: { answered: number; planned?: number }) =>
+  planned === undefined ? `${answered} answered` : `${answered} of ${planned} answered`;
 
 export function PackCard({
   pack,
@@ -116,19 +121,50 @@ export function PackCard({
             <strong>Exam passed</strong>
             {latestExam && <span>{examSummary(latestExam.result)}</span>}
           </div>
-          {stage.next === 'resume' && <p className="muted">{stage.label}</p>}
+          {stage.session && (
+            <p className="muted">
+              {stage.label} · {answeredText(stage.session)}
+            </p>
+          )}
+        </div>
+      ) : stage.session ? (
+        // An ongoing session: its real progress, then the pack's own status (v0.16.6, #18 §5).
+        <div className="pack-stage" data-ongoing="">
+          <div className="pack-stage-heading">
+            <strong>{stage.label}</strong>
+            <span>{answeredText(stage.session)}</span>
+          </div>
+          {stage.nextGroupUnlock ? (
+            <NextGroupUnlock {...stage.nextGroupUnlock} />
+          ) : (
+            stage.status && (
+              <div className="pack-stage-status">
+                {stage.status.percent !== undefined ? (
+                  <ProgressLine label={stage.status.label} value={stage.status.percent} />
+                ) : (
+                  <span>{stage.status.label}</span>
+                )}
+                {latestExam ? (
+                  <p className="muted">
+                    Latest exam · {examSummary(latestExam.result)} ·{' '}
+                    {officialExamStatus(latestExam.result)}
+                  </p>
+                ) : (
+                  stage.status.detail && <p className="muted">{stage.status.detail}</p>
+                )}
+              </div>
+            )
+          )}
         </div>
       ) : (
         <div
           className="pack-stage"
           data-tone={stage.next === 'exam' || stage.next === 'exam-review' ? 'success' : undefined}
         >
-          {(!stage.nextGroupUnlock || stage.active) && (
+          {!stage.nextGroupUnlock && (
             <div className="pack-stage-heading">
               <strong>{stage.label}</strong>
-              {!stage.nextGroupUnlock && stage.percent !== undefined && (
-                <span>{preparationPercent(stage.percent)}</span>
-              )}
+              {stage.percent !== undefined && <span>{preparationPercent(stage.percent)}</span>}
             </div>
           )}
           {!stage.nextGroupUnlock && stage.percent !== undefined && (

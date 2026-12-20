@@ -77,7 +77,8 @@ export const actionLabel = (action: string) =>
     removeTile: 'Remove last character',
     next: 'Continue',
     unknown: `${familiarityLabels.unfamiliar} / ${mentalRatingLabels['did-not-know']}`,
-    partial: `${familiarityLabels.partial} / ${mentalRatingLabels.partial}`,
+    // Flashcards no longer rate partially (v0.16.6); Familiarize keeps Partially familiar.
+    partial: familiarityLabels.partial,
     known: `${familiarityLabels.familiar} / ${mentalRatingLabels.knew}`,
     study: 'Study introduction',
     alreadyKnown: 'Introduction already known',

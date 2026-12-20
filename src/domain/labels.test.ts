@@ -26,7 +26,9 @@ describe('shared learning labels', () => {
     expect(assessmentLabels).toBe(mentalRatingLabels);
     expect(outcomeLabel({ assessment: 'partial' } as Attempt)).toBe('Partially knew');
     expect(actionLabel('unknown')).toBe('Unfamiliar / Did not know');
-    expect(actionLabel('partial')).toBe('Partially familiar / Partially knew');
+    // Flashcards rate Did not know or Knew it (v0.16.6); saved partial ratings keep their label
+    // above, and the partial key now only rates Partially familiar.
+    expect(actionLabel('partial')).toBe('Partially familiar');
     expect(actionLabel('known')).toBe('Already familiar / Knew it');
   });
 

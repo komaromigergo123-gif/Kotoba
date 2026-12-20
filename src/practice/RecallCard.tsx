@@ -13,7 +13,11 @@ import {
 } from '../domain/labels';
 
 const ratingActions = ['unknown', 'partial', 'known'] as const;
-const introductionChoices = [0, 2] as const;
+/**
+ * Two choices with their keys 1 and 3: introductions (v0.16.5, D39) and Flashcards (v0.16.6,
+ * issue #18 §6) offer no partial rating. Partially knew saved earlier stays readable history.
+ */
+const twoChoices = [0, 2] as const;
 
 /** Shared answer reveal for mental recall and post-answer guided discovery. */
 export function RecallCard({
@@ -83,18 +87,12 @@ export function RecallCard({
           {!!equivalents?.length && <p>Also accepted: {equivalents.join(' / ')}</p>}
           <FooterSlot>
             <>
-              <div className={`inline recall-ratings${discovery ? ' introduction-ratings' : ''}`}>
-                {/* Introductions offer two choices (v0.16.5, D39): no Partially familiar. */}
-                {(discovery
-                  ? introductionChoices.map(
-                      (i) => [familiarityLabels[familiarities[i]], i] as const,
-                    )
-                  : mentalRatings.map(
-                      (value, i) => [mentalRatingLabels[value], i as 0 | 1 | 2] as const,
-                    )
-                ).map(([label, i]) => (
-                  <Button key={label} variant="secondary" disabled={busy} onClick={() => onRate(i)}>
-                    {label}
+              <div className="inline recall-ratings">
+                {twoChoices.map((i) => (
+                  <Button key={i} variant="secondary" disabled={busy} onClick={() => onRate(i)}>
+                    {discovery
+                      ? familiarityLabels[familiarities[i]]
+                      : mentalRatingLabels[mentalRatings[i]]}
                     <ShortcutKey action={ratingActions[i]} active={!busy} />
                   </Button>
                 ))}

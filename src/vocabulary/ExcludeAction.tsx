@@ -29,7 +29,7 @@ export function ExcludeAction({
             onClick={() => {
               void confirm({
                 title: `Exclude ${word.japanese} from practice?`,
-                message: `It leaves ${pack.name}'s introductions, practice and exams. Its progress, sentences and history are kept, and you can restore it in Vocabulary with Show excluded.`,
+                message: `It leaves ${pack.name}'s introductions, practice and exams. Its progress, sentences and history are kept, and you can restore it from the pack's Overview (Excluded) or in Vocabulary with Show excluded.`,
                 confirmLabel: 'Exclude',
                 action: () =>
                   run(async () => {

@@ -1,12 +1,15 @@
 import { officialExamStatus } from '../progression/examHistory';
 import { examPassed, packDifficultConfig } from '../progression/policy';
-import { useEffect, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
-import { Empty, Field } from '../components/ui';
+import { Button, Empty, Field, IconButton } from '../components/ui';
+import { matchesQuery, searchIndex, searchQuery } from '../pages/librarySearch';
+import { EditorDialog } from '../practice/PracticeEditor';
+import { restoreToPack } from '../vocabulary/exclusions';
 import { ProgressLine } from '../components/LearningSummary';
 import { orderedMembers } from './policy';
 import {
@@ -25,7 +28,7 @@ import { folderHref } from '../pages/packFolders';
 
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
-  const { packs, words, examples, sessions, settings, credits } = useApp();
+  const { packs, words, examples, sessions, settings, credits, exclusions, run, notify } = useApp();
   const { attemptsBySession, attemptsByWord, metrics } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
@@ -35,9 +38,9 @@ export function LearningOverviewPage() {
   }, [packId]);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab =
-    (['progress', 'difficult', 'exams'] as const).find((id) => id === params.get('tab')) ??
-    'progress';
+  const requestedTab = (['progress', 'difficult', 'exams', 'excluded'] as const).find(
+    (id) => id === params.get('tab'),
+  );
   const selectTab = (id: string) =>
     setParams(
       (current) => {
@@ -48,6 +51,13 @@ export function LearningOverviewPage() {
       { replace: true },
     );
   const [filter, setFilter] = useState('all');
+  // Search words within the selected group (v0.16.6, issue #18 §5).
+  const [search, setSearch] = useState('');
+  const searchId = useId();
+  // Word readiness rows open the shared Edit word window; it stays mounted while closing.
+  const [editor, setEditor] = useState<{ id: string; open: boolean }>();
+  const index = useMemo(() => searchIndex(words, false), [words]);
+  const query = useMemo(() => searchQuery(search), [search]);
   const management = usePackManagement({ afterDelete: () => navigate('/packs') });
   // Settings → Study preferences links to a pack's learning preferences (v0.16.0, PD-07).
   const requestedPreferences = params.has('preferences');
@@ -71,6 +81,13 @@ export function LearningOverviewPage() {
       </Empty>
     );
   const members = orderedMembers(words, packId, pack.wordOrder);
+  // Words excluded from this pack's practice (D38), restorable here.
+  const excluded = exclusions
+    .filter((row) => row.packId === packId)
+    .flatMap((row) => words.filter((word) => word.id === row.wordId))
+    .sort((a, b) => a.japanese.localeCompare(b.japanese, 'ja'));
+  const tab = requestedTab ?? (members.length || !excluded.length ? 'progress' : 'excluded');
+  const editing = editor && words.find((word) => word.id === editor.id);
   const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
   const stage = packProgression(
     packId,
@@ -111,6 +128,12 @@ export function LearningOverviewPage() {
       : filter === 'upcoming'
         ? preparation.entries.filter(({ word }) => upcomingIds.has(word.id))
         : (rows.find((row) => row.id === filter)?.progress.entries ?? preparation.entries);
+  const shownEntries = query.text
+    ? filterEntries.filter(({ word }) => {
+        const entry = index.get(word.id);
+        return !!entry && matchesQuery(entry, query);
+      })
+    : filterEntries;
   const filterLabel =
     filter === 'upcoming'
       ? 'Not in a group yet'
@@ -119,6 +142,7 @@ export function LearningOverviewPage() {
     ['progress', 'Progress'],
     ['difficult', `Difficult (${difficult.length})`],
     ['exams', `Exams (${exams.history.length})`],
+    ['excluded', `Excluded (${excluded.length})`],
   ] as const;
 
   // An information dashboard (v0.16.0, PD-06/PD-11): launching stays on the pack card.
@@ -195,7 +219,7 @@ export function LearningOverviewPage() {
           )}
         </section>
       )}
-      {!!members.length && (
+      {(!!members.length || !!excluded.length) && (
         <>
           <div className="overview-tabs" role="tablist" aria-label="Overview sections">
             {tabs.map(([id, label]) => (
@@ -269,8 +293,31 @@ export function LearningOverviewPage() {
                   </div>
                 )}
                 <div className="stack">
-                  <div className="heading-actions overview-words-heading">
-                    <h2>Word readiness</h2>
+                  <h2>Word readiness</h2>
+                  <div className="overview-word-tools">
+                    <div className="field">
+                      <label htmlFor={searchId}>Search words</label>
+                      <div className="search overview-search">
+                        <Search size={18} aria-hidden="true" />
+                        <input
+                          id={searchId}
+                          type="search"
+                          placeholder="Japanese, reading or meaning"
+                          autoComplete="off"
+                          value={search}
+                          onChange={(event) => setSearch(event.target.value)}
+                        />
+                        {search && (
+                          <IconButton
+                            tooltip="Clear search"
+                            aria-label="Clear search"
+                            onClick={() => setSearch('')}
+                          >
+                            <X size={16} />
+                          </IconButton>
+                        )}
+                      </div>
+                    </div>
                     {(rows.length > 0 || upcomingIds.size > 0) && (
                       <Field label="Show">
                         <select value={filter} onChange={(event) => setFilter(event.target.value)}>
@@ -289,11 +336,27 @@ export function LearningOverviewPage() {
                       </Field>
                     )}
                   </div>
-                  <p className="muted">
-                    {filterLabel} · {filterEntries.length}{' '}
-                    {filterEntries.length === 1 ? 'word' : 'words'}
+                  <p className="muted" role="status">
+                    {filterLabel} ·{' '}
+                    {query.text
+                      ? `${shownEntries.length} of ${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`
+                      : `${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`}
                   </p>
-                  <WordPreparation progress={{ entries: filterEntries }} />
+                  {query.text && !shownEntries.length ? (
+                    <div className="overview-no-results">
+                      <p className="muted">
+                        No words in {filterLabel} match “{search.trim()}”.
+                      </p>
+                      <Button variant="secondary" onClick={() => setSearch('')}>
+                        Clear search
+                      </Button>
+                    </div>
+                  ) : (
+                    <WordPreparation
+                      progress={{ entries: shownEntries }}
+                      onEdit={(word) => setEditor({ id: word.id, open: true })}
+                    />
+                  )}
                 </div>
               </>
             )}
@@ -324,8 +387,59 @@ export function LearningOverviewPage() {
               ) : (
                 <p className="muted">No Final exam taken yet.</p>
               ))}
+            {tab === 'excluded' && (
+              <>
+                <p className="muted">
+                  Excluded words stay out of this pack's introductions, practice and exams. Their
+                  progress and history are kept.
+                </p>
+                {excluded.length ? (
+                  <ul className="excluded-list">
+                    {excluded.map((word) => (
+                      <li key={word.id}>
+                        <div className="excluded-word">
+                          <strong lang="ja">{word.japanese}</strong>
+                          {word.reading !== word.japanese && (
+                            <span className="muted" lang="ja">
+                              {word.reading}
+                            </span>
+                          )}
+                          <span>{word.meanings.join(' / ')}</span>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          aria-label={`Restore ${word.japanese}`}
+                          onClick={() =>
+                            void run(async () => {
+                              await restoreToPack(word.id, packId);
+                              notify(`${word.japanese} is back in ${pack.name}.`);
+                            })
+                          }
+                        >
+                          Restore
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="muted">
+                    No excluded words. To exclude a word, open it in Word readiness and choose
+                    Exclude from practice.
+                  </p>
+                )}
+              </>
+            )}
           </section>
         </>
+      )}
+      {editing && (
+        <EditorDialog
+          mode={editor.open ? 'word' : undefined}
+          word={editing}
+          packId={packId}
+          onClose={() => setEditor({ id: editing.id, open: false })}
+          onSaved={(word) => notify(`${word.japanese} is saved.`)}
+        />
       )}
       {management.dialogs}
     </div>
