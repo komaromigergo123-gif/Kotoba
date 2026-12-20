@@ -1182,6 +1182,18 @@ async function advanceSaved(s: Session) {
     await db.sessions.update(s.id, { feedback: undefined });
     return;
   }
+  if (isolatedSessionId(s.id) && !s.config.unlimited) {
+    const questions = await difficultQueue(s);
+    if (questions !== s.questions) {
+      s = { ...s, questions, planned: plannedCount(questions) };
+      if (s.index + 1 >= questions.length) {
+        // Every difficult word in scope has recovered: the practice ends here (v0.16.5).
+        await db.sessions.update(s.id, { questions, planned: s.planned });
+        await finishSession(s.id);
+        return;
+      }
+    }
+  }
   if (s.index + 1 < s.questions.length) {
     let questions = s.questions;
     let next = questions[s.index + 1];
@@ -1405,6 +1417,80 @@ async function advanceSaved(s: Session) {
   } else {
     if (deferredExam(s.config)) await db.sessions.update(s.id, { feedback: undefined });
     await finishSession(s.id);
+  }
+}
+/**
+ * Difficult-word practice ends naturally (v0.16.5): a word that recovered during the session
+ * (it is no longer difficult under the usual recovery rules) leaves the pending questions, also
+ * as a scored matching pair (it stays only as a support pair). The freed places go to words that
+ * are still difficult in the session's scope, keeping the planned length; with none left the
+ * queue ends after the current question. Answered questions never change.
+ */
+async function difficultQueue(s: Session) {
+  const pending = s.questions.slice(s.index + 1);
+  if (!pending.length) return s.questions;
+  const ids = [...new Set(pending.flatMap((question) => scoredTargets(question).map((w) => w.id)))];
+  const [targets, history] = await Promise.all([
+    db.words.bulkGet(ids),
+    db.attempts.where('vocabularyId').anyOf(ids).toArray(),
+  ]);
+  const grouped = groupAttempts(history);
+  const recovered = new Set(
+    targets.flatMap((word, i) =>
+      !word || !effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? []))
+        ? [ids[i]]
+        : [],
+    ),
+  );
+  if (!recovered.size) return s.questions;
+  let freed = 0;
+  const kept = pending.flatMap((question) => {
+    const scored = scoredTargets(question);
+    const remaining = scored.filter((word) => !recovered.has(word.id));
+    freed += scored.length - remaining.length;
+    if (!remaining.length) return [];
+    if (remaining.length === scored.length) return [question];
+    const support = question.targets
+      .filter((word) => !remaining.some((other) => other.id === word.id))
+      .map((word) => word.id);
+    return [{ ...question, matchingSupportIds: support }];
+  });
+  const refill = freed ? await difficultRefill(s, freed, kept.at(-1) ?? s.questions[s.index]) : [];
+  return [...s.questions.slice(0, s.index + 1), ...kept, ...refill];
+}
+async function difficultRefill(s: Session, count: number, last: Question) {
+  const [words, attempts, examples, credits] = await Promise.all([
+    libraryWords(),
+    db.attempts.toArray(),
+    db.examples.toArray(),
+    readCredits(db.metadata),
+  ]);
+  const fullPack = scopedMembers(words, s.config) ?? [];
+  const introduced = await sessionIntroductions(s.config, words);
+  const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
+  const pool = selectPool(introduced ? packWords : words, attempts, s.config);
+  if (!pool.length) return [];
+  try {
+    return generateQuestions(
+      pool,
+      { ...s.config, isolated: true, count, unlimited: false },
+      s.seed + s.questions.length,
+      last.targets.at(-1)?.id,
+      {
+        attempts,
+        credits,
+        examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
+        packWords: introduced ? packWords : undefined,
+        matchingScope: introduced
+          ? packWords
+          : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
+        answerWords: answerWords(words, introduced, packWords),
+      },
+    );
+  } catch (error) {
+    if (error instanceof Error && /eligible|matching|one-pair|No words/i.test(error.message))
+      return [];
+    throw error;
   }
 }
 export async function revealReading(sessionId: string, questionId: string, targetId: string) {

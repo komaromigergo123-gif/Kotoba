@@ -128,12 +128,15 @@ beforeEach(async () => {
 });
 it('requires explicit initial upload, retains migration backup and verifies remote storage', async () => {
   await db.words.put(starterWords()[0]);
-  await expect(engine().connect()).rejects.toThrow('Confirm initial upload');
+  const migrationCopies = () =>
+    db.deviceState.filter((r) => r.key.startsWith('sync-recovery-migration')).count();
+  await expect(engine().connect()).rejects.toThrow('Confirm the initial upload');
+  // Unconfirmed attempts change nothing and add no recovery copy (v0.16.5).
+  await expect(engine().connect()).rejects.toThrow('Confirm the initial upload');
   expect(remote.revision).toBe(0);
-  expect(
-    await db.deviceState.filter((r) => r.key.startsWith('sync-recovery-migration')).count(),
-  ).toBe(1);
+  expect(await migrationCopies()).toBe(0);
   await engine().connect(true);
+  expect(await migrationCopies()).toBe(1);
   expect(remote.snapshot?.words).toHaveLength(1);
   expect((await readSyncState())?.revision).toBe(1);
 });
@@ -926,6 +929,8 @@ describe('recovery retention (A16)', () => {
         savedAt: '2026-01-01T00:00:00.000Z',
       },
     });
+    // A copy measured before v0.16.5 gains its content hash once; its recorded size stays.
+    await recoveryCopies('owner');
     const before = await copies();
     const state = await readSyncState();
     await db.words.update(starterWords()[0].id, { notes: 'desk' });
@@ -1147,5 +1152,78 @@ describe('pack questions per session (D34, v0.16.4)', () => {
     const revision = remote.revision;
     await engine().sync();
     expect(remote.revision).toBe(revision);
+  });
+});
+
+describe('recovery copy growth (v0.16.5)', () => {
+  const owner = 'owner';
+  it('stores one copy for the same library in another order, format or export time', async () => {
+    await db.words.bulkPut(starterWords().slice(0, 3));
+    const library = await createBackup();
+    const reordered = { ...structuredClone(library), words: [...library.words].reverse() };
+    const later = { ...structuredClone(library), exportedAt: '2030-01-01T00:00:00.000Z' };
+    const older = { ...structuredClone(library), version: 15 as const };
+    for (const snapshot of [library, reordered, later, older])
+      await saveRecovery(owner, [{ label: 'local-conflict', snapshot }]);
+    expect(await recoveryCopies(owner)).toHaveLength(1);
+  });
+
+  it('measures older copies again without ever removing a pinned copy', async () => {
+    await db.words.bulkPut(starterWords().slice(0, 2));
+    const library = await createBackup();
+    // Two copies of one library saved by an earlier version under raw-byte hashes.
+    for (const [key, snapshot] of [
+      [`${RECOVERY_PREFIX}local-conflict-a`, library],
+      [`${RECOVERY_PREFIX}remote-conflict-b`, { ...library, exportedAt: 'x' }],
+    ] as const)
+      await db.deviceState.put({
+        key,
+        value: { owner, snapshot, hash: key, bytes: 100, savedAt: '2026-01-01T00:00:00.000Z' },
+      });
+    await db.deviceState.put({
+      key: 'sync-pinned-recovery',
+      value: { owner, remote: `${RECOVERY_PREFIX}remote-conflict-b` },
+    });
+    await db.words.put({ ...starterWords()[2] });
+    await saveRecovery(owner, [{ label: 'local-conflict', snapshot: await createBackup() }]);
+    const keys = (await recoveryCopies(owner)).map((copy) => copy.key);
+    expect(keys).toContain(`${RECOVERY_PREFIX}remote-conflict-b`);
+    expect(keys).not.toContain(`${RECOVERY_PREFIX}local-conflict-a`);
+    expect(keys).toHaveLength(2);
+  });
+
+  it('connecting a device that already holds the account library records no conflict', async () => {
+    await db.words.bulkPut(starterWords().slice(0, 3));
+    await engine().connect(true);
+    // The same library on a device whose connection was lost (for example a reinstall).
+    await db.deviceState.clear();
+    await engine().connect();
+    const state = await readSyncState();
+    expect(state?.conflict).toBeUndefined();
+    expect(state?.revision).toBe(remote.revision);
+    expect(await recoveryCopies(owner)).toHaveLength(1);
+  });
+
+  it('marks a copy synchronized only when it equals this device and the acknowledged library', async () => {
+    const { recoveryReview } = await import('./recovery');
+    await db.words.bulkPut(starterWords().slice(0, 2));
+    await engine().connect(true);
+    const synced = await createBackup();
+    await saveRecovery(owner, [{ label: 'local-conflict', snapshot: synced }]);
+    await db.words.put({ ...starterWords()[0], notes: 'only on this device' });
+    await saveRecovery(owner, [{ label: 'local-conflict', snapshot: await createBackup() }]);
+    const base = (await readSyncState())!.base;
+    const localNow = content(await createBackup());
+    // With a pending local change nothing is provably on both sides.
+    expect((await recoveryReview(owner, localNow, base)).some((c) => c.synchronized)).toBe(false);
+    await engine().sync();
+    const review = await recoveryReview(
+      owner,
+      content(await createBackup()),
+      (await readSyncState())!.base,
+    );
+    expect(review.filter((copy) => copy.synchronized)).toHaveLength(1);
+    expect(review.find((copy) => copy.synchronized)!.kept).toBe(true);
+    expect(review.filter((copy) => !copy.kept)).toHaveLength(review.length - 1);
   });
 });

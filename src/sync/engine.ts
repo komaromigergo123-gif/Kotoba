@@ -282,7 +282,9 @@ export class SyncEngine {
     await this.verified();
     this.stage('Saving local recovery copy');
     const migration = { label: 'migration' as const, snapshot: local };
-    if (remote.snapshot && isEmpty(local)) {
+    // An empty device, or one already holding the same library, adopts the account's library;
+    // only different libraries need a decision (v0.16.5: no conflict for an identical library).
+    if (remote.snapshot && (isEmpty(local) || content(local) === content(remote.snapshot))) {
       await saveRecovery(this.owner, [migration]);
       await apply(remote.snapshot, content(local, false), {
         owner: this.owner,
@@ -304,11 +306,11 @@ export class SyncEngine {
           }),
       );
     } else {
-      await saveRecovery(this.owner, [migration]);
+      // Nothing changes before the upload is confirmed, so only a confirmed upload saves its
+      // recovery copy (v0.16.5: repeated attempts no longer add copies).
       if (!confirmUpload)
-        throw new Error(
-          'A recovery copy is saved on this device. Confirm initial upload to connect this library.',
-        );
+        throw new Error('Confirm the initial upload to connect this library.');
+      await saveRecovery(this.owner, [migration]);
       this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);
       this.stage('Uploading initial library');

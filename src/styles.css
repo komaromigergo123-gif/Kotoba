@@ -5877,6 +5877,55 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .sync-status {
   font-weight: 650;
 }
+/* Account status and its primary action (v0.16.5): one row, wrapping on narrow screens. */
+.sync-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.sync-summary p {
+  margin: 0;
+}
+.sync-summary > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.sync-summary [data-storage-full] {
+  color: var(--amber);
+}
+/* The guided recovery cleanup lists one copy per row with its checkbox. */
+.recovery-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.recovery-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.recovery-list label > span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.recovery-list input {
+  margin-top: 3px;
+}
+.recovery-list .recovery-kept {
+  opacity: 0.75;
+}
 .app-version {
   font-size: var(--text-lg);
 }

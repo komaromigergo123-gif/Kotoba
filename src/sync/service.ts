@@ -7,6 +7,7 @@ import { ZodError } from 'zod';
 import { timed } from '../app/startup';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { RetryableSyncError, retryDelay } from './errors';
+import { RecoveryCapacityError } from './recovery';
 
 let status = {
   phase: 'disconnected',
@@ -24,6 +25,11 @@ let status = {
    * synchronization never needs attention: the next attempt includes it.
    */
   attention: false,
+  /**
+   * Recovery storage is full (v0.16.5): synchronization is paused until the learner frees space
+   * in the guided cleanup, which then retries. Set only by `RecoveryCapacityError`.
+   */
+  storageFull: false,
 };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
@@ -111,6 +117,7 @@ export async function syncNow(
             stage: '',
             retryable: false,
             attention: false,
+            storageFull: false,
           });
           return;
         }
@@ -154,6 +161,7 @@ export async function syncNow(
           message: '',
           retryable: false,
           attention: false,
+          storageFull: false,
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });
@@ -171,6 +179,7 @@ export async function syncNow(
         phase: state?.conflict ? 'conflict' : 'failed',
         stage: '',
         retryable: transient,
+        storageFull: error instanceof RecoveryCapacityError,
         attention:
           !transient ||
           status.attention ||

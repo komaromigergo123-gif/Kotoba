@@ -113,7 +113,7 @@ for (const missing of ['any', 'timeout'] as const) {
       'Requires configured Supabase public build variables.',
     );
     await page.getByRole('button', { name: 'Connect device / download existing library' }).click();
-    await expect(page.getByText(/A recovery copy is saved on this device/)).toBeVisible();
+    await expect(page.getByText(/Confirm the initial upload to connect this library/)).toBeVisible();
     expect(remoteReads).toBeGreaterThan(0);
     await page.goto('/settings?section=audio');
     await page.getByLabel('Japanese voice').selectOption('ja-JP-KeitaNeural');
