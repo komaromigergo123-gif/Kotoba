@@ -204,7 +204,14 @@ test('a stale action is re-validated and the dialog recovers from its error', as
   await page.getByLabel('Search vocabulary').fill(word.japanese);
   await page.locator('.word-link').first().click();
   const details = page.getByRole('dialog', { name: 'Vocabulary details' });
-  await details.getByRole('button', { name: 'Delete sentence' }).click();
+  // v0.16.7: Delete sentence is in the sentence editor.
+  await details
+    .locator('.word-examples blockquote')
+    .filter({ hasText: 'A synthetic example.' })
+    .getByRole('button', { name: 'Edit sentence' })
+    .click();
+  const editor = page.locator('.editor-dialog');
+  await editor.getByRole('button', { name: 'Delete sentence' }).click();
   const dialog = page.locator('.confirm-dialog');
   await expect(dialog).toContainText('Historical snapshots are preserved.');
   // The sentence changes while the dialog is open.
@@ -225,12 +232,12 @@ test('a stale action is re-validated and the dialog recovers from its error', as
       }),
   );
   await confirmDialog(page);
-  await expect(page.getByText('Sentence changed. Review it again.')).toBeVisible();
+  await expect(page.getByText('This sentence changed elsewhere.', { exact: false })).toBeVisible();
   const kept = (await readTable<Example>(page, 'examples')).find(
     (example) => example.id === 'synthetic-stale-example',
   );
   expect(kept?.translation).toBe('Changed elsewhere.');
-  await expect(details.getByRole('button', { name: 'Delete sentence' })).toBeEnabled();
+  await expect(editor.getByRole('button', { name: 'Delete sentence' })).toBeEnabled();
 });
 
 test('a session finished in another tab while the dialog is open is left unchanged', async ({

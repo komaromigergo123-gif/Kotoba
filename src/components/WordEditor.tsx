@@ -813,7 +813,7 @@ export function WordEditor({
             </div>
           ))}
           {!preview && !sentences.length && (
-            <p className="muted field-hint">Add the word first, then a sentence.</p>
+            <p className="muted field-hint">Add the Japanese, its reading and a meaning first.</p>
           )}
         </section>
         <div className="editor-rows">
@@ -851,11 +851,11 @@ export function WordEditor({
 
 /** A sentence with its practiced text accented: the blank, or the word as it appears. */
 function Practiced({ example, word }: { example: Example; word?: Word }) {
-  const blank = example.segments.some((s) => s.blank);
+  const blank = (example.segments ?? []).some((s) => s.blank);
   if (blank)
     return (
       <>
-        {example.segments.map((part, i) =>
+        {(example.segments ?? []).map((part, i) =>
           part.blank ? (
             <mark key={i} className="practiced">
               {part.text}

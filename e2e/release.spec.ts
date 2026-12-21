@@ -179,8 +179,10 @@ test('shared example removal preserves other associations and historical evidenc
   const before = await rows(page, 'attempts');
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: fixture.words[0].japanese }).click();
-  await page.getByRole('button', { name: 'Remove association', exact: true }).click();
-  await confirmDialog(page);
+  // v0.16.7: a shared sentence is removed from this word in its sentence editor.
+  await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove sentence', exact: true }).click();
+  await confirmDialog(page, 'Remove sentence');
   await expect
     .poll(
       async () =>

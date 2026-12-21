@@ -161,7 +161,8 @@ async function phase(
       await blur(page);
       await page.keyboard.press('Enter');
       await page.getByRole('button', { name: /Knew it/ }).waitFor();
-      await page.keyboard.press(failFirst && count === 0 ? '2' : '3');
+      // Flashcards have no partial key since v0.16.6: a failed first answer is Did not know.
+      await page.keyboard.press(failFirst && count === 0 ? '1' : '3');
     } else if (q.exercise === 'word-building') {
       const tiles = [...q.tiles!];
       const choices = page.locator('.word-building-tiles button');

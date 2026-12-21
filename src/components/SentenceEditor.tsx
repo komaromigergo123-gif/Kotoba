@@ -125,9 +125,9 @@ export function SentenceEditor({
   const chooseWord =
     !locked && (!wordId || (!!stored?.targetVocabularyId && stored.targetVocabularyId !== wordId));
   const leading =
-    !stored?.segments.some((s) => s.blank) ||
-    stored.segments.find((s) => s.blank)?.acceptedAnswers[0] ===
-      stored.segments.find((s) => s.blank)?.text;
+    !(stored?.segments ?? []).some((s) => s.blank) ||
+    (stored?.segments ?? []).find((s) => s.blank)?.acceptedAnswers[0] ===
+      (stored?.segments ?? []).find((s) => s.blank)?.text;
   const others = lines(draft.answers);
   const literal =
     !!target && !!draft.surface && japaneseKey(draft.surface) === japaneseKey(target.japanese);
@@ -413,8 +413,8 @@ export function SentenceEditor({
         <div className="stack sentence-locked">
           <p className="field-label">Japanese sentence</p>
           <p lang="ja" className="sentence-segments">
-            {stored!.segments.length
-              ? stored!.segments.map((part, i) =>
+            {(stored!.segments ?? []).length
+              ? (stored!.segments ?? []).map((part, i) =>
                   part.blank ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
                 )
               : stored!.japanese}

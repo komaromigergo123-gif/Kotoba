@@ -251,3 +251,11 @@ describe('the blank in the editable sentence (v0.16.7)', () => {
     expect(detachSentence(single, 'sukuu')).toBeUndefined();
   });
 });
+
+describe('a stored sentence without segments (v0.16.7)', () => {
+  it('opens as an example instead of failing', () => {
+    const bare = { ...single, segments: undefined } as unknown as Example;
+    expect(sentenceShape(bare)).toEqual({ kind: 'example' });
+    expect(draftFromExample(bare, 'sukuu').practice).toBe(false);
+  });
+});

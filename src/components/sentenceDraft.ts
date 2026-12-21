@@ -51,8 +51,8 @@ export function occurrences(text: string, part: string) {
 
 export function sentenceShape(example?: Example): SentenceShape {
   if (!example) return { kind: 'new' };
-  const blanks = example.segments.filter((s) => s.blank);
-  if (!example.segments.length) return { kind: 'example' };
+  const blanks = (example.segments ?? []).filter((s) => s.blank);
+  if (!(example.segments ?? []).length) return { kind: 'example' };
   if (blanks.length > 1)
     return {
       kind: 'protected',
@@ -62,10 +62,10 @@ export function sentenceShape(example?: Example): SentenceShape {
   if (
     !example.targetVocabularyId ||
     !blank ||
-    example.segments.map((s) => s.text).join('') !== example.japanese ||
+    (example.segments ?? []).map((s) => s.text).join('') !== example.japanese ||
     blank.text !== example.targetSurface ||
     !blank.acceptedAnswers.length ||
-    example.segments.some((s) => !s.blank && s.acceptedAnswers.length)
+    (example.segments ?? []).some((s) => !s.blank && s.acceptedAnswers.length)
   )
     return {
       kind: 'protected',
@@ -86,13 +86,13 @@ export function suggestedSurface(word: Word | undefined, japanese: string) {
 }
 
 const leadingSurface = (example?: Example) => {
-  const blank = example?.segments.find((s) => s.blank);
+  const blank = (example?.segments ?? []).find((s) => s.blank);
   return !blank || blank.acceptedAnswers[0] === blank.text;
 };
 
 export function draftFromExample(example: Example | undefined, wordId?: string): SentenceDraft {
-  const blankIndex = example?.segments.findIndex((s) => s.blank) ?? -1;
-  const blank = blankIndex >= 0 ? example!.segments[blankIndex] : undefined;
+  const blankIndex = (example?.segments ?? []).findIndex((s) => s.blank) ?? -1;
+  const blank = blankIndex >= 0 ? (example!.segments ?? [])[blankIndex] : undefined;
   const before = blank
     ? example!.segments
         .slice(0, blankIndex)
@@ -227,7 +227,7 @@ export function exampleFromDraft(
   const start = starts[starts.length > 1 ? draft.occurrence : 0];
   const others = lines(draft.answers).filter((answer) => answer !== surface);
   const unchanged = shape.kind === 'single' && japanese === original!.japanese;
-  const originalBlank = original?.segments.find((s) => s.blank);
+  const originalBlank = (original?.segments ?? []).find((s) => s.blank);
   const sameBlank =
     unchanged &&
     surface === originalBlank?.text &&
@@ -241,7 +241,7 @@ export function exampleFromDraft(
         ? unique(lines(draft.answers))
         : unique([surface, ...others]);
   const segments = sameBlank
-    ? original!.segments.map((s) => (s.blank ? { ...s, acceptedAnswers } : s))
+    ? (original!.segments ?? []).map((s) => (s.blank ? { ...s, acceptedAnswers } : s))
     : [
         { text: japanese.slice(0, start), blank: false, acceptedAnswers: [] },
         { text: surface, blank: true, acceptedAnswers },

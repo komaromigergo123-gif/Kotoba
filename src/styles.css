@@ -6646,7 +6646,13 @@ button.chip-label {
     min-height: var(--touch-min);
   }
   .chip .chip-remove.icon-button {
-    min-width: 40px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+  }
+  .chip-input > .btn,
+  .chip-editing > .btn,
+  .link-button.btn,
+  .chip-add-text.btn {
     min-height: var(--touch-min);
   }
 }
