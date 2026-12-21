@@ -268,12 +268,12 @@ export function WordEditor({
       (id) =>
         !tried.current.ids.has(id) &&
         entries.some(
-          (entry) => entry.id === id && (entry.question || (id === 'after-answering' && !!word)),
+          (entry) =>
+            entry.id === id && (entry.question || (id === 'after-answering' && !!livePreview)),
         ),
     );
     if (next) setTemporary(next === exercise ? undefined : next);
   }
-  const word = livePreview;
 
   /**
    * Lead from a preview to what an exercise needs (v0.16.9): Add sentence, or the sentence's own

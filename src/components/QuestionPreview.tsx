@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react';
+import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, EyeOff, Plus } from 'lucide-react';
 import type { Example, Question, Word } from '../domain/models';
 import { registry } from '../practice/exercises';
@@ -19,7 +19,7 @@ import { Button, Field } from './ui';
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
 import { useApp } from '../app/context';
 import type { PreviewEntry, PreviewId, PreviewNeed } from './previews';
-import { useEditHighlight, type EditTarget } from './editHighlight';
+import { revealWithin, useEditHighlight, type EditTarget } from './editHighlight';
 
 /**
  * The one live preview of an editor (v0.16.7, superseding the v0.16.6 tabs): a single exercise
@@ -230,6 +230,13 @@ function AfterAnswering({
   contextual: boolean;
   hiddenNote?: () => void;
 }) {
+  const cue = useRef<HTMLButtonElement>(null);
+  // In the compact phone preview the cue stays in sight while the note is edited.
+  const hidden = !!hiddenNote;
+  useLayoutEffect(() => {
+    const panel = cue.current?.closest('.preview-panel');
+    if (panel && cue.current) revealWithin(panel, cue.current.getBoundingClientRect());
+  }, [hidden]);
   return (
     <div className="after-answering">
       <div className="feedback feedback-correct">
@@ -240,6 +247,7 @@ function AfterAnswering({
       </div>
       {hiddenNote && (
         <button
+          ref={cue}
           type="button"
           className="note-hidden-cue"
           onPointerDown={(event) => event.preventDefault()}

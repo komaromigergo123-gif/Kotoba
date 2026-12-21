@@ -193,6 +193,17 @@ function clear(root: Element | null) {
     .forEach((element) => element.removeAttribute('data-editing'));
 }
 
+/**
+ * Scroll `root` itself (a compact preview with its own scroll, v0.16.9) so `rect` is inside it;
+ * the page and the dialog never scroll.
+ */
+export function revealWithin(root: Element, rect: DOMRect) {
+  const box = root.getBoundingClientRect();
+  if (root.scrollHeight <= root.clientHeight) return;
+  if (rect.bottom > box.bottom) root.scrollTop += rect.bottom - box.bottom + 8;
+  else if (rect.top < box.top) root.scrollTop -= box.top - rect.top + 8;
+}
+
 /** Paint the target's highlight in `root`; false when the preview does not show it. */
 export function paintHighlight(root: Element, target: EditTarget) {
   const found = targetRanges(root, target);
@@ -205,6 +216,7 @@ export function paintHighlight(root: Element, target: EditTarget) {
     if (found.length) highlights.set(NAME, new Highlight(...found.map(({ range }) => range)));
     else highlights.delete(NAME);
   } else for (const { element } of found) element.setAttribute('data-editing', '');
+  if (found.length) revealWithin(root, found[0].range.getBoundingClientRect());
   return found.length > 0;
 }
 
