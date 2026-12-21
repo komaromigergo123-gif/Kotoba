@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import type { Example, Question, Word } from '../domain/models';
 import { registry } from '../practice/exercises';
 import { FooterContext } from '../practice/ExerciseFooter';
@@ -14,96 +15,67 @@ import {
   mentalRatingLabels,
   mentalRatings,
 } from '../domain/labels';
-import { Button } from './ui';
+import { Button, Field } from './ui';
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
 import { useApp } from '../app/context';
 import type { PreviewEntry, PreviewId } from './previews';
 
 /**
- * The live preview beside an editor (v0.16.6): one tab per exercise, each showing the question
- * the real generator builds from the draft, answered with the real grading. Nothing it does is
- * saved, and it never plays or requests audio.
+ * The one live preview of an editor (v0.16.7, superseding the v0.16.6 tabs): a single exercise
+ * dropdown and the question the real generator builds from the draft, answered with the real
+ * grading. Nothing it does is saved, and it never plays or requests audio. A rejected typed
+ * meaning offers “Also accept …”, which only adds the answer to the editor's draft.
  */
 export function QuestionPreview({
   entries,
   word,
   example,
-  title = 'Preview',
+  selected,
+  onSelect,
+  onAcceptAnswer,
+  onReturn,
 }: {
   entries: PreviewEntry[];
   /** The word the previews practice. */
   word?: Word;
-  /** The draft sentence, for the Example tab. */
+  /** The draft sentence, for the Example entry. */
   example?: Example;
-  title?: string;
+  selected: PreviewId;
+  onSelect: (id: PreviewId) => void;
+  /** Add a rejected typed meaning to the draft's accepted answers. */
+  onAcceptAnswer?: (answer: string) => void;
+  /** Phones: the visible way back to the editor. */
+  onReturn?: () => void;
 }) {
   const id = useId();
-  const [chosen, setChosen] = useState<PreviewId>(entries[0]?.id ?? 'introduction');
-  const tabs = useRef<(HTMLButtonElement | null)[]>([]);
-  const index = Math.max(
-    0,
-    entries.findIndex((entry) => entry.id === chosen),
-  );
-  const entry = entries[index];
-  const move = (event: KeyboardEvent, from: number) => {
-    const last = entries.length - 1;
-    const next =
-      event.key === 'ArrowRight' || event.key === 'ArrowDown'
-        ? from === last
-          ? 0
-          : from + 1
-        : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-          ? from === 0
-            ? last
-            : from - 1
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? last
-              : undefined;
-    if (next === undefined) return;
-    event.preventDefault();
-    setChosen(entries[next].id);
-    tabs.current[next]?.focus();
-  };
+  const entry = entries.find((item) => item.id === selected) ?? entries[0];
   if (!entry) return null;
   return (
     <section className="editor-preview" aria-labelledby={`${id}-title`}>
+      {onReturn && (
+        <Button type="button" variant="ghost" className="preview-return" onClick={onReturn}>
+          <ArrowLeft size={16} /> Back to editing
+        </Button>
+      )}
       <div className="editor-preview-heading">
-        <h3 id={`${id}-title`}>{title}</h3>
-        <p className="muted field-hint">Updates as you type. Answers here are not saved.</p>
+        <h3 id={`${id}-title`}>Preview</h3>
+        <p className="muted field-hint">Answers here are not saved.</p>
       </div>
-      <div className="preview-tabs" role="tablist" aria-label="Exercise to preview">
-        {entries.map((item, i) => (
-          <button
-            key={item.id}
-            ref={(node) => {
-              tabs.current[i] = node;
-            }}
-            type="button"
-            role="tab"
-            id={`${id}-tab-${item.id}`}
-            aria-selected={i === index}
-            aria-controls={`${id}-panel`}
-            tabIndex={i === index ? 0 : -1}
-            data-unavailable={(!item.question && item.id !== 'example') || undefined}
-            className="preview-tab"
-            onClick={() => setChosen(item.id)}
-            onKeyDown={(event) => move(event, i)}
-          >
-            {item.label}
-            {!item.question && item.id !== 'example' && (
-              <span className="sr-only"> (unavailable)</span>
-            )}
-          </button>
-        ))}
-      </div>
-      <div
-        className="preview-panel"
-        role="tabpanel"
-        id={`${id}-panel`}
-        aria-labelledby={`${id}-tab-${entry.id}`}
-      >
+      <Field label="Exercise">
+        <select
+          value={entry.id}
+          onChange={(event) => onSelect(event.target.value as PreviewId)}
+          className="preview-select"
+        >
+          {entries.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.label}
+              {!item.question && item.id !== 'example' ? ' (unavailable)' : ''}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="preview-panel" role="region" aria-label={`${entry.label} preview`}>
         {/* Inline actions: no phone footer, no shortcut hints, no audio. */}
         <FooterContext.Provider value={null}>
           <ShortcutHints.Provider value={false}>
@@ -115,15 +87,16 @@ export function QuestionPreview({
               word &&
               example && (
                 <div className="preview-example">
-                  <p className="muted field-hint">
-                    Shown with the word in introductions, word details and answer feedback.
-                  </p>
                   <VocabularyFeedback word={word} example={example} contextual readOnly />
                 </div>
               )
             ) : (
               entry.question && (
-                <PreviewQuestion key={questionKey(entry.question)} question={entry.question} />
+                <PreviewQuestion
+                  key={questionKey(entry.question)}
+                  question={entry.question}
+                  onAcceptAnswer={onAcceptAnswer}
+                />
               )
             )}
           </ShortcutHints.Provider>
@@ -137,7 +110,13 @@ const questionKey = ({ id: _id, ...question }: Question) => JSON.stringify(quest
 
 type Result = { answer: string; correct: boolean; choiceId?: string };
 
-function PreviewQuestion({ question: q }: { question: Question }) {
+function PreviewQuestion({
+  question: q,
+  onAcceptAnswer,
+}: {
+  question: Question;
+  onAcceptAnswer?: (answer: string) => void;
+}) {
   const exercise = registry[q.exercise];
   const target = q.targets[0];
   const [answer, setAnswer] = useState('');
@@ -221,17 +200,28 @@ function PreviewQuestion({ question: q }: { question: Question }) {
           readOnly
         />
       </div>
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={() => {
-          setResult(undefined);
-          setAnswer('');
-          setTiles([]);
-        }}
-      >
-        Try again
-      </Button>
+      <div className="inline preview-feedback-actions">
+        {!result.correct && q.exercise === 'ja-en-type' && onAcceptAnswer && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onAcceptAnswer(result.answer.trim())}
+          >
+            Also accept “{result.answer.trim()}”
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setResult(undefined);
+            setAnswer('');
+            setTiles([]);
+          }}
+        >
+          Try again
+        </Button>
+      </div>
     </div>
   );
   if (exercise.render === 'introduction' || exercise.render === 'mental')

@@ -1793,11 +1793,7 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
-/* The shared Edit word / Edit sentence note keeps its distance from the form (v0.16.6). */
-.editor-note {
-  margin: 0 0 16px;
-}
-/* Exclude from practice (v0.16.5, D38): a low-emphasis action below the word form. */
+/* Exclude from practice (v0.16.5, D38): a low-emphasis action in Packs & practice (v0.16.7). */
 .exclude-word {
   display: flex;
   flex-wrap: wrap;
@@ -6357,31 +6353,14 @@ input.range-slider:focus-visible::-moz-range-thumb {
   list-style: none;
 }
 
-/* Word editor (v0.16.0): optional groups behind disclosures. */
-.form-more {
-  min-width: 0;
-}
-.form-more > summary {
-  min-height: var(--touch-min);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-weight: 650;
-  list-style: none;
-}
-.form-more[open] > summary {
-  margin-bottom: 8px;
-}
-
 /* One disclosure marker for every v0.16.0 disclosure. */
-:is(.setup-exercises-details, .form-more) > summary {
+.setup-exercises-details > summary {
   list-style: none;
 }
-:is(.setup-exercises-details, .form-more) > summary::-webkit-details-marker {
+.setup-exercises-details > summary::-webkit-details-marker {
   display: none;
 }
-:is(.setup-exercises-details, .form-more) > summary::before {
+.setup-exercises-details > summary::before {
   content: '';
   width: 7px;
   height: 7px;
@@ -6390,7 +6369,7 @@ input.range-slider:focus-visible::-moz-range-thumb {
   border-bottom: 2px solid var(--muted);
   transform: rotate(-45deg);
 }
-:is(.setup-exercises-details, .form-more)[open] > summary::before {
+.setup-exercises-details[open] > summary::before {
   transform: rotate(45deg);
 }
 
@@ -6451,76 +6430,572 @@ input.range-slider:focus-visible::-moz-range-thumb {
   min-height: var(--touch-min);
 }
 
-/* Word and sentence editors with a live question preview (v0.16.6). The editor and the preview
-   sit side by side when the editor itself is wide enough (a container query, so a sentence
-   editor nested in a word editor stacks); otherwise the preview follows the fields and the
-   actions follow the preview. */
+/* Word and sentence editors (v0.16.7, owner issue #19): one compact centered panel about 660 px
+   wide; with the preview open on desktop about 1120 px in 1.42 : 1 columns with a sticky preview.
+   At 880 px and narrower one view at a time; on phones the window fills the screen with a sticky
+   action bar above the safe area. */
 .dialog-content.editor-dialog {
   width: min(
-    1180px,
+    660px,
+    calc(100vw - 30px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
+  );
+  padding: 0 28px;
+}
+.dialog-content.editor-dialog.preview-open {
+  width: min(
+    1120px,
     calc(100vw - 30px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))
   );
 }
-.editor-shell {
-  container-type: inline-size;
-  min-width: 0;
+.editor-dialog .dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin-bottom: 0;
+  padding: 28px 0 20px;
+  background: var(--panel);
 }
-.editor-layout {
+.editor-dialog .dialog-header h2 {
+  margin-right: auto;
+}
+.preview-toggle {
+  flex: none;
+  gap: 6px;
+}
+.preview-toggle[aria-pressed='true'] {
+  color: var(--accent);
+}
+.editor-frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-}
-.editor-layout > * {
   min-width: 0;
 }
-.editor-layout > .editor-actions,
-.editor-layout > .word-examples {
-  margin-top: 0;
+.editor-frame[data-preview] {
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+  column-gap: 22px;
+  align-items: start;
 }
-@container (min-width: 900px) {
-  .editor-layout {
-    grid-template-columns: minmax(0, 1.1fr) minmax(340px, 1fr);
-    align-items: start;
-    column-gap: 28px;
-  }
-  .editor-layout > .editor-preview {
-    grid-column: 2;
-    grid-row: 1 / span 3;
-    position: sticky;
-    top: 0;
-  }
-  .editor-layout > :not(.editor-preview) {
-    grid-column: 1;
-  }
+.editor-main,
+.editor-side {
+  min-width: 0;
 }
-.field-with-hint {
+.editor-side {
+  position: sticky;
+  top: 86px;
+  padding-bottom: 28px;
+}
+.editor-fields {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 20px;
   min-width: 0;
 }
-.sentence-practice > .form-grid {
-  margin-top: 4px;
+.editor-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  margin-top: 22px;
+  padding: 14px 0 22px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
 }
-.sentence-practice .check-line,
-.occurrence-choice .check-line {
+.editor-actions > .editor-delete {
+  margin-right: auto;
+  color: var(--red);
+}
+.editor-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.editor-pair .field,
+.editor-fields > .field {
+  min-width: 0;
+}
+.editor-pair input {
+  font-size: 1.25rem;
+}
+.field-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.link-button.btn {
+  min-height: 32px;
+  padding: 4px 6px;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+/* Chips: editable values in wrapping rows (v0.16.7). */
+.chip-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  min-width: 0;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--input);
+}
+.chip[data-locked] {
+  background: var(--accent-dim);
+  border-color: var(--accent-border);
+}
+.chip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 4px 4px 12px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-base);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.chip[data-locked] .chip-label,
+.chip-label:last-child {
+  padding-right: 12px;
+}
+button.chip-label {
+  cursor: pointer;
+}
+.chip-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.chip-correct {
+  color: var(--green);
+  flex: none;
+}
+.chip .chip-remove.icon-button {
+  min-width: 32px;
+  min-height: 32px;
+  color: var(--muted);
+}
+.chip-editing,
+.chip-input {
+  gap: 6px;
+  padding: 3px 4px 3px 3px;
+  border-color: var(--accent);
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+.chip-editing input,
+.chip-input input {
+  flex: 1 1 120px;
+  min-width: 0;
+  min-height: 34px;
+  border: 0;
+  background: transparent;
+  padding: 4px 8px;
+  font-size: var(--text-base);
+}
+.chip-editing input:focus,
+.chip-input input:focus {
+  outline: none;
+}
+.chip-input > .btn,
+.chip-editing > .btn {
+  min-height: 34px;
+  padding: 4px 12px;
+}
+.chip-add .icon-button {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: var(--radius-md);
+}
+.chip-add-text.btn {
+  align-self: flex-start;
+  gap: 6px;
+  padding-left: 4px;
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .chip,
+  .chip-label,
+  .chip-add .icon-button,
+  .chip-editing input,
+  .chip-input input {
+    min-height: var(--touch-min);
+  }
+  .chip .chip-remove.icon-button {
+    min-width: 40px;
+    min-height: var(--touch-min);
+  }
+}
+/* Example sentence rows and the rows that open a focused view. */
+.editor-sentences {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sentence-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--input);
+}
+.sentence-row-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--touch-min);
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.sentence-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.sentence-row-japanese {
+  font-size: var(--text-lg);
+}
+.sentence-row-translation {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.sentence-row-pencil {
+  flex: none;
+  color: var(--muted);
+}
+.sentence-row > .icon-button,
+.sentence-row > span > .icon-button {
+  margin-right: 6px;
+}
+mark.practiced {
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+.editor-rows {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+}
+.editor-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.editor-fields > .editor-row {
+  border-top: 1px solid var(--border);
+}
+.editor-row > svg {
+  flex: none;
+  color: var(--muted);
+}
+.editor-row-label {
+  flex: none;
+  font-weight: 600;
+}
+.editor-row-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .editor-row:hover,
+  .sentence-row-main:hover {
+    color: var(--accent);
+  }
+}
+.pack-checks .check-line {
   min-height: var(--touch-min);
   margin: 0;
 }
-.occurrence-choice legend {
-  margin-bottom: 4px;
+.candidate {
+  gap: 8px;
 }
-.sentence-segments,
-.occurrence-choice [lang='ja'] {
+/* The editable sentence with its blank highlighted behind a transparent textarea. */
+.sentence-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sentence-field {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--input);
+}
+.sentence-field:focus-within {
+  border-color: var(--accent);
+}
+.sentence-backdrop,
+.sentence-field textarea {
+  margin: 0;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 1.125rem;
+  line-height: 1.7;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.sentence-backdrop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: transparent;
+  pointer-events: none;
+}
+.sentence-backdrop mark {
+  color: transparent;
+  background: var(--accent-dim);
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px var(--accent-dim);
+  text-decoration: underline 2px var(--accent);
+  text-underline-offset: 5px;
+}
+.dialog-content .sentence-field textarea {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  resize: none;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 1.125rem;
+}
+.sentence-field textarea:focus {
+  outline: none;
+}
+.hide-selection.btn {
+  align-self: flex-start;
+}
+.blank-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.blank-characters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.blank-character {
+  min-width: 40px;
+  min-height: var(--touch-min);
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 1.125rem;
+}
+.blank-character[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.blank-character[data-space] {
+  min-width: 20px;
+}
+.blank-result {
+  margin: 0;
   font-size: var(--text-lg);
 }
-:is(.sentence-segments, .occurrence-choice, .editor-preview) mark {
+.blank-gap {
+  color: var(--accent);
+}
+.sentence-practice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--touch-min);
+}
+.switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--action-border);
+  border-radius: var(--radius-pill);
+  background: var(--input);
+  cursor: pointer;
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  inset: -8px -2px;
+}
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.15s ease;
+}
+.switch[aria-checked='true'] {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+}
+.switch[aria-checked='true'] .switch-thumb {
+  transform: translateX(20px);
+  background: var(--on-accent);
+}
+.switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch-thumb {
+    transition: none;
+  }
+}
+.preview-return.btn {
+  display: none;
+  align-self: flex-start;
+  gap: 6px;
+  padding-left: 4px;
+}
+@media (max-width: 880px) {
+  .editor-frame[data-preview] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .editor-frame[data-preview] > .editor-main {
+    display: none;
+  }
+  .editor-side {
+    position: static;
+  }
+  .preview-return.btn {
+    display: inline-flex;
+  }
+}
+@media (max-width: 600px) {
+  .dialog-content.editor-dialog,
+  .dialog-content.editor-dialog.preview-open {
+    width: 100vw;
+    max-height: none;
+    height: 100dvh;
+    top: 0;
+    left: 0;
+    transform: none;
+    border: 0;
+    border-radius: 0;
+    padding: 0 calc(18px + env(safe-area-inset-right, 0px)) 0
+      calc(18px + env(safe-area-inset-left, 0px));
+  }
+  .editor-dialog .dialog-header {
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 0 14px;
+  }
+  /* The action bar sits at the bottom of the screen even when the view is short. */
+  .dialog-content.editor-dialog {
+    display: flex;
+    flex-direction: column;
+  }
+  .editor-window,
+  .editor-view,
+  .editor-frame,
+  .editor-main {
+    display: flex;
+    flex: 1 0 auto;
+    flex-direction: column;
+  }
+  .editor-frame,
+  .editor-frame[data-preview] {
+    align-items: stretch;
+  }
+  .editor-frame[data-preview] > .editor-side {
+    flex: 1 0 auto;
+  }
+  .editor-actions {
+    margin-top: auto;
+    padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .editor-fields {
+    margin-bottom: 22px;
+  }
+  .editor-actions > .btn {
+    flex: 1 1 auto;
+  }
+  .editor-actions > .editor-delete {
+    flex: 1 0 100%;
+    margin-right: 0;
+    order: 1;
+  }
+}
+.sentence-segments {
+  font-size: var(--text-lg);
+}
+:is(.sentence-segments, .editor-preview) mark {
   background: var(--accent-dim);
   color: var(--text);
   border-radius: var(--radius-sm);
   padding: 0 3px;
 }
 .field-label {
+  color: var(--muted);
   font-size: var(--text-md);
   font-weight: 600;
 }
@@ -6540,40 +7015,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 .editor-preview-heading h3 {
   font-size: var(--text-lg);
-}
-.preview-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.preview-tab {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--panel);
-  font-size: var(--text-sm);
-  text-align: center;
-}
-@media (hover: hover) {
-  .preview-tab:hover {
-    border-color: var(--accent);
-  }
-}
-.preview-tab[aria-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-dim);
-  color: var(--text);
-  font-weight: 600;
-}
-.preview-tab[data-unavailable] {
-  color: var(--muted);
-  border-style: dashed;
-}
-@media (pointer: coarse) {
-  .preview-tab {
-    min-height: var(--touch-min);
-  }
 }
 .preview-panel {
   min-width: 0;
@@ -6662,6 +7103,17 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .preview-panel .vocabulary-feedback {
   text-align: left;
 }
+.preview-panel .vocabulary-feedback .learning-meaning,
+.preview-panel .vocabulary-feedback .learning-reading {
+  font-size: 1.25rem;
+  margin: 4px 0;
+}
+.preview-panel .vocabulary-feedback .learning-sentence {
+  font-size: 1.125rem;
+}
+.preview-panel .vocabulary-feedback .sentence-translation {
+  font-size: var(--text-base);
+}
 .preview-panel .recall-ratings {
   justify-content: center;
 }
@@ -6693,12 +7145,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
   font-size: var(--text-sm);
 }
 
-.dialog-content.editor-dialog > p {
-  margin-bottom: 16px;
-}
-.sentence-practice.stack {
-  gap: 8px;
-}
 .preview-panel .question-area[data-exercise^='sentence'] {
   text-align: left;
 }

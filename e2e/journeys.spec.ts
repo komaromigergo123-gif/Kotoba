@@ -1,7 +1,16 @@
 import { characters } from '../src/domain/characters';
 import { generateQuestions } from '../src/practice/engine';
 import { defaultConfig } from '../src/domain/models';
-import { test, expect, addStarter as starter, readTable, writtenText, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  addStarter as starter,
+  addChip,
+  fillWord,
+  readTable,
+  writtenText,
+  type Page,
+} from './fixtures';
 import path from 'node:path';
 import type { Attempt, Session, Question } from '../src/domain/models';
 async function sessions(page: Page): Promise<Session[]> {
@@ -137,14 +146,14 @@ test('first launch offers optional curated content without fake statistics', asy
 test('vocabulary creation, editing, pack assignment, and detail', async ({ page }) => {
   await page.goto('/vocabulary');
   await page.getByRole('button', { name: 'Add word', exact: true }).click();
-  await page.getByLabel('Japanese written form *').fill('空');
-  await page.getByLabel('Kana reading *').fill('そら');
-  await page.getByLabel('English meanings · one per line *').fill('sky');
-  await page.getByRole('button', { name: 'Save word', exact: true }).click();
+  const add = page.getByRole('dialog', { name: 'Add word' });
+  await fillWord(add, '空', 'そら', ['sky']);
+  await add.getByRole('button', { name: 'Add word', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit 空', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit 空', exact: true }).click();
-  await page.getByLabel('English meanings · one per line *').fill('sky\nthe sky');
-  await page.getByRole('button', { name: 'Save word', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit word' });
+  await addChip(edit, 'meaning', 'the sky');
+  await edit.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.getByText('sky / the sky', { exact: true })).toBeVisible();
   await page.locator('.word-link').click();
   const details = page.getByRole('dialog', { name: 'Vocabulary details' });

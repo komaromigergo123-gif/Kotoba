@@ -218,13 +218,12 @@ export function exampleFromDraft(
       }),
     );
   }
-  if (!surface.trim())
-    throw new Error('Enter the text to hide, exactly as it appears in the sentence.');
+  if (!surface.trim()) throw new Error('Choose the blank: select it in the sentence.');
   const starts = occurrences(japanese, surface);
   if (!starts.length)
-    throw new Error(`“${surface}” does not appear in the Japanese sentence. Copy it exactly.`);
+    throw new Error(`The blank “${surface}” does not appear in the Japanese sentence anymore.`);
   if (starts.length > 1 && (draft.occurrence < 0 || draft.occurrence >= starts.length))
-    throw new Error(`“${surface}” appears ${starts.length} times. Choose which one to hide.`);
+    throw new Error(`“${surface}” appears ${starts.length} times. Choose which one is the blank.`);
   const start = starts[starts.length > 1 ? draft.occurrence : 0];
   const others = lines(draft.answers).filter((answer) => answer !== surface);
   const unchanged = shape.kind === 'single' && japanese === original!.japanese;
@@ -272,4 +271,60 @@ export function occurrenceContext(japanese: string, start: number, length: numbe
     hidden: japanese.slice(start, start + length),
     after: after + (start + length + 6 < japanese.length ? '…' : ''),
   };
+}
+
+/** Where the draft's blank starts in its sentence, or -1 when it is not placed. */
+export function blankStart(draft: Pick<SentenceDraft, 'japanese' | 'surface' | 'occurrence'>) {
+  const starts = occurrences(draft.japanese, draft.surface);
+  if (!draft.surface || !starts.length) return -1;
+  if (starts.length === 1) return starts[0];
+  return starts[draft.occurrence] ?? -1;
+}
+
+/** Place the blank on `japanese.slice(start, end)`. */
+export function placeBlank(japanese: string, start: number, end: number) {
+  const surface = japanese.slice(start, end);
+  return { surface, occurrence: occurrences(japanese, surface).indexOf(start) };
+}
+
+/**
+ * Follow the blank through an edit of the sentence (v0.16.7): an edit before or after it moves
+ * it with its text; an edit that touches it removes it, so it never jumps to another occurrence.
+ */
+export function followBlank(before: string, after: string, start: number, length: number) {
+  if (start < 0) return -1;
+  let head = 0;
+  const shortest = Math.min(before.length, after.length);
+  while (head < shortest && before[head] === after[head]) head++;
+  let tail = 0;
+  while (
+    tail < shortest - head &&
+    before[before.length - 1 - tail] === after[after.length - 1 - tail]
+  )
+    tail++;
+  const editStart = head;
+  const editEnd = before.length - tail;
+  if (editEnd === editStart && after.length === before.length) return start;
+  if (start + length <= editStart) return start;
+  if (start >= editEnd) return start + after.length - before.length;
+  return -1;
+}
+
+/**
+ * A sentence removed from one word: deleted when it belongs to no other word, otherwise kept for
+ * the others without this word's target, blank and meaning link.
+ */
+export function detachSentence(example: Example, wordId: string): Example | undefined {
+  const ids = example.vocabularyIds.filter((id) => id !== wordId);
+  if (!ids.length) return undefined;
+  if (example.targetVocabularyId !== wordId) return { ...example, vocabularyIds: ids };
+  const {
+    targetVocabularyId: _target,
+    targetSurface: _surface,
+    contextMeanings: _meanings,
+    meaningId: _meaning,
+    japaneseOnly: _japaneseOnly,
+    ...rest
+  } = example;
+  return { ...rest, vocabularyIds: ids, segments: [] };
 }

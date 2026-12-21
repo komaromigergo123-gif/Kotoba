@@ -39,6 +39,17 @@ export const previewLabels: Record<PreviewId, string> = {
   'context-meaning': 'Meaning in context',
 };
 
+/** The exercise a preview opens on after a field changes (v0.16.7). */
+export type EditedField = 'reading' | 'answers' | 'meanings' | 'blank' | 'choices' | 'sentence';
+export const fieldExercise: Record<EditedField, PreviewId> = {
+  reading: 'reading',
+  answers: 'ja-en-type',
+  meanings: 'ja-en-type',
+  blank: 'sentence-completion',
+  choices: 'sentence-choice',
+  sentence: 'example',
+};
+
 const wordExercises: ExerciseId[] = [
   'introduction',
   'matching',
@@ -65,7 +76,7 @@ function generate(id: ExerciseId, word: Word, pool: Word[], examples: Example[])
   return question;
 }
 
-function wordReason(id: ExerciseId, word: Word, examples: Example[], saved: boolean) {
+function wordReason(id: ExerciseId, word: Word, examples: Example[]) {
   switch (id) {
     case 'matching':
     case 'ja-en-choice':
@@ -81,34 +92,27 @@ function wordReason(id: ExerciseId, word: Word, examples: Example[], saved: bool
     case 'sentence-completion':
     case 'sentence-choice': {
       const own = examples.filter((example) => example.targetVocabularyId === word.id);
-      if (!saved)
-        return 'Save the word, then add an example sentence with a hidden part under Example sentences.';
       if (own.length && own.every((example) => unresolvedSense(word, example)))
         return 'The meaning linked to its sentence was removed. Edit the sentence and choose a meaning again.';
       if (!own.some((example) => example.segments.filter((s) => s.blank).length === 1))
-        return 'Add an example sentence that hides the word, under Example sentences.';
-      return 'Add wrong answer choices to one of the word’s practice sentences.';
+        return 'Add a sentence and turn on Fill in the blank.';
+      return 'Add multiple choice to one of the word’s sentences.';
     }
     default:
       return 'Not available for this word.';
   }
 }
 
-export function wordPreviews(
-  word: Word,
-  library: Word[],
-  examples: Example[],
-  saved: boolean,
-): PreviewEntry[] {
+export function wordPreviews(word: Word, library: Word[], examples: Example[]): PreviewEntry[] {
   const pool = previewPool(word, library);
   return wordExercises.map((id) => {
     const entry = { id, label: previewLabels[id] };
     if (!registry[id].eligible(word, pool, examples))
-      return { ...entry, reason: wordReason(id, word, examples, saved) };
+      return { ...entry, reason: wordReason(id, word, examples) };
     try {
       const question = generate(id, word, pool, examples);
       if (id === 'matching' && question.targets.length < 2)
-        return { ...entry, reason: wordReason(id, word, examples, saved) };
+        return { ...entry, reason: wordReason(id, word, examples) };
       return { ...entry, question };
     } catch (error) {
       return { ...entry, reason: error instanceof Error ? error.message : String(error) };
@@ -137,13 +141,12 @@ export function sentencePreviews(
       if (!blanks)
         return {
           ...entry,
-          reason:
-            'This sentence is an example only. Choose Practice this sentence to hide the word in sentence exercises.',
+          reason: 'This sentence is an example only. Turn on Fill in the blank to practice it.',
         };
       if (blanks > 1)
         return {
           ...entry,
-          reason: `Sentence exercises use sentences with one hidden part; this one has ${blanks}.`,
+          reason: `Sentence exercises use sentences with one blank; this one has ${blanks}.`,
         };
       if (draft.targetVocabularyId !== target.id || unresolvedSense(target, draft))
         return {
@@ -151,7 +154,7 @@ export function sentencePreviews(
           reason: 'The meaning linked to this sentence was removed. Choose a meaning again.',
         };
       if (id === 'sentence-choice' && !draft.distractors?.length)
-        return { ...entry, reason: 'Add at least one wrong answer choice for multiple choice.' };
+        return { ...entry, reason: 'Add multiple choice with at least one wrong choice.' };
       const pool = previewPool(target, library);
       if (!registry[id].eligible(target, pool, [draft]))
         return { ...entry, reason: 'Not available for this sentence.' };

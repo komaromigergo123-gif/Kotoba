@@ -1,15 +1,14 @@
 import { useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { useApp } from '../app/context';
-import { Button, Dialog, IconButton } from '../components/ui';
-import { WordForm } from '../components/WordForm';
-import { SentenceForm } from '../components/SentenceForm';
-import type { Example, Session, Word } from '../domain/models';
+import { Button, IconButton } from '../components/ui';
+import { WordEditorDialog } from '../components/WordEditor';
+import { SentenceEditorDialog } from '../components/SentenceEditor';
+import type { Example, ExerciseId, Session, Word } from '../domain/models';
 import { protectedAnswers } from './readings';
-import { refreshFutureQuestions, savePracticeWord } from './editing';
+import { savePracticeWord } from './editing';
 import { speech } from '../pronunciation/speech';
 import { isPackPractice } from '../progression/skills';
-import { ExcludeAction } from '../vocabulary/ExcludeAction';
 
 /** The one pack an in-practice exclusion applies to: the guided or pack session's pack. */
 export function sessionPack(session?: Session) {
@@ -72,6 +71,7 @@ export function PracticeEditor({
         word={word}
         example={example}
         packId={packId}
+        exercise={session?.questions[session.index]?.exercise}
         onClose={() => open()}
       />
     </div>
@@ -80,7 +80,8 @@ export function PracticeEditor({
 
 /**
  * The shared Edit word and Edit sentence window (practice, introductions and Overview's Word
- * readiness): the word form with Exclude from practice for `packId`, or the sentence form.
+ * readiness, v0.16.7): the word editor, with Exclude from practice for `packId` in Packs &
+ * practice, or the sentence editor directly.
  */
 export function EditorDialog({
   mode,
@@ -89,6 +90,7 @@ export function EditorDialog({
   packId,
   onClose,
   onSaved,
+  exercise,
 }: {
   mode?: 'word' | 'sentence';
   word: Word;
@@ -96,33 +98,31 @@ export function EditorDialog({
   packId?: string;
   onClose: () => void;
   onSaved?: (word: Word) => void;
+  /** The exercise of the question being edited, for the preview. */
+  exercise?: ExerciseId;
 }) {
   return (
-    <Dialog
-      className="editor-dialog"
-      open={!!mode}
-      onOpenChange={(value) => {
-        if (!value) onClose();
-      }}
-      title={mode === 'sentence' ? 'Edit sentence' : 'Edit word'}
-    >
-      <p className="muted editor-note">
-        Submitted and revealed questions keep their saved content. Future questions use your edits.
-      </p>
-      {mode === 'word' && (
-        <WordForm
-          word={word}
-          save={async (next, original) => {
-            await savePracticeWord(next, original);
-            onSaved?.(next);
-          }}
-          onClose={onClose}
-        />
-      )}
-      {mode === 'word' && <ExcludeAction word={word} packId={packId} onDone={onClose} />}
-      {mode === 'sentence' && example && (
-        <SentenceForm example={example} afterSave={refreshFutureQuestions} onClose={onClose} />
-      )}
-    </Dialog>
+    <>
+      <WordEditorDialog
+        open={mode === 'word'}
+        word={word}
+        packId={packId}
+        initialExercise={exercise}
+        save={(next, original) => savePracticeWord(next, original)}
+        onSaved={(next) => onSaved?.(next)}
+        onClose={onClose}
+      />
+      <SentenceEditorDialog
+        open={mode === 'sentence' && !!example}
+        example={example}
+        wordId={word.id}
+        initialPreview={
+          exercise === 'sentence-choice' || exercise === 'sentence-completion'
+            ? exercise
+            : undefined
+        }
+        onClose={onClose}
+      />
+    </>
   );
 }

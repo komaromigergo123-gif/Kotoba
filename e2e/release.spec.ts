@@ -126,11 +126,17 @@ test('examples belong to vocabulary and old routes redirect without losing histo
   await page.goto('/sentences');
   await expect(page.getByRole('heading', { name: 'Vocabulary', exact: true })).toBeVisible();
   await page.locator('.word-link').first().click();
-  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByLabel('Japanese sentence', { exact: true }).fill('自然な例文です。');
-  await page.getByLabel('English translation', { exact: true }).fill('This is a natural example.');
-  await expect(page.getByLabel('Text to hide')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  await page.getByRole('button', { name: 'Add sentence', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add sentence' });
+  await editor.getByLabel('Japanese sentence', { exact: true }).fill('自然な例文です。');
+  await editor
+    .getByLabel('English translation', { exact: true })
+    .fill('This is a natural example.');
+  await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();
   // The saved sentence is shown with its readings (D22): matched around them.
   await expect(
     page

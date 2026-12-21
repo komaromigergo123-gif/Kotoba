@@ -21,7 +21,12 @@ import {
   packExamUnlocked,
 } from '../progression/policy';
 import { introducedIds } from '../guided/policy';
-import { meaningsOf } from '../domain/meanings';
+import {
+  meaningAnswers,
+  WORD_ANSWERS_ID,
+  wordAnswers,
+  wordAnswersDetail,
+} from '../domain/meanings';
 import { db } from '../db/database';
 import {
   ISOLATED_SESSION_PREFIX,
@@ -29,6 +34,7 @@ import {
   now,
   uid,
   japanese,
+  english,
   manuallyAccepted,
   plannedCount,
   scoredTargets,
@@ -1571,14 +1577,13 @@ export function canAcceptManually(s: Session): s is Session & { feedback: Attemp
 
 /**
  * The vocabulary or example record a saved alternative changes. Meaning recall stores the answer
- * as an accepted answer of one sense (AUD-05): the only sense, or the chosen `meaning` when the
- * word has several. It never becomes a meaning, so it is accepted without being shown or prompted.
+ * as one of the word's other accepted answers (v0.16.7, superseding the per-sense choice of
+ * AUD-05). It never becomes a meaning, so it is accepted without being shown or prompted.
  */
 async function alternativeRecords(
   s: Session,
   a: Attempt,
   value: string,
-  meaning?: string,
 ): Promise<{ word?: Word; example?: Example }> {
   const q = s.questions[s.index];
   if (a.exercise === 'context-meaning' || a.exercise === 'sentence-completion') {
@@ -1617,16 +1622,11 @@ async function alternativeRecords(
           : { acceptedJapanese: [...new Set([...w.acceptedJapanese, value])] }),
       },
     };
-  const senses = meaningsOf(w);
-  const sense = senses.length === 1 ? senses[0] : senses.find((item) => item.meaning === meaning);
-  if (!sense) throw new Error('Choose the meaning this answer belongs to.');
-  // The same structure the word editor saves: one detail per meaning, stable sense IDs.
-  const meaningDetails = senses.map((item) => ({
-    id: item.id ?? uid(),
-    meaning: item.meaning,
-    acceptedAnswers:
-      item === sense ? [...new Set([...item.acceptedAnswers, value])] : item.acceptedAnswers,
-  }));
+  // A word-level accepted answer (v0.16.7): entered once for the word, never a meaning or a
+  // sense's answer, so sense details, prompts and sentence links are unchanged.
+  if (meaningAnswers(w).some((answer) => english(answer) === english(value))) return {};
+  const senses = (w.meaningDetails ?? []).filter((detail) => detail.id !== WORD_ANSWERS_ID);
+  const meaningDetails = [...senses, ...wordAnswersDetail([...wordAnswers(w), value])];
   return { word: { ...w, meaningDetails } };
 }
 
@@ -1634,15 +1634,11 @@ async function alternativeRecords(
  * Whether saving this alternative would make a current official exam result of an affected pack
  * outdated: accepted answers are part of the exam content (F03, A29).
  */
-export async function alternativeOutdatesExam(
-  sessionId: string,
-  alternative: string,
-  meaning?: string,
-) {
+export async function alternativeOutdatesExam(sessionId: string, alternative: string) {
   const s = await db.sessions.get(sessionId);
   const value = alternative.trim();
   if (!s || !canAcceptManually(s) || !value) return false;
-  const { word, example } = await alternativeRecords(s, s.feedback, value, meaning).catch(
+  const { word, example } = await alternativeRecords(s, s.feedback, value).catch(
     () => ({}) as Awaited<ReturnType<typeof alternativeRecords>>,
   );
   if (!word && !example) return false;
@@ -1669,12 +1665,7 @@ export async function alternativeOutdatesExam(
   });
 }
 
-export async function acceptManually(
-  sessionId: string,
-  alternative?: string,
-  feedbackId?: string,
-  meaning?: string,
-) {
+export async function acceptManually(sessionId: string, alternative?: string, feedbackId?: string) {
   await db.transaction('rw', db.tables, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || !canAcceptManually(s)) return;
@@ -1686,7 +1677,7 @@ export async function acceptManually(
     const checkpoint = await db.undoCheckpoints.get(undoScope(s));
     const refreshGuard = value && checkpoint?.attemptId === a.id && (await canUndo(checkpoint));
     if (value) {
-      const { word, example } = await alternativeRecords(s, a, value, meaning);
+      const { word, example } = await alternativeRecords(s, a, value);
       if (example) await db.examples.put(example);
       if (word) await db.words.put({ ...word, updatedAt: now() });
     }

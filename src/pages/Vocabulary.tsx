@@ -3,7 +3,8 @@ import { listTags } from '../vocabulary/tags';
 import { tagKey, uniqueTags } from '../domain/tags';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { WordExamples } from '../components/WordExamples';
-import { WordForm } from '../components/WordForm';
+import { WordEditorDialog } from '../components/WordEditor';
+import { openQuickCapture } from '../capture/QuickCapture';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { useState, useMemo } from 'react';
@@ -22,7 +23,7 @@ import {
 import { useApp, useAttemptHistory } from '../app/context';
 import { IconButton, Button, Dialog, Empty } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
-import { meaningsOf } from '../domain/meanings';
+import { meaningsOf, wordAnswers } from '../domain/meanings';
 import { now, type Word } from '../domain/models';
 import { familiarities, familiarityLabels } from '../domain/labels';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
@@ -35,11 +36,10 @@ import { usePackLaunch } from '../guided/PackLaunch';
 import { sessionHref } from '../guided/activity';
 import { Familiarization } from '../practice/Familiarization';
 import { startSession } from '../practice/engine';
-import { setFamiliarity } from '../db/database';
+import { saveWord, setFamiliarity } from '../db/database';
 import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
 import { restoreToPack } from '../vocabulary/exclusions';
-import { ExcludeAction } from '../vocabulary/ExcludeAction';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
   const { words, packs, exclusions, settings, run, notify } = useApp();
@@ -69,7 +69,7 @@ export function VocabularyPage() {
         byWord.set(row.wordId, [...(byWord.get(row.wordId) ?? []), row.packId]);
     return byWord;
   }, [exclusions, pack]);
-  const [form, setForm] = useState<Word | 'new' | null>(null);
+  const [form, setForm] = useState<Word | null>(null);
   const [detail, setDetail] = useState<Word | null>(null);
   const detailFamiliarity = detail && words.find((w) => w.id === detail.id)?.familiarity;
   const alternateReadings = detail?.readings.filter((reading) => reading !== detail.japanese) ?? [];
@@ -187,7 +187,7 @@ export function VocabularyPage() {
         <div>
           <h1>Vocabulary</h1>
         </div>
-        <Button onClick={() => setForm('new')}>
+        <Button onClick={() => openQuickCapture(pack || '')}>
           <Plus size={17} />
           Add word
         </Button>
@@ -592,19 +592,15 @@ export function VocabularyPage() {
           </Button>
         </div>
       )}
-      <Dialog
-        className="editor-dialog"
-        open={!!form}
-        onOpenChange={() => setForm(null)}
-        title={form === 'new' ? 'Add word' : 'Edit word'}
-      >
-        {form && (
-          <WordForm word={form === 'new' ? undefined : form} onClose={() => setForm(null)} />
-        )}
-        {form && form !== 'new' && !showExcluded && (
-          <ExcludeAction word={form} packId={pack || undefined} onDone={() => setForm(null)} />
-        )}
-      </Dialog>
+      {form && (
+        <WordEditorDialog
+          open
+          word={form}
+          packId={!showExcluded && pack ? pack : undefined}
+          save={saveWord}
+          onClose={() => setForm(null)}
+        />
+      )}
       <Dialog open={!!detail} onOpenChange={() => setDetail(null)} title="Vocabulary details">
         {detail && (
           <div className="word-detail">
@@ -640,6 +636,9 @@ export function VocabularyPage() {
                   )}
                 </div>
               ))}
+              {!!wordAnswers(detail).length && (
+                <p className="muted">Also accepted {wordAnswers(detail).join(' / ')}</p>
+              )}
             </div>
             {!!detail.tags.length && (
               <div className="tag-chips">

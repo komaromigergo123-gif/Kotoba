@@ -128,7 +128,8 @@ for (const [name, viewport] of [
       .locator('.introduction-secondary')
       .getByRole('button', { name: 'Edit word' })
       .click();
-    const editor = page.getByRole('dialog', { name: 'Edit word' });
+    const editor = page.locator('.editor-dialog');
+    await editor.getByRole('button', { name: /^Packs & practice/ }).click();
     await expect(editor.getByRole('button', { name: 'Exclude from practice' })).toBeVisible();
     await editor.locator('.exclude-word').scrollIntoViewIfNeeded();
     await settle(page);

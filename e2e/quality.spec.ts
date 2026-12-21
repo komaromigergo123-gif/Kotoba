@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, writtenText, type Page } from './fixtures';
+import { test, chips, confirmDialog, expect, fillWord, writtenText, type Page } from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -347,15 +347,20 @@ test('edit during practice preserves feedback and updates future snapshots', asy
   await page.getByLabel('Your answer').fill('eat');
   await page.getByRole('button', { name: 'Check answer', exact: true }).click();
   await page.getByRole('button', { name: 'Edit word', exact: true }).click();
-  await page.getByLabel('English meanings · one per line *').fill('consume food\nto eat');
+  const editor = page.getByRole('dialog', { name: 'Edit word' });
+  await editor.getByRole('button', { name: 'Edit eat', exact: true }).click();
+  await editor.getByRole('textbox', { name: 'Edit eat', exact: true }).fill('consume food');
+  await editor.getByRole('textbox', { name: 'Edit eat', exact: true }).press('Enter');
+  await expect(chips(editor, 'English meanings')).toHaveText(['consume food', 'to eat']);
   await page.keyboard.press('3');
   expect((await rows<Session>(page, 'sessions'))[0].feedback?.answer).toBe('eat');
-  await page.getByRole('button', { name: 'Save word', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
   await expect(page.locator('.feedback .learning-meaning')).toHaveText('eat / to eat');
   expect((await rows<Session>(page, 'sessions'))[0].questions[0]).toEqual(s.questions[0]);
   await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
-  await page.getByLabel('English translation').fill('I consume bread.');
-  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  const sentence = page.getByRole('dialog', { name: 'Edit sentence' });
+  await sentence.getByLabel('English translation').fill('I consume bread.');
+  await sentence.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect(page.locator('.feedback')).toContainText('I eat bread.');
 });
 test('quick capture repeats, handles duplicate restoration and defaults to the launch pack', async ({
@@ -367,17 +372,15 @@ test('quick capture repeats, handles duplicate restoration and defaults to the l
     .getByRole('button', { name: 'Manage Synthetic refinement collection', exact: true })
     .click();
   await page.getByRole('dialog').getByRole('button', { name: 'Add word', exact: true }).click();
-  await expect(page.getByLabel('Destination pack')).toHaveValue('synthetic-pack');
-  await page.getByLabel('Japanese written form *').fill('景色');
-  await page.getByLabel('Kana reading', { exact: true }).fill('けしき');
-  await page.getByLabel('English meanings · one per line *').fill('scenery\nview');
-  await page.getByRole('button', { name: 'Save and add another', exact: true }).click();
-  await expect(page.getByLabel('Japanese written form *')).toHaveValue('');
-  await expect(page.getByLabel('Destination pack')).toHaveValue('synthetic-pack');
-  await page.getByLabel('Japanese written form *').fill('花');
-  await page.getByLabel('Kana reading', { exact: true }).fill('はな');
-  await page.getByLabel('English meanings · one per line *').fill('flower');
-  await page.getByRole('button', { name: 'Save and close', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Add word' });
+  const packs = editor.getByRole('button', { name: /^Packs & practice/ });
+  await expect(packs).toContainText('Synthetic refinement collection');
+  await fillWord(editor, '景色', 'けしき', ['scenery', 'view']);
+  await editor.getByRole('button', { name: 'Save and add another', exact: true }).click();
+  await expect(editor.getByLabel('Japanese', { exact: true })).toHaveValue('');
+  await expect(packs).toContainText('Synthetic refinement collection');
+  await fillWord(editor, '花', 'はな', ['flower']);
+  await editor.getByRole('button', { name: 'Add word', exact: true }).click();
   await page.getByRole('button', { name: 'Restore & add to pack', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const words = await rows<{ id: string; archived: boolean }>(page, 'words');

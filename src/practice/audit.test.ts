@@ -27,7 +27,7 @@ import {
   startSession,
   submitAnswer,
 } from './engine';
-import { meaningAnswers, meaningsOf } from '../domain/meanings';
+import { meaningAnswers, meaningsOf, senseDetails, WORD_ANSWERS_ID } from '../domain/meanings';
 import { packContents } from '../progression/policy';
 import { registry, seeded } from './exercises';
 import { permittedExercises } from './policy';
@@ -288,14 +288,16 @@ describe('AUD-05: a saved alternative becomes an accepted answer, not a meaning'
     })),
   });
 
-  it('stores it on the only meaning, never prompts with it and accepts it later', async () => {
+  it('stores it once for the word, never prompts with it and accepts it later (v0.16.7)', async () => {
     const word = senses(['water']);
     await acceptManually(await rejected(word), answer);
     const after = (await db.words.get(word.id))!;
     expect(after.meanings).toEqual(['water']);
     expect(after.meaningDetails).toEqual([
-      { id: 'sense-0', meaning: 'water', acceptedAnswers: [answer] },
+      { id: 'sense-0', meaning: 'water', acceptedAnswers: [] },
+      { id: WORD_ANSWERS_ID, meaning: 'Other accepted answers', acceptedAnswers: [answer] },
     ]);
+    expect(meaningsOf(after)).toEqual([{ meaning: 'water', id: 'sense-0', acceptedAnswers: [] }]);
     const pool = [after, ...words.slice(1, 12)];
     for (let seed = 1; seed <= 40; seed++) {
       for (const id of ['en-ja-type', 'en-ja-choice', 'word-building'] as const)
@@ -306,28 +308,29 @@ describe('AUD-05: a saved alternative becomes an accepted answer, not a meaning'
     }
   });
 
-  it('asks which meaning when there are several, and keeps sense identities', async () => {
+  it('several meanings: no meaning is chosen and sense identities are unchanged', async () => {
     const word = senses(['defense', 'protection']);
-    const id = await rejected(word);
-    await expect(acceptManually(id, answer)).rejects.toThrow('Choose the meaning');
-    expect((await db.words.get(word.id))!.meaningDetails).toEqual(word.meaningDetails);
-    await acceptManually(id, answer, undefined, 'protection');
+    await acceptManually(await rejected(word), answer);
     const after = (await db.words.get(word.id))!;
     expect(after.meanings).toEqual(['defense', 'protection']);
     expect(after.meaningDetails).toEqual([
-      { id: 'sense-0', meaning: 'defense', acceptedAnswers: [] },
-      { id: 'sense-1', meaning: 'protection', acceptedAnswers: [answer] },
+      ...word.meaningDetails,
+      { id: WORD_ANSWERS_ID, meaning: 'Other accepted answers', acceptedAnswers: [answer] },
     ]);
   });
 
-  it('a word without meaning details gains the structure the word editor saves', async () => {
-    const word = { ...base, meanings: ['water'], meaningDetails: undefined };
+  it('a word without meaning details keeps its first-meaning prompt', async () => {
+    const word = { ...base, meanings: ['water', 'cold water'], meaningDetails: undefined };
     await acceptManually(await rejected(word), answer);
     const after = (await db.words.get(word.id))!;
-    expect(after.meanings).toEqual(['water']);
-    expect(meaningsOf(after)).toMatchObject([{ meaning: 'water', acceptedAnswers: [answer] }]);
-    expect(meaningsOf(after)[0].id).toBeTruthy();
+    expect(after.meanings).toEqual(['water', 'cold water']);
+    expect(senseDetails(after)).toEqual([]);
     expect(meaningAnswers(after)).toContain(answer);
+    const pool = [after, ...words.slice(1, 12)];
+    for (let seed = 1; seed <= 20; seed++)
+      expect(registry['en-ja-type'].generate(after, pool, seeded(seed), manual, 1).prompt).toBe(
+        'water',
+      );
   });
 
   it('warns only when a current final exam result would become outdated', async () => {

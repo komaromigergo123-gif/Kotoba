@@ -2,6 +2,7 @@ import { uniqueTags } from '../domain/tags';
 import { db } from '../db/database';
 import {
   meaningAnswers,
+  WORD_ANSWERS_ID,
   meaningsOf,
   translationKey,
   translationReviewKey,
@@ -357,7 +358,7 @@ export function planExisting(
     ({ ...original, meanings, meaningDetails: details.length ? details : undefined }) as Word;
   const keys = new Set(live.map((example) => exampleKey(example, original)));
   const detailAt = (index: number) => {
-    let detail = details.find((d) => d.meaning === meanings[index]);
+    let detail = details.find((d) => d.id !== WORD_ANSWERS_ID && d.meaning === meanings[index]);
     if (!detail) {
       detail = { id: uid(), meaning: meanings[index], acceptedAnswers: [] };
       details.push(detail);

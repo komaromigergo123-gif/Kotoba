@@ -8,41 +8,48 @@ export async function captureCandidates(word: Word) {
   ]);
   return preview.rows[0].candidates;
 }
+/**
+ * Save a new word, or add an existing entry, to the chosen packs (several since v0.16.7) and an
+ * optional new pack, which is created (or found by name) and becomes the remembered default.
+ */
 export async function saveCapture(
   word: Word,
-  destination: string,
+  destination: string | string[],
   newPackName: string,
   existingId?: string,
 ) {
   return db.transaction('rw', db.tables, async () => {
-    let packId = destination;
+    const chosen = (Array.isArray(destination) ? destination : [destination]).filter(Boolean);
+    let created: string | undefined;
     if (newPackName.trim()) {
       const found = await db.packs.where('name').equals(newPackName.trim()).first();
-      packId = found?.id ?? uid();
+      created = found?.id ?? uid();
       if (!found)
         await db.packs.add({
-          id: packId,
+          id: created,
           name: newPackName.trim(),
           description: '',
           starter: false,
           wordOrder: [],
         });
     }
-    const pack = packId ? await db.packs.get(packId) : undefined;
-    if (packId && !pack) throw new Error('Choose an available pack.');
+    const packIds = [...new Set([...(created ? [created] : []), ...chosen])];
+    const packs = await Promise.all(packIds.map((id) => db.packs.get(id)));
+    if (packs.some((pack) => !pack)) throw new Error('Choose an available pack.');
     const existing = existingId ? await db.words.get(existingId) : undefined;
     if (existingId && !existing) throw new Error('This entry was removed. Check duplicates again.');
     const value = wordSchema.parse({
       ...(existing ?? word),
-      packIds: [...new Set([...(existing?.packIds ?? word.packIds), ...(pack ? [packId] : [])])],
+      packIds: [...new Set([...(existing?.packIds ?? word.packIds), ...packIds])],
       archived: false,
       updatedAt: now(),
     });
     await db.words.put(value);
-    if (pack)
-      await db.packs.update(packId, {
-        wordOrder: [...new Set([...(pack.wordOrder ?? []), value.id])],
+    for (const pack of packs)
+      await db.packs.update(pack!.id, {
+        wordOrder: [...new Set([...(pack!.wordOrder ?? []), value.id])],
       });
+    const packId = packIds[0] ?? '';
     await db.settings.update('user', { lastCapturePackId: packId });
     await db.undoCheckpoints.clear();
     return { word: value, packId };

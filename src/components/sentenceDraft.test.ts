@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Example, Word } from '../domain/models';
 import {
+  blankStart,
+  detachSentence,
+  followBlank,
+  placeBlank,
   draftFromExample,
   exampleFromDraft,
   occurrences,
@@ -111,7 +115,7 @@ describe('sentence editor draft (v0.16.6)', () => {
     draft.surface = '救う';
     draft.occurrence = -1;
     expect(occurrences(draft.japanese, '救う')).toEqual([0, 7]);
-    expect(() => build(draft)).toThrow('appears 2 times. Choose which one to hide.');
+    expect(() => build(draft)).toThrow('appears 2 times. Choose which one is the blank.');
     draft.occurrence = 1;
     const example = build(draft);
     expect(example.segments.map((s) => s.text)).toEqual(['救うと言って、', '救う', '。']);
@@ -166,7 +170,7 @@ describe('sentence editor draft (v0.16.6)', () => {
     draft.surface = 'x';
     const saved = exampleFromDraft(draft, legacy, { wordId: 'water', target: library[2] });
     expect(saved).toStrictEqual({ ...legacy, translation: 'Water and a book' });
-    expect(sentencePreviews(library[2], library, saved)[1].reason).toContain('one hidden part');
+    expect(sentencePreviews(library[2], library, saved)[1].reason).toContain('one blank');
   });
 
   it('reports concrete reasons for invalid input', () => {
@@ -178,7 +182,7 @@ describe('sentence editor draft (v0.16.6)', () => {
     expect(() => build(draft, single)).toThrow('Wrong answer choices must be different');
     draft.distractors = '';
     const example = build(draft, single);
-    expect(sentencePreviews(sukuu, library, example)[2].reason).toContain('wrong answer choice');
+    expect(sentencePreviews(sukuu, library, example)[2].reason).toContain('wrong choice');
     draft.translation = ' ';
     expect(() => build(draft, single)).toThrow('Add the English translation.');
   });
@@ -186,7 +190,7 @@ describe('sentence editor draft (v0.16.6)', () => {
 
 describe('editor previews (v0.16.6)', () => {
   it('uses the real generators: main meaning shown, alternatives accepted', () => {
-    const previews = wordPreviews(sukuu, library, [single], true);
+    const previews = wordPreviews(sukuu, library, [single]);
     const byId = Object.fromEntries(previews.map((p) => [p.id, p]));
     expect(byId['en-ja-choice'].question?.prompt).toBe('save (someone)');
     const typing = byId['ja-en-type'].question!;
@@ -199,17 +203,51 @@ describe('editor previews (v0.16.6)', () => {
     expect(byId['sentence-completion'].question?.prompt).toBe('彼は子供を＿＿＿。');
     expect(byId['sentence-choice'].question?.choices).toHaveLength(3);
     // Deterministic: the same draft gives the same question.
-    const again = wordPreviews(sukuu, library, [single], true);
+    const again = wordPreviews(sukuu, library, [single]);
     expect(again.map((p) => p.question?.choices)).toEqual(previews.map((p) => p.question?.choices));
   });
 
   it('explains unavailable exercises', () => {
     const kana = word('nani', 'なに', 'なに', ['what']);
-    const previews = wordPreviews(kana, [kana], [], false);
+    const previews = wordPreviews(kana, [kana], []);
     const byId = Object.fromEntries(previews.map((p) => [p.id, p]));
     expect(byId.matching.reason).toContain('Needs another word');
     expect(byId.reading.reason).toContain('no kanji');
-    expect(byId['sentence-completion'].reason).toContain('Save the word');
+    expect(byId['sentence-completion'].reason).toContain('Fill in the blank');
     expect(byId['ja-en-type'].question).toBeDefined();
+  });
+});
+
+describe('the blank in the editable sentence (v0.16.7)', () => {
+  const text = '救うと言って、救う。';
+  it('places a selection on the right occurrence and finds it again', () => {
+    const second = placeBlank(text, 7, 9);
+    expect(second).toEqual({ surface: '救う', occurrence: 1 });
+    expect(blankStart({ japanese: text, ...second })).toBe(7);
+    expect(placeBlank('勇者は村人を救った。', 6, 9)).toEqual({ surface: '救った', occurrence: 0 });
+  });
+  it('follows edits before and after the blank and drops it when the blank is edited', () => {
+    // Inserted before: the blank moves with its text, never to the other occurrence.
+    expect(followBlank(text, `彼は${text}`, 7, 2)).toBe(9);
+    expect(followBlank(text, '救うと言って、救う！', 7, 2)).toBe(7);
+    expect(followBlank(text, '救うと言って、救った。', 7, 2)).toBe(-1);
+    // Inserting a new occurrence before keeps the chosen one.
+    const longer = `救う、${text}`;
+    const start = followBlank(text, longer, 7, 2);
+    expect(longer.slice(start, start + 2)).toBe('救う');
+    expect(start).toBe(10);
+  });
+  it('removes a shared sentence only from this word', () => {
+    const shared = { ...single, vocabularyIds: ['sukuu', 'w-other'] };
+    expect(detachSentence(shared, 'sukuu')).toEqual({
+      id: single.id,
+      japanese: single.japanese,
+      translation: single.translation,
+      vocabularyIds: ['w-other'],
+      segments: [],
+      distractors: single.distractors,
+      explanation: single.explanation,
+    });
+    expect(detachSentence(single, 'sukuu')).toBeUndefined();
   });
 });

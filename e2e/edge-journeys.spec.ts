@@ -154,6 +154,6 @@ test('light theme and mobile navigation retain usable layout', async ({ page }) 
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole('button', { name: 'Add word', exact: true }).click();
-  await expect(page.getByLabel('Japanese written form *')).toBeVisible();
+  await expect(page.getByLabel('Japanese', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

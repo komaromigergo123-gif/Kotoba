@@ -320,3 +320,51 @@ export async function openSection(page: Page, title: string) {
   if (!(await section.evaluate((node) => (node as HTMLDetailsElement).open)))
     await section.locator('summary').click();
 }
+
+/** Word editor (v0.16.7): fill Japanese, Reading and add English meanings as chips. */
+export async function fillWord(
+  editor: Locator,
+  japanese: string,
+  reading: string,
+  meanings: string[],
+) {
+  await editor.getByLabel('Japanese', { exact: true }).fill(japanese);
+  await editor.getByLabel('Reading', { exact: true }).fill(reading);
+  for (const meaning of meanings) await addChip(editor, 'meaning', meaning);
+}
+
+/** Add a value to one of the editor's chip lists with its + control and Enter. */
+export async function addChip(
+  editor: Locator,
+  list: 'meaning' | 'accepted answer' | 'variant' | 'reading' | 'wrong choice',
+  value: string,
+) {
+  const label = {
+    meaning: 'New meaning',
+    'accepted answer': 'Accepted answer',
+    variant: 'Accepted Japanese variant',
+    reading: 'Alternate reading',
+    'wrong choice': 'Wrong choice',
+  }[list];
+  const input = editor.getByRole('textbox', { name: label, exact: true });
+  if (!(await input.isVisible()))
+    await editor.getByRole('button', { name: `Add ${list}`, exact: true }).click();
+  await input.fill(value);
+  await input.press('Enter');
+}
+
+/** The values of a chip list, in order. */
+export function chips(editor: Locator, label: string) {
+  return editor.getByRole('list', { name: label, exact: true }).locator('.chip-label');
+}
+
+/** Sentence editor (v0.16.7): the meaning shown after answering, in Meaning & feedback. */
+export async function addShownMeaning(editor: Locator, value: string) {
+  await editor.getByRole('button', { name: /^Meaning & feedback/ }).click();
+  const input = editor.getByRole('textbox', { name: 'Meaning shown after answering', exact: true });
+  if (!(await input.isVisible()))
+    await editor.getByRole('button', { name: 'Add meaning shown', exact: true }).click();
+  await input.fill(value);
+  await input.press('Enter');
+  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+}

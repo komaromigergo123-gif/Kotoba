@@ -1,24 +1,24 @@
 import { useState } from 'react';
+import { Pencil, Plus } from 'lucide-react';
 import { useApp } from '../app/context';
-import { db } from '../db/database';
 import { meaningsOf } from '../domain/meanings';
 import type { Example } from '../domain/models';
-import { SentenceForm } from './SentenceForm';
+import { SentenceEditorDialog } from './SentenceEditor';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { refreshFutureQuestions } from '../practice/editing';
 import { Button } from './ui';
-import { useConfirm } from './ConfirmDialog';
 import { SentenceText } from '../furigana/SentenceText';
 
+/**
+ * A word's example sentences in its details (v0.16.7): Edit sentence and Add sentence open the
+ * sentence editor directly, which also deletes a sentence (or removes a shared one from this word).
+ */
 export function WordExamples({ wordId }: { wordId: string }) {
-  const { examples, words, run } = useApp();
+  const { examples, words } = useApp();
   const word = words.find((item) => item.id === wordId);
   const meanings = word ? meaningsOf(word) : [];
   const [editing, setEditing] = useState<Example | 'new'>();
-  const [confirm, confirmation] = useConfirm();
   return (
     <section className="stack word-examples">
-      {confirmation}
       <h3>Example sentences</h3>
       {examples
         .filter((e) => e.vocabularyIds.includes(wordId))
@@ -37,78 +37,21 @@ export function WordExamples({ wordId }: { wordId: string }) {
             )}
             <div className="inline">
               <Button variant="ghost" onClick={() => setEditing(e)}>
-                Edit sentence
-              </Button>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  void confirm({
-                    ...(e.vocabularyIds.length > 1
-                      ? {
-                          title: 'Remove this sentence from this word?',
-                          message: 'Other associations and historical snapshots are preserved.',
-                          confirmLabel: 'Remove association',
-                        }
-                      : {
-                          title: 'Delete this sentence?',
-                          message: 'Historical snapshots are preserved.',
-                          confirmLabel: 'Delete sentence',
-                        }),
-                    destructive: true,
-                    action: () =>
-                      run(() =>
-                        db.transaction('rw', db.tables, async () => {
-                          const live = await db.examples.get(e.id);
-                          if (JSON.stringify(live) !== JSON.stringify(e))
-                            throw new Error('Sentence changed. Review it again.');
-                          const ids = e.vocabularyIds.filter((id) => id !== wordId);
-                          if (!ids.length) await db.examples.delete(e.id);
-                          else {
-                            const {
-                              targetVocabularyId,
-                              targetSurface,
-                              contextMeanings,
-                              meaningId,
-                              japaneseOnly,
-                              ...rest
-                            } = e;
-                            await db.examples.put(
-                              targetVocabularyId === wordId
-                                ? { ...rest, vocabularyIds: ids, segments: [] }
-                                : { ...e, vocabularyIds: ids },
-                            );
-                          }
-                          await refreshFutureQuestions();
-                        }),
-                      ),
-                  })
-                }
-              >
-                {e.vocabularyIds.length > 1 ? 'Remove association' : 'Delete sentence'}
+                <Pencil size={16} /> Edit sentence
               </Button>
             </div>
           </blockquote>
         ))}
-      {!editing && (
-        <Button variant="secondary" onClick={() => setEditing('new')}>
-          Add example sentence
-        </Button>
-      )}
-      {editing && editing !== 'new' && editing.vocabularyIds.length > 1 && (
-        <p className="muted">
-          This sentence is shared with {editing.vocabularyIds.length} vocabulary entries. Edits
-          update all associations.
-        </p>
-      )}
-      {editing && (
-        <SentenceForm
-          key={editing === 'new' ? 'new' : editing.id}
-          wordId={wordId}
-          example={editing === 'new' ? undefined : editing}
-          afterSave={refreshFutureQuestions}
-          onClose={() => setEditing(undefined)}
-        />
-      )}
+      <Button variant="secondary" onClick={() => setEditing('new')}>
+        <Plus size={16} /> Add sentence
+      </Button>
+      <SentenceEditorDialog
+        key={editing === 'new' ? 'new' : editing?.id}
+        open={!!editing}
+        wordId={wordId}
+        example={editing === 'new' ? undefined : editing}
+        onClose={() => setEditing(undefined)}
+      />
     </section>
   );
 }

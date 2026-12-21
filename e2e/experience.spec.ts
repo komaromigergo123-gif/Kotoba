@@ -8,6 +8,9 @@ import {
   openExercisePreferences,
   addStarterContent,
   startQuickPractice,
+  addChip,
+  addShownMeaning,
+  chips,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
@@ -309,15 +312,16 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   // A19: Japanese-only completion is retired; authoring no longer offers approval.
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
-  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByLabel('Japanese sentence', { exact: true }).fill('氷が溶けると水になります。');
-  await page.getByLabel('English translation').fill('When ice melts, it becomes water.');
-  await page.getByLabel('Practice this sentence').check();
-  await expect(page.getByLabel('Text to hide')).toHaveValue('水');
-  await page.getByLabel('Meaning in this sentence (optional) · one per line').fill('water');
-  await page.getByLabel('Other correct answers · one per line').fill('みず');
+  await page.getByRole('button', { name: 'Add sentence', exact: true }).click();
+  const editor = page.locator('.editor-dialog');
+  await editor.getByLabel('Japanese sentence', { exact: true }).fill('氷が溶けると水になります。');
+  await editor.getByLabel('English translation').fill('When ice melts, it becomes water.');
+  await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
+  await expect(chips(editor, 'Accepted when typing')).toHaveText(['水', /^みず/]);
+  await addShownMeaning(editor, 'water');
+  await addChip(editor, 'accepted answer', 'みず');
   await expect(page.getByText(/Japanese-only/)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
   type Stored = { id: string; japaneseOnly?: boolean; japanese: string; translation: string };
   const authored = async () =>
@@ -353,8 +357,9 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
     .filter({ hasText: /氷[ぁ-ゟ]*が溶[ぁ-ゟ]*けると/ })
     .getByRole('button', { name: 'Edit sentence', exact: true })
     .click();
-  await page.getByLabel('English translation').fill('Melting ice becomes water.');
-  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit sentence' });
+  await edit.getByLabel('English translation').fill('Melting ice becomes water.');
+  await edit.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await authored()).translation).toBe('Melting ice becomes water.');
   expect((await authored()).japaneseOnly).toBe(true);
   await page.goto('/practice?activity=preferences');

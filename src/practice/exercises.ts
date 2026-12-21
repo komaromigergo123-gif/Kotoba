@@ -13,6 +13,7 @@ import {
   contextualAnswers,
   meaningAnswers,
   meaningsOf,
+  senseDetails,
   translationReviewKey,
   unresolvedSense,
 } from '../domain/meanings';
@@ -217,7 +218,8 @@ function create(
         id === 'word-building' ||
         id === 'en-ja-choice' ||
         (id === 'mental' && mentalDirection === 'production');
-      const senses = w.meaningDetails?.length ? meaningsOf(w) : meaningsOf(w).slice(0, 1);
+      // Word-level accepted answers are not senses (v0.16.7): only sense details widen the prompt.
+      const senses = senseDetails(w).length ? meaningsOf(w) : meaningsOf(w).slice(0, 1);
       const competing = (meaning: string) =>
         (formsByMeaning(answerPool).get(english(meaning)) ?? []).filter(
           (other) => other.id !== w.id,

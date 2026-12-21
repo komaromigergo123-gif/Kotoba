@@ -145,7 +145,7 @@ for (const width of [320, 1280])
     await seed(page, 'ja-en-type');
     await page.getByLabel('Your answer').fill('not this');
     await page.keyboard.press('Enter');
-    const action = page.getByRole('button', { name: 'Accept & save alternative', exact: true });
+    const action = page.getByRole('button', { name: 'Also accept “not this”', exact: true });
     await expect(action).toBeVisible();
     for (const button of await page.locator('.feedback .btn-ghost').all()) {
       const metrics = await button.evaluate((node) => {

@@ -82,6 +82,9 @@ export function Dialog({
   initialFocus,
   finalFocus,
   describedBy,
+  headerActions,
+  onEscapeKeyDown,
+  onCloseRequest,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -95,6 +98,11 @@ export function Dialog({
   /** Where focus returns on close, when not the opener (an active exercise's answer field). */
   finalFocus?: () => HTMLElement | null | undefined;
   describedBy?: string;
+  /** Controls beside the title, before Close. */
+  headerActions?: ReactNode;
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  /** Close and Escape ask first (an editor with unsaved changes); the caller closes. */
+  onCloseRequest?: () => void;
 }) {
   const opener = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -110,6 +118,19 @@ export function Dialog({
           ref={content}
           className={cn('dialog-content', className)}
           aria-describedby={describedBy}
+          onEscapeKeyDown={(event) => {
+            onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented && onCloseRequest) {
+              event.preventDefault();
+              if (!busy) onCloseRequest();
+            }
+          }}
+          onPointerDownOutside={(event) => {
+            if (onCloseRequest) {
+              event.preventDefault();
+              if (!busy) onCloseRequest();
+            }
+          }}
           onOpenAutoFocus={(event) => {
             opener.current =
               document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -136,11 +157,23 @@ export function Dialog({
         >
           <div className="dialog-header">
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
-            <DialogPrimitive.Close asChild>
-              <IconButton tooltip="Close" aria-label="Close" disabled={busy}>
+            {headerActions}
+            {onCloseRequest ? (
+              <IconButton
+                tooltip="Close"
+                aria-label="Close"
+                disabled={busy}
+                onClick={onCloseRequest}
+              >
                 <X size={20} />
               </IconButton>
-            </DialogPrimitive.Close>
+            ) : (
+              <DialogPrimitive.Close asChild>
+                <IconButton tooltip="Close" aria-label="Close" disabled={busy}>
+                  <X size={20} />
+                </IconButton>
+              </DialogPrimitive.Close>
+            )}
           </div>
           {children}
         </DialogPrimitive.Content>

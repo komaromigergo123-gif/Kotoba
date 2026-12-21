@@ -5,17 +5,19 @@ import type { Word } from '../domain/models';
 import { excludeFromPack } from './exclusions';
 
 /**
- * Exclude from practice (v0.16.5, D38): a low-emphasis action at the end of the Edit word window
- * for one pack: one confirmation above the editor; `onDone` closes the editor after excluding.
+ * Exclude from practice (v0.16.5, D38): a low-emphasis action in the word editor's Packs &
+ * practice view (v0.16.7) for one pack: one confirmation above the editor; `onDone` closes the editor after excluding.
  */
 export function ExcludeAction({
   word,
   packId,
   onDone,
+  disabled = false,
 }: {
   word: Word;
   packId?: string;
   onDone: () => void;
+  disabled?: boolean;
 }) {
   const { packs, run, notify } = useApp();
   const [confirm, confirmation] = useConfirm();
@@ -26,6 +28,7 @@ export function ExcludeAction({
         <div className="exclude-word">
           <Button
             variant="ghost"
+            disabled={disabled}
             onClick={() => {
               void confirm({
                 title: `Exclude ${word.japanese} from practice?`,

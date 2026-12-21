@@ -445,14 +445,16 @@ test('details omit a redundant reading and Tags matches the other field labels (
   await expect(readings).not.toContainText(word.japanese);
   await details.getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByRole('button', { name: 'Add word', exact: true }).click();
-  const form = page.getByRole('dialog', { name: 'Add word' });
+  const form = page.getByRole('dialog');
   const labelStyle = async (label: string) =>
     form.getByText(label, { exact: true }).evaluate((element) => {
       const { color, fontSize, fontWeight } = getComputedStyle(element);
       return { color, fontSize, fontWeight };
     });
-  expect(await labelStyle('Tags')).toEqual(await labelStyle('Kana reading *'));
+  await form.getByRole('button', { name: /^Notes, tags & source/ }).click();
+  expect(await labelStyle('Tags')).toEqual(await labelStyle('Notes'));
   await form.screenshot({ path: info.outputPath('vocabulary-tags-field.png') });
+  await form.getByRole('button', { name: 'Cancel', exact: true }).click();
   await form.getByRole('button', { name: 'Cancel', exact: true }).click();
   await page.goto('/statistics');
   // v0.16.0: the count on the page, the words in View list.

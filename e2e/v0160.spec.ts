@@ -1,4 +1,13 @@
-import { test, expect, addStarter, customPractice, type Page, wordsPerGroup } from './fixtures';
+import {
+  test,
+  expect,
+  addStarter,
+  chips,
+  customPractice,
+  fillWord,
+  type Page,
+  wordsPerGroup,
+} from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Example, Session } from '../src/domain/models';
 
@@ -278,15 +287,16 @@ test('a learner without packs adds a word with an example and practices it', asy
   await page.goto('/vocabulary');
   await page.getByRole('button', { name: 'Add word', exact: true }).first().click();
   const form = page.getByRole('dialog');
-  await form.getByLabel('Japanese written form *').fill('水');
-  await form.getByLabel('Kana reading *').fill('みず');
-  await form.getByLabel('English meanings · one per line *').fill('water');
-  // Optional groups are closed for a new word; their fields are still part of the form.
-  await expect(form.getByLabel('Notes')).toBeHidden();
-  await form.getByText('Example sentence', { exact: true }).click();
+  await fillWord(form, '水', 'みず', ['water']);
+  // Notes, tags and source are in their own view (v0.16.7).
+  await expect(form.getByLabel('Notes')).toHaveCount(0);
+  await form.getByRole('button', { name: /Add sentence/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Add sentence' })).toBeVisible();
   await form.getByLabel('Japanese sentence').fill('水を飲みます。');
   await form.getByLabel('English translation').fill('I drink water.');
-  await form.getByRole('button', { name: 'Save word' }).click();
+  await form.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Add word' })).toBeVisible();
+  await form.getByRole('button', { name: 'Add word', exact: true }).click();
   await expect(form).toHaveCount(0);
   const examples = await rows<Example>(page, 'examples');
   const words = await rows<{ id: string; packIds: string[] }>(page, 'words');
@@ -340,10 +350,13 @@ test('editing an imported word keeps every advanced field (Add/Edit word)', asyn
     .getByRole('button', { name: /^Edit .*0$/ })
     .first()
     .click();
-  const form = page.getByRole('dialog');
-  // Authored optional fields open the More options group, so nothing is out of sight.
-  await expect(form.getByLabel('Notes')).toHaveValue('A synthetic note');
-  await form.getByRole('button', { name: 'Save word' }).click();
+  const form = page.getByRole('dialog', { name: 'Edit word' });
+  // Authored optional fields are summarized on their rows, so nothing is out of sight.
+  await expect(form.getByRole('button', { name: /^Notes, tags & source/ })).toContainText(
+    'synthetic',
+  );
+  await expect(chips(form, 'Other accepted answers')).toHaveText(['alt answer']);
+  await form.getByRole('button', { name: 'Save changes' }).click();
   await expect(form).toHaveCount(0);
   const after = (await rows<Record<string, unknown>>(page, 'words')).find(
     (w) => w.id === 'exam-word-0',

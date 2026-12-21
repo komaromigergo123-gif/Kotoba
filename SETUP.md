@@ -158,6 +158,10 @@ v0.16.5 needs no migration and keeps format 16. Exclusions and familiarity credi
 
 v0.16.4 needs no migration and keeps format 16. A pack's **Questions per session** is stored in that pack's synchronized preferences, which v0.16.3 and earlier do not know (D34 option A, the D19 pattern). Until every device runs v0.16.4, an older device that changes that pack's Pack settings, or uploads its whole library, resets the pack's count to 10 on every device; progress and every other preference are unaffected. Update every installed device in place (Settings → Application), reload or close other Kotoba tabs, check that each reads “Kotoba v0.16.4”, then choose the count; if a device updated later reset it, choose it again.
 
+### Updating to v0.16.7 (word-level accepted answers)
+
+v0.16.7 needs no migration and keeps format 16. A word's other accepted answers are stored as one more entry of its meaning details (`word-answers`, D41), which every version keeps when it synchronizes, backs up or restores. Versions before v0.16.7 do not accept those answers when grading Type the meaning, and their word editor or Accept & save alternative drops them when it saves that word. Update every installed device in place (Settings → About Kotoba), reload or close other Kotoba tabs and check that each reads “Kotoba v0.16.7” before adding accepted answers; an answer dropped by an older device can be added again. Answers stored with a meaning by earlier versions are unaffected.
+
 ### v0.14.7 release procedure
 
 An older format-15 build strips timing when parsing a session and can submit without checking expiry. A device-local clock would also be lost on restore or device transfer. Format 16 therefore requires a full first upload and refuses older writers after adoption. A schema version alone cannot exclude old tabs (A51).

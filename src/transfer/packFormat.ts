@@ -1,7 +1,7 @@
 import { uniqueTags } from '../domain/tags';
 import { z } from 'zod';
 import { db } from '../db/database';
-import { meaningAnswers, meaningsOf, translationKey } from '../domain/meanings';
+import { meaningAnswers, meaningsOf, translationKey, wordAnswers } from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
 import { download } from './download';
 import { MAX_IMPORT_BYTES, checkImportEntries, checkImportText } from './limits';
@@ -141,9 +141,13 @@ export function toPackEntry(word: Word, examples: Example[]): PackEntry {
     readings: word.readings,
     acceptedJapanese: word.acceptedJapanese,
     ...(word.tags.length ? { tags: word.tags } : {}),
-    meanings: senses.map((sense) => ({
+    // The pack format has no word-level answers (v0.16.7): they travel with the first meaning,
+    // so an imported pack still accepts them. Backups and synchronization keep them exactly.
+    meanings: senses.map((sense, index) => ({
       meaning: sense.meaning,
-      acceptedAnswers: sense.acceptedAnswers,
+      acceptedAnswers: index
+        ? sense.acceptedAnswers
+        : [...new Set([...sense.acceptedAnswers, ...wordAnswers(word)])],
       examples: references
         .filter((example) => linkedMeaning(example) === sense.meaning)
         .map((example) => toPackExample(example, true)),

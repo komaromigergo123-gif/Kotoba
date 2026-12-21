@@ -122,12 +122,14 @@ for (const mobile of [false, true]) {
       }
       await page.getByRole('button', { name: 'Edit 水', exact: true }).click();
       const editor = page.getByRole('dialog');
+      await editor.getByRole('button', { name: /^Notes, tags & source/ }).click();
       const picker = editor.getByRole('combobox', { name: 'Tags' });
       await picker.fill('ゲーム');
       await shot(page, info, 'word-editor');
       await picker.press('ArrowDown');
       await picker.press('Enter');
-      await editor.getByRole('button', { name: 'Save word' }).click();
+      await editor.getByRole('button', { name: 'Done', exact: true }).click();
+      await editor.getByRole('button', { name: 'Save changes' }).click();
       await expect(editor).toHaveCount(0);
       await page.getByRole('button', { name: 'Manage tags' }).click();
       const manager = page.getByRole('dialog', { name: 'Manage tags' });

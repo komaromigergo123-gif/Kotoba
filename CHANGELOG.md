@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.16.7 — Simpler word and sentence editors with one preview (published 2026-12-20)
+
+- **Edit word** opens straight on the word: **Japanese** and **Reading** side by side, **English meanings** and **Other accepted answers** as two lists of chips (tap to edit, × to remove, + to add; Enter adds, pasting several lines adds each). Accepted answers are entered once for the word and are only accepted when typing the meaning; they never become the English question or a choice. Answers saved for a particular meaning before keep that link.
+- **Example sentences** are rows with the practiced word highlighted; tap one (or **+ Add sentence**) to edit it in place of the word. **Packs & practice**, **Other spellings & readings** and **Notes, tags & source** each open their own short view with Done and Cancel. Nothing is saved until **Save changes** (or **Add word**); closing with changes asks first.
+- **Edit sentence** shows the whole sentence with the blank highlighted: select text and **Hide selection**, or **Change blank** to tap its first and last character (one character, repeated words and conjugated forms such as 救った work). **Fill in the blank** shows the accepted answers as chips; **+ Add multiple choice** adds up to three wrong choices next to the checked correct one. **Meaning & feedback** holds the linked meaning, the meaning shown after answering and a note.
+- **One preview**, opened with **Preview** beside the title, with a single exercise menu; it follows what you edit, sits beside the editor on desktop and takes over the screen on phones with **Back to editing**. A wrong typed meaning there offers **Also accept “…”**, which only adds it to the word you are editing.
+- **In practice** a rejected typed meaning offers **Also accept “…”**, saved once for the word without choosing a meaning; Accept manually, Undo and exam protections are unchanged.
+- No migration, schema, portable-format, server or synchronization-protocol change: word-level answers are an ordinary entry of the word's meaning details. Update every device: v0.16.6 and earlier do not accept them when grading and drop them if they edit that word.
+
 ## v0.16.6 — Simpler settings and backups, live editors, a clearer pack Overview (published 2026-12-20, `aaae1c3`, Pages run 50672834421)
 
 - **Settings on phones and tablets** opens on a list of categories; each opens as its own page with a **Settings** back control (browser back works too). The desktop sidebar is unchanged.

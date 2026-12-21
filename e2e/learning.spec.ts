@@ -9,6 +9,9 @@ import {
   addStarterContent,
   startQuickPractice,
   readTable,
+  addChip,
+  addShownMeaning,
+  chips,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
@@ -78,18 +81,22 @@ test('sentence editor previews authored questions, saves and practices contextua
   await contextContent(page);
   await page.goto('/vocabulary');
   await page.locator('.word-link').filter({ hasText: '水' }).click();
-  await page.getByRole('button', { name: 'Add example sentence', exact: true }).click();
-  await page.getByLabel('Japanese sentence', { exact: true }).fill('冷たい水をください。');
-  await page.getByLabel('English translation').fill('Please give me cold water.');
-  await page.getByLabel('Practice this sentence').check();
-  await expect(page.getByLabel('Text to hide')).toHaveValue('水');
-  await page.getByLabel('Meaning in this sentence (optional) · one per line').fill('water');
-  await page.getByLabel('Other correct answers · one per line').fill('みず');
-  await page.getByLabel('Wrong answer choices · one per line').fill('本\n犬');
-  // The live preview shows the generated question without a separate button (v0.16.6).
-  await page.getByRole('tab', { name: 'Sentence typing' }).click();
+  await page.getByRole('button', { name: 'Add sentence', exact: true }).click();
+  const editor = page.locator('.editor-dialog');
+  await editor.getByLabel('Japanese sentence', { exact: true }).fill('冷たい水をください。');
+  await editor.getByLabel('English translation').fill('Please give me cold water.');
+  await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
+  await expect(chips(editor, 'Accepted when typing').first()).toHaveText('水');
+  await addShownMeaning(editor, 'water');
+  await addChip(editor, 'accepted answer', 'みず');
+  await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
+  await addChip(editor, 'wrong choice', '本');
+  await addChip(editor, 'wrong choice', '犬');
+  // One live preview with an exercise dropdown (v0.16.7).
+  await editor.getByRole('button', { name: 'Preview', exact: true }).click();
+  await editor.getByLabel('Exercise').selectOption('sentence-completion');
   await expect(page.locator('.preview-panel .question-prompt')).toContainText('＿＿＿をください。');
-  await page.getByRole('button', { name: 'Save sentence', exact: true }).click();
+  await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(5);
   await page.getByRole('button', { name: 'Close', exact: true }).click();
   await selectExercise(page, 'Sentence completion');

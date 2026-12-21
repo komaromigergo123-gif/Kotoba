@@ -201,11 +201,15 @@ for (const [name, viewport] of layouts)
     const scroll = await page.evaluate(() => scrollY);
     await edit.focus();
     await page.keyboard.press('Enter');
-    const editor = page.getByRole('dialog', { name: 'Edit word' });
-    await expect(editor).toBeVisible();
+    const editor = page.locator('.editor-dialog');
+    await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
+    await editor.getByRole('button', { name: /^Packs & practice/ }).click();
     await expect(editor.getByRole('button', { name: 'Exclude from practice' })).toBeVisible();
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${shots}/overview-editor-${name}.png` });
+    // Escape returns from Packs & practice to the word, then closes the unchanged editor.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(editor).toHaveCount(0);
     await expect(edit).toBeFocused();
@@ -217,7 +221,7 @@ for (const [name, viewport] of layouts)
     // A pointer tap anywhere on the row opens it; saving keeps the filter and the search.
     const bar = (await row.locator('progress').boundingBox())!;
     await page.mouse.click(bar.x + bar.width / 2, bar.y + bar.height / 2);
-    await editor.getByRole('button', { name: 'Save word' }).click();
+    await editor.getByRole('button', { name: 'Save changes' }).click();
     await expect(editor).toHaveCount(0);
     await expect(page.locator('.toast')).toContainText(`${word.japanese} is saved.`);
     await expect(page.getByLabel('Show')).toHaveValue(filter);
@@ -225,6 +229,7 @@ for (const [name, viewport] of layouts)
 
     // Exclude from the row's editor: the row leaves, Excluded counts it, the scroll stays.
     await row.locator('.preparation-edit').click();
+    await editor.getByRole('button', { name: /^Packs & practice/ }).click();
     await editor.getByRole('button', { name: 'Exclude from practice' }).click();
     await confirmDialog(page, 'Exclude');
     await expect(rows).toHaveCount(11);

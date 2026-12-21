@@ -1,15 +1,55 @@
 import { english, type Example, type Word } from './models';
 
+/**
+ * Word-level accepted English answers (v0.16.7, owner issue #19). They are stored as one extra
+ * `meaningDetails` entry with this fixed ID, so every client version, backup and synchronization
+ * keeps them verbatim (an unknown field would be stripped by an older client's schema). The entry
+ * is never a meaning: `meaningsOf` leaves it out, so it is never a prompt, a choice label, a sense
+ * of a sentence or part of a sense's contextual answers. Only `meaningAnswers` (Type the meaning
+ * and the ambiguity checks) and `acceptedAnswersOf` (the editor's flat list) include it.
+ */
+export const WORD_ANSWERS_ID = 'word-answers';
+const WORD_ANSWERS_LABEL = 'Other accepted answers';
+
+const isSense = (detail: { id: string }) => detail.id !== WORD_ANSWERS_ID;
+
+/** The sense details of a word, without the word-level entry. */
+export const senseDetails = (word: Word) => (word.meaningDetails ?? []).filter(isSense);
+
+/** Answers accepted for the word as a whole, not for one meaning. */
+export const wordAnswers = (word: Word) =>
+  word.meaningDetails?.find((detail) => !isSense(detail))?.acceptedAnswers ?? [];
+
+/** The stored entry for word-level answers, or none when there are none. */
+export const wordAnswersDetail = (answers: string[]) =>
+  answers.length
+    ? [{ id: WORD_ANSWERS_ID, meaning: WORD_ANSWERS_LABEL, acceptedAnswers: answers }]
+    : [];
+
 export function meaningsOf(word: Word) {
+  const details = senseDetails(word);
   return word.meanings.map((meaning) => {
-    const detail = word.meaningDetails?.find((item) => item.meaning === meaning);
+    const detail = details.find((item) => item.meaning === meaning);
     return { meaning, id: detail?.id, acceptedAnswers: detail?.acceptedAnswers ?? [] };
   });
 }
 
+/** Every other accepted English answer once, sense answers first in meaning order. */
+export function acceptedAnswersOf(word: Word) {
+  return [
+    ...new Set([
+      ...meaningsOf(word).flatMap((sense) => sense.acceptedAnswers),
+      ...wordAnswers(word),
+    ]),
+  ];
+}
+
 export function meaningAnswers(word: Word) {
   return [
-    ...new Set(meaningsOf(word).flatMap((sense) => [sense.meaning, ...sense.acceptedAnswers])),
+    ...new Set([
+      ...meaningsOf(word).flatMap((sense) => [sense.meaning, ...sense.acceptedAnswers]),
+      ...wordAnswers(word),
+    ]),
   ];
 }
 

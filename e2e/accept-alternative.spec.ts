@@ -1,4 +1,4 @@
-import { test, expect, readTable, type Page } from './fixtures';
+import { test, chips, expect, readTable, type Page } from './fixtures';
 import { seed } from './exercise-fixture';
 import { refinementFixture } from './refinement-fixture';
 import { packContents } from '../src/progression/policy';
@@ -30,7 +30,7 @@ async function rejectAnswer(page: Page) {
   await page.getByRole('textbox').fill(answer);
   await page.getByRole('button', { name: /^Check answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
-  await page.getByRole('button', { name: 'Accept & save alternative', exact: true }).click();
+  await page.getByRole('button', { name: `Also accept “${answer}”`, exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
   await expect(dialog.getByRole('heading')).toHaveText(`Add “${answer}” as an accepted answer?`);
   return dialog;
@@ -39,11 +39,13 @@ async function rejectAnswer(page: Page) {
 const water = async (page: Page) =>
   (await readTable<Word>(page, 'words')).find((word) => word.id === 'synthetic-water')!;
 
-test('saves the answer for the only meaning and shows it in the word editor', async ({ page }) => {
+test('Also accept saves the answer once for the word and shows it in the word editor', async ({
+  page,
+}) => {
   const question = await seed(page, 'ja-en-type');
   expect(question.targets[0].id).toBe('synthetic-water');
   const dialog = await rejectAnswer(page);
-  await expect(dialog).toContainText('It is accepted for “water” without becoming a new meaning.');
+  await expect(dialog).toContainText('It counts as correct when typing the meaning of this word.');
   await expect(dialog.locator('select')).toHaveCount(0);
   await expect(dialog.locator('.accept-exam-warning')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Accept & save' }).click();
@@ -51,38 +53,37 @@ test('saves the answer for the only meaning and shows it in the word editor', as
   await expect(page.locator('.feedback')).toContainText(/Accepted|Correct/);
   const saved = await water(page);
   expect(saved.meanings).toEqual(['water']);
-  expect(saved.meaningDetails).toMatchObject([{ meaning: 'water', acceptedAnswers: [answer] }]);
+  expect(saved.meaningDetails).toEqual([
+    { id: 'word-answers', meaning: 'Other accepted answers', acceptedAnswers: [answer] },
+  ]);
   await page.getByRole('button', { name: 'Edit word' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit word' });
-  await expect(editor.getByLabel('Also accept for “water”')).toHaveValue(answer);
+  await expect(chips(editor, 'English meanings')).toHaveText(['water']);
+  await expect(chips(editor, 'Other accepted answers')).toHaveText([answer]);
 });
 
-test('asks which meaning the answer belongs to when there are several', async ({ page }) => {
+test('several meanings: no meaning is chosen and sense identities stay unchanged', async ({
+  page,
+}) => {
   await seed(page, 'ja-en-type');
   const word = await water(page);
+  const senses = [
+    { id: 'sense-water', meaning: 'water', acceptedAnswers: [] },
+    { id: 'sense-cold', meaning: 'cold water', acceptedAnswers: [] },
+  ];
   await putRows(page, 'words', [
-    {
-      ...word,
-      meanings: ['water', 'cold water'],
-      meaningDetails: [
-        { id: 'sense-water', meaning: 'water', acceptedAnswers: [] },
-        { id: 'sense-cold', meaning: 'cold water', acceptedAnswers: [] },
-      ],
-    },
+    { ...word, meanings: ['water', 'cold water'], meaningDetails: senses },
   ]);
   await page.reload();
   const dialog = await rejectAnswer(page);
-  await expect(dialog).toContainText('It is accepted for the meaning you choose');
-  const meaning = dialog.getByLabel('Meaning');
-  await expect(meaning.locator('option')).toHaveText(['water', 'cold water']);
-  await meaning.selectOption('cold water');
+  await expect(dialog.locator('select')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Accept & save' }).click();
   await expect(dialog).toHaveCount(0);
   const saved = await water(page);
   expect(saved.meanings).toEqual(['water', 'cold water']);
   expect(saved.meaningDetails).toEqual([
-    { id: 'sense-water', meaning: 'water', acceptedAnswers: [] },
-    { id: 'sense-cold', meaning: 'cold water', acceptedAnswers: [answer] },
+    ...senses,
+    { id: 'word-answers', meaning: 'Other accepted answers', acceptedAnswers: [answer] },
   ]);
 });
 
