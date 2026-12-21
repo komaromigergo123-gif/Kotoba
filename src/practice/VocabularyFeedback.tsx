@@ -100,8 +100,8 @@ export function VocabularyFeedback({
           {showTranslation && <p className="sentence-translation">{example.translation}</p>}
         </blockquote>
       )}
-      {explanation && <p>{explanation}</p>}
-      {note && note !== explanation && <p>{note}</p>}
+      {explanation && <p className="learning-note">{explanation}</p>}
+      {note && note !== explanation && <p className="learning-word-note">{note}</p>}
     </div>
   );
 }

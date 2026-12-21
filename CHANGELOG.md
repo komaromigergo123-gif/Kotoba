@@ -2,6 +2,16 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.16.8 — See where an edit shows up, a reliable blank picker and Exclude in the word footer (published 2026-12-21)
+
+- **Live highlight in the preview:** while you edit a field, what it produces in the open preview gets a soft purple highlight: the word, its reading, one English meaning, one accepted answer, the sentence, the translation (“Wait here for a while.”), the blank, one choice, and in After answering the meaning and note. When the chosen exercise can't show that field, one that can is shown while you edit it, then your choice returns. Typing, the cursor and Japanese input are never interrupted; on phones the field you edited is highlighted when you open Preview.
+- **Change blank** opens with “Select the characters you want to hide.” Each tap now selects from your first tap to the tapped character (し → ば → ら → く gives し, しば, しばら, しばらく; し → く gives the same), backwards too, one character, shorter ranges and **Start over**. Drag with the mouse or a finger across characters, also across rows. The blank exercise in the preview follows the range as you choose (ここで＿＿＿待っていてくれ。); **Use selection** applies it and Cancel keeps the previous blank.
+- **Sentence choice** with no wrong choice yet is selectable under its normal name: choosing it brings **+ Add multiple choice** into view with two gentle pulses, and the exercise appears as soon as you add one wrong choice.
+- **Meaning & feedback is now After answering** and shows a live preview of the real feedback after an answer (sentence, translation, word, reading, meaning and note), beside the fields on desktop and as a compact preview above them on phones. Done and Cancel return to the preview as it was.
+- **Exclude from practice** moved from Packs & practice to the Edit word footer, red at the far left; an excluded word shows a green **Include in practice** in the same place. A word in several packs asks which pack; other packs, progress and history are untouched.
+- Cues are brief and quiet (two purple pulses for a required step, a steady highlight while editing, no looping) and become static outlines with reduced motion.
+- No migration, schema, portable-format, server, synchronization, grading or progression change; devices update in place.
+
 ## v0.16.7 — Simpler word and sentence editors with one preview (published 2026-12-20)
 
 - **Edit word** opens straight on the word: **Japanese** and **Reading** side by side, **English meanings** and **Other accepted answers** as two lists of chips (tap to edit, × to remove, + to add; Enter adds, pasting several lines adds each). Accepted answers are entered once for the word and are only accepted when typing the meaning; they never become the English question or a choice. Answers saved for a particular meaning before keep that link.

@@ -204,7 +204,8 @@ for (const [name, viewport] of layouts)
     const editor = page.locator('.editor-dialog');
     await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
     await editor.getByRole('button', { name: /^Packs & practice/ }).click();
-    await expect(editor.getByRole('button', { name: 'Exclude from practice' })).toBeVisible();
+    // Exclude from practice moved to the Edit word footer (v0.16.8).
+    await expect(editor.getByRole('button', { name: 'Exclude from practice' })).toHaveCount(0);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `${shots}/overview-editor-${name}.png` });
     // Escape returns from Packs & practice to the word, then closes the unchanged editor.
@@ -229,7 +230,6 @@ for (const [name, viewport] of layouts)
 
     // Exclude from the row's editor: the row leaves, Excluded counts it, the scroll stays.
     await row.locator('.preparation-edit').click();
-    await editor.getByRole('button', { name: /^Packs & practice/ }).click();
     await editor.getByRole('button', { name: 'Exclude from practice' }).click();
     await confirmDialog(page, 'Exclude');
     await expect(rows).toHaveCount(11);

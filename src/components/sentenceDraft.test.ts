@@ -182,7 +182,8 @@ describe('sentence editor draft (v0.16.6)', () => {
     expect(() => build(draft, single)).toThrow('Wrong answer choices must be different');
     draft.distractors = '';
     const example = build(draft, single);
-    expect(sentencePreviews(sukuu, library, example)[2].reason).toContain('wrong choice');
+    // v0.16.8: guidance to add a wrong choice instead of an error (editorGuidance.test.ts).
+    expect(sentencePreviews(sukuu, library, example)[2].needs).toBe('choices');
     draft.translation = ' ';
     expect(() => build(draft, single)).toThrow('Add the English translation.');
   });

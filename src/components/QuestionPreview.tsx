@@ -19,6 +19,7 @@ import { Button, Field } from './ui';
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
 import { useApp } from '../app/context';
 import type { PreviewEntry, PreviewId } from './previews';
+import { useEditHighlight, type EditTarget } from './editHighlight';
 
 /**
  * The one live preview of an editor (v0.16.7, superseding the v0.16.6 tabs): a single exercise
@@ -34,6 +35,8 @@ export function QuestionPreview({
   onSelect,
   onAcceptAnswer,
   onReturn,
+  highlight,
+  onMissing,
 }: {
   entries: PreviewEntry[];
   /** The word the previews practice. */
@@ -46,9 +49,15 @@ export function QuestionPreview({
   onAcceptAnswer?: (answer: string) => void;
   /** Phones: the visible way back to the editor. */
   onReturn?: () => void;
+  /** The content of the field being edited, highlighted in the preview (v0.16.8). */
+  highlight?: EditTarget;
+  /** The shown exercise cannot show `highlight`. */
+  onMissing?: () => void;
 }) {
   const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
   const entry = entries.find((item) => item.id === selected) ?? entries[0];
+  useEditHighlight(panel, highlight, entry?.id ?? '', onMissing);
   if (!entry) return null;
   return (
     <section className="editor-preview" aria-labelledby={`${id}-title`}>
@@ -70,16 +79,25 @@ export function QuestionPreview({
           {entries.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
-              {!item.question && item.id !== 'example' ? ' (unavailable)' : ''}
+              {!item.question && !item.needs && item.id !== 'example' ? ' (unavailable)' : ''}
             </option>
           ))}
         </select>
       </Field>
-      <div className="preview-panel" role="region" aria-label={`${entry.label} preview`}>
+      <div
+        ref={panel}
+        className="preview-panel"
+        role="region"
+        aria-label={`${entry.label} preview`}
+      >
         {/* Inline actions: no phone footer, no shortcut hints, no audio. */}
         <FooterContext.Provider value={null}>
           <ShortcutHints.Provider value={false}>
-            {entry.reason ? (
+            {entry.needs ? (
+              <p className="muted preview-waiting" role="status">
+                Add a wrong choice to see this exercise.
+              </p>
+            ) : entry.reason ? (
               <p className="preview-unavailable" role="status">
                 <strong>Not available.</strong> {entry.reason}
               </p>
@@ -107,6 +125,51 @@ export function QuestionPreview({
 }
 
 const questionKey = ({ id: _id, ...question }: Question) => JSON.stringify(question);
+
+/**
+ * After answering's own preview (v0.16.8): the real feedback of a correct answer, built from the
+ * draft sentence and word, as practice shows it after the learner answers. Nothing is submitted
+ * or saved.
+ */
+export function FeedbackPreview({
+  word,
+  example,
+  reason,
+  highlight,
+}: {
+  word?: Word;
+  example?: Example;
+  /** Why no feedback can be built yet. */
+  reason?: string;
+  highlight?: EditTarget;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  useEditHighlight(panel, highlight, 'feedback');
+  const contextual = !!example?.segments?.some((segment) => segment.blank);
+  return (
+    <section className="editor-preview feedback-preview" aria-labelledby={`${id}-title`}>
+      <div className="editor-preview-heading">
+        <h3 id={`${id}-title`}>Preview</h3>
+        <p className="muted field-hint">Feedback after a correct answer.</p>
+      </div>
+      <div ref={panel} className="preview-panel" role="region" aria-label="Feedback preview">
+        {word && example && !reason ? (
+          <div className="feedback feedback-correct">
+            <div>
+              <strong>Correct</strong>
+              <VocabularyFeedback word={word} example={example} contextual={contextual} readOnly />
+            </div>
+          </div>
+        ) : (
+          <p className="muted preview-waiting">
+            {reason ?? 'Choose the word this sentence practices.'}
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}
 
 type Result = { answer: string; correct: boolean; choiceId?: string };
 

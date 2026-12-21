@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Layers, NotebookPen, Pencil, Plus, Type } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field } from './ui';
@@ -8,7 +8,14 @@ import { EditorFrame, EditorWindow, restoreScroll, useEditorChrome } from './Edi
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
 import { QuestionPreview } from './QuestionPreview';
 import { SentenceEditor } from './SentenceEditor';
-import { fieldExercise, wordPreviews, type EditedField, type PreviewId } from './previews';
+import {
+  fieldExercise,
+  highlightExercises,
+  wordPreviews,
+  type EditedField,
+  type PreviewId,
+} from './previews';
+import { editFocusOf, type EditFocus, type EditTarget } from './editHighlight';
 import { detachSentence } from './sentenceDraft';
 import {
   acceptedList,
@@ -27,8 +34,7 @@ import {
 } from './wordDraft';
 import { TagEditor } from '../vocabulary/TagEditor';
 import { listTags } from '../vocabulary/tags';
-import { ExcludeAction } from '../vocabulary/ExcludeAction';
-import { restoreToPack } from '../vocabulary/exclusions';
+import { PracticeAction, practiceAction } from '../vocabulary/ExcludeAction';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { refreshFutureQuestions } from '../practice/editing';
 import { captureCandidates, saveCapture } from '../capture/service';
@@ -40,7 +46,7 @@ type View = 'word' | 'packs' | 'spellings' | 'notes' | { sentence: string };
 export interface WordEditorProps {
   /** The word to edit; none adds a word. */
   word?: Word;
-  /** The pack the editor was opened from: Add word's default, Exclude from practice. */
+  /** The pack the editor was opened from: Add word's default, Exclude/Include in practice. */
   packId?: string;
   /** Persist an edited word (`saveWord` or `savePracticeWord`); Add word uses `saveCapture`. */
   save?: (word: Word, original?: Word) => Promise<unknown>;
@@ -106,6 +112,14 @@ export function WordEditor({
   const [busy, setBusy] = useState(false);
   const [candidates, setCandidates] = useState<Word[]>([]);
   const [exercise, setExercise] = useState<PreviewId>(initialExercise ?? 'introduction');
+  // The field being edited and a preview shown only while it is edited (v0.16.8).
+  const [editing, setEditing] = useState<EditFocus>();
+  const [temporary, setTemporary] = useState<PreviewId>();
+  // Previews tried for the current edit; switching happens before typing changes it, never during.
+  const tried = useRef<{ key: string; text?: string; ids: Set<PreviewId> }>({
+    key: '',
+    ids: new Set(),
+  });
   const chosen = useRef(false);
   const scroll = useRef(0);
   const anchor = useRef<HTMLDivElement>(null);
@@ -164,10 +178,58 @@ export function WordEditor({
     active: !sentenceView,
   });
 
+  const highlight = ((): EditTarget | undefined => {
+    if (!editing) return undefined;
+    switch (editing.field) {
+      case 'japanese':
+        return draft.japanese.trim()
+          ? { field: 'japanese', text: draft.japanese.trim() }
+          : undefined;
+      case 'reading':
+        return draft.reading.trim() ? { field: 'reading', text: draft.reading.trim() } : undefined;
+      case 'meaning': {
+        const sense = draft.senses.find((item) => item.key === editing.key);
+        return sense?.meaning.trim() ? { field: 'meaning', text: sense.meaning.trim() } : undefined;
+      }
+      case 'answer':
+        return editing.key ? { field: 'answer', text: editing.key } : undefined;
+      default:
+        return undefined;
+    }
+  })();
+  const editingKey = editing ? `${editing.field}:${editing.key ?? ''}` : '';
+  // A new edit starts fresh (before the preview reports); when editing ends the learner's own
+  // preview selection returns.
+  if (tried.current.key !== editingKey) tried.current = { key: editingKey, ids: new Set() };
+  useEffect(() => {
+    if (!editingKey) setTemporary(undefined);
+  }, [editingKey]);
+  // Phones: leaving the preview ends the remembered edit unless a field has focus again.
+  useEffect(() => {
+    if (chrome.previewOpen) return;
+    if (!anchor.current?.querySelector('.editor-fields')?.contains(document.activeElement))
+      setEditing(undefined);
+  }, [chrome.previewOpen]);
+  /** The shown exercise cannot show the edit: show the next one that can, while editing. */
+  function showEdited() {
+    if (!highlight) return;
+    const text = JSON.stringify(highlight);
+    tried.current.text ??= text;
+    if (tried.current.text !== text) return;
+    const shown = temporary ?? exercise;
+    tried.current.ids.add(shown);
+    const next = [exercise, ...(highlightExercises[highlight.field] ?? [])].find(
+      (id) =>
+        !tried.current.ids.has(id) && entries.some((entry) => entry.id === id && entry.question),
+    );
+    if (next) setTemporary(next === exercise ? undefined : next);
+  }
+
   function open(next: View) {
     const content = anchor.current?.closest('.dialog-content');
     if (content) scroll.current = content.scrollTop;
     if (next !== 'word' && typeof next === 'string') setSnapshot(draft);
+    setEditing(undefined);
     setView(next);
     requestAnimationFrame(() => content?.scrollTo({ top: 0 }));
   }
@@ -394,12 +456,6 @@ export function WordEditor({
   );
 
   if (view === 'packs') {
-    const contextPack = packs.find((pack) => pack.id === packId);
-    const excludedFrom = original
-      ? exclusions.filter(
-          (row) => row.wordId === original.id && !original.packIds.includes(row.packId),
-        )
-      : [];
     return (
       <div ref={anchor} className="editor-view">
         <EditorFrame actions={focusedActions}>
@@ -446,42 +502,6 @@ export function WordEditor({
             >
               <Plus size={16} /> Create new pack
             </Button>
-          )}
-          {excludedFrom.map((row) => {
-            const pack = packs.find((item) => item.id === row.packId);
-            if (!pack) return null;
-            return (
-              <div key={row.packId} className="exclude-word">
-                <p>Excluded from practice in {pack.name}. Progress is kept.</p>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={dirty}
-                  onClick={() =>
-                    void run(async () => {
-                      await restoreToPack(original!.id, pack.id);
-                      const fresh = await db.words.get(original!.id);
-                      if (fresh) {
-                        const reset = draftFromWord(fresh);
-                        setOriginal(fresh);
-                        setInitial(reset);
-                        setDraft(reset);
-                        setSnapshot(reset);
-                      }
-                      notify(`${original!.japanese} is back in practice.`);
-                    })
-                  }
-                >
-                  Restore to practice
-                </Button>
-              </div>
-            );
-          })}
-          {original && contextPack && (
-            <ExcludeAction word={original} packId={packId} onDone={onClose} disabled={dirty} />
-          )}
-          {dirty && original && (contextPack || excludedFrom.length > 0) && (
-            <p className="muted field-hint">Save or cancel your changes to change practice.</p>
           )}
           {confirmation}
         </EditorFrame>
@@ -640,14 +660,18 @@ export function WordEditor({
   return (
     <div ref={anchor} className="editor-view">
       <EditorFrame
+        onEditing={(element) => setEditing(editFocusOf(element))}
         preview={
           chrome.previewOpen &&
           (entries.length ? (
             <QuestionPreview
               entries={entries}
-              selected={exercise}
+              selected={temporary ?? exercise}
+              highlight={highlight}
+              onMissing={showEdited}
               onSelect={(value) => {
                 chosen.current = true;
+                setTemporary(undefined);
                 setExercise(value);
               }}
               onAcceptAnswer={(answer) => update(addAnswers(draft, [answer]), 'answers')}
@@ -669,6 +693,23 @@ export function WordEditor({
         }
         actions={
           <>
+            {original && (
+              <PracticeAction
+                word={original}
+                packId={packId}
+                disabled={dirty}
+                onExcluded={onClose}
+                onIncluded={() =>
+                  void db.words.get(original.id).then((fresh) => {
+                    if (!fresh) return;
+                    const reset = draftFromWord(fresh);
+                    setOriginal(fresh);
+                    setInitial(reset);
+                    setDraft(reset);
+                  })
+                }
+              />
+            )}
             <Button type="button" variant="secondary" onClick={chrome.close}>
               Cancel
             </Button>
@@ -692,6 +733,7 @@ export function WordEditor({
           <Field label="Japanese">
             <input
               lang="ja"
+              data-edit="japanese"
               autoFocus={adding}
               value={draft.japanese}
               autoComplete="off"
@@ -702,6 +744,7 @@ export function WordEditor({
             <label htmlFor={`${id}-reading`}>Reading</label>
             <JapaneseInput
               id={`${id}-reading`}
+              data-edit="reading"
               inputRef={readingRef}
               showToggle={false}
               onToggle={() => {}}
@@ -721,6 +764,7 @@ export function WordEditor({
         </div>
         <ChipList
           id={`${id}-meanings`}
+          edit="meaning"
           label="English meanings"
           items={draft.senses.map((sense) => ({ key: sense.key, label: sense.meaning }))}
           addLabel="Add meaning"
@@ -758,6 +802,7 @@ export function WordEditor({
         />
         <ChipList
           id={`${id}-answers`}
+          edit="answer"
           label="Other accepted answers"
           emptyAdd
           items={others.map((value) => ({ key: value, label: value }))}
@@ -838,6 +883,9 @@ export function WordEditor({
               .join(' · '),
           )}
         </div>
+        {dirty && original && practiceAction(original, packs, exclusions, packId) && (
+          <p className="muted field-hint">Save or cancel your changes to change practice.</p>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}

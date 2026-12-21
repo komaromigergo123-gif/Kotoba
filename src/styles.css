@@ -1793,24 +1793,10 @@ details > summary {
 .practice-edit {
   margin-top: 12px;
 }
-/* Exclude from practice (v0.16.5, D38): a low-emphasis action in Packs & practice (v0.16.7). */
-.exclude-word {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-}
 .excluded-note {
   display: block;
   margin-top: 4px;
   color: var(--muted);
-}
-.exclude-word p {
-  margin: 0;
-  font-size: var(--text-sm);
 }
 /* Keyboard settings grouped in workflow order (PA-22); each group a bordered section with a
    clear heading and aligned keycaps (v0.16.1). */
@@ -6441,6 +6427,11 @@ input.range-slider:focus-visible::-moz-range-thumb {
   );
   padding: 0 28px;
 }
+/* A field focused or brought into view stays clear of the sticky header and action bar. */
+.dialog-content.editor-dialog {
+  scroll-padding-top: calc(var(--editor-header, 0px) + 8px);
+  scroll-padding-bottom: 104px;
+}
 .dialog-content.editor-dialog.preview-open {
   width: min(
     1120px,
@@ -6507,6 +6498,13 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .editor-actions > .editor-delete {
   margin-right: auto;
   color: var(--red);
+}
+.editor-actions > .editor-include {
+  margin-right: auto;
+  color: var(--green);
+}
+.pack-choice {
+  margin: 12px 0 0;
 }
 .editor-pair {
   display: grid;
@@ -6838,6 +6836,10 @@ mark.practiced {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  /* Dragging across characters (mouse and touch) selects instead of scrolling or selecting text. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .blank-character {
   min-width: 40px;
@@ -6852,6 +6854,17 @@ mark.practiced {
 .blank-character[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent-dim);
+}
+.blank-character[data-anchor] {
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.blank-actions > .btn:first-child {
+  margin-right: auto;
+}
+@media (max-width: 600px) {
+  .blank-actions > .btn:last-child {
+    flex: 1 0 100%;
+  }
 }
 .blank-character[data-space] {
   min-width: 20px;
@@ -6928,8 +6941,33 @@ mark.practiced {
   .editor-frame[data-preview] {
     grid-template-columns: minmax(0, 1fr);
   }
-  .editor-frame[data-preview] > .editor-main {
+  .editor-frame[data-preview='open'] > .editor-main {
     display: none;
+  }
+  /* After answering on phones and narrow windows: a compact live feedback preview pinned below
+     the header, with the fields usable below it. */
+  .editor-frame[data-preview='feedback'] > .editor-side {
+    order: -1;
+    position: sticky;
+    top: var(--editor-header, 0px);
+    z-index: 1;
+    padding: 0 0 12px;
+    background: var(--panel);
+  }
+  .feedback-preview {
+    gap: 8px;
+    padding: 10px;
+  }
+  .feedback-preview .editor-preview-heading .field-hint {
+    display: none;
+  }
+  .feedback-preview .preview-panel {
+    max-height: 34dvh;
+    overflow-y: auto;
+    padding: 10px;
+  }
+  .feedback-preview .preview-panel .feedback {
+    padding: 10px 12px;
   }
   .editor-side {
     position: static;
@@ -6972,7 +7010,7 @@ mark.practiced {
   .editor-frame[data-preview] {
     align-items: stretch;
   }
-  .editor-frame[data-preview] > .editor-side {
+  .editor-frame[data-preview='open'] > .editor-side {
     flex: 1 0 auto;
   }
   .editor-actions {
@@ -6985,7 +7023,7 @@ mark.practiced {
   .editor-actions > .btn {
     flex: 1 1 auto;
   }
-  .editor-actions > .editor-delete {
+  .editor-actions > :is(.editor-delete, .editor-include) {
     flex: 1 0 100%;
     margin-right: 0;
     order: 1;
@@ -7153,4 +7191,78 @@ mark.practiced {
 
 .preview-panel .question-area[data-exercise^='sentence'] {
   text-align: left;
+}
+
+/* Editor guidance (v0.16.8, owner issue #20). Required actions pulse briefly in purple; the field
+   being edited is highlighted steadily in the preview; newly revealed controls enter briefly.
+   Nothing loops. With reduced motion (or motion off) a pulse is an equivalent static outline for
+   the same time and nothing moves. */
+::highlight(kotoba-editing) {
+  background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text);
+}
+[data-editing] {
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.edit-cue {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-dim);
+  color: var(--text);
+  font-size: var(--text-base);
+  line-height: 1.45;
+  animation: cue-enter 0.22s ease-out;
+  transition:
+    opacity 0.25s ease,
+    visibility 0.25s;
+}
+/* Served its purpose: faded, keeping its space so nothing moves under the pointer. */
+.edit-cue[data-done] {
+  opacity: 0;
+  visibility: hidden;
+}
+.cue-enter {
+  animation: cue-enter 0.22s ease-out;
+}
+.cue-pulse {
+  animation: cue-pulse 0.7s ease-in-out 2;
+}
+@keyframes cue-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes cue-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent);
+    background-color: var(--accent-dim);
+  }
+}
+.preview-waiting {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+@media (prefers-reduced-motion: reduce) {
+  .edit-cue,
+  .cue-enter {
+    animation: none;
+    transition: none;
+  }
+  .cue-pulse {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+:root[data-motion='off'] .cue-pulse {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

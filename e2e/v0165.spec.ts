@@ -129,9 +129,8 @@ for (const [name, viewport] of [
       .getByRole('button', { name: 'Edit word' })
       .click();
     const editor = page.locator('.editor-dialog');
-    await editor.getByRole('button', { name: /^Packs & practice/ }).click();
+    // In the Edit word footer (v0.16.8).
     await expect(editor.getByRole('button', { name: 'Exclude from practice' })).toBeVisible();
-    await editor.locator('.exclude-word').scrollIntoViewIfNeeded();
     await settle(page);
     await page.screenshot({ path: `${shots}/edit-word-exclude-${name}.png` });
     await editor.getByRole('button', { name: 'Exclude from practice' }).click();

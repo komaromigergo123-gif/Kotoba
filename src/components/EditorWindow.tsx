@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -26,6 +27,8 @@ interface Chrome {
   dirty?: boolean;
   /** False while a nested view (the sentence editor) owns the window. */
   active?: boolean;
+  /** The view shows its own preview beside it (After answering): the window is wide. */
+  wide?: boolean;
 }
 interface ChromeState {
   set: (chrome: Chrome) => void;
@@ -48,7 +51,7 @@ export function useEditorChrome(chrome: Chrome) {
   const active = chrome.active ?? true;
   useLayoutEffect(() => {
     if (active) set({ ...chrome, back: hasBack ? goBack : undefined });
-  }, [set, goBack, chrome.title, chrome.preview, hasBack, chrome.dirty, active]);
+  }, [set, goBack, chrome.title, chrome.preview, hasBack, chrome.dirty, active, chrome.wide]);
   return context;
 }
 
@@ -118,6 +121,18 @@ function WindowSession({
       if (content) restoreScroll(content, next ? 0 : scroll.current);
     });
   };
+  // The sticky header's height, so content pinned below it (After answering's compact preview on
+  // phones) never slides under it.
+  useLayoutEffect(() => {
+    const content = anchor.current?.closest<HTMLElement>('.dialog-content');
+    const header = content?.querySelector<HTMLElement>('.dialog-header');
+    if (!content || !header || typeof ResizeObserver === 'undefined') return;
+    const measure = () => content.style.setProperty('--editor-header', `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
   state.current ??= { set: setChrome, previewOpen, setPreviewOpen, close: requestClose };
   const value: ChromeState = {
     set: state.current.set,
@@ -128,7 +143,7 @@ function WindowSession({
   const showing = chrome.preview && previewOpen;
   return (
     <Dialog
-      className={`editor-dialog${showing ? ' preview-open' : ''}`}
+      className={`editor-dialog${showing || chrome.wide ? ' preview-open' : ''}`}
       open
       busy={busy}
       title={chrome.title}
@@ -178,15 +193,48 @@ export function EditorFrame({
   children,
   actions,
   preview,
+  previewKind = 'open',
+  onEditing,
 }: {
   children: ReactNode;
   actions: ReactNode;
   preview?: ReactNode;
+  /** `feedback`: After answering's own preview, shown with the fields on phones too. */
+  previewKind?: 'open' | 'feedback';
+  /** The field focused in the editor (`data-edit`), or null when editing ends (v0.16.8). */
+  onEditing?: (element: Element | null) => void;
 }) {
+  const fields = useRef<HTMLDivElement>(null);
+  const editing = useRef(onEditing);
+  editing.current = onEditing;
+  // A focused field removed from the page (a chip's edit closed with Escape) sends no blur.
+  useEffect(() => {
+    const node = fields.current;
+    if (!node || typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => {
+      const active = document.activeElement;
+      if (!node.contains(active) && !active?.closest('.preview-toggle')) editing.current?.(null);
+    });
+    observer.observe(node, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
   return (
-    <div className="editor-frame" data-preview={preview ? 'open' : undefined}>
+    <div className="editor-frame" data-preview={preview ? previewKind : undefined}>
       <div className="editor-main">
-        <div className="editor-fields">{children}</div>
+        <div
+          ref={fields}
+          className="editor-fields"
+          onFocus={(event) => onEditing?.(event.target)}
+          onBlur={(event) => {
+            const next = event.relatedTarget instanceof Element ? event.relatedTarget : null;
+            // Focus moving within the fields, or to Preview (phones show the highlight there).
+            if (next && (event.currentTarget.contains(next) || next.closest('.preview-toggle')))
+              return;
+            onEditing?.(null);
+          }}
+        >
+          {children}
+        </div>
         <div className="editor-actions">{actions}</div>
       </div>
       {preview && <div className="editor-side">{preview}</div>}

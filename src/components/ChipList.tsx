@@ -36,6 +36,7 @@ export function ChipList({
   max,
   emptyAdd,
   id,
+  edit,
 }: {
   label: string;
   items: ChipItem[];
@@ -58,6 +59,8 @@ export function ChipList({
   /** When empty and closed, show a full “+ Add …” text button instead of the icon. */
   emptyAdd?: boolean;
   id?: string;
+  /** The field its chips edit, for the preview's highlight (`data-edit`, v0.16.8). */
+  edit?: string;
 }) {
   const [editing, setEditing] = useState<{ key: string; value: string }>();
   const [error, setError] = useState<string>();
@@ -121,6 +124,7 @@ export function ChipList({
   return (
     <div
       className="chip-field"
+      data-edit={edit}
       role="group"
       aria-labelledby={id && `${id}-label`}
       data-escape-local
@@ -143,7 +147,7 @@ export function ChipList({
         <ul className="chip-list" aria-label={label}>
           {items.map((item) =>
             editing?.key === item.key ? (
-              <li key={item.key} className="chip chip-editing">
+              <li key={item.key} className="chip chip-editing" data-edit-key={item.key}>
                 <input
                   ref={editInput}
                   aria-label={`Edit ${item.label}`}
@@ -175,7 +179,12 @@ export function ChipList({
                 </IconButton>
               </li>
             ) : (
-              <li key={item.key} className="chip" data-locked={item.locked || undefined}>
+              <li
+                key={item.key}
+                className="chip"
+                data-locked={item.locked || undefined}
+                data-edit-key={item.key}
+              >
                 {item.locked || !onEdit ? (
                   <span className="chip-label" lang={lang}>
                     {item.icon}

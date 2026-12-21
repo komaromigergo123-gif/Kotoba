@@ -8,6 +8,7 @@ import {
 } from '../domain/models';
 import { unresolvedSense } from '../domain/meanings';
 import { registry, seeded } from '../practice/exercises';
+import type { EditField } from './editHighlight';
 
 /**
  * Editor previews (v0.16.6): the real question generation of each exercise for a draft word or
@@ -21,6 +22,11 @@ export interface PreviewEntry {
   question?: Question;
   /** Why the exercise cannot use this draft, in learner terms. */
   reason?: string;
+  /**
+   * Sentence choice with a valid blank and no wrong choice yet (v0.16.8): selectable under its
+   * normal name; the editor guides to + Add multiple choice instead of reporting an error.
+   */
+  needs?: 'choices';
 }
 
 export const previewLabels: Record<PreviewId, string> = {
@@ -48,6 +54,22 @@ export const fieldExercise: Record<EditedField, PreviewId> = {
   blank: 'sentence-completion',
   choices: 'sentence-choice',
   sentence: 'example',
+};
+
+/**
+ * Previews that show a field's content, in order of preference (v0.16.8): when the shown
+ * exercise cannot show the field being edited, the preview shows one of these while it is edited.
+ */
+export const highlightExercises: Partial<Record<EditField, PreviewId[]>> = {
+  japanese: ['introduction', 'ja-en-type'],
+  reading: ['reading', 'word-building'],
+  meaning: ['ja-en-type'],
+  answer: ['ja-en-type'],
+  sentence: ['example', 'sentence-completion'],
+  translation: ['example', 'sentence-completion'],
+  blank: ['sentence-completion', 'example'],
+  typed: ['sentence-completion'],
+  choice: ['sentence-choice'],
 };
 
 const wordExercises: ExerciseId[] = [
@@ -154,7 +176,7 @@ export function sentencePreviews(
           reason: 'The meaning linked to this sentence was removed. Choose a meaning again.',
         };
       if (id === 'sentence-choice' && !draft.distractors?.length)
-        return { ...entry, reason: 'Add multiple choice with at least one wrong choice.' };
+        return { ...entry, needs: 'choices' as const };
       const pool = previewPool(target, library);
       if (!registry[id].eligible(target, pool, [draft]))
         return { ...entry, reason: 'Not available for this sentence.' };

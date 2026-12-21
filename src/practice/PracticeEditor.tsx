@@ -30,7 +30,10 @@ export function PracticeEditor({
   wordId: string;
   exampleId?: string;
   session?: Session;
-  /** The pack whose practice Exclude from practice leaves (D38); none hides the action. */
+  /**
+   * The pack whose practice Exclude from practice leaves (D38). Without one, the word's only pack,
+   * or a choice of its packs (v0.16.8).
+   */
   packId?: string;
   onOpenChange?: (open: boolean) => void;
   compact?: boolean;
@@ -80,8 +83,8 @@ export function PracticeEditor({
 
 /**
  * The shared Edit word and Edit sentence window (practice, introductions and Overview's Word
- * readiness, v0.16.7): the word editor, with Exclude from practice for `packId` in Packs &
- * practice, or the sentence editor directly.
+ * readiness, v0.16.7): the word editor, with Exclude from practice for `packId` in its footer
+ * (v0.16.8), or the sentence editor directly.
  */
 export function EditorDialog({
   mode,

@@ -311,10 +311,13 @@ test('Edit word: two flat lists, untouched save, the 救う table and Also accep
   // The reverse cue is unchanged: a meaning, never an accepted answer.
   await select.selectOption('en-ja-choice');
   await expect(preview.locator('.question-prompt')).toHaveText(/^(save \(someone\)|rescue)$/);
-  // A manual choice is respected after another edit.
+  // A manual choice is respected after another edit. While the reading is edited, a preview that
+  // shows it appears (v0.16.8); the learner's choice returns when editing ends.
   await editor.getByLabel('Reading', { exact: true }).fill('すくう ');
-  await expect(select).toHaveValue('en-ja-choice');
+  await expect(select).toHaveValue('reading');
   await editor.getByLabel('Reading', { exact: true }).fill('すくう');
+  await editor.getByRole('heading', { name: 'Preview' }).click();
+  await expect(select).toHaveValue('en-ja-choice');
   await oneOfEach(page);
   // Previewing wrote nothing and requested no audio.
   expect(await learningRecords(page)).toEqual(before);
@@ -436,7 +439,7 @@ test('focused views: Packs & practice, Other spellings & readings, Notes, tags &
   expect(after.meaningDetails).toEqual(sukuu.meaningDetails);
 });
 
-test('sentence editor: the 勇者 example, blank picker, accepted answers, choices and Meaning & feedback', async ({
+test('sentence editor: the 勇者 example, blank picker, accepted answers, choices and After answering', async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
@@ -455,7 +458,7 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     'true',
   );
   await expect(chips(editor, 'Accepted when typing')).toHaveText(['勇者', 'ゆうしゃ']);
-  await expect(editor.getByRole('button', { name: /^Meaning & feedback/ })).toContainText(
+  await expect(editor.getByRole('button', { name: /^After answering/ })).toContainText(
     'hero / brave hero',
   );
   await oneOfEach(page);
@@ -509,9 +512,9 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     await editor.getByRole('button', { name: `Remove ${value}`, exact: true }).click();
   await expect(editor.getByRole('button', { name: 'Add multiple choice' })).toBeVisible();
   await addChip(editor, 'accepted answer', 'ユウシャ');
-  // Meaning & feedback: a focused view with Done and Cancel.
-  await editor.getByRole('button', { name: /^Meaning & feedback/ }).click();
-  await expect(page.getByRole('dialog', { name: 'Meaning & feedback' })).toBeVisible();
+  // After answering: a focused view with Done and Cancel.
+  await editor.getByRole('button', { name: /^After answering/ }).click();
+  await expect(page.getByRole('dialog', { name: 'After answering' })).toBeVisible();
   await editor.getByLabel('Linked meaning').selectOption('sense-hero');
   await editor.getByLabel('Note (optional)').fill('勇者 is a literary word.');
   await editor.getByRole('button', { name: 'Done', exact: true }).click();
@@ -558,7 +561,7 @@ test('new sentence: example only, then a conjugated and a repeated blank; delete
   await editor.getByLabel('Japanese sentence').fill('救うと言って、救う。');
   await editor.getByLabel('English translation').fill('Said it would save, and saved.');
   await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
-  await expect(editor.getByRole('status')).toContainText('“救う” appears 2 times.');
+  await expect(editor.locator('.edit-cue')).toHaveText('Select the characters you want to hide.');
   const picker = editor.locator('.blank-picker');
   await picker.getByRole('button', { name: '救', exact: true }).nth(1).click();
   await picker.getByRole('button', { name: 'う', exact: true }).nth(1).click();
