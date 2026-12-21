@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.9 — One sentence screen, notes you choose to show, and previews that match practice (2026-12-21)
+## v0.16.9 — One sentence screen, notes you choose to show, and previews that match practice (published 2026-12-21, `77b30e7`, Pages run 50809775729)
 
 - **Edit sentence is one screen:** the sentence with Change blank, the translation, Fill in the blank with its accepted answers and multiple choice, then a divider and **Note (optional)** with **Hide note** on the right and a short hint. The After answering row, its separate view and the per-sentence “Meaning shown after answering” are gone; a link to a removed meaning gets a small inline repair only when it is broken.
 - **Feedback always shows the word's own meanings** (for example 試練: trial / ordeal / test), once and in order, in introductions, flashcards, every exercise's feedback, Session history and the editor previews. Older per-sentence meanings (such as “hardship”) and answers accepted only when typing no longer replace the definition; grading, scores and progress are unchanged.
