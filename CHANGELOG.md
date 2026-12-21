@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.16.8 — See where an edit shows up, a reliable blank picker and Exclude in the word footer (published 2026-12-21)
+## v0.16.8 — See where an edit shows up, a reliable blank picker and Exclude in the word footer (published 2026-12-21, `6747d97`, Pages run 50791928171)
 
 - **Live highlight in the preview:** while you edit a field, what it produces in the open preview gets a soft purple highlight: the word, its reading, one English meaning, one accepted answer, the sentence, the translation (“Wait here for a while.”), the blank, one choice, and in After answering the meaning and note. When the chosen exercise can't show that field, one that can is shown while you edit it, then your choice returns. Typing, the cursor and Japanese input are never interrupted; on phones the field you edited is highlighted when you open Preview.
 - **Change blank** opens with “Select the characters you want to hide.” Each tap now selects from your first tap to the tapped character (し → ば → ら → く gives し, しば, しばら, しばらく; し → く gives the same), backwards too, one character, shorter ranges and **Start over**. Drag with the mouse or a finger across characters, also across rows. The blank exercise in the preview follows the range as you choose (ここで＿＿＿待っていてくれ。); **Use selection** applies it and Cancel keeps the previous blank.
