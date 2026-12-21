@@ -137,7 +137,9 @@ describe('sentence editor draft (v0.16.6)', () => {
     });
     const previews = sentencePreviews(sukuu, library, example);
     expect(previews[0].reason).toBeUndefined();
-    expect(previews[1].reason).toContain('example only');
+    // v0.16.9: an example only needs Fill in the blank; it is guidance, not an error.
+    expect(previews[1].reason).toBeUndefined();
+    expect(previews[1].needs).toBe('blank');
   });
 
   it('turning practice off removes the hidden part only on request', () => {
@@ -214,7 +216,9 @@ describe('editor previews (v0.16.6)', () => {
     const byId = Object.fromEntries(previews.map((p) => [p.id, p]));
     expect(byId.matching.reason).toContain('Needs another word');
     expect(byId.reading.reason).toContain('no kanji');
-    expect(byId['sentence-completion'].reason).toContain('Fill in the blank');
+    // v0.16.9: no sentence yet is guidance to Add sentence, not an unavailable exercise.
+    expect(byId['sentence-completion'].needs).toBe('sentence');
+    expect(byId['sentence-completion'].reason).toBeUndefined();
     expect(byId['ja-en-type'].question).toBeDefined();
   });
 });

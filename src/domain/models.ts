@@ -62,6 +62,8 @@ export const wordSchema = z.object({
   meaningDetails: z.array(meaningDetailSchema).optional(),
   acceptedJapanese: strings.default([]),
   notes: z.string().default(''),
+  /** The learner's Hide note choice (v0.16.9, D43); absent on older data: `noteVisibility`. */
+  notesHidden: z.boolean().optional(),
   source: z.string().default(''),
   tags: strings.default([]),
   packIds: strings.default([]),
@@ -102,6 +104,8 @@ export const exampleSchema = z
     contextMeanings: strings.optional(),
     distractors: strings.optional(),
     explanation: z.string().optional(),
+    /** The learner's Hide note choice for `explanation` (v0.16.9, D43). */
+    explanationHidden: z.boolean().optional(),
     japaneseOnly: z.boolean().optional(),
   })
   .superRefine((e, ctx) => {

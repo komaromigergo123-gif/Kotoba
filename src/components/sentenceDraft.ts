@@ -1,5 +1,6 @@
 import { exampleSchema, uid, type Example, type Word } from '../domain/models';
 import { meaningsOf, unresolvedSense } from '../domain/meanings';
+import { initialHidden, legacyDefinitions, storedHidden } from '../domain/notes';
 
 /**
  * The sentence editor's draft (v0.16.6): a whole Japanese sentence, its translation and the exact
@@ -21,10 +22,15 @@ export interface SentenceDraft {
   /** Wrong answer choices for multiple choice, one per line. */
   distractors: string;
   meaningId: string;
-  /** Meaning in this sentence, one per line, shown after answering. */
+  /**
+   * Stored context meanings, one per line. No longer edited or shown as the definition (v0.16.9,
+   * D44); kept exactly for grading compatibility and older clients.
+   */
   contextMeanings: string;
-  /** Note shown after answering. */
+  /** Note shown after answering unless hidden. */
   explanation: string;
+  /** Hide note (v0.16.9, D43). */
+  explanationHidden: boolean;
 }
 
 /**
@@ -90,7 +96,12 @@ const leadingSurface = (example?: Example) => {
   return !blank || blank.acceptedAnswers[0] === blank.text;
 };
 
-export function draftFromExample(example: Example | undefined, wordId?: string): SentenceDraft {
+export function draftFromExample(
+  example: Example | undefined,
+  wordId?: string,
+  /** The practiced word, for an older note's initial Hide note state. */
+  word?: Word,
+): SentenceDraft {
   const blankIndex = (example?.segments ?? []).findIndex((s) => s.blank) ?? -1;
   const blank = blankIndex >= 0 ? (example!.segments ?? [])[blankIndex] : undefined;
   const before = blank
@@ -117,6 +128,12 @@ export function draftFromExample(example: Example | undefined, wordId?: string):
     meaningId: example?.meaningId ?? '',
     contextMeanings: example?.contextMeanings?.join('\n') ?? '',
     explanation: example?.explanation ?? '',
+    explanationHidden: initialHidden(
+      example?.explanation,
+      example?.explanationHidden,
+      word,
+      word ? legacyDefinitions(word, example) : [],
+    ),
   };
 }
 
@@ -143,19 +160,28 @@ function parse(value: Example) {
 export function exampleFromDraft(
   draft: SentenceDraft,
   original: Example | undefined,
-  options: { wordId?: string; target?: Word; id?: string },
+  options: { wordId?: string; target?: Word; id?: string; initial?: SentenceDraft },
 ): Example {
-  const initial = draftFromExample(original, options.wordId);
+  const initial = options.initial ?? draftFromExample(original, options.wordId, options.target);
   const shape = sentenceShape(original);
   const same = <K extends keyof SentenceDraft>(key: K) => !!original && draft[key] === initial[key];
   const translation = same('translation') ? original!.translation : draft.translation.trim();
   const explanation = same('explanation')
     ? original?.explanation
     : draft.explanation.trim() || undefined;
+  const explanationHidden = storedHidden(
+    explanation ?? '',
+    draft.explanationHidden,
+    original && {
+      text: original.explanation,
+      hidden: original.explanationHidden,
+      initial: initial.explanationHidden,
+    },
+  );
   if (shape.kind === 'protected') {
     if (!translation.trim()) throw new Error('Add the English translation.');
     // Only the translation and the note change; segments and answers stay exactly as stored.
-    return parse(withoutUndefined({ ...original!, translation, explanation }));
+    return parse(withoutUndefined({ ...original!, translation, explanation, explanationHidden }));
   }
   const japanese = same('japanese') ? original!.japanese : draft.japanese.trim();
   if (!japanese.trim()) throw new Error('Add the Japanese sentence.');
@@ -196,6 +222,7 @@ export function exampleFromDraft(
     vocabularyIds,
     meaningId,
     explanation,
+    explanationHidden,
     contextMeanings,
   };
   const surface = draft.surface;

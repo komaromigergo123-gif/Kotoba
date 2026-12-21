@@ -46,14 +46,12 @@ test('a sentence linked to a removed meaning is flagged and kept until the autho
   ).toBeVisible();
   await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
   const editor = page.locator('.editor-dialog');
-  await expect(editor.getByRole('button', { name: /^After answering/ })).toContainText(
-    'synthetic context',
-  );
-  await editor.getByRole('button', { name: /^After answering/ }).click();
+  // v0.16.9: one screen; the link is repaired inline, only because it is broken.
+  await expect(editor.getByRole('button', { name: /^After answering/ })).toHaveCount(0);
   await expect(
     editor.getByText('The meaning linked to this sentence was removed.', { exact: false }),
   ).toBeVisible();
-  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  await expect(editor.getByLabel('Linked meaning')).toHaveValue('removed-sense');
   await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect(editor).toHaveCount(0);
   const kept = (await readTable<Example>(page, 'examples')).find(
@@ -62,9 +60,12 @@ test('a sentence linked to a removed meaning is flagged and kept until the autho
   expect(kept.meaningId).toBe('removed-sense');
   expect(kept.contextMeanings).toEqual(['synthetic context']);
   await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
-  await editor.getByRole('button', { name: /^After answering/ }).click();
   await editor.getByLabel('Linked meaning').selectOption('sense-1');
-  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  // The repair stays while the editor is open, without the warning.
+  await expect(editor.getByLabel('Linked meaning')).toHaveValue('sense-1');
+  await expect(
+    editor.getByText('The meaning linked to this sentence was removed.', { exact: false }),
+  ).toHaveCount(0);
   await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await expect(
@@ -74,4 +75,8 @@ test('a sentence linked to a removed meaning is flagged and kept until the autho
     (e) => e.id === 'synthetic-unresolved',
   )!;
   expect(relinked.meaningId).toBe('sense-1');
+  // A healthy link offers no per-sentence meaning control (v0.16.9, D44).
+  await page.getByRole('button', { name: 'Edit sentence', exact: true }).click();
+  await expect(editor.getByLabel('Linked meaning')).toHaveCount(0);
+  await expect(editor.getByText('Meaning shown after answering')).toHaveCount(0);
 });

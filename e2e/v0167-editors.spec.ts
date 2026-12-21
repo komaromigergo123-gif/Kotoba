@@ -287,6 +287,8 @@ test('Edit word: two flat lists, untouched save, the 救う table and Also accep
     'Flashcards',
     'Sentence typing',
     'Sentence choice',
+    // v0.16.9: After answering is a preview mode.
+    'After answering',
   ]);
   const form = await editor.locator('.editor-main').boundingBox();
   const side = await preview.boundingBox();
@@ -439,7 +441,7 @@ test('focused views: Packs & practice, Other spellings & readings, Notes, tags &
   expect(after.meaningDetails).toEqual(sukuu.meaningDetails);
 });
 
-test('sentence editor: the 勇者 example, blank picker, accepted answers, choices and After answering', async ({
+test('sentence editor: the 勇者 example, blank picker, accepted answers, choices and the note', async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
@@ -458,9 +460,9 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     'true',
   );
   await expect(chips(editor, 'Accepted when typing')).toHaveText(['勇者', 'ゆうしゃ']);
-  await expect(editor.getByRole('button', { name: /^After answering/ })).toContainText(
-    'hero / brave hero',
-  );
+  // v0.16.9: one screen; no After answering row or per-sentence meanings.
+  await expect(editor.getByRole('button', { name: /^After answering/ })).toHaveCount(0);
+  await expect(editor.getByText('Meaning shown after answering')).toHaveCount(0);
   await oneOfEach(page);
   for (const value of ['dark', 'light'] as const) {
     await theme(page, value);
@@ -501,6 +503,7 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     'Example',
     'Sentence typing',
     'Sentence choice',
+    'After answering',
   ]);
   await expect(preview.locator('.answer-card')).toHaveCount(4);
   for (const value of ['dark', 'light'] as const) {
@@ -512,12 +515,11 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     await editor.getByRole('button', { name: `Remove ${value}`, exact: true }).click();
   await expect(editor.getByRole('button', { name: 'Add multiple choice' })).toBeVisible();
   await addChip(editor, 'accepted answer', 'ユウシャ');
-  // After answering: a focused view with Done and Cancel.
-  await editor.getByRole('button', { name: /^After answering/ }).click();
-  await expect(page.getByRole('dialog', { name: 'After answering' })).toBeVisible();
-  await editor.getByLabel('Linked meaning').selectOption('sense-hero');
-  await editor.getByLabel('Note (optional)').fill('勇者 is a literary word.');
-  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  // The note on the same screen (v0.16.9); a new note starts hidden, unchecked shows it.
+  const note = editor.getByLabel('Note (optional)');
+  await expect(editor.getByLabel('Hide note')).toBeChecked();
+  await note.fill('勇者 is a literary word.');
+  await editor.getByLabel('Hide note').uncheck();
   await editor.getByRole('button', { name: 'Done', exact: true }).click();
   // Back on the word with its draft: the new meaning is still there.
   await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
@@ -533,8 +535,9 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
     { text: 'の帰りを待つ。', blank: false, acceptedAnswers: [] },
   ]);
   expect(edited.distractors).toBeUndefined();
-  expect(edited.meaningId).toBe('sense-hero');
+  expect(edited.meaningId).toBeUndefined();
   expect(edited.explanation).toBe('勇者 is a literary word.');
+  expect(edited.explanationHidden).toBe(false);
   expect(edited.contextMeanings).toEqual(hero.contextMeanings);
   expect((await saved(page, 'w-yusha')).meanings).toEqual(['hero', 'brave hero', 'champion']);
   expect(await learningRecords(page)).toEqual(before);

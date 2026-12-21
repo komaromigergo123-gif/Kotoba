@@ -1,5 +1,6 @@
 import { english, uid, wordSchema, type Example, type Word } from '../domain/models';
 import { meaningsOf, senseDetails, wordAnswers, wordAnswersDetail } from '../domain/meanings';
+import { initialHidden, storedHidden } from '../domain/notes';
 
 /**
  * The word editor's draft (v0.16.7, owner issue #19): two flat English lists, the ordered
@@ -26,6 +27,8 @@ export interface WordDraft {
   variants: string[];
   readings: string[];
   notes: string;
+  /** Hide note (v0.16.9, D43). */
+  notesHidden: boolean;
   source: string;
   tags: string[];
   packIds: string[];
@@ -55,6 +58,7 @@ export function draftFromWord(word?: Word, packIds: string[] = []): WordDraft {
     variants: word?.acceptedJapanese ?? [],
     readings: word?.readings ?? [],
     notes: word?.notes ?? '',
+    notesHidden: initialHidden(word?.notes, word?.notesHidden, word, word?.meanings ?? []),
     source: word?.source ?? '',
     tags: word?.tags ?? [],
     packIds: word?.packIds ?? packIds,
@@ -210,7 +214,7 @@ export function wordFromDraft(
   if (unique(meanings).length !== meanings.length)
     throw new Error('Each English meaning must be distinct.');
   const time = options.time ?? original?.updatedAt ?? '2000-01-01T00:00:00.000Z';
-  return wordSchema.parse({
+  const word = wordSchema.parse({
     ...(original ?? {}),
     id: original?.id ?? options.id,
     japanese: original && japanese === original.japanese ? original.japanese : japanese,
@@ -222,6 +226,15 @@ export function wordFromDraft(
     ),
     acceptedJapanese: draft.variants,
     notes: draft.notes,
+    notesHidden: storedHidden(
+      draft.notes,
+      draft.notesHidden,
+      original && {
+        text: original.notes,
+        hidden: original.notesHidden,
+        initial: initialHidden(original.notes, original.notesHidden, original, original.meanings),
+      },
+    ),
     source: draft.source,
     tags: draft.tags,
     packIds: draft.packIds,
@@ -229,4 +242,7 @@ export function wordFromDraft(
     updatedAt: time,
     archived: original?.archived ?? false,
   });
+  // No choice stored: the key is absent, as in older data.
+  if (word.notesHidden === undefined) delete word.notesHidden;
+  return word;
 }

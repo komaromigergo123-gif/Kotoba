@@ -10,7 +10,6 @@ import {
   startQuickPractice,
   readTable,
   addChip,
-  addShownMeaning,
   chips,
 } from './fixtures';
 import { starterWords } from '../src/domain/starter';
@@ -87,7 +86,6 @@ test('sentence editor previews authored questions, saves and practices contextua
   await editor.getByLabel('English translation').fill('Please give me cold water.');
   await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
   await expect(chips(editor, 'Accepted when typing').first()).toHaveText('水');
-  await addShownMeaning(editor, 'water');
   await addChip(editor, 'accepted answer', 'みず');
   await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
   await addChip(editor, 'wrong choice', '本');

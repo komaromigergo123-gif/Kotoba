@@ -9,7 +9,6 @@ import {
   addStarterContent,
   startQuickPractice,
   addChip,
-  addShownMeaning,
   chips,
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
@@ -318,7 +317,6 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await editor.getByLabel('English translation').fill('When ice melts, it becomes water.');
   await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
   await expect(chips(editor, 'Accepted when typing')).toHaveText(['水', /^みず/]);
-  await addShownMeaning(editor, 'water');
   await addChip(editor, 'accepted answer', 'みず');
   await expect(page.getByText(/Japanese-only/)).toHaveCount(0);
   await editor.getByRole('button', { name: 'Save sentence', exact: true }).click();

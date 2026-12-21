@@ -7266,3 +7266,90 @@ mark.practiced {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* Sentence and word notes with Hide note (v0.16.9, owner issue #21). The sentence note sits below
+   a divider at the end of the sentence editor; Hide note is a checkbox on the right of its label. */
+.note-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.note-field.note-divided {
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.note-field .field-hint {
+  margin: 0;
+}
+.check-line.hide-note {
+  flex: none;
+  min-height: var(--touch-min);
+  margin: 0;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.hide-note input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+/* A hidden note's quiet cue in After answering, outside the simulated answer; it leads to Hide note. */
+.after-answering {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.note-hidden-cue {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.note-hidden-cue:hover,
+.note-hidden-cue:focus-visible {
+  color: var(--text);
+  background: var(--accent-dim);
+}
+/* What an exercise still needs, with the action that leads to it (v0.16.9). */
+.preview-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.preview-guide p {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.preview-guide-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+}
+.preview-guide-sentence.btn {
+  justify-content: flex-start;
+  text-align: left;
+  white-space: normal;
+}
+.sentence-repair {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.sentence-repair .field-hint {
+  margin: 0;
+}

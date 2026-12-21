@@ -205,8 +205,48 @@ export function EditorFrame({
   onEditing?: (element: Element | null) => void;
 }) {
   const fields = useRef<HTMLDivElement>(null);
+  const side = useRef<HTMLDivElement>(null);
+  const pinned = useRef(0);
   const editing = useRef(onEditing);
   editing.current = onEditing;
+  const shown = !!preview;
+  // A pointer is pressed (between pointerdown and pointerup anywhere in the page).
+  const pressed = useRef(false);
+  useEffect(() => {
+    const down = () => (pressed.current = true);
+    const up = () => window.setTimeout(() => (pressed.current = false));
+    window.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', up, true);
+    return () => {
+      window.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', up, true);
+    };
+  }, []);
+  // Phones: After answering pinned above the fields appears and disappears while a note is
+  // edited (v0.16.9). Keep the focused field where it was on the screen, below the pinned
+  // preview, so typing and the keyboard are not disturbed.
+  useLayoutEffect(() => {
+    const content = fields.current?.closest<HTMLElement>('.dialog-content');
+    const narrow = window.matchMedia('(max-width: 880px)').matches;
+    const height =
+      shown && previewKind === 'feedback' && narrow ? (side.current?.offsetHeight ?? 0) : 0;
+    // The sticky header's height, measured now: the window's own measurement can run before
+    // the dialog is in the page.
+    const header = content?.querySelector<HTMLElement>('.dialog-header');
+    if (content && header && height)
+      content.style.setProperty('--editor-header', `${header.offsetHeight}px`);
+    const delta = height - pinned.current;
+    pinned.current = height;
+    if (!content || !delta) return;
+    content.scrollTop += delta;
+    const active = document.activeElement;
+    if (!height || !(active instanceof HTMLElement) || !fields.current?.contains(active)) return;
+    const below = side.current!.getBoundingClientRect().bottom + 8;
+    const top = active.getBoundingClientRect().top;
+    if (top < below) content.scrollTop -= below - top;
+  }, [shown, previewKind]);
   // A focused field removed from the page (a chip's edit closed with Escape) sends no blur.
   useEffect(() => {
     const node = fields.current;
@@ -230,6 +270,20 @@ export function EditorFrame({
             // Focus moving within the fields, or to Preview (phones show the highlight there).
             if (next && (event.currentTarget.contains(next) || next.closest('.preview-toggle')))
               return;
+            // A press elsewhere (Save, Cancel, the preview): end the edit after the press, so
+            // the preview it closes cannot move that control from under the pointer (v0.16.9).
+            if (pressed.current) {
+              const fields = event.currentTarget;
+              window.addEventListener(
+                'pointerup',
+                () =>
+                  window.setTimeout(() => {
+                    if (!fields.contains(document.activeElement)) editing.current?.(null);
+                  }),
+                { once: true, capture: true },
+              );
+              return;
+            }
             onEditing?.(null);
           }}
         >
@@ -237,7 +291,11 @@ export function EditorFrame({
         </div>
         <div className="editor-actions">{actions}</div>
       </div>
-      {preview && <div className="editor-side">{preview}</div>}
+      {preview && (
+        <div ref={side} className="editor-side">
+          {preview}
+        </div>
+      )}
     </div>
   );
 }

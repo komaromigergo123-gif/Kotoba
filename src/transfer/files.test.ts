@@ -37,6 +37,34 @@ describe('transactional transfer and repository behavior', () => {
     await commitImport(next);
     expect((await db.words.get(original.id))?.manuallyDifficult).toBe(true);
   });
+  // v0.16.9 (D43): Hide note travels in notes_hidden; an older file without it keeps the choice
+  // for an unchanged note, and a backup round trip keeps both note choices.
+  it('round-trips Hide note through import, older files and backups', async () => {
+    await commitImport(await previewRows([{ ...row, notes: 'A tip.', notes_hidden: 'false' }]));
+    const word = (await db.words.toArray())[0];
+    expect(word.notesHidden).toBe(false);
+    const older = await previewRows([{ ...row, id: word.id, notes: 'A tip.' }]);
+    expect(older.rows[0].kind).toBe('unchanged');
+    const changed = await previewRows([{ ...row, id: word.id, notes: 'A new tip.' }]);
+    changed.rows[0].action = 'update';
+    await commitImport(changed);
+    expect((await db.words.get(word.id))?.notesHidden).toBeUndefined();
+    await db.words.update(word.id, { notesHidden: true });
+    await db.examples.put({
+      id: 'e1',
+      japanese: '水を飲む。',
+      translation: 'Drink water.',
+      vocabularyIds: [word.id],
+      segments: [],
+      explanation: 'A sentence tip.',
+      explanationHidden: false,
+    });
+    const backup = await createBackup();
+    await db.words.update(word.id, { notesHidden: false });
+    await restoreBackup(validateBackup(JSON.parse(JSON.stringify(backup))));
+    expect((await db.words.get(word.id))?.notesHidden).toBe(true);
+    expect((await db.examples.get('e1'))?.explanationHidden).toBe(false);
+  });
   it('reversibly protects formula cells and literal leading apostrophes', () => {
     for (const value of [
       '=1+1',

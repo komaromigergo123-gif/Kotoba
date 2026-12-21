@@ -6,16 +6,17 @@ import { useConfirm } from './ConfirmDialog';
 import { ChipList } from './ChipList';
 import { EditorFrame, EditorWindow, restoreScroll, useEditorChrome } from './EditorWindow';
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
-import { QuestionPreview } from './QuestionPreview';
-import { SentenceEditor } from './SentenceEditor';
+import { FeedbackPreview, QuestionPreview } from './QuestionPreview';
+import { NoteField, SentenceEditor } from './SentenceEditor';
 import {
   fieldExercise,
   highlightExercises,
   wordPreviews,
   type EditedField,
   type PreviewId,
+  type PreviewNeed,
 } from './previews';
-import { editFocusOf, type EditFocus, type EditTarget } from './editHighlight';
+import { editFocusOf, pulse, type EditFocus, type EditTarget } from './editHighlight';
 import { detachSentence } from './sentenceDraft';
 import {
   acceptedList,
@@ -24,6 +25,7 @@ import {
   answerProblem,
   draftFromWord,
   editAnswer,
+  entries as splitEntries,
   makeFirst,
   meaningRemoval,
   removeAnswer,
@@ -41,7 +43,7 @@ import { captureCandidates, saveCapture } from '../capture/service';
 import { db } from '../db/database';
 import { uid, type Example, type Word } from '../domain/models';
 
-type View = 'word' | 'packs' | 'spellings' | 'notes' | { sentence: string };
+type View = 'word' | 'packs' | 'spellings' | 'notes' | { sentence: string; cue?: PreviewNeed };
 
 export interface WordEditorProps {
   /** The word to edit; none adds a word. */
@@ -108,6 +110,8 @@ export function WordEditor({
   const [variantInput, setVariantInput] = useState<string>();
   const [readingInput, setReadingInput] = useState<string>();
   const [packInput, setPackInput] = useState(false);
+  // A chip being edited, before it is committed (v0.16.9): the preview shows it already.
+  const [chipEdit, setChipEdit] = useState<{ key: string; value: string }>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [candidates, setCandidates] = useState<Word[]>([]);
@@ -131,6 +135,12 @@ export function WordEditor({
     setError('');
     if (field && !chosen.current) setExercise(fieldExercise[field]);
   };
+  // —— Live draft (v0.16.9): text typed but not yet added and chip edits not yet committed are
+  // previewed; the draft itself changes only on Enter, Add, Done or Save. ——
+  const live = useMemo(
+    () => liveDraft(draft, { meaningInput, answerInput, variantInput, readingInput, chipEdit }),
+    [draft, meaningInput, answerInput, variantInput, readingInput, chipEdit],
+  );
   const preview = useMemo(() => {
     try {
       return wordFromDraft(draft, original, { id: wordId });
@@ -138,6 +148,14 @@ export function WordEditor({
       return undefined;
     }
   }, [draft, original, wordId]);
+  const livePreview = useMemo(() => {
+    if (live === draft) return preview;
+    try {
+      return wordFromDraft(live, original, { id: wordId });
+    } catch {
+      return preview;
+    }
+  }, [live, draft, preview, original, wordId]);
   // The word's sentences with this editor's changes, in their stored order, then new ones.
   const stored = examples.filter((e) => e.vocabularyIds.includes(wordId));
   const sentences = [
@@ -156,10 +174,21 @@ export function WordEditor({
     [examples, changes],
   );
   const entries = useMemo(
-    () => (preview ? wordPreviews(preview, words, library) : []),
-    [preview, words, library],
+    () => (livePreview ? wordPreviews(livePreview, words, library) : []),
+    [livePreview, words, library],
   );
+  const feedbackExample = livePreview
+    ? library.find((example) => example.vocabularyIds.includes(livePreview.id))
+    : undefined;
   const sentenceView = typeof view === 'object' ? view.sentence : undefined;
+  // After answering shows from focusing the note until another field is focused (v0.16.9).
+  const [noteEditing, setNoteEditing] = useState(false);
+  /** The focused field (v0.16.8); focusing another field ends the note's After answering. */
+  const focusField = (element: Element | null) => {
+    const focus = editFocusOf(element);
+    setEditing(focus);
+    if (element && focus?.field !== 'hide-note') setNoteEditing(focus?.field === 'word-note');
+  };
   const focused = view !== 'word' && !sentenceView;
   const chrome = useEditorChrome({
     title:
@@ -172,7 +201,9 @@ export function WordEditor({
             : adding
               ? 'Add word'
               : 'Edit word',
-    preview: view === 'word',
+    // Spellings and readings show in exercises; the note shows After answering while edited.
+    preview: view === 'word' || view === 'spellings',
+    wide: view === 'notes' && noteEditing,
     back: focused ? cancelFocused : undefined,
     dirty,
     active: !sentenceView,
@@ -180,19 +211,34 @@ export function WordEditor({
 
   const highlight = ((): EditTarget | undefined => {
     if (!editing) return undefined;
+    const edited = chipEdit?.key === editing.key ? chipEdit?.value.trim() : undefined;
+    const last = (text?: string) => splitEntries(text ?? '').at(-1);
+    const item = (field: EditTarget['field'], text?: string) =>
+      text ? { field, text } : undefined;
     switch (editing.field) {
       case 'japanese':
-        return draft.japanese.trim()
-          ? { field: 'japanese', text: draft.japanese.trim() }
-          : undefined;
+        return item('japanese', draft.japanese.trim());
       case 'reading':
-        return draft.reading.trim() ? { field: 'reading', text: draft.reading.trim() } : undefined;
+        // The reading field itself, or an alternate reading (pending or edited).
+        if (editing.key === 'pending') return item('reading', last(readingInput));
+        if (editing.key) return item('reading', edited || editing.key);
+        return item('reading', draft.reading.trim());
+      case 'variant':
+        return editing.key === 'pending'
+          ? item('variant', last(variantInput))
+          : item('variant', edited || editing.key);
       case 'meaning': {
-        const sense = draft.senses.find((item) => item.key === editing.key);
-        return sense?.meaning.trim() ? { field: 'meaning', text: sense.meaning.trim() } : undefined;
+        if (editing.key === 'pending') return item('meaning', last(meaningInput));
+        const sense = draft.senses.find((value) => value.key === editing.key);
+        return item('meaning', edited || sense?.meaning.trim());
       }
       case 'answer':
-        return editing.key ? { field: 'answer', text: editing.key } : undefined;
+        return editing.key === 'pending'
+          ? item('answer', last(answerInput))
+          : item('answer', edited || editing.key);
+      case 'word-note':
+      case 'hide-note':
+        return live.notes.trim() && !live.notesHidden ? { field: 'word-note' } : undefined;
       default:
         return undefined;
     }
@@ -220,16 +266,67 @@ export function WordEditor({
     tried.current.ids.add(shown);
     const next = [exercise, ...(highlightExercises[highlight.field] ?? [])].find(
       (id) =>
-        !tried.current.ids.has(id) && entries.some((entry) => entry.id === id && entry.question),
+        !tried.current.ids.has(id) &&
+        entries.some(
+          (entry) => entry.id === id && (entry.question || (id === 'after-answering' && !!word)),
+        ),
     );
     if (next) setTemporary(next === exercise ? undefined : next);
   }
+  const word = livePreview;
+
+  /**
+   * Lead from a preview to what an exercise needs (v0.16.9): Add sentence, or the sentence's own
+   * Fill in the blank or + Add multiple choice, opened with the draft kept and a way back.
+   */
+  function guide(need: PreviewNeed, sentence?: string) {
+    const narrow = window.matchMedia('(max-width: 880px)').matches;
+    if (sentence) return open({ sentence, cue: need });
+    if (narrow && chrome.previewOpen) chrome.setPreviewOpen(false);
+    window.setTimeout(
+      () => pulse(anchor.current?.querySelector('.add-sentence')),
+      narrow ? 250 : 0,
+    );
+  }
+  /** The note cue in After answering: show the note with its Hide note choice. */
+  function findHideNote() {
+    if (view !== 'notes') open('notes');
+    window.setTimeout(() => {
+      const control = anchor.current?.querySelector<HTMLElement>('.hide-note input');
+      control?.focus({ preventScroll: true });
+      pulse(control?.closest('.hide-note'));
+    }, 250);
+  }
+  const hiddenNote = live.notes.trim() && live.notesHidden ? findHideNote : undefined;
+  const previewPanel = chrome.previewOpen && (
+    <QuestionPreview
+      entries={entries}
+      word={livePreview}
+      feedbackExample={feedbackExample}
+      selected={temporary ?? exercise}
+      highlight={highlight}
+      hiddenNote={hiddenNote}
+      onMissing={showEdited}
+      onGuide={guide}
+      sentenceText={(sentenceId) => library.find((example) => example.id === sentenceId)?.japanese}
+      onSelect={(value) => {
+        chosen.current = true;
+        setTemporary(undefined);
+        setExercise(value);
+        if (entries.find((entry) => entry.id === value)?.needs === 'sentence') guide('sentence');
+      }}
+      onAcceptAnswer={(answer) => update(addAnswers(draft, [answer]), 'answers')}
+      onReturn={() => chrome.setPreviewOpen(false)}
+    />
+  );
 
   function open(next: View) {
     const content = anchor.current?.closest('.dialog-content');
     if (content) scroll.current = content.scrollTop;
     if (next !== 'word' && typeof next === 'string') setSnapshot(draft);
     setEditing(undefined);
+    setNoteEditing(false);
+    setChipEdit(undefined);
     setView(next);
     requestAnimationFrame(() => content?.scrollTo({ top: 0 }));
   }
@@ -395,6 +492,14 @@ export function WordEditor({
           example={current}
           wordId={wordId}
           target={preview}
+          initialPreview={
+            typeof view === 'object' && view.cue
+              ? view.cue === 'choices'
+                ? 'sentence-choice'
+                : 'sentence-completion'
+              : undefined
+          }
+          initialCue={typeof view === 'object' ? view.cue : undefined}
           nested
           dirty={dirty}
           onCancel={() => back(`${id}-sentence-${sentenceView}`)}
@@ -512,9 +617,11 @@ export function WordEditor({
   if (view === 'spellings')
     return (
       <div ref={anchor} className="editor-view">
-        <EditorFrame actions={focusedActions}>
+        <EditorFrame actions={focusedActions} onEditing={focusField} preview={previewPanel}>
           <ChipList
             id={`${id}-variants`}
+            edit="variant"
+            onDraft={setChipEdit}
             label="Accepted Japanese variants"
             lang="ja"
             items={draft.variants.map((value) => ({ key: value, label: value }))}
@@ -528,6 +635,7 @@ export function WordEditor({
               );
               if (!fresh.length) return 'Already accepted.';
               update({ ...draft, variants: [...draft.variants, ...fresh] });
+              if (!chosen.current) setExercise('word-building');
             }}
             onEdit={(key, value) => {
               update({
@@ -542,6 +650,8 @@ export function WordEditor({
           />
           <ChipList
             id={`${id}-readings`}
+            edit="reading"
+            onDraft={setChipEdit}
             label="Alternate readings"
             lang="ja"
             items={draft.readings.map((value) => ({ key: value, label: value }))}
@@ -577,14 +687,37 @@ export function WordEditor({
   if (view === 'notes')
     return (
       <div ref={anchor} className="editor-view">
-        <EditorFrame actions={focusedActions}>
-          <Field label="Notes">
-            <textarea
-              rows={3}
-              value={draft.notes}
-              onChange={(event) => update({ ...draft, notes: event.target.value })}
-            />
-          </Field>
+        <EditorFrame
+          actions={focusedActions}
+          onEditing={focusField}
+          previewKind="feedback"
+          preview={
+            noteEditing && (
+              <FeedbackPreview
+                word={livePreview}
+                example={feedbackExample}
+                contextual={false}
+                reason={livePreview ? undefined : 'Add the Japanese, its reading and a meaning.'}
+                highlight={highlight}
+                hiddenNote={hiddenNote}
+              />
+            )
+          }
+        >
+          <NoteField
+            id={`${id}-word-note`}
+            edit="word-note"
+            label="Notes"
+            hint="Add a tip about this word, such as how it differs from a similar word."
+            divider={false}
+            value={draft.notes}
+            hidden={draft.notesHidden}
+            onChange={(notes) => update({ ...draft, notes })}
+            onHidden={(notesHidden) => {
+              setNoteEditing(true);
+              update({ ...draft, notesHidden });
+            }}
+          />
           <TagEditor
             value={draft.tags}
             onChange={(tags) => update({ ...draft, tags })}
@@ -660,23 +793,11 @@ export function WordEditor({
   return (
     <div ref={anchor} className="editor-view">
       <EditorFrame
-        onEditing={(element) => setEditing(editFocusOf(element))}
+        onEditing={focusField}
         preview={
           chrome.previewOpen &&
           (entries.length ? (
-            <QuestionPreview
-              entries={entries}
-              selected={temporary ?? exercise}
-              highlight={highlight}
-              onMissing={showEdited}
-              onSelect={(value) => {
-                chosen.current = true;
-                setTemporary(undefined);
-                setExercise(value);
-              }}
-              onAcceptAnswer={(answer) => update(addAnswers(draft, [answer]), 'answers')}
-              onReturn={() => chrome.setPreviewOpen(false)}
-            />
+            previewPanel
           ) : (
             <section className="editor-preview" aria-label="Preview">
               <Button
@@ -769,6 +890,7 @@ export function WordEditor({
           items={draft.senses.map((sense) => ({ key: sense.key, label: sense.meaning }))}
           addLabel="Add meaning"
           inputLabel="New meaning"
+          onDraft={setChipEdit}
           pending={meaningInput}
           onPending={setMeaningInput}
           onAdd={(values) => {
@@ -808,6 +930,7 @@ export function WordEditor({
           items={others.map((value) => ({ key: value, label: value }))}
           addLabel="Add accepted answer"
           inputLabel="Accepted answer"
+          onDraft={setChipEdit}
           pending={answerInput}
           onPending={setAnswerInput}
           onAdd={(values) => {
@@ -830,7 +953,7 @@ export function WordEditor({
             <Button
               type="button"
               variant="ghost"
-              className="link-button"
+              className="link-button add-sentence"
               disabled={!preview}
               onClick={() => open({ sentence: `new-${uid()}` })}
             >
@@ -878,7 +1001,11 @@ export function WordEditor({
             'notes',
             <NotebookPen size={18} aria-hidden />,
             'Notes, tags & source',
-            [draft.notes.trim() && 'Note', draft.tags.join(', '), draft.source.trim()]
+            [
+              draft.notes.trim() && (draft.notesHidden ? 'Note (hidden)' : 'Note'),
+              draft.tags.join(', '),
+              draft.source.trim(),
+            ]
               .filter(Boolean)
               .join(' · '),
           )}
@@ -924,4 +1051,56 @@ function Practiced({ example, word }: { example: Example; word?: Word }) {
       {example.japanese.slice(at + surface.length)}
     </>
   );
+}
+
+/**
+ * The draft with what is typed but not yet added, and a chip edit not yet committed (v0.16.9),
+ * for the preview only. Values a list would refuse are left out.
+ */
+export function liveDraft(
+  draft: WordDraft,
+  pending: {
+    meaningInput?: string;
+    answerInput?: string;
+    variantInput?: string;
+    readingInput?: string;
+    chipEdit?: { key: string; value: string };
+  },
+): WordDraft {
+  let next = draft;
+  const { chipEdit } = pending;
+  const value = chipEdit?.value.trim();
+  if (chipEdit && value) {
+    const sense = next.senses.find((item) => item.key === chipEdit.key);
+    if (sense && !answerProblem(next, value, sense.meaning))
+      next = renameMeaning(next, chipEdit.key, value);
+    else if (acceptedList(next).includes(chipEdit.key) && !answerProblem(next, value, chipEdit.key))
+      next = editAnswer(next, chipEdit.key, value);
+    else if (next.variants.includes(chipEdit.key))
+      next = {
+        ...next,
+        variants: [...new Set(next.variants.map((v) => (v === chipEdit.key ? value : v)))],
+      };
+    else if (next.readings.includes(chipEdit.key))
+      next = {
+        ...next,
+        readings: [...new Set(next.readings.map((v) => (v === chipEdit.key ? value : v)))],
+      };
+  }
+  const typed = (text?: string) => splitEntries(text ?? '');
+  const meanings = typed(pending.meaningInput);
+  if (meanings.length && !meanings.some((v) => answerProblem(next, v)))
+    next = addMeanings(next, meanings);
+  const answers = typed(pending.answerInput);
+  if (answers.length && !answers.some((v) => answerProblem(next, v)))
+    next = addAnswers(next, answers);
+  const variants = typed(pending.variantInput).filter(
+    (v) => !next.variants.includes(v) && v !== next.japanese,
+  );
+  if (variants.length) next = { ...next, variants: [...next.variants, ...variants] };
+  const readings = typed(pending.readingInput).filter(
+    (v) => !next.readings.includes(v) && v !== next.reading,
+  );
+  if (readings.length) next = { ...next, readings: [...next.readings, ...readings] };
+  return next;
 }

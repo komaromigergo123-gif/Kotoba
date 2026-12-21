@@ -357,14 +357,3 @@ export async function addChip(
 export function chips(editor: Locator, label: string) {
   return editor.getByRole('list', { name: label, exact: true }).locator('.chip-label');
 }
-
-/** Sentence editor: the meaning shown after answering, in After answering (v0.16.8). */
-export async function addShownMeaning(editor: Locator, value: string) {
-  await editor.getByRole('button', { name: /^After answering/ }).click();
-  const input = editor.getByRole('textbox', { name: 'Meaning shown after answering', exact: true });
-  if (!(await input.isVisible()))
-    await editor.getByRole('button', { name: 'Add meaning shown', exact: true }).click();
-  await input.fill(value);
-  await input.press('Enter');
-  await editor.getByRole('button', { name: 'Done', exact: true }).click();
-}

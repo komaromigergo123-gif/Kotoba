@@ -31,6 +31,7 @@ export const columns = [
   'readings',
   'manually_difficult',
   'meaning_details',
+  'notes_hidden',
 ];
 export const sentenceColumns = [
   'id',
@@ -46,6 +47,7 @@ export const sentenceColumns = [
   'distractors',
   'explanation',
   'japanese_only',
+  'explanation_hidden',
 ];
 type Row = Record<string, string>;
 export interface PreviewRow {
@@ -108,6 +110,7 @@ const same = (a: Word, b: Word) =>
     a.tags,
     a.packIds,
     a.notes,
+    a.notesHidden,
     a.source,
   ]) ===
   JSON.stringify([
@@ -120,6 +123,7 @@ const same = (a: Word, b: Word) =>
     b.tags,
     b.packIds,
     b.notes,
+    b.notesHidden,
     b.source,
   ]);
 export async function previewRows(rows: Row[], examples: Example[] = []): Promise<Preview> {
@@ -163,6 +167,12 @@ export async function previewRows(rows: Row[], examples: Example[] = []): Promis
             : old?.meaningDetails,
           acceptedJapanese: list(r.accepted_japanese ?? ''),
           notes: r.notes ?? '',
+          // Hide note (v0.16.9): an empty cell keeps the stored choice for unchanged notes.
+          notesHidden: r.notes_hidden?.trim()
+            ? z.enum(['true', 'false']).parse(r.notes_hidden.trim()) === 'true'
+            : (r.notes ?? '') === old?.notes
+              ? old?.notesHidden
+              : undefined,
           source: r.source ?? '',
           tags: uniqueTags(list(r.tags ?? '')),
           packIds: packNames.map((n) => packs.find((p) => p.name === n)?.id ?? `pending:${n}`),
@@ -289,6 +299,9 @@ export async function readImport(file: File): Promise<Preview> {
             ? z.enum(['true', 'false']).parse(r.japanese_only.trim()) === 'true'
             : undefined,
           explanation: r.explanation ?? '',
+          explanationHidden: r.explanation_hidden?.trim()
+            ? z.enum(['true', 'false']).parse(r.explanation_hidden.trim()) === 'true'
+            : undefined,
         });
       } catch {
         throw new Error(
@@ -454,8 +467,15 @@ export async function commitImport(preview: Preview) {
     const existingIds = new Set((await db.words.toArray()).map((w) => w.id));
     const sentenceIds = new Set<string>();
     for (const input of preview.examples) {
+      // Hide note (v0.16.9): a file without the choice keeps it for an unchanged note.
+      const current =
+        input.explanationHidden === undefined ? await db.examples.get(input.id) : undefined;
       const example = exampleSchema.parse({
         ...input,
+        ...(current?.explanationHidden !== undefined &&
+        (current.explanation ?? '') === (input.explanation ?? '')
+          ? { explanationHidden: current.explanationHidden }
+          : {}),
         vocabularyIds: [...new Set(input.vocabularyIds.map((id) => remap.get(id) ?? id))],
         targetVocabularyId: input.targetVocabularyId
           ? (remap.get(input.targetVocabularyId) ?? input.targetVocabularyId)
@@ -490,6 +510,7 @@ function toRows(words: Word[], packs: { id: string; name: string }[]): Row[] {
     source: w.source,
     readings: JSON.stringify(w.readings),
     manually_difficult: w.manuallyDifficult === undefined ? '' : String(w.manuallyDifficult),
+    notes_hidden: w.notesHidden === undefined ? '' : String(w.notesHidden),
   }));
 }
 export async function exportVocabulary(format: 'csv' | 'xlsx', template = false) {
@@ -534,6 +555,7 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
         distractors: JSON.stringify(e.distractors ?? []),
         explanation: e.explanation ?? '',
         japanese_only: e.japaneseOnly === undefined ? '' : String(e.japaneseOnly),
+        explanation_hidden: e.explanationHidden === undefined ? '' : String(e.explanationHidden),
       }),
     );
   const instructions = book.addWorksheet('Instructions');
@@ -552,12 +574,13 @@ export async function exportVocabulary(format: 'csv' | 'xlsx', template = false)
     packs: 'JSON array of pack names: ["Everyday"]',
     notes: 'Optional plain text',
     source: 'Optional plain text',
+    notes_hidden: 'Hide note: true or false; empty keeps the current choice',
   };
   columns.forEach((c) => instructions.addRow({ column: c, description: descriptions[c] }));
   instructions.addRow({
     column: 'Sentences',
     description:
-      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text. Blank answers include every accepted conjugation/kana form. Sentence completion always shows the translation. japanese_only: retired; kept only so earlier files round-trip, and not used. No inferred grammar.',
+      'vocabulary_ids: JSON array of stable IDs; target_vocabulary_id: one of those IDs; target_surface: exact expression; context_meanings: JSON accepted English definitions; segments: explicit text/blank/acceptedAnswers objects reconstructing the sentence, exactly one target blank; distractors: optional JSON authored wrong forms; explanation: optional text; explanation_hidden: Hide note, true or false (empty keeps the current choice for an unchanged note). Blank answers include every accepted conjugation/kana form. Sentence completion always shows the translation. japanese_only: retired; kept only so earlier files round-trip, and not used. No inferred grammar.',
   });
   for (const s of [sheet, sentences, instructions]) {
     s.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };

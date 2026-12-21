@@ -37,6 +37,7 @@ export function ChipList({
   emptyAdd,
   id,
   edit,
+  onDraft,
 }: {
   label: string;
   items: ChipItem[];
@@ -61,8 +62,21 @@ export function ChipList({
   id?: string;
   /** The field its chips edit, for the preview's highlight (`data-edit`, v0.16.8). */
   edit?: string;
+  /**
+   * The chip being edited and its text before it is committed (v0.16.9), so the preview shows
+   * the change while typing; undefined when no chip is edited. Nothing is committed by it.
+   */
+  onDraft?: (edit: { key: string; value: string } | undefined) => void;
 }) {
-  const [editing, setEditing] = useState<{ key: string; value: string }>();
+  const [editing, setEditingState] = useState<{ key: string; value: string }>();
+  const draftRef = useRef(onDraft);
+  draftRef.current = onDraft;
+  const setEditing = (next: { key: string; value: string } | undefined) => {
+    setEditingState(next);
+    draftRef.current?.(next);
+  };
+  // A list removed while a chip is edited (a view closed) leaves no edit behind.
+  useEffect(() => () => draftRef.current?.(undefined), []);
   const [error, setError] = useState<string>();
   const input = useRef<HTMLInputElement>(null);
   const editInput = useRef<HTMLInputElement>(null);
@@ -219,7 +233,7 @@ export function ChipList({
             ),
           )}
           {pending !== undefined ? (
-            <li className="chip chip-input">
+            <li className="chip chip-input" data-edit-key="pending">
               <input
                 ref={input}
                 aria-label={inputLabel}

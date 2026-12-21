@@ -1,28 +1,14 @@
-import { contextualAnswers } from '../domain/meanings';
+import { legacyDefinitions, legacyNoteShown, shownNote } from '../domain/notes';
 import { DifficultyButton } from '../components/DifficultyButton';
 import { useMemo, type ReactNode } from 'react';
 import type { Word, Example } from '../domain/models';
 import { SentenceText } from '../furigana/SentenceText';
 
-const normalized = (text: string) =>
-  text
-    .normalize('NFKC')
-    .toLowerCase()
-    .replace(/[\p{P}\p{Z}\p{S}\s]/gu, '');
-/** Hide known content boilerplate and exact restatements; retain authored linguistic notes. */
-export function usefulExplanation(text: string | undefined, word: Word, meanings: string[]) {
-  if (!text?.trim()) return undefined;
-  text = text.replace(/Game-context vocabulary; original practice sentence\./gi, '').trim();
-  if (!text) return undefined;
-  const value = normalized(text);
-  const forms = [word.japanese, `${word.japanese}${word.reading}`];
-  const definitions = [...meanings, ...word.meanings, meanings.join(''), word.meanings.join('')];
-  return forms.some((form) =>
-    definitions.some((definition) => normalized(`${form}${definition}`) === value),
-  )
-    ? undefined
-    : text;
-}
+/**
+ * The earlier automatic note filter (pre-v0.16.9), kept for notes saved without a Hide note
+ * choice. Use `shownNote` for display.
+ */
+export const usefulExplanation = legacyNoteShown;
 export function VocabularyFeedback({
   word,
   example,
@@ -42,6 +28,7 @@ export function VocabularyFeedback({
   word: Word;
   example?: Example;
   otherMeanings?: string[];
+  /** A sentence exercise: an older note without a choice is filtered as it was there. */
   contextual?: boolean;
   sentenceAudio?: ReactNode;
   wordAudio?: ReactNode;
@@ -56,10 +43,18 @@ export function VocabularyFeedback({
   /** Read-only views (Session history) omit the difficulty control. */
   readOnly?: boolean;
 }) {
-  const context = contextual && example ? contextualAnswers(word, example) : [];
-  const meanings = context.length ? context : [...word.meanings, ...(otherMeanings ?? [])];
-  const explanation = usefulExplanation(example?.explanation, word, meanings);
-  const note = notes ? usefulExplanation(word.notes, word, meanings) : undefined;
+  // The definition is always the word's own meanings, in order (v0.16.9, D44): never a
+  // sentence's stored context meanings, a linked sense's answers or accepted-only answers.
+  const meanings = [...new Set([...word.meanings, ...(otherMeanings ?? [])])];
+  // Notes follow the learner's Hide note choice; older notes keep the earlier filter's outcome.
+  const definitions = legacyDefinitions(word, contextual ? example : undefined);
+  const explanation = shownNote(
+    example?.explanation,
+    example?.explanationHidden,
+    word,
+    definitions,
+  );
+  const note = notes ? shownNote(word.notes, word.notesHidden, word, definitions) : undefined;
   const readings = showReading
     ? [...new Set([word.reading, ...word.readings])].filter((r) => r !== word.japanese)
     : [];

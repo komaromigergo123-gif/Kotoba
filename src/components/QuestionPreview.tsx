@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, EyeOff, Plus } from 'lucide-react';
 import type { Example, Question, Word } from '../domain/models';
 import { registry } from '../practice/exercises';
 import { FooterContext } from '../practice/ExerciseFooter';
@@ -18,7 +18,7 @@ import {
 import { Button, Field } from './ui';
 import { JapaneseInput, finalizeKana } from './JapaneseInput';
 import { useApp } from '../app/context';
-import type { PreviewEntry, PreviewId } from './previews';
+import type { PreviewEntry, PreviewId, PreviewNeed } from './previews';
 import { useEditHighlight, type EditTarget } from './editHighlight';
 
 /**
@@ -37,6 +37,10 @@ export function QuestionPreview({
   onReturn,
   highlight,
   onMissing,
+  onGuide,
+  sentenceText,
+  feedbackExample,
+  hiddenNote,
 }: {
   entries: PreviewEntry[];
   /** The word the previews practice. */
@@ -53,6 +57,14 @@ export function QuestionPreview({
   highlight?: EditTarget;
   /** The shown exercise cannot show `highlight`. */
   onMissing?: () => void;
+  /** Lead to the control that provides what an exercise needs (v0.16.9). */
+  onGuide?: (need: PreviewNeed, sentenceId?: string) => void;
+  /** Word previews: a sentence's Japanese, to name the sentences a need applies to. */
+  sentenceText?: (id: string) => string | undefined;
+  /** After answering in a word preview: the sentence practice shows with the word. */
+  feedbackExample?: Example;
+  /** The edited note is hidden: After answering shows the cue, which leads to Hide note. */
+  hiddenNote?: () => void;
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -79,7 +91,7 @@ export function QuestionPreview({
           {entries.map((item) => (
             <option key={item.id} value={item.id}>
               {item.label}
-              {!item.question && !item.needs && item.id !== 'example' ? ' (unavailable)' : ''}
+              {item.reason ? ' (unavailable)' : ''}
             </option>
           ))}
         </select>
@@ -94,13 +106,25 @@ export function QuestionPreview({
         <FooterContext.Provider value={null}>
           <ShortcutHints.Provider value={false}>
             {entry.needs ? (
-              <p className="muted preview-waiting" role="status">
-                Add a wrong choice to see this exercise.
-              </p>
+              <PreviewGuide
+                need={entry.needs}
+                sentences={entry.sentences}
+                sentenceText={sentenceText}
+                onGuide={onGuide}
+              />
             ) : entry.reason ? (
               <p className="preview-unavailable" role="status">
                 <strong>Not available.</strong> {entry.reason}
               </p>
+            ) : entry.id === 'after-answering' ? (
+              word && (
+                <AfterAnswering
+                  word={word}
+                  example={example ?? feedbackExample}
+                  contextual={!!example?.segments.some((segment) => segment.blank)}
+                  hiddenNote={hiddenNote}
+                />
+              )
             ) : entry.id === 'example' ? (
               word &&
               example && (
@@ -126,41 +150,145 @@ export function QuestionPreview({
 
 const questionKey = ({ id: _id, ...question }: Question) => JSON.stringify(question);
 
+const guideText: Record<PreviewNeed, string> = {
+  sentence: 'This exercise needs a sentence.',
+  blank: 'This exercise needs Fill in the blank.',
+  picker: 'This exercise needs a blank.',
+  choices: 'This exercise needs a wrong choice.',
+};
+// Named apart from the editor controls they lead to.
+const guideAction: Record<PreviewNeed, string> = {
+  sentence: 'Add a sentence',
+  blank: 'Turn on Fill in the blank',
+  picker: 'Choose the blank',
+  choices: 'Add a wrong choice',
+};
+
 /**
- * After answering's own preview (v0.16.8): the real feedback of a correct answer, built from the
- * draft sentence and word, as practice shows it after the learner answers. Nothing is submitted
- * or saved.
+ * What an exercise still needs, under its normal name (v0.16.9): one short sentence and the action
+ * that leads to the control; in a word preview, one action per sentence it applies to.
+ */
+function PreviewGuide({
+  need,
+  sentences,
+  sentenceText,
+  onGuide,
+}: {
+  need: PreviewNeed;
+  sentences?: string[];
+  sentenceText?: (id: string) => string | undefined;
+  onGuide?: (need: PreviewNeed, sentenceId?: string) => void;
+}) {
+  const named = sentenceText && sentences?.length ? sentences : undefined;
+  return (
+    <div className="preview-guide" role="status">
+      <p className="muted">
+        {named && need === 'blank'
+          ? `Turn on Fill in the blank in ${named.length > 1 ? 'one of the word’s sentences' : 'the word’s sentence'}.`
+          : named && need === 'choices'
+            ? `Add a wrong choice to ${named.length > 1 ? 'one of the word’s sentences' : 'the word’s sentence'} to see this exercise.`
+            : guideText[need]}
+      </p>
+      {onGuide &&
+        (named ? (
+          <div className="preview-guide-actions">
+            {named.map((sentence) => (
+              <Button
+                key={sentence}
+                type="button"
+                variant="secondary"
+                className="preview-guide-sentence"
+                onClick={() => onGuide(need, sentence)}
+              >
+                <span lang="ja">{sentenceText!(sentence)}</span>
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <Button type="button" variant="secondary" onClick={() => onGuide(need)}>
+            {need === 'choices' || need === 'sentence' ? <Plus size={16} /> : null}
+            {guideAction[need]}
+          </Button>
+        ))}
+    </div>
+  );
+}
+
+/**
+ * After answering (v0.16.8; a preview mode since v0.16.9): the real feedback of a correct answer
+ * built from the draft, as practice shows it. A hidden note shows a quiet cue outside the
+ * simulated answer, in the editor only.
+ */
+function AfterAnswering({
+  word,
+  example,
+  contextual,
+  hiddenNote,
+}: {
+  word: Word;
+  example?: Example;
+  contextual: boolean;
+  hiddenNote?: () => void;
+}) {
+  return (
+    <div className="after-answering">
+      <div className="feedback feedback-correct">
+        <div>
+          <strong>Correct</strong>
+          <VocabularyFeedback word={word} example={example} contextual={contextual} readOnly />
+        </div>
+      </div>
+      {hiddenNote && (
+        <button
+          type="button"
+          className="note-hidden-cue"
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={hiddenNote}
+        >
+          <EyeOff size={15} aria-hidden /> Note hidden in practice
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * After answering shown on its own while a note is edited (v0.16.9): beside the editor on wide
+ * screens, pinned above the fields on phones, even when the preview was closed.
  */
 export function FeedbackPreview({
   word,
   example,
+  contextual,
   reason,
   highlight,
+  hiddenNote,
 }: {
   word?: Word;
   example?: Example;
+  contextual?: boolean;
   /** Why no feedback can be built yet. */
   reason?: string;
   highlight?: EditTarget;
+  hiddenNote?: () => void;
 }) {
   const id = useId();
   const panel = useRef<HTMLDivElement>(null);
   useEditHighlight(panel, highlight, 'feedback');
-  const contextual = !!example?.segments?.some((segment) => segment.blank);
   return (
     <section className="editor-preview feedback-preview" aria-labelledby={`${id}-title`}>
       <div className="editor-preview-heading">
-        <h3 id={`${id}-title`}>Preview</h3>
+        <h3 id={`${id}-title`}>After answering</h3>
         <p className="muted field-hint">Feedback after a correct answer.</p>
       </div>
-      <div ref={panel} className="preview-panel" role="region" aria-label="Feedback preview">
-        {word && example && !reason ? (
-          <div className="feedback feedback-correct">
-            <div>
-              <strong>Correct</strong>
-              <VocabularyFeedback word={word} example={example} contextual={contextual} readOnly />
-            </div>
-          </div>
+      <div ref={panel} className="preview-panel" role="region" aria-label="After answering preview">
+        {word && !reason ? (
+          <AfterAnswering
+            word={word}
+            example={example}
+            contextual={contextual ?? !!example?.segments?.some((segment) => segment.blank)}
+            hiddenNote={hiddenNote}
+          />
         ) : (
           <p className="muted preview-waiting">
             {reason ?? 'Choose the word this sentence practices.'}

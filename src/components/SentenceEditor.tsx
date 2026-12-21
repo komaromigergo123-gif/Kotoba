@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronRight, NotebookPen, Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field } from './ui';
 import { useConfirm } from './ConfirmDialog';
@@ -22,7 +22,14 @@ import {
   suggestedSurface,
   type SentenceDraft,
 } from './sentenceDraft';
-import { fieldExercise, highlightExercises, sentencePreviews, type PreviewId } from './previews';
+import {
+  fieldExercise,
+  highlightExercises,
+  sentencePreviews,
+  type PreviewId,
+  type PreviewNeed,
+} from './previews';
+import { entries } from './wordDraft';
 import { BLANK_GAP, editFocusOf, pulse, type EditFocus, type EditTarget } from './editHighlight';
 import {
   pickerCharacters,
@@ -45,10 +52,11 @@ const unique = (values: string[]) => [...new Set(values)];
 const MAX_WRONG = 3;
 
 /**
- * The sentence editor (v0.16.7, owner issue #19): the whole Japanese sentence, editable, with the
- * blank highlighted in it, its translation, Fill in the blank with its accepted answers and
- * optional multiple choice, and Meaning & feedback in a focused view. It replaces the word editor
- * while open; `onDone` receives the sentence as it would be stored (lossless, `sentenceDraft.ts`).
+ * The sentence editor (v0.16.7, owner issue #19; one screen since v0.16.9, issue #21): the whole
+ * Japanese sentence, editable, with the blank highlighted in it, its translation, Fill in the
+ * blank with its accepted answers and optional multiple choice, then the optional note with Hide
+ * note. It replaces the word editor while open; `onDone` receives the sentence as it would be
+ * stored (lossless, `sentenceDraft.ts`).
  */
 export function SentenceEditor({
   example,
@@ -61,6 +69,7 @@ export function SentenceEditor({
   onCancel,
   onDelete,
   initialPreview,
+  initialCue,
 }: {
   /** The sentence to edit (as stored, or as already changed in this editor). */
   example?: Example;
@@ -76,6 +85,8 @@ export function SentenceEditor({
   onCancel: () => void;
   onDelete?: () => unknown;
   initialPreview?: PreviewId;
+  /** Opened from a word preview's guidance: cue this control once it is shown (v0.16.9). */
+  initialCue?: PreviewNeed;
 }) {
   const [stored] = useState(example);
   const [newId] = useState(() => crypto.randomUUID());
@@ -84,10 +95,18 @@ export function SentenceEditor({
   const [confirm, confirmation] = useConfirm();
   const shape = sentenceShape(stored);
   const locked = shape.kind === 'protected';
-  const [initial] = useState(() => draftFromExample(stored, wordId));
+  const library = useMemo(
+    () => (draftTarget ? [draftTarget, ...words.filter((w) => w.id !== draftTarget.id)] : words),
+    [draftTarget, words],
+  );
+  const [initial] = useState(() =>
+    draftFromExample(
+      stored,
+      wordId,
+      library.find((w) => w.id === (stored?.targetVocabularyId ?? wordId)),
+    ),
+  );
   const [draft, setDraft] = useState<SentenceDraft>(initial);
-  const [view, setView] = useState<'sentence' | 'meaning'>('sentence');
-  const [meaningSnapshot, setMeaningSnapshot] = useState<SentenceDraft>();
   const [choicesOpen, setChoicesOpen] = useState(!!lines(initial.distractors).length);
   const [picking, setPicking] = useState(false);
   const [selection, setSelection] = useState<[number, number]>();
@@ -96,7 +115,8 @@ export function SentenceEditor({
   const [search, setSearch] = useState('');
   const [answerInput, setAnswerInput] = useState<string>();
   const [wrongInput, setWrongInput] = useState<string>();
-  const [meaningInput, setMeaningInput] = useState<string>();
+  // A chip being edited, before it is committed (v0.16.9): the preview shows it already.
+  const [chipEdit, setChipEdit] = useState<{ key: string; value: string }>();
   const [exercise, setExercise] = useState<PreviewId>(initialPreview ?? 'example');
   // The blank being chosen in the picker, previewed live before Use selection (v0.16.8).
   const [picked, setPicked] = useState<[number, number]>();
@@ -107,14 +127,11 @@ export function SentenceEditor({
     key: '',
     ids: new Set(),
   });
-  // Sentence choice was chosen without a wrong choice: guide to it, then point back to Preview.
-  const cued = useRef(false);
+  // The need last cued (v0.16.9), so a cue is not repeated while typing.
+  const cuedNeed = useRef('');
+  const pointBack = useRef(false);
   const frame = useRef<HTMLDivElement>(null);
   const chosen = useRef(false);
-  const library = useMemo(
-    () => (draftTarget ? [draftTarget, ...words.filter((w) => w.id !== draftTarget.id)] : words),
-    [draftTarget, words],
-  );
   const target = library.find((w) => w.id === draft.targetId);
   const update = (patch: Partial<SentenceDraft>, field?: keyof typeof fieldExercise) => {
     setDraft((d) => ({ ...d, ...patch }));
@@ -124,37 +141,97 @@ export function SentenceEditor({
   const start = blankStart(draft);
   const build = (value: SentenceDraft) => {
     try {
-      return exampleFromDraft(value, stored, { wordId, target, id: newId });
+      return exampleFromDraft(value, stored, { wordId, target, id: newId, initial });
     } catch (err) {
       return err instanceof Error ? err : new Error('Invalid sentence');
     }
   };
   const built = useMemo(() => build(draft), [JSON.stringify(draft), stored, wordId, target, newId]);
+  const others = lines(draft.answers);
+  const wrong = lines(draft.distractors);
+
+  // —— Live draft (v0.16.9): text typed but not yet added, and chip edits not yet committed,
+  // are previewed; nothing of it is stored until Enter, Add, Done or Save. ——
+  const answerProblem = (values: string[]) =>
+    values.filter((v) => v !== draft.surface && !others.includes(v)).length
+      ? undefined
+      : 'Already accepted.';
+  const wrongProblem = (values: string[], list = wrong) => {
+    const fresh = values.filter((v) => !list.includes(v));
+    if (!fresh.length) return 'Already a choice.';
+    if (values.some((v) => [draft.surface, ...others].includes(v)))
+      return 'A wrong choice must differ from the accepted answers.';
+    if (list.length + fresh.length > MAX_WRONG) return `Up to ${MAX_WRONG} wrong choices.`;
+  };
+  const live = ((): SentenceDraft => {
+    let answers = others;
+    let distractors = wrong;
+    if (chipEdit?.key.startsWith('answer:') && chipEdit.value.trim()) {
+      const from = chipEdit.key.slice('answer:'.length);
+      answers = unique(answers.map((v) => (v === from ? chipEdit.value.trim() : v)));
+    }
+    if (chipEdit?.key.startsWith('wrong:') && chipEdit.value.trim()) {
+      const from = chipEdit.key.slice('wrong:'.length);
+      const value = chipEdit.value.trim();
+      if (![draft.surface, ...answers].includes(value))
+        distractors = unique(distractors.map((v) => (v === from ? value : v)));
+    }
+    const typed = entries(answerInput ?? '');
+    if (typed.length && !answerProblem(typed))
+      answers = unique([...answers, ...typed.filter((v) => v !== draft.surface)]);
+    const choices = entries(wrongInput ?? '');
+    if (choices.length && !wrongProblem(choices, distractors))
+      distractors = unique([...distractors, ...choices]);
+    if (answers === others && distractors === wrong) return draft;
+    return { ...draft, answers: answers.join('\n'), distractors: distractors.join('\n') };
+  })();
+  const pendingLive = live !== draft;
+  const liveBuilt = useMemo(
+    () => (pendingLive ? build(live) : built),
+    [built, pendingLive, JSON.stringify(live)],
+  );
   // The preview follows the picker's range while it is open; the draft changes on Use selection.
   const pickedRange = picking && picked ? trimRange(draft.japanese, picked) : undefined;
   const previewDraft = pickedRange
-    ? { ...draft, ...placeBlank(draft.japanese, pickedRange[0], pickedRange[1]), practice: true }
-    : draft;
+    ? { ...live, ...placeBlank(draft.japanese, pickedRange[0], pickedRange[1]), practice: true }
+    : live;
   const shownBuilt = useMemo(
-    () => (pickedRange ? build(previewDraft) : built),
-    [built, JSON.stringify(pickedRange), JSON.stringify(previewDraft)],
+    () => (pickedRange ? build(previewDraft) : liveBuilt),
+    [liveBuilt, JSON.stringify(pickedRange), JSON.stringify(previewDraft)],
   );
   const changed =
     !stored || built instanceof Error || JSON.stringify(built) !== JSON.stringify(stored);
+  const blankMissing = (d: SentenceDraft) => !locked && d.practice && blankStart(d) < 0;
+  // After answering shows from focusing the note until another field is focused (v0.16.9), so a
+  // tap on Save, Cancel or the preview never lands on a control that moved away.
+  const [noteEditing, setNoteEditing] = useState(false);
+  /** The focused field (v0.16.8); focusing another field ends the note's After answering. */
+  const focusField = (element: Element | null) => {
+    const focus = editFocusOf(element);
+    setEditing(focus);
+    if (element && focus?.field !== 'hide-note') setNoteEditing(focus?.field === 'note');
+  };
   const chrome = useEditorChrome({
-    title: view === 'meaning' ? 'After answering' : stored ? 'Edit sentence' : 'Add sentence',
-    preview: view === 'sentence',
-    wide: view === 'meaning',
-    back: view === 'meaning' ? cancelMeaning : nested ? onCancel : undefined,
+    title: stored ? 'Edit sentence' : 'Add sentence',
+    preview: true,
+    // While the note is edited with the preview closed, After answering shows beside it.
+    wide: noteEditing,
+    back: nested ? onCancel : undefined,
     dirty: dirty || (changed && JSON.stringify(draft) !== JSON.stringify(initial)),
   });
-  const entries = useMemo(
-    () => sentencePreviews(target, library, shownBuilt),
-    [target, library, shownBuilt],
+  const entryList = useMemo(
+    () => sentencePreviews(target, library, shownBuilt, blankMissing(previewDraft)),
+    [target, library, shownBuilt, blankMissing(previewDraft)],
   );
   const unresolved =
     !!stored?.meaningId &&
     draft.meaningId === stored.meaningId &&
+    draft.targetId === stored.targetVocabularyId &&
+    !!target &&
+    unresolvedSense(target, stored);
+  const repair =
+    !locked &&
+    !!stored?.meaningId &&
     draft.targetId === stored.targetVocabularyId &&
     !!target &&
     unresolvedSense(target, stored);
@@ -164,7 +241,6 @@ export function SentenceEditor({
     !(stored?.segments ?? []).some((s) => s.blank) ||
     (stored?.segments ?? []).find((s) => s.blank)?.acceptedAnswers[0] ===
       (stored?.segments ?? []).find((s) => s.blank)?.text;
-  const others = lines(draft.answers);
   const literal =
     !!target && !!draft.surface && japaneseKey(draft.surface) === japaneseKey(target.japanese);
   const missingKana =
@@ -174,7 +250,6 @@ export function SentenceEditor({
     !literal &&
     !others.some((line) => kana.test(line));
   const correctChoice = leading || !others.length ? draft.surface : others[0];
-  const wrong = lines(draft.distractors);
 
   /** Move the blank to `[from, to)` of the current sentence. */
   function hideRange(from: number, to: number) {
@@ -203,8 +278,11 @@ export function SentenceEditor({
     previewDraft.practice && shownStart >= 0
       ? [shownStart, shownStart + previewDraft.surface.length]
       : undefined;
+  const typedLast = (text?: string) => entries(text ?? '').at(-1);
+  const noteText = draft.explanation.trim();
   const highlight = ((): EditTarget | undefined => {
     if (!editing) return undefined;
+    const edited = chipEdit?.key === editing.key ? chipEdit?.value.trim() : undefined;
     switch (editing.field) {
       case 'sentence':
         return draft.japanese.trim() ? { field: 'sentence' } : undefined;
@@ -214,24 +292,30 @@ export function SentenceEditor({
         return shownBlank ? { field: 'blank', range: shownBlank } : undefined;
       case 'typed': {
         const value =
-          editing.key === 'surface'
-            ? draft.surface
-            : editing.key === 'reading'
-              ? target?.reading
-              : editing.key?.slice('answer:'.length);
+          editing.key === 'pending'
+            ? typedLast(answerInput)
+            : editing.key === 'surface'
+              ? draft.surface
+              : editing.key === 'reading'
+                ? target?.reading
+                : edited || editing.key?.slice('answer:'.length);
         return value ? { field: 'typed', text: value } : undefined;
       }
       case 'choice': {
         const value =
-          editing.key === 'correct' ? correctChoice : editing.key?.slice('wrong:'.length);
+          editing.key === 'pending'
+            ? typedLast(wrongInput)
+            : editing.key === 'correct'
+              ? correctChoice
+              : edited || editing.key?.slice('wrong:'.length);
         return value ? { field: 'choice', text: value } : undefined;
       }
-      case 'shown-meaning':
-        return editing.key ? { field: 'shown-meaning', text: editing.key } : undefined;
       case 'linked-meaning':
         return { field: 'linked-meaning' };
       case 'note':
-        return draft.explanation.trim() ? { field: 'note' } : undefined;
+        return noteText && !draft.explanationHidden ? { field: 'note' } : undefined;
+      case 'hide-note':
+        return noteText && !draft.explanationHidden ? { field: 'note' } : undefined;
       default:
         return undefined;
     }
@@ -239,8 +323,10 @@ export function SentenceEditor({
   const editingKey = editing ? `${editing.field}:${editing.key ?? ''}` : '';
   if (tried.current.key !== editingKey) tried.current = { key: editingKey, ids: new Set() };
   useEffect(() => {
-    if (!editingKey) setTemporary(undefined);
-  }, [editingKey]);
+    // Editing the note shows After answering (v0.16.9); leaving it restores the preview.
+    if (noteEditing && chrome.previewOpen) setTemporary('after-answering');
+    else if (!editingKey || temporary === 'after-answering') setTemporary(undefined);
+  }, [editingKey, noteEditing]);
   useEffect(() => {
     if (chrome.previewOpen) return;
     if (!frame.current?.querySelector('.editor-fields')?.contains(document.activeElement))
@@ -257,33 +343,77 @@ export function SentenceEditor({
     const next = [exercise, ...(highlightExercises[highlight.field] ?? [])].find(
       (id) =>
         !tried.current.ids.has(id) &&
-        entries.some((entry) => entry.id === id && (entry.question || id === 'example')),
+        entryList.some(
+          (entry) =>
+            entry.id === id &&
+            (entry.question || id === 'example' || (id === 'after-answering' && !entry.reason)),
+        ),
     );
     if (next) setTemporary(next === exercise ? undefined : next);
   }
 
-  /** Sentence choice chosen without a wrong choice: show where to add one (v0.16.8). */
-  function cueChoices() {
-    cued.current = true;
+  /**
+   * Lead to the control an exercise needs (v0.16.8, extended in v0.16.9): Fill in the blank, the
+   * blank picker, or + Add multiple choice (or its open input), brought into view and pulsed.
+   */
+  function guide(need: PreviewNeed) {
     const narrow = window.matchMedia('(max-width: 880px)').matches;
     if (narrow && chrome.previewOpen) chrome.setPreviewOpen(false);
+    if (need === 'choices') pointBack.current = true;
+    const selector =
+      need === 'choices'
+        ? choicesOpen || wrong.length
+          ? '[data-edit="choice"] .chip-input, [data-edit="choice"] .chip-add button'
+          : '.add-choices'
+        : need === 'picker'
+          ? picking
+            ? '.blank-picker'
+            : '.change-blank'
+          : '.sentence-practice .switch';
     // After the editor is shown again (phones) and its scroll restored.
-    window.setTimeout(
-      () =>
-        pulse(
-          frame.current?.querySelector(
-            choicesOpen ? '[data-edit="choice"] .chip-input' : '.add-choices',
-          ),
-        ),
-      narrow ? 250 : 0,
-    );
+    window.setTimeout(() => pulse(frame.current?.querySelector(selector)), narrow ? 250 : 0);
   }
-  const wrongCount = lines(draft.distractors).length;
+  // Cue a need when it appears for the shown exercise: on opening, after the final wrong choice is
+  // removed, after the blank is lost, and when the preview reopens on it. Never while its own
+  // control is being typed in, and never repeated for the same need.
+  const shownEntry = entryList.find((entry) => entry.id === (temporary ?? exercise));
+  const committedNeed = pendingLive
+    ? sentencePreviews(target, library, built, blankMissing(draft)).find(
+        (entry) => entry.id === shownEntry?.id,
+      )?.needs
+    : shownEntry?.needs;
+  const needKey = committedNeed ? `${shownEntry?.id}:${committedNeed}` : '';
+  const firstCue = useRef(true);
+  useEffect(() => {
+    const narrow = window.matchMedia('(max-width: 880px)').matches;
+    const first = firstCue.current;
+    firstCue.current = false;
+    if (first && initialCue) {
+      cuedNeed.current = needKey;
+      return guide(initialCue);
+    }
+    if (!needKey) {
+      cuedNeed.current = '';
+      return;
+    }
+    if (cuedNeed.current === needKey) return;
+    // Phones show the preview instead of the editor: its guidance button leads back.
+    if (narrow && chrome.previewOpen) return;
+    // Wide screens with the preview closed: cued when it opens, unless the editor just opened.
+    if (!narrow && !chrome.previewOpen && !first) return;
+    cuedNeed.current = needKey;
+    guide(committedNeed!);
+  }, [needKey, chrome.previewOpen]);
+  useEffect(() => {
+    if (!chrome.previewOpen && !window.matchMedia('(max-width: 880px)').matches)
+      cuedNeed.current = '';
+  }, [chrome.previewOpen]);
+  const wrongCount = wrong.length;
   const previousWrong = useRef(wrongCount);
   useEffect(() => {
     // The first wrong choice after the cue: on phones, point back to the updated preview.
-    if (cued.current && previousWrong.current === 0 && wrongCount > 0) {
-      cued.current = false;
+    if (pointBack.current && previousWrong.current === 0 && wrongCount > 0) {
+      pointBack.current = false;
       if (!chrome.previewOpen)
         pulse(frame.current?.closest('.dialog-content')?.querySelector('.preview-toggle'));
     }
@@ -315,182 +445,81 @@ export function SentenceEditor({
   function commitPending() {
     if (answerInput?.trim() && addAnswers(lines(answerInput))) return false;
     if (wrongInput?.trim() && addWrong(lines(wrongInput))) return false;
-    if (meaningInput?.trim() && addContextMeanings(lines(meaningInput))) return false;
     setAnswerInput(undefined);
     setWrongInput(undefined);
-    setMeaningInput(undefined);
     return true;
   }
   function addAnswers(values: string[]) {
+    const problem = answerProblem(values);
+    if (problem) return problem;
     const fresh = values.filter((v) => v !== draft.surface && !others.includes(v));
-    if (!fresh.length) return 'Already accepted.';
     update({ answers: unique([...others, ...fresh]).join('\n') }, 'blank');
   }
   function addWrong(values: string[]) {
-    const fresh = values.filter((v) => !wrong.includes(v));
-    if (!fresh.length) return 'Already a choice.';
-    if (values.some((v) => [draft.surface, ...others].includes(v)))
-      return 'A wrong choice must differ from the accepted answers.';
-    if (wrong.length + fresh.length > MAX_WRONG) return `Up to ${MAX_WRONG} wrong choices.`;
-    update({ distractors: [...wrong, ...fresh].join('\n') }, 'choices');
-  }
-  function addContextMeanings(values: string[]) {
-    const current = lines(draft.contextMeanings);
-    const fresh = values.filter((v) => !current.includes(v));
-    if (!fresh.length) return 'Already listed.';
-    update({ contextMeanings: [...current, ...fresh].join('\n') });
-  }
-  function openMeaning() {
-    setMeaningSnapshot(draft);
-    setEditing(undefined);
-    closePicker();
-    setView('meaning');
-  }
-  function cancelMeaning() {
-    if (meaningSnapshot)
-      setDraft((d) => ({
-        ...d,
-        meaningId: meaningSnapshot.meaningId,
-        contextMeanings: meaningSnapshot.contextMeanings,
-        explanation: meaningSnapshot.explanation,
-      }));
-    setMeaningInput(undefined);
-    setEditing(undefined);
-    setView('sentence');
+    const problem = wrongProblem(values);
+    if (problem) return problem;
+    update({ distractors: unique([...wrong, ...values]).join('\n') }, 'choices');
   }
   function done() {
     if (!commitPending()) return;
     if (built instanceof Error) return setError(built.message);
     void onDone(built);
   }
-  const senses = target ? meaningsOf(target).filter((sense) => sense.id) : [];
-  const linked = senses.find((sense) => sense.id === draft.meaningId)?.meaning;
-  const summary =
-    lines(draft.contextMeanings).join(' / ') ||
-    linked ||
-    (unresolved ? 'Removed meaning' : '') ||
-    (draft.explanation.trim() ? 'Note' : 'Optional');
-
-  if (view === 'meaning')
-    return (
-      <div ref={frame} className="editor-view">
-        <EditorFrame
-          previewKind="feedback"
-          onEditing={(element) => setEditing(editFocusOf(element))}
-          preview={
-            <FeedbackPreview
-              word={target}
-              example={built instanceof Error ? undefined : built}
-              reason={built instanceof Error ? built.message : undefined}
-              highlight={highlight}
-            />
-          }
-          actions={
-            <>
-              <Button type="button" variant="secondary" onClick={cancelMeaning}>
-                Cancel
-              </Button>
-              <Button
-                type="button"
-                onClick={() => {
-                  if (meaningInput?.trim() && addContextMeanings(lines(meaningInput))) return;
-                  setMeaningInput(undefined);
-                  setEditing(undefined);
-                  setView('sentence');
-                }}
-              >
-                Done
-              </Button>
-            </>
-          }
-        >
-          {!locked && (senses.length > 0 || unresolved) && (
-            <Field label="Linked meaning">
-              <select
-                value={draft.meaningId}
-                data-edit="linked-meaning"
-                onChange={(event) => update({ meaningId: event.target.value })}
-              >
-                {unresolved && (
-                  <option value={draft.meaningId}>Removed meaning (choose again)</option>
-                )}
-                <option value="">Any meaning</option>
-                {senses.map((sense) => (
-                  <option key={sense.id} value={sense.id}>
-                    {sense.meaning}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          )}
-          {unresolved && (
-            <p className="error field-hint">
-              The meaning linked to this sentence was removed. Sentence exercises skip it until you
-              choose a meaning or Any meaning.
-            </p>
-          )}
-          {!locked && draft.practice && (
-            <ChipList
-              id={`${id}-shown`}
-              edit="shown-meaning"
-              label="Meaning shown after answering"
-              items={lines(draft.contextMeanings).map((value) => ({ key: value, label: value }))}
-              addLabel="Add meaning shown"
-              inputLabel="Meaning shown after answering"
-              pending={meaningInput}
-              onPending={setMeaningInput}
-              onAdd={addContextMeanings}
-              onEdit={(key, value) => {
-                update({
-                  contextMeanings: unique(
-                    lines(draft.contextMeanings).map((v) => (v === key ? value : v)),
-                  ).join('\n'),
-                });
-                return undefined;
-              }}
-              onRemove={(key) =>
-                update({
-                  contextMeanings: lines(draft.contextMeanings)
-                    .filter((v) => v !== key)
-                    .join('\n'),
-                })
-              }
-            />
-          )}
-          <Field label="Note (optional)">
-            <textarea
-              rows={3}
-              data-edit="note"
-              value={draft.explanation}
-              onChange={(event) => update({ explanation: event.target.value })}
-            />
-          </Field>
-          {confirmation}
-        </EditorFrame>
-      </div>
+  /** The note cue in the preview: bring Hide note into view. */
+  function findHideNote() {
+    const narrow = window.matchMedia('(max-width: 880px)').matches;
+    if (narrow && chrome.previewOpen) chrome.setPreviewOpen(false);
+    window.setTimeout(
+      () => {
+        const control = frame.current?.querySelector<HTMLElement>('.hide-note input');
+        control?.focus({ preventScroll: true });
+        pulse(control?.closest('.hide-note'));
+      },
+      narrow ? 250 : 0,
     );
+  }
+  const senses = target ? meaningsOf(target).filter((sense) => sense.id) : [];
+  const shownExample = shownBuilt instanceof Error ? undefined : shownBuilt;
+  const hiddenNote = noteText && draft.explanationHidden ? findHideNote : undefined;
 
   return (
     <div ref={frame} className="editor-view">
       <EditorFrame
-        onEditing={(element) => setEditing(editFocusOf(element))}
+        onEditing={focusField}
+        previewKind={chrome.previewOpen ? 'open' : 'feedback'}
         preview={
-          chrome.previewOpen && (
+          chrome.previewOpen ? (
             <QuestionPreview
-              entries={entries}
+              entries={entryList}
               word={target}
-              example={shownBuilt instanceof Error ? undefined : shownBuilt}
+              example={shownExample}
               selected={temporary ?? exercise}
               highlight={highlight}
+              hiddenNote={hiddenNote}
               onMissing={showEdited}
+              onGuide={guide}
               onSelect={(value) => {
                 chosen.current = true;
                 setTemporary(undefined);
                 setExercise(value);
-                if (entries.find((entry) => entry.id === value)?.needs === 'choices') cueChoices();
+                const need = entryList.find((entry) => entry.id === value)?.needs;
+                if (need) {
+                  cuedNeed.current = `${value}:${need}`;
+                  guide(need);
+                }
               }}
               onReturn={() => chrome.setPreviewOpen(false)}
             />
+          ) : (
+            noteEditing && (
+              <FeedbackPreview
+                word={target}
+                example={shownExample}
+                reason={shownBuilt instanceof Error ? shownBuilt.message : undefined}
+                highlight={highlight}
+                hiddenNote={hiddenNote}
+              />
+            )
           )
         }
         actions={
@@ -592,7 +621,7 @@ export function SentenceEditor({
                 <Button
                   type="button"
                   variant="ghost"
-                  className="link-button"
+                  className="link-button change-blank"
                   data-edit="blank"
                   aria-expanded={picking}
                   onClick={() => (picking ? closePicker() : openPicker())}
@@ -696,6 +725,7 @@ export function SentenceEditor({
                   inputLabel="Accepted answer"
                   pending={answerInput}
                   onPending={setAnswerInput}
+                  onDraft={setChipEdit}
                   onAdd={addAnswers}
                   onEdit={(key, value) => {
                     const from = key.slice('answer:'.length);
@@ -748,6 +778,7 @@ export function SentenceEditor({
                       setWrongInput(value);
                       if (value === undefined && !wrong.length) setChoicesOpen(false);
                     }}
+                    onDraft={setChipEdit}
                     onAdd={addWrong}
                     onEdit={(key, value) => {
                       const from = key.slice('wrong:'.length);
@@ -787,12 +818,47 @@ export function SentenceEditor({
             )}
           </div>
         )}
-        <button type="button" className="editor-row" onClick={openMeaning}>
-          <NotebookPen size={18} aria-hidden />
-          <span className="editor-row-label">After answering</span>
-          <span className="editor-row-summary">{summary}</span>
-          <ChevronRight size={18} aria-hidden />
-        </button>
+        {repair && (
+          // A focused repair, shown only for a link to a removed meaning (v0.16.9); it stays
+          // while this editor is open so the choice can be changed.
+          <div className="sentence-repair">
+            <Field label="Linked meaning">
+              <select
+                value={draft.meaningId}
+                data-edit="linked-meaning"
+                onChange={(event) => update({ meaningId: event.target.value })}
+              >
+                <option value={stored!.meaningId}>Removed meaning (choose again)</option>
+                <option value="">Any meaning</option>
+                {senses.map((sense) => (
+                  <option key={sense.id} value={sense.id}>
+                    {sense.meaning}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {unresolved && (
+              <p className="error field-hint">
+                The meaning linked to this sentence was removed. Sentence exercises skip it until
+                you choose a meaning or Any meaning.
+              </p>
+            )}
+          </div>
+        )}
+        <NoteField
+          id={`${id}-note`}
+          edit="note"
+          label="Note (optional)"
+          hint="Add a grammar tip or explain how the word is used here."
+          value={draft.explanation}
+          hidden={draft.explanationHidden}
+          onChange={(explanation) => update({ explanation })}
+          onHidden={(explanationHidden) => {
+            // After the change, so the checkbox does not move under the pointer.
+            setNoteEditing(true);
+            update({ explanationHidden });
+          }}
+        />
         {error && (
           <p className="error" role="alert">
             {error}
@@ -800,6 +866,61 @@ export function SentenceEditor({
         )}
         {confirmation}
       </EditorFrame>
+    </div>
+  );
+}
+
+/**
+ * An optional note with its Hide note choice on the right (v0.16.9, D43): checked, practice
+ * feedback leaves the note out; unchecked, it shows exactly as written. The note stays editable
+ * either way and toggling never changes its text.
+ */
+export function NoteField({
+  id,
+  edit,
+  label,
+  hint,
+  value,
+  hidden,
+  divider = true,
+  onChange,
+  onHidden,
+}: {
+  id: string;
+  edit: 'note' | 'word-note';
+  label: string;
+  hint: string;
+  value: string;
+  hidden: boolean;
+  divider?: boolean;
+  onChange: (value: string) => void;
+  onHidden: (hidden: boolean) => void;
+}) {
+  return (
+    <div className={`note-field${divider ? ' note-divided' : ''}`} data-edit={edit}>
+      <div className="field-heading">
+        <label className="field-label" htmlFor={id}>
+          {label}
+        </label>
+        <label className="check-line hide-note" data-edit="hide-note">
+          <input
+            type="checkbox"
+            checked={hidden}
+            onChange={(event) => onHidden(event.target.checked)}
+          />
+          Hide note
+        </label>
+      </div>
+      <textarea
+        id={id}
+        rows={3}
+        value={value}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <p id={`${id}-hint`} className="muted field-hint">
+        {hint}
+      </p>
     </div>
   );
 }

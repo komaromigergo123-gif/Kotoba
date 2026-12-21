@@ -403,12 +403,13 @@ test('§2 Sentence choice without wrong choices guides to + Add multiple choice'
     'Example',
     'Sentence typing',
     'Sentence choice',
+    'After answering',
   ]);
   // Collapsed: the add button pulses; no error, no “unavailable”.
   await select.selectOption('sentence-choice');
   await expect(editor.locator('.add-choices')).toHaveClass(/cue-pulse/);
   await expect(preview.getByText('Not available')).toHaveCount(0);
-  await expect(preview.locator('.preview-waiting')).toBeVisible();
+  await expect(preview.locator('.preview-guide')).toBeVisible();
   await page.screenshot({ path: `${shots}/choice-cue-desktop.png` });
   // Expanded: the empty choice input pulses instead.
   await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
@@ -449,71 +450,47 @@ test('§2 on a phone the cue reveals the editor and Preview leads back', async (
   await expect(editor.locator('.answer-card')).toHaveCount(2);
 });
 
-test('§3 After answering shows a live feedback preview and restores the previous preview', async ({
+// Superseded in v0.16.9 (owner issue #21): After answering is no longer a separate view. It is a
+// preview mode that appears while the note is edited (e2e/v0169-editors.spec.ts covers the rest).
+test('§3 After answering shows a live feedback preview while the note is edited', async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
   await seed(page);
   const before = await learningRecords(page);
   const editor = await openWaitSentence(page);
-  // Ordinary preview closed; After answering shows its own.
-  await editor.getByRole('button', { name: /^After answering/ }).click();
-  await expect(page.getByRole('dialog', { name: 'After answering' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: /^After answering/ })).toHaveCount(0);
+  await expect(editor.locator('.editor-preview')).toHaveCount(0);
+  const note = editor.getByLabel('Note (optional)');
+  await note.focus();
+  // Ordinary preview closed: After answering shows on its own, beside the fields.
   const feedback = editor.locator('.feedback-preview');
   await expect(feedback).toBeVisible();
-  await expect(editor.locator('.editor-preview')).toHaveCount(1);
   const panel = feedback.locator('.preview-panel');
   await expect(panel.locator('.learning-meaning')).toHaveText('to wait');
   await expect(panel.locator('.learning-reading')).toContainText('待つ · まつ');
   expect(await plain(panel.locator('.learning-sentence .sentence-text'))).toBe(SENTENCE);
   await expect(panel.locator('.sentence-translation')).toHaveText('Wait here for a while.');
-  // Beside the fields on desktop.
   const fields = (await editor.locator('.editor-main').boundingBox())!;
   expect((await feedback.boundingBox())!.x).toBeGreaterThan(fields.x + fields.width);
-  // The note and the meaning shown after answering update and highlight live.
-  const note = editor.getByLabel('Note (optional)');
   await note.fill('A casual request.');
+  await editor.getByLabel('Hide note').uncheck();
   await expect(panel.locator('.learning-note')).toHaveText('A casual request.');
+  await note.focus();
   await expect.poll(() => highlighted(page)).toEqual(['A casual request.']);
-  await editor.getByLabel('Linked meaning').focus();
-  await expect.poll(() => highlighted(page)).toEqual(['to wait']);
-  await editor.getByRole('button', { name: 'Add meaning shown', exact: true }).click();
-  const shownInput = editor.getByRole('textbox', {
-    name: 'Meaning shown after answering',
-    exact: true,
-  });
-  await shownInput.fill('wait');
-  await shownInput.press('Enter');
-  await expect(chips(editor, 'Meaning shown after answering')).toHaveText(['wait']);
-  // The linked meaning with the meaning shown after answering, as practice shows them.
-  await expect(panel.locator('.learning-meaning')).toHaveText('to wait / wait');
-  await editor.getByRole('button', { name: 'Edit wait', exact: true }).click();
-  await expect.poll(() => highlighted(page)).toEqual(['wait']);
-  // Each part once: no duplicated text.
   expect((await panel.innerText()).split('Wait here for a while.').length).toBe(2);
   await both(page, 'after-answering-desktop');
-  // Done keeps the edits and restores the closed preview.
-  await editor.getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Edit sentence' })).toBeVisible();
+  // Leaving the note restores the closed preview.
+  await editor.getByLabel('English translation').focus();
   await expect(editor.locator('.editor-preview')).toHaveCount(0);
-  await expect(editor.getByRole('button', { name: /^After answering/ })).toContainText('wait');
-  // With the preview open, Cancel returns to it and discards this view's edits.
-  await editor.getByRole('button', { name: 'Preview', exact: true }).click();
-  await editor.getByRole('button', { name: /^After answering/ }).click();
-  await expect(editor.locator('.editor-preview')).toHaveCount(1);
-  await note.fill('Changed.');
-  await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(editor.locator('.editor-preview:not(.feedback-preview)')).toBeVisible();
-  await editor.getByRole('button', { name: /^After answering/ }).click();
-  await expect(note).toHaveValue('A casual request.');
-  // Phones: the compact feedback preview with the fields usable below it.
+  // Phones: the compact feedback preview with the note usable below it.
   for (const width of [320, 390, 425]) {
     await page.setViewportSize({ width, height: 760 });
+    await note.scrollIntoViewIfNeeded();
+    await note.focus();
     const box = (await feedback.boundingBox())!;
     expect(box.height).toBeLessThan(760 * 0.5);
-    await note.scrollIntoViewIfNeeded();
     await expect(note).toBeInViewport();
-    await note.focus();
     await expect.poll(() => highlighted(page)).toEqual(['A casual request.']);
     await noTouchingControls(editor);
     await both(page, `after-answering-${width}`);

@@ -151,9 +151,8 @@ for (const exercise of [
     const content = page.locator('.vocabulary-feedback');
     await expect(content).toBeVisible();
     await expect(content.locator('> p').nth(0)).toHaveClass('learning-meaning');
-    await expect(content.locator('.learning-meaning')).toHaveText(
-      exercise === 'context-meaning' || exercise === 'sentence-completion' ? 'eat' : 'eat / to eat',
-    );
+    // v0.16.9 (D44): the word's own meanings everywhere, never a sentence's context meanings.
+    await expect(content.locator('.learning-meaning')).toHaveText('eat / to eat');
     await expect(content.locator('.learning-reading')).toHaveCount(1);
     await expect(
       content

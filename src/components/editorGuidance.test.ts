@@ -153,11 +153,19 @@ describe('Sentence choice without wrong choices', () => {
     expect(choice.question?.choices.map((c) => c.label).sort()).toEqual(['待って', '行って']);
   });
 
-  it('keeps the guidance for other missing requirements', () => {
+  it('names the next action for other missing requirements (v0.16.9)', () => {
     const example = { ...base, segments: [{ text: sentence, blank: false, acceptedAnswers: [] }] };
     const choice = sentencePreviews(matsu, [matsu], example)[2];
-    expect(choice.needs).toBeUndefined();
-    expect(choice.reason).toContain('example only');
+    expect(choice.needs).toBe('blank');
+    expect(choice.reason).toBeUndefined();
+    // Fill in the blank on without a valid blank: the picker.
+    expect(sentencePreviews(matsu, [matsu], new Error('Choose the blank'), true)[2].needs).toBe(
+      'picker',
+    );
+    // A genuinely invalid draft keeps its specific reason.
+    expect(sentencePreviews(matsu, [matsu], new Error('Add the English translation.'))[2]).toEqual(
+      expect.objectContaining({ reason: 'Add the English translation.' }),
+    );
   });
 });
 

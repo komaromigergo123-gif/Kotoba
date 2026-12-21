@@ -17,9 +17,12 @@ export type EditField =
   | 'blank'
   | 'typed'
   | 'choice'
-  | 'shown-meaning'
+  | 'variant'
   | 'linked-meaning'
-  | 'note';
+  | 'note'
+  | 'word-note'
+  /** Hide note: focusing it alone does not show After answering (that would move it). */
+  | 'hide-note';
 
 export interface EditTarget {
   field: EditField;
@@ -82,9 +85,11 @@ const places: Record<EditField, Place[]> = {
   ],
   typed: [{ selector: '.preview-summary dd[lang="ja"]', mode: 'item' }],
   choice: [{ selector: '.answer-card', mode: 'item' }],
-  'shown-meaning': [{ selector: '.learning-meaning', mode: 'item' }],
+  variant: [{ selector: '.preview-summary dd[lang="ja"]', mode: 'item' }],
   'linked-meaning': [{ selector: '.learning-meaning', mode: 'whole' }],
   note: [{ selector: '.learning-note', mode: 'whole' }],
+  'word-note': [{ selector: '.learning-word-note', mode: 'whole' }],
+  'hide-note': [],
 };
 
 /** The blank as practice shows it in a sentence exercise. */
