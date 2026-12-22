@@ -1,10 +1,12 @@
 // Build historical sources without checking out or modifying the working branch.
 import { execFileSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, symlink } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
 const historicalBuilds = {
+  // Production v0.16.9 → the current working tree (the v0.17.0 candidate).
+  v0169: [['v0169-base', '77b30e7']],
   // Production v0.14.8 → the current working tree (the v0.14.9 candidate).
   v0148: [['v0148-base', 'e9431a0']],
   v0146: [['v0146-base', 'bab98ec']],
@@ -36,6 +38,12 @@ for (const [name, ref] of process.argv.includes('--current-only') ? [] : builds)
     maxBuffer: 64 * 1024 * 1024,
   });
   execFileSync('tar', ['-xf', '-', '-C', root], { input: archive });
+  // Since v0.14.9 a source file names the analyzer's WebAssembly by its node_modules path.
+  await symlink(path.join(workspace, 'node_modules'), path.join(root, 'node_modules')).catch(
+    (error) => {
+      if (error.code !== 'EEXIST') throw error;
+    },
+  );
   execFileSync(process.execPath, [path.join(workspace, 'node_modules/vite/bin/vite.js'), 'build'], {
     cwd: root,
     env,

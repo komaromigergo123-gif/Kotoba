@@ -16,6 +16,7 @@ const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
 const v0146 = process.argv.includes('--v0146-only');
 const v0148 = process.argv.includes('--v0148-only');
+const v0169 = process.argv.includes('--v0169-only');
 const v0135 = process.argv.includes('--v0135-only');
 const v0110 = process.argv.includes('--v0110-only');
 const v0101 = process.argv.includes('--v0101-only');
@@ -23,19 +24,22 @@ const v0100 = process.argv.includes('--v0100-only');
 const v091 = process.argv.includes('--v091-only');
 const v090 = process.argv.includes('--v090-only');
 const v080 = process.argv.includes('--v080-only');
-const v014x = v0146 || v0148;
+const v014x = v0146 || v0148 || v0169;
 const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135 || v014x;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.16.9': path.resolve('artifacts/upgrade/v0169-base/dist'),
   '0.14.8': path.resolve('artifacts/upgrade/v0148-base/dist'),
   '0.14.6': path.resolve('artifacts/upgrade/v0146-base/dist'),
   '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
   candidate: path.resolve(
-    v0148
-      ? 'artifacts/upgrade/v0148'
-      : v0146
-        ? 'artifacts/upgrade/v0146'
-        : 'artifacts/upgrade/v0135',
+    v0169
+      ? 'artifacts/upgrade/v0169'
+      : v0148
+        ? 'artifacts/upgrade/v0148'
+        : v0146
+          ? 'artifacts/upgrade/v0146'
+          : 'artifacts/upgrade/v0135',
   ),
   '0.12.0': path.resolve('artifacts/upgrade/v0120'),
   '0.11.0': path.resolve(v0120 ? 'artifacts/upgrade/v0110-base/dist' : 'artifacts/upgrade/v0110'),
@@ -59,6 +63,7 @@ const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), '
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
+  [v0169, '0.16.9', 'candidate'],
   [v0148, '0.14.8', 'candidate'],
   [v0146, '0.14.6', 'candidate'],
   [v0135, '0.13.5', 'candidate'],
@@ -161,6 +166,39 @@ async function snapshot(page) {
         };
       }),
   );
+}
+/**
+ * Opens the page that names the installed version. Since v0.16.6 a phone shows Settings as a list
+ * whose categories open as pages; earlier releases had an Application button (none before v0.9.1).
+ */
+const listSettings = (release) => release === 'candidate' || release === '0.16.9';
+async function openAbout(page, release) {
+  if (listSettings(release)) {
+    await page.goto(url + '#/settings?section=app');
+    await expect(page.getByText('Version ' + label(release), { exact: true })).toBeVisible();
+    return;
+  }
+  await page.goto(url + '#/settings');
+  if (
+    v0100 ||
+    v0101 ||
+    v0110 ||
+    v0120 ||
+    v0135 ||
+    v014x ||
+    (applicationSettings && release !== fromRelease)
+  )
+    await page.getByRole('button', { name: 'Application', exact: true }).click();
+  await expect(page.getByText('Kotoba v' + label(release), { exact: true })).toBeVisible();
+}
+/** The audio cache count, inside Advanced audio settings since v0.16.1. */
+async function expectCachedRecording(page, release) {
+  if (listSettings(release)) {
+    await page.goto(url + '#/settings?section=audio');
+    await page.locator('summary').filter({ hasText: 'Advanced audio settings' }).click();
+  } else if (v080 || v090 || applicationSettings)
+    await page.getByRole('button', { name: 'Audio', exact: true }).click();
+  await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
 }
 async function removeAsset(page, fragment) {
   await page.evaluate(async (fragment) => {
@@ -270,6 +308,8 @@ try {
     );
     await page.reload();
   }
+  // Since v0.16.3 Quick practice starts from the Practice hub.
+  if (v0169) await page.goto(url + '#/practice');
   // v0.13.5 Home names the quick-practice action "Start practice" under its Quick practice heading.
   if (v0135 || v014x)
     await page.getByRole('button', { name: 'Start practice', exact: true }).click();
@@ -592,10 +632,7 @@ try {
     await checkpoint('Hung initialization exposed recovery without bypassing account isolation');
   }
   if (releaseOnly) {
-    await page.goto(url + '#/settings');
-    if (v0100 || v0101 || v0110 || v0120 || v0135 || v014x)
-      await page.getByRole('button', { name: 'Application', exact: true }).click();
-    await expect(page.getByText('Kotoba v' + label(fromRelease), { exact: true })).toBeVisible();
+    await openAbout(page, fromRelease);
     const upgraded = v0120
       ? {
           ...before,
@@ -621,9 +658,12 @@ try {
         page.waitForEvent('load'),
         page.getByRole('button', { name: 'Reload Kotoba', exact: true }).click(),
       ]);
-    if (applicationSettings)
-      await page.getByRole('button', { name: 'Application', exact: true }).click();
-    await expect(page.getByText('Kotoba v' + label(toRelease), { exact: true })).toBeVisible();
+    await openAbout(page, toRelease);
+    // Only the v0.17.0 page offers a report, so the new files are running whatever their label.
+    if (v0169)
+      await expect(
+        page.getByRole('button', { name: 'Report a problem', exact: true }),
+      ).toBeVisible();
     const migrated = await snapshot(page);
     if (v0120) {
       assert.equal(migrated.undoCheckpoints.length, upgraded.undoCheckpoints.length);
@@ -634,14 +674,11 @@ try {
     }
     assert.deepEqual(migrated, upgraded);
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), key), credentials);
-    if (v080 || v090 || applicationSettings)
-      await page.getByRole('button', { name: 'Audio', exact: true }).click();
-    await expect(page.getByText(/On this device: 1 \/ 10,000 recordings/)).toBeVisible();
-    if (applicationSettings)
-      await page.getByRole('button', { name: 'Application', exact: true }).click();
+    await expectCachedRecording(page, toRelease);
     await context.setOffline(true);
+    await openAbout(page, toRelease);
     await page.reload();
-    await expect(page.getByText('Kotoba v' + label(toRelease), { exact: true })).toBeVisible();
+    await openAbout(page, toRelease);
     await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
     assert.deepEqual(await snapshot(page), upgraded);
@@ -662,6 +699,27 @@ try {
     assert.deepEqual(await snapshot(page), upgraded);
     await checkpoint(
       `v${label(toRelease)} missing-asset startup recovers without resetting upgraded data`,
+    );
+  }
+  if (v0169) {
+    // The practice interrupted in v0.16.9 resumes on its saved feedback and counts once.
+    const session = before.sessions.find((s) => !s.guided);
+    await page.goto(url + '#/practice?session=' + session.id);
+    await expect(page.locator('.feedback-incorrect')).toBeVisible();
+    assert.deepEqual((await snapshot(page)).attempts, before.attempts);
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('second answer');
+    await page.getByRole('button', { name: /Check answer/ }).click();
+    await expect.poll(async () => (await snapshot(page)).attempts.length).toBe(2);
+    // The rows sync kept before the upgrade are still there, untouched.
+    const { deviceState } = await snapshot(page);
+    for (const row of before.deviceState)
+      assert.deepEqual(
+        deviceState.find((r) => r.key === row.key),
+        row,
+      );
+    await checkpoint(
+      `Practice interrupted in v0.16.9 resumes in v${label(toRelease)} without a duplicate answer`,
     );
   }
   if (v0148) {
@@ -831,23 +889,25 @@ try {
     );
   }
   await writeFile(
-    v0148
-      ? 'artifacts/upgrade/results-v0148.json'
-      : v0101
-        ? 'artifacts/upgrade/results-v0101.json'
-        : v0100
-          ? 'artifacts/upgrade/results-v0100.json'
-          : v091
-            ? 'artifacts/upgrade/results-v091.json'
-            : v090
-              ? 'artifacts/upgrade/results-v090.json'
-              : v080
-                ? 'artifacts/upgrade/results-v080.json'
-                : v061
-                  ? 'artifacts/upgrade/results-v061.json'
-                  : releaseOnly
-                    ? 'artifacts/upgrade/results-v060.json'
-                    : 'artifacts/upgrade/results.json',
+    v0169
+      ? 'artifacts/upgrade/results-v0169.json'
+      : v0148
+        ? 'artifacts/upgrade/results-v0148.json'
+        : v0101
+          ? 'artifacts/upgrade/results-v0101.json'
+          : v0100
+            ? 'artifacts/upgrade/results-v0100.json'
+            : v091
+              ? 'artifacts/upgrade/results-v091.json'
+              : v090
+                ? 'artifacts/upgrade/results-v090.json'
+                : v080
+                  ? 'artifacts/upgrade/results-v080.json'
+                  : v061
+                    ? 'artifacts/upgrade/results-v061.json'
+                    : releaseOnly
+                      ? 'artifacts/upgrade/results-v060.json'
+                      : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,
