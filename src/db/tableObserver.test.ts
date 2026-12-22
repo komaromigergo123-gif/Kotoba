@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Word } from '../domain/models';
-import { readUndoGuard, undoGuard } from '../practice/undo';
+import { readUndoGuard, sameSaved, undoGuard } from '../practice/undo';
 import { db, KotobaDB } from './database';
 import { observeRows } from './tableObserver';
 
@@ -110,4 +110,27 @@ it('reuses the Undo guard only while its content is unchanged and committed (v0.
   await db.close();
   await db.open();
   await agrees();
+});
+
+it('compares saved records like their canonical text (v0.17.0)', () => {
+  const word = { japanese: '山', reading: 'やま', meanings: ['mountain'], notes: undefined };
+  const same = (a: unknown, b: unknown) => {
+    expect(sameSaved(a, b)).toBe(true);
+    expect(sameSaved(b, a)).toBe(true);
+  };
+  const different = (a: unknown, b: unknown) => {
+    expect(sameSaved(a, b)).toBe(false);
+    expect(sameSaved(b, a)).toBe(false);
+  };
+  same(word, { meanings: ['mountain'], reading: 'やま', japanese: '山' });
+  // Retired word fields never make a restored snapshot a conflict.
+  same({ q: [word] }, { q: [{ ...word, jlpt: 'N5', partOfSpeech: 'noun' }] });
+  same(undefined, undefined);
+  different(word, { ...word, meanings: ['mountain', 'hill'] });
+  different(word, { ...word, notes: '' });
+  different({ list: [1, 2] }, { list: [2, 1] });
+  different({ list: [] }, { list: {} });
+  different({ a: 1 }, undefined);
+  different({ a: 1 }, null);
+  different({ a: { b: 1 } }, { a: { b: 1, c: 2 } });
 });

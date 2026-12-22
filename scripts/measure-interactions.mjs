@@ -2,7 +2,7 @@
 // typing with a closed and an open preview, history writes and exports, on synthetic libraries.
 // Compares several production builds by interleaving their runs, so background load affects each
 // alike. Usage: node scripts/measure-interactions.mjs <label>=<checkout> [<label>=<checkout> …]
-// Options: --runs=3 --cpu=1,4 --fixture=small,large. Each checkout needs a current dist/.
+// Options: --runs=3 --cpu=1,4 --fixture=small,large --samples=5 --questions=50 --out=<name>. Each checkout needs a current dist/.
 // Fresh browser profiles and synthetic data only; writes artifacts/interactions.json.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -27,6 +27,8 @@ const sizes = {
 };
 const fixtures = option('fixture', 'small,large').split(',');
 const samples = Number(option('samples', '5'));
+// Planned questions of the measured session: its saved row grows with them (AUD-03).
+const questions = option('questions', '50');
 
 function seed({ words, sessions, perSession }) {
   return new Promise((resolve, reject) => {
@@ -264,7 +266,7 @@ async function measure(browser, build, size, cpu) {
     while (await checked.count()) await checked.first().uncheck();
     await setup.getByLabel('Type the meaning', { exact: true }).check();
     await setup.getByLabel('Choose exercises adaptively').uncheck();
-    await setup.getByLabel('Question count').fill('50');
+    await setup.getByLabel('Question count').fill(questions);
     await setup.getByRole('button', { name: 'Start practice' }).click();
     const answer = page.locator('[data-practice-answer]');
     await answer.waitFor();
@@ -313,7 +315,6 @@ async function measure(browser, build, size, cpu) {
     await editor.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.waitForTimeout(500 * cpu);
     result.editorKeyOpen = await typing(reading, 'abcdefgh');
-    await page.goto(`${origin}/settings?section=data`);
     const download = async (button) => {
       await button.waitFor();
       await page.waitForTimeout(300 * cpu);
@@ -326,6 +327,15 @@ async function measure(browser, build, size, cpu) {
       await page.waitForTimeout(200);
       return [elapsed, await page.evaluate(() => Math.max(0, ...window.bench.long))];
     };
+    await page.goto(`${origin}/vocabulary`);
+    await page.locator('tbody tr').first().waitFor();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const [xlsx, xlsxLong] = await download(
+      page.getByRole('dialog').getByRole('button', { name: /XLSX/ }).first(),
+    );
+    result.xlsx = [xlsx];
+    result.xlsxLong = [xlsxLong];
+    await page.goto(`${origin}/settings?section=data`);
     const [backup, backupLong] = await download(
       page.getByRole('button', { name: 'Download backup', exact: true }),
     );
@@ -354,7 +364,7 @@ await new Promise((resolve) => setTimeout(resolve, 1000));
 const browser = await chromium.launch(
   process.env.KOTOBA_TEST_CHROMIUM ? { executablePath: process.env.KOTOBA_TEST_CHROMIUM } : {},
 );
-const report = { browser: browser.version(), runs, samples, load: [], results: [] };
+const report = { browser: browser.version(), runs, samples, questions, load: [], results: [] };
 try {
   for (const size of fixtures)
     for (const cpu of cpus) {
