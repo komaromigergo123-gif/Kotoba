@@ -103,6 +103,20 @@ export async function clearAccountCaches() {
   return failed;
 }
 
+/** Removes this device's copy after its account was deleted; there is nothing left to upload. */
+export async function removeDeletedAccount(owner: string) {
+  await navigator.locks.request('kotoba-sync', async () => {
+    await db.transaction('rw', db.tables, async () => {
+      const binding = await readSyncState();
+      if (binding?.owner !== owner) return;
+      for (const name of portableTables) await db.table(name).clear();
+      await db.deviceState.clear();
+    });
+    await clearAccountCaches();
+    await initialize();
+  });
+}
+
 /**
  * Removes the approved library and signs out. Runs while authenticated: a failed logout leaves an
  * empty device, never another account's data. Theme and shortcuts belong to the device and stay.

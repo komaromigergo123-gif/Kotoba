@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { cloud } from './client';
 import { readSyncState } from './engine';
+import { AccountLinkDialog } from '../account/AccountAccess';
+import { accountAccessEnabled } from '../account/accountFlows';
 import { clearTabNotes } from './leaveDevice';
 import { SyncSettings } from './SyncSettings';
 
@@ -33,6 +35,13 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     if (binding === null && bound.current) clearTabNotes();
     if (binding !== undefined) bound.current = !!binding;
   }, [binding]);
+  if (cloud && accountAccessEnabled && binding !== undefined)
+    children = (
+      <>
+        <AccountLinkDialog client={cloud} boundOwner={binding?.owner} />
+        {children}
+      </>
+    );
   if (!cloud || binding === null) return children;
   const client = cloud;
   // Offline use is device-local; an explicit logout clears the bound data first.

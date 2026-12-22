@@ -10,7 +10,10 @@ import { content, nearSyncLimit, syncLimit } from './snapshot';
 import { db } from '../db/database';
 import { ConflictDecision } from './ConflictDecision';
 import { downloadRecoveryCopies } from './savedCopies';
-import { SavedBackups } from '../backup/SavedBackups';
+import { downloadCurrentBackup, SavedBackups } from '../backup/SavedBackups';
+import { DeleteAccount, SignedOutAccess } from '../account/AccountAccess';
+import { accountAccessEnabled } from '../account/accountFlows';
+import { removeDeletedAccount } from './leaveDevice';
 import { formatWhen } from '../app/when';
 import { useSignOut } from './useSignOut';
 
@@ -272,6 +275,16 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   this browser profile can open it, so sign out on a shared device.
                 </p>
               )}
+              {accountAccessEnabled && lockSupported && state.owner && (
+                <DeleteAccount
+                  client={cloud}
+                  owner={state.owner}
+                  email={signedInEmail}
+                  clearDevice={() => removeDeletedAccount(state.owner)}
+                  onDownload={() => void run(downloadCurrentBackup)}
+                  onDeleted={() => location.reload()}
+                />
+              )}
               <SavedBackups open={cleaning} onClose={() => setCleaning(false)} />
             </>
           ) : (
@@ -302,9 +315,17 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 />
               </Field>
               <Button type="submit">Sign in</Button>
-              <Button type="button" variant="secondary" onClick={() => void run(() => auth(true))}>
-                Create account
-              </Button>
+              {accountAccessEnabled ? (
+                <SignedOutAccess client={cloud} />
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void run(() => auth(true))}
+                >
+                  Create account
+                </Button>
+              )}
             </form>
           )}
           {(signedInEmail && !locked ? message : (lockSupported && state.message) || message) && (
