@@ -70,7 +70,11 @@ const syncNow = async (page: Page) => {
 const shoot = async (page: Page, name: string) => {
   for (const theme of ['dark', 'light']) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-    await page.screenshot({ path: `${shots}/${name}-${theme}.png`, fullPage: true });
+    await page.screenshot({
+      path: `${shots}/${name}-${theme}.png`,
+      fullPage: true,
+      animations: 'disabled',
+    });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThan(
     1,
