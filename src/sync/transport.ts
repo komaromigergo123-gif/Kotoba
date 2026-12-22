@@ -6,7 +6,7 @@ import type { AcknowledgedBase, Transport } from './engine';
 import { generationOf } from '../study/generation';
 
 let pulled: { revision: number; snapshot: Backup } | undefined;
-async function sha256(text: string) {
+export async function sha256(text: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -16,7 +16,7 @@ let owner: string | undefined;
  * (A39). Pinning the checked token means a session switch after this check cannot make the
  * request run as another account: the client only adds its current token when none is set.
  */
-async function checkOwner(expectedOwner: string) {
+export async function checkOwner(expectedOwner: string) {
   const result = await cloud!.auth.getSession();
   if (result.error || !result.data.session || result.data.session.user.is_anonymous)
     throw new Error('Authentication expired. Sign in again before synchronizing.');
@@ -42,7 +42,7 @@ function deltaBase(revision: number, acknowledged?: AcknowledgedBase) {
     snapshot: JSON.parse(acknowledged.content) as Backup,
   };
 }
-function remoteError(error: { code?: string }, status: number, operation: string) {
+export function remoteError(error: { code?: string }, status: number, operation: string) {
   const code = error.code && /^[A-Z0-9_]{1,20}$/.test(error.code) ? error.code : 'unknown';
   // The server's writer barriers refuse an older format with this code (A37, D11).
   if (code === '0A000')

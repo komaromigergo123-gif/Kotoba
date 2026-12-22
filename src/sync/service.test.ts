@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   state: vi.fn(),
 }));
 vi.mock('./client', () => ({ cloud: { auth: { getSession: mocks.getSession } } }));
-vi.mock('./transport', () => ({ createTransport: () => ({}) }));
+vi.mock('./rowTransport', () => ({ selectTransport: async () => ({}) }));
 vi.mock('./engine', () => ({
   readSyncState: mocks.state,
   hasPendingChanges: async (state: { base: string }) => state.base !== 'base',

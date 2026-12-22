@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
 import { SyncEngine, hasPendingChanges, readSyncState } from './engine';
-import { createTransport } from './transport';
+import { selectTransport } from './rowTransport';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
@@ -147,8 +147,10 @@ export async function syncNow(
           // A retry keeps the last diagnostic visible until it succeeds.
           message: status.retryable && status.owner === session.user.id ? status.message : '',
         });
-        const engine = new SyncEngine(createTransport(session.user.id), session.user.id, (stage) =>
-          update({ stage }),
+        const engine = new SyncEngine(
+          await selectTransport(session.user.id),
+          session.user.id,
+          (stage) => update({ stage }),
         );
         if (action === 'connect' || action === 'upload')
           await engine.connect(action === 'upload', confirmation?.library);

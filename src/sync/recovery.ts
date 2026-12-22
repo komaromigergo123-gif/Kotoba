@@ -113,8 +113,11 @@ export async function pinnedRecovery(owner: string) {
  * Called once a synchronization ended with the account holding this device's library and no
  * conflict open: every copy saved for an earlier conflict or combination is settled. Copies made
  * before connecting a device belong to no conflict and stay until the learner removes them.
+ * An unprotected settled copy of exactly `library`, which this device and the account both hold,
+ * stores nothing new and is removed.
  */
-export async function markResolved(owner: string) {
+export async function markResolved(owner: string, library: string) {
+  let fresh = false;
   await db.transaction('rw', db.deviceState, async () => {
     const state = (await db.deviceState.get('sync-state'))?.value as
       { owner: string; conflict?: unknown } | undefined;
@@ -129,8 +132,17 @@ export async function markResolved(owner: string) {
       if (!value.resolvedAt)
         await db.deviceState.put({ key, value: { ...value, resolvedAt: settledAt } });
       settled.add(key);
+      fresh = true;
     }
   });
+  if (!fresh) return;
+  const current = await sha256(library);
+  await removeRecovery(
+    owner,
+    (await recoveryCopies(owner))
+      .filter((copy) => copy.resolvedAt && copy.hash === current)
+      .map((copy) => copy.key),
+  );
 }
 /** Keys already marked in this tab, so an ordinary synchronization reads no stored library. */
 const settled = new Set<string>();

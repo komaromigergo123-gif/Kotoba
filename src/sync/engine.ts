@@ -19,7 +19,13 @@ import { canUndo } from '../practice/undo';
 import { localChangeMarker } from '../db/changes';
 import { mergeStudyTime } from '../study/ledger';
 import { RetryableSyncError } from './errors';
-import { conflictSnapshot, markResolved, saveRecovery, type RecoveryLabel } from './recovery';
+import {
+  conflictSnapshot,
+  markResolved,
+  saveRecovery,
+  sha256,
+  type RecoveryLabel,
+} from './recovery';
 import {
   generationOf,
   generationOfContent,
@@ -29,7 +35,10 @@ import {
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
-  pull(fresh?: boolean, knownRevision?: number): Promise<Remote>;
+  /** `acknowledged` lets a transport read only what changed since that revision (v0.17.0). */
+  pull(fresh?: boolean, knownRevision?: number, acknowledged?: AcknowledgedBase): Promise<Remote>;
+  /** An unfinished upload continues under its operation ID instead of starting again. */
+  resumesUploads?: boolean;
   /**
    * `generation` is the study-time generation of the acknowledged revision being replaced; a
    * snapshot carrying another one is sent as an explicit, full replacement (A37).
@@ -85,6 +94,7 @@ type PendingWrite = {
   version?: number;
 };
 const pendingKey = 'sync-pending-write';
+const initialKey = 'sync-initial-upload';
 const readPending = async (owner: string) => {
   const pending = (await db.deviceState.get(pendingKey))?.value as PendingWrite | undefined;
   return pending?.owner === owner ? pending : undefined;
@@ -268,8 +278,10 @@ export class SyncEngine {
     content: string,
     generation: Generation,
     acknowledged?: AcknowledgedBase,
+    /** The operation of an interrupted upload of exactly this content at this revision. */
+    unfinished?: string,
   ) {
-    const id = crypto.randomUUID();
+    const id = unfinished ?? crypto.randomUUID();
     const version = snapshot.version;
     const committed = await this.transport.push(
       revision,
@@ -373,6 +385,16 @@ export class SyncEngine {
       throw new Error('This device belongs to another account. Sign out safely first.');
     return state;
   }
+  /** A first upload in parts keeps its operation ID, so an interrupted one continues (v0.17.0). */
+  private async initialOperation(library: string): Promise<Operation | undefined> {
+    if (!this.transport.resumesUploads) return undefined;
+    const hash = await sha256(library);
+    const saved = (await db.deviceState.get(initialKey))?.value as
+      { owner: string; id: string; hash: string } | undefined;
+    const id = saved?.owner === this.owner && saved.hash === hash ? saved.id : crypto.randomUUID();
+    await db.deviceState.put({ key: initialKey, value: { owner: this.owner, id, hash } });
+    return { id, record: async () => {} };
+  }
   /** Explicit first connection; never uploads a populated desktop implicitly. */
   async connect(confirmUpload = false, expectedLibrary?: string) {
     this.stage('Checking account binding');
@@ -433,7 +455,13 @@ export class SyncEngine {
       this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);
       this.stage('Uploading initial library');
-      const revision = await this.transport.push(remote.revision, snapshot, null);
+      const revision = await this.transport.push(
+        remote.revision,
+        snapshot,
+        null,
+        await this.initialOperation(content(snapshot)),
+      );
+      await db.deviceState.delete(initialKey);
       this.stage('Verifying remote readback');
       const verified = await this.transport.pull(true);
       if (
@@ -467,7 +495,11 @@ export class SyncEngine {
     this.stage('Reading local library');
     const read = idle ? undefined : await readLocal(state.base);
     this.stage('Reading remote library');
-    const remote = await this.transport.pull(false, state.revision);
+    const remote = await this.transport.pull(false, state.revision, {
+      revision: state.revision,
+      content: state.base,
+      version: state.baseVersion,
+    });
     if (remote.snapshot) assertSnapshot(remote.snapshot);
     await this.verified();
     if (idle && remote.revision === state.revision) {
@@ -553,6 +585,7 @@ export class SyncEngine {
         localContent,
         generationOfContent(state.base),
         { revision: state.revision, content: state.base, version: state.baseVersion },
+        this.transport.resumesUploads && pending?.content === localContent ? pending.id : undefined,
       );
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await acknowledge({
@@ -565,7 +598,7 @@ export class SyncEngine {
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
     // The account holds this device's library, so earlier decisions are complete and their
     // copies may be rotated when space is needed (decision 42).
-    await markResolved(this.owner);
+    await markResolved(this.owner, localContent);
   }
   /**
    * Both library versions remain downloadable. Within one study-time generation, row identities

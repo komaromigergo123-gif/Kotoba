@@ -130,8 +130,14 @@ export const isEmpty = (b: Backup) =>
   !b.packLearning.length &&
   !b.settings.some((setting) => setting.vocabularyTags?.length);
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
-/** From here on the learner is told that the library approaches the limit (v0.17.0). */
-export const SYNC_WARNING_BYTES = Math.floor(MAX_SYNC_BYTES * 0.75);
+/** The limit of the transport in use: one whole snapshot unless rows are synchronized. */
+let limit = MAX_SYNC_BYTES;
+export const syncLimit = () => limit;
+export const setSyncLimit = (bytes: number) => {
+  limit = bytes;
+};
+/** Three quarters of the limit: from here the learner is told that it approaches (v0.17.0). */
+export const nearSyncLimit = (bytes: number) => bytes > limit * 0.75;
 let measuredBytes: number | undefined;
 /** The size of the last snapshot validated for the account; undefined before the first one. */
 export const lastSnapshotBytes = () => measuredBytes;
@@ -149,9 +155,9 @@ export function checkedSnapshot(input: unknown) {
   }
   const b = timed('snapshot-validation', () => portable(validateBackup(input)));
   measuredBytes = utf8Length(JSON.stringify(b));
-  if (measuredBytes > MAX_SYNC_BYTES)
+  if (measuredBytes > limit)
     throw new Error(
-      'Synchronization snapshot exceeds 48 MiB. Local data and backups remain available.',
+      `Synchronization snapshot exceeds ${limit / 2 ** 20} MiB. Local data and backups remain available.`,
     );
   checked.add(b);
   return b;

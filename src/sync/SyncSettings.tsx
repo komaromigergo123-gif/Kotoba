@@ -6,7 +6,7 @@ import { subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
-import { content, MAX_SYNC_BYTES, SYNC_WARNING_BYTES } from './snapshot';
+import { content, nearSyncLimit, syncLimit } from './snapshot';
 import { db } from '../db/database';
 import { ConflictDecision } from './ConflictDecision';
 import { downloadRecoveryCopies } from './savedCopies';
@@ -238,11 +238,11 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   onDownload={() => void run(() => downloadRecoveryCopies(state.owner))}
                 />
               )}
-              {lockSupported && !paused && state.connected && state.bytes > SYNC_WARNING_BYTES && (
+              {lockSupported && !paused && state.connected && nearSyncLimit(state.bytes) && (
                 <p className="notice" data-tone="warning">
                   Your library uses {Math.round(state.bytes / 2 ** 20)} of the{' '}
-                  {MAX_SYNC_BYTES / 2 ** 20} MB that synchronization can hold. Everything keeps
-                  working on this device; download a backup before the limit is reached.
+                  {syncLimit() / 2 ** 20} MB that synchronization can hold. Everything keeps working
+                  on this device; download a backup before the limit is reached.
                 </p>
               )}
               <div className="settings-actions">
