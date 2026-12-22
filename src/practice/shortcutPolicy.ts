@@ -100,23 +100,68 @@ export function bindings(settings: Shortcuts | undefined, action: string) {
     (key) => !settings || !bindingConflicts(action, key, (other) => settings[other] ?? []).length,
   );
 }
-export const keyLabel = (key: string) => key.replace(/Key|Digit/g, '').replace('Arrow', '');
+/**
+ * Bindings name the key the learner's own keyboard produces (v0.17.1, issue #23): `KeyZ` is the
+ * letter Z, `Digit0` the character 0 and `é` or `-` themselves, wherever the layout places them.
+ * Letters keep Shift; any other character already says it, so 1 is 1 with or without Shift, on the
+ * number row and on the numpad.
+ *
+ * Until v0.17.0 a binding was the physical position (`KeyboardEvent.code`). Saved letters and
+ * digits read as the character they always displayed. A saved position whose character depends on
+ * the layout (Backquote, Semicolon, Numpad1, Shift+Digit1) cannot be translated: it keeps working
+ * by position, is marked in Settings and is replaced when the learner captures the key again.
+ */
+const POSITION =
+  /^(?:Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|Intl\w+|Lang\d|Numpad\w+)$/;
+const baseKey = (binding: string) => binding.slice(binding.lastIndexOf('+') + 1);
+export const positionBinding = (binding: string) =>
+  POSITION.test(baseKey(binding)) || /(?:^|\+)Shift\+Digit\d$/.test(binding);
+export const keyLabel = (key: string) =>
+  key
+    .replace(/(?<=^|\+)(?:Key|Digit)(?=\w$)/g, '')
+    .replace('Arrow', '')
+    .replace(/Plus$/, '+');
 export const shortcutLabel = (settings: Shortcuts | undefined, action: string) =>
   bindings(settings, action).map(keyLabel).join(' / ');
-export function eventBinding(
-  e: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>,
-  action?: string,
-) {
-  const code = action === 'undo' && /^[a-z]$/i.test(e.key) ? `Key${e.key.toUpperCase()}` : e.code;
-  return [
-    e.ctrlKey && 'Ctrl',
-    e.altKey && 'Alt',
-    e.shiftKey && 'Shift',
-    e.metaKey && 'Meta',
-    code || (e.key === 'Enter' ? 'Enter' : ''),
-  ]
+type KeyPress = Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>;
+const modified = (e: KeyPress, shift: boolean, key: string) =>
+  [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', shift && 'Shift', e.metaKey && 'Meta', key]
     .filter(Boolean)
     .join('+');
+
+/** The binding of a key press by the character or key it produces; empty when it has none. */
+export function eventBinding(e: KeyPress) {
+  // macOS composes a character with Option (Alt+P is π, Alt+E a dead key): only the position says
+  // which letter was meant.
+  const composed = e.altKey && !e.ctrlKey && (e.key === 'Dead' || /^[^\x20-\x7e]$/u.test(e.key));
+  const position = /^\p{L}$/u.test(e.key) ? /^Key[A-Z]$/ : /^(?:Key[A-Z]|Digit\d)$/;
+  const letter = composed && position.test(e.code) ? e.code : undefined;
+  if (letter) return modified(e, e.shiftKey && letter.startsWith('Key'), letter);
+  if (!e.key || ['Dead', 'Process', 'Unidentified', 'AltGraph'].includes(e.key)) return '';
+  if ([...e.key].length > 1) return modified(e, e.shiftKey, e.key);
+  const char = e.key.normalize('NFKC');
+  if (!char.trim()) return modified(e, e.shiftKey, 'Space');
+  if (/^\d$/.test(char)) return modified(e, false, `Digit${char}`);
+  if (/^\p{L}$/u.test(char)) {
+    const upper = char.toUpperCase();
+    const name = /^[A-Z]$/.test(upper) ? `Key${upper}` : upper.length === 1 ? upper : char;
+    return modified(e, e.shiftKey, name);
+  }
+  return modified(e, false, char === '+' ? 'Plus' : char);
+}
+/** The same press as v0.17.0 and earlier stored it: by position. */
+const positionOf = (e: KeyPress) => modified(e, e.shiftKey, e.code);
+
+/**
+ * How a press meets a saved list: 0 not at all, 1 by an old saved position, 2 by the key itself,
+ * 3 by a numpad key saved on its own, which is more specific than the digit it types.
+ */
+export function bindingMatch(list: string[], e: KeyPress) {
+  const position = positionOf(e);
+  if (positionBinding(position) && list.includes(position))
+    return baseKey(position).startsWith('Numpad') ? 3 : 1;
+  const key = eventBinding(e);
+  return key && list.includes(key) ? 2 : 0;
 }
 export function reservedBinding(key: string) {
   return (

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { useApp } from '../app/context';
 import {
+  bindingMatch,
   bindings,
   eventBinding,
   answerInputBinding,
@@ -55,12 +56,11 @@ function dispatch(e: KeyboardEvent) {
     answer || element.isContentEditable || !!element.closest('input,textarea,select');
   if (editable && !answer) return;
   const key = eventBinding(e);
-  const undoKey = eventBinding(e, 'undo');
   // Desktop autofocus can land on the next answer before the learner asks to undo
   // the previous one. Preserve browser undo after any edit, even if it cleared the input.
   const emptyAnswerUndo =
-    answer && undoKey === 'Ctrl+KeyZ' && !element.value && !editedAnswers.has(element);
-  if (answer && undoKey === 'Ctrl+KeyZ' && !emptyAnswerUndo) return;
+    answer && key === 'Ctrl+KeyZ' && !element.value && !editedAnswers.has(element);
+  if (answer && key === 'Ctrl+KeyZ' && !emptyAnswerUndo) return;
   // The dispatcher handles keyboard submission; the form still handles button and mobile submits.
   if (answer && e.key === 'Enter') e.preventDefault();
   const primary = submitTakesPriority(key);
@@ -69,21 +69,25 @@ function dispatch(e: KeyboardEvent) {
     return;
   }
   const dialog = !!document.querySelector('[role="dialog"]');
-  let matches = [...registrations].flatMap(({ current: entry }) => {
+  const found = [...registrations].flatMap(({ current: entry }) => {
     if (entry.composing?.() || (dialog && !entry.dialog)) return [];
-    return Object.entries(entry.handlers).filter(([action, handler]) => {
-      const binding = action === 'undo' ? undoKey : key;
-      return (
-        handler &&
-        dispatchableBinding(action, binding) &&
-        (!answer ||
-          answerInputBinding(action, binding) ||
-          (action === 'undo' && emptyAnswerUndo)) &&
-        (!emptyAnswerUndo || action === 'undo') &&
-        bindings(entry.settings, action).includes(binding)
-      );
+    return Object.entries(entry.handlers).flatMap(([action, handler]) => {
+      if (
+        !handler ||
+        !dispatchableBinding(action, key) ||
+        (answer && !answerInputBinding(action, key) && !(action === 'undo' && emptyAnswerUndo)) ||
+        (emptyAnswerUndo && action !== 'undo')
+      )
+        return [];
+      const rank = bindingMatch(bindings(entry.settings, action), e);
+      return rank ? [{ action, handler, rank }] : [];
     });
   });
+  // The key itself decides before a position saved by an earlier version.
+  const best = Math.max(0, ...found.map(({ rank }) => rank));
+  let matches = found
+    .filter(({ rank }) => rank === best)
+    .map(({ action, handler }) => [action, handler] as const);
   // Shared primary keys submit in typing context; reveal remains available on other keys.
   if (primary && matches.some(([action]) => action === 'submit'))
     matches = matches.filter(([action]) => action !== 'reveal');

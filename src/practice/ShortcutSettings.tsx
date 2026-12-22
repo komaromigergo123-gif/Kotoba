@@ -10,6 +10,7 @@ import {
   defaultShortcuts,
   eventBinding,
   keyLabel,
+  positionBinding,
   shortcutConflicts,
   shortcutGroups,
 } from './shortcutPolicy';
@@ -53,8 +54,8 @@ export function ShortcutSettings() {
       setError('');
       return;
     }
-    const key = eventBinding(e.nativeEvent, action);
-    if (!e.code || !canCaptureBinding(key, action)) {
+    const key = eventBinding(e.nativeEvent);
+    if (!key || !canCaptureBinding(key, action)) {
       setError('Choose a key that preserves browser and text controls.');
       return;
     }
@@ -70,6 +71,14 @@ export function ShortcutSettings() {
         Choose Add binding, then press the keys. Use Alt or Ctrl combinations for shortcuts while
         typing an answer. Browser and text-editing keys keep priority.
       </p>
+      {shortcutGroups.some(({ actions }) =>
+        actions.some((action) => bindings(value, action).some(positionBinding)),
+      ) && (
+        <p role="note">
+          Keys marked “old position” were saved by their place on the keyboard and still work there.
+          Select one and press the key you want to save the key itself.
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       {shortcutGroups.map((group) => (
         <section className="shortcut-group" key={group.title} aria-label={group.title}>
@@ -95,6 +104,7 @@ export function ShortcutSettings() {
                         ) : (
                           <kbd className="keycap">{keyLabel(key)}</kbd>
                         )}
+                        {positionBinding(key) && <span className="muted"> old position</span>}
                       </Button>
                       <IconButton
                         variant="ghost"
