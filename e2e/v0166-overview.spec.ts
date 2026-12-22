@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { addStarter, confirmDialog, expect, readTable, test, type Page } from './fixtures';
 import { examReadyFixture, seedPack } from './exam-fixture';
-import type { Session } from '../src/domain/models';
+import { scoredTargets, type Session } from '../src/domain/models';
 
 // v0.16.6 (owner issue #18 §5): the ongoing pack card, Overview's tab strip, Excluded tab,
 // editable Word readiness rows and Search words. Synthetic data only.
@@ -60,7 +60,8 @@ async function practiceOnce(page: Page) {
   }
   // The answer is saved before the card is opened again.
   await expect.poll(index).toBeGreaterThan(active.index);
-  return active;
+  // Every scored pair of a board counts as one answered question.
+  return { ...active, answered: scoredTargets(active.questions[active.index]).length };
 }
 
 for (const [name, viewport] of layouts)
@@ -75,7 +76,7 @@ for (const [name, viewport] of layouts)
     await page.goto('/packs/synthetic-pack');
     const stage = card(page).locator('.pack-stage');
     await expect(stage).toContainText('Practice in progress');
-    await expect(stage).toContainText(`1 of ${active.planned} answered`);
+    await expect(stage).toContainText(`${active.answered} of ${active.planned} answered`);
     await expect(stage).toContainText('Exam readiness');
     await expect(stage).toContainText(/\d+ of 12 words ready/);
     await expect(card(page).getByRole('button', { name: /^Resume practice/ })).toBeVisible();
@@ -85,7 +86,7 @@ for (const [name, viewport] of layouts)
     await shoot(page, `pack-card-all-introduced-${name}`, false);
     // Resumed after reload: the same count.
     await page.reload();
-    await expect(stage).toContainText(`1 of ${active.planned} answered`);
+    await expect(stage).toContainText(`${active.answered} of ${active.planned} answered`);
   });
 
 test('a passed pack keeps Exam passed and adds the ongoing practice', async ({ page }) => {
@@ -99,8 +100,8 @@ test('a passed pack keeps Exam passed and adds the ongoing practice', async ({ p
   // A learned pack's practice may be unlimited: then the count has no total.
   await expect(stage).toContainText(
     active.config.unlimited
-      ? 'Practice in progress · 1 answered'
-      : `Practice in progress · 1 of ${active.planned} answered`,
+      ? `Practice in progress · ${active.answered} answered`
+      : `Practice in progress · ${active.answered} of ${active.planned} answered`,
   );
   await expect(stage).not.toContainText('Learned');
   await shoot(page, 'pack-card-passed-desktop', false);
