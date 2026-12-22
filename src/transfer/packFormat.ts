@@ -1,6 +1,8 @@
 import { uniqueTags } from '../domain/tags';
 import { z } from 'zod';
 import { db } from '../db/database';
+import { legacyDefinitions, legacyNoteShown, shownNote } from '../domain/notes';
+import { readExclusions } from '../vocabulary/exclusionRows';
 import { meaningAnswers, meaningsOf, translationKey, wordAnswers } from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
 import { download } from './download';
@@ -21,6 +23,7 @@ export const packExampleSchema = z
     distractors: answers.optional(),
     japaneseOnly: z.boolean().optional(),
     explanation: text.optional(),
+    explanationHidden: z.boolean().optional(),
   })
   .superRefine((item, ctx) => {
     const segments = item.segments ?? [];
@@ -72,6 +75,8 @@ const activePackEntrySchema = z.strictObject({
   tags: answers.optional(),
   meanings: z.array(meaning).min(1),
   examples: z.array(packExampleSchema).optional(),
+  notes: text.optional(),
+  notesHidden: z.boolean().optional(),
 });
 export const packEntrySchema = z.preprocess((value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -83,9 +88,14 @@ export const packEntrySchema = z.preprocess((value) => {
   } = value as Record<string, unknown>;
   return entry;
 }, activePackEntrySchema);
+/**
+ * Version 2 (v0.17.0) adds word notes, Hide note choices and separate entries that share a written
+ * form and reading. A pack that needs none of them is still written as version 1, so v0.16.9 and
+ * earlier can read it; they refuse version 2 before any change. Both versions import here.
+ */
 export const packEnvelopeSchema = z.strictObject({
   format: z.literal('kotoba-pack'),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   name: text,
   description: z.string().optional(),
   vocabulary: z.array(z.unknown()),
@@ -98,7 +108,16 @@ export type NativePack = z.infer<typeof nativePackSchema>;
 /** Reads native pack text: bytes are checked before parsing and entries before any review (A36). */
 export function readPackJSON(value: string) {
   checkImportText(value);
-  const pack = packEnvelopeSchema.parse(JSON.parse(value.replace(/^\uFEFF/, '')));
+  let data: unknown;
+  try {
+    data = JSON.parse(value.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('This file is not valid JSON. Nothing was imported.');
+  }
+  const header = data as { format?: unknown; version?: unknown } | null;
+  if (header?.format === 'kotoba-pack' && typeof header.version === 'number' && header.version > 2)
+    throw new Error('This pack was made with a newer Kotoba. Update Kotoba, then import it again.');
+  const pack = packEnvelopeSchema.parse(data);
   checkImportEntries(pack.vocabulary.length);
   return pack;
 }
@@ -119,12 +138,63 @@ export function toPackExample(example: Example, contextual: boolean): PackExampl
             ? example.japaneseOnly
             : undefined,
           explanation: example.explanation?.trim() || undefined,
+          explanationHidden: example.explanation?.trim() ? example.explanationHidden : undefined,
         }
       : {}),
   };
 }
 
-export function toPackEntry(word: Word, examples: Example[]): PackEntry {
+/**
+ * The note as a pack carries it: hidden notes only on request, and the Hide note choice only
+ * where a reader could not derive it (a hidden note, or a shown one the earlier filter hid).
+ */
+function sharedNote(
+  text: string | undefined,
+  hidden: boolean | undefined,
+  word: Word,
+  definitions: string[],
+  hiddenNotes: boolean,
+) {
+  if (!text?.trim()) return {};
+  const shown = shownNote(text, hidden, word, definitions);
+  if (!shown) return hiddenNotes ? { note: text.trim(), hidden: true } : {};
+  const derived = legacyNoteShown(text, word, definitions) === shown;
+  return { note: shown, hidden: hidden === false && !derived ? false : undefined };
+}
+
+export function toPackEntry(
+  word: Word,
+  examples: Example[],
+  { hiddenNotes = true }: { hiddenNotes?: boolean } = {},
+): PackEntry {
+  const shareExample = (example: Example, contextual: boolean): PackExample => {
+    const {
+      explanation: _note,
+      explanationHidden: _hidden,
+      ...item
+    } = toPackExample(example, contextual);
+    const { note, hidden } = sharedNote(
+      example.explanation,
+      example.explanationHidden,
+      word,
+      legacyDefinitions(word, example),
+      hiddenNotes,
+    );
+    return note
+      ? {
+          ...item,
+          explanation: note,
+          ...(hidden === undefined ? {} : { explanationHidden: hidden }),
+        }
+      : item;
+  };
+  const wordNote = sharedNote(
+    word.notes,
+    word.notesHidden,
+    word,
+    legacyDefinitions(word),
+    hiddenNotes,
+  );
   const references = examples.filter((example) => example.vocabularyIds.includes(word.id));
   const senses = meaningsOf(word);
   const linkedMeaning = (example: Example) => {
@@ -150,11 +220,13 @@ export function toPackEntry(word: Word, examples: Example[]): PackEntry {
         : [...new Set([...sense.acceptedAnswers, ...wordAnswers(word)])],
       examples: references
         .filter((example) => linkedMeaning(example) === sense.meaning)
-        .map((example) => toPackExample(example, true)),
+        .map((example) => shareExample(example, true)),
     })),
     examples: references
       .filter((example) => !linkedMeaning(example))
-      .map((example) => toPackExample(example, example.targetVocabularyId === word.id)),
+      .map((example) => shareExample(example, example.targetVocabularyId === word.id)),
+    ...(wordNote.note ? { notes: wordNote.note } : {}),
+    ...(wordNote.hidden === undefined ? {} : { notesHidden: wordNote.hidden }),
   };
 }
 
@@ -208,11 +280,74 @@ export function combinePackEntries(entries: PackEntry[]) {
   return [...groups.values()];
 }
 
-export async function makeNativePack(id: string): Promise<NativePack> {
-  return db.transaction('r', [db.packs, db.words, db.examples], async () => {
+export interface PackExportOptions {
+  /** Include notes marked Hide note; they stay hidden after import. Off by default. */
+  hiddenNotes?: boolean;
+  /** Include archived words and words excluded from this pack. Off by default. */
+  inactive?: boolean;
+}
+
+async function packMembers(id: string) {
+  const [members, exclusions] = await Promise.all([
+    db.words.where('packIds').equals(id).toArray(),
+    readExclusions(db.metadata),
+  ]);
+  const ids = new Set(members.map((word) => word.id));
+  const excluded = (
+    await db.words.bulkGet(
+      exclusions.flatMap((row) => (row.packId === id && !ids.has(row.wordId) ? [row.wordId] : [])),
+    )
+  ).flatMap((word) => word ?? []);
+  return {
+    active: members.filter((word) => !word.archived),
+    archived: members.filter((word) => word.archived),
+    excluded,
+  };
+}
+
+/** What an export of this pack holds and leaves out, for the export dialog. */
+export async function packExportSummary(id: string) {
+  return db.transaction('r', [db.words, db.examples, db.metadata], async () => {
+    const { active, archived, excluded } = await packMembers(id);
+    const words = new Map(active.map((word) => [word.id, word]));
+    const examples = await db.examples
+      .where('vocabularyIds')
+      .anyOf([...words.keys()])
+      .distinct()
+      .toArray();
+    const hidden = (
+      text: string | undefined,
+      choice: boolean | undefined,
+      word: Word,
+      example?: Example,
+    ) => !!text?.trim() && !shownNote(text, choice, word, legacyDefinitions(word, example));
+    return {
+      words: active.length,
+      sentences: examples.length,
+      archived: archived.length,
+      excluded: excluded.length,
+      hiddenNotes:
+        active.filter((word) => hidden(word.notes, word.notesHidden, word)).length +
+        examples.filter((example) => {
+          const word = words.get(example.targetVocabularyId ?? example.vocabularyIds[0]);
+          return !!word && hidden(example.explanation, example.explanationHidden, word, example);
+        }).length,
+    };
+  });
+}
+
+export async function makeNativePack(
+  id: string,
+  { hiddenNotes = false, inactive = false }: PackExportOptions = {},
+): Promise<NativePack> {
+  return db.transaction('r', [db.packs, db.words, db.examples, db.metadata], async () => {
     const pack = await db.packs.get(id);
     if (!pack) throw new Error('This pack was removed.');
-    const words = await db.words.where('packIds').equals(id).toArray();
+    const members = await packMembers(id);
+    const words = [
+      ...members.active,
+      ...(inactive ? [...members.archived, ...members.excluded] : []),
+    ];
     const order = new Map((pack.wordOrder ?? []).map((wordId, i) => [wordId, i]));
     words.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
     const examples = await db.examples
@@ -227,16 +362,34 @@ export async function makeNativePack(id: string): Promise<NativePack> {
         if (entries) entries.push(example);
         else byWord.set(wordId, [example]);
       }
+    // Separately authored entries stay separate, each with its own meanings and sentences.
+    const vocabulary = words.map((word) =>
+      toPackEntry(word, byWord.get(word.id) ?? [], { hiddenNotes }),
+    );
     return nativePackSchema.parse({
       format: 'kotoba-pack',
-      version: 1,
+      version: packVersion(vocabulary),
       name: pack.name,
       description: pack.description,
-      vocabulary: combinePackEntries(
-        words.map((word) => toPackEntry(word, byWord.get(word.id) ?? [])),
-      ),
+      vocabulary,
     });
   });
+}
+
+function packVersion(vocabulary: PackEntry[]) {
+  const examples = (entry: PackEntry) => [
+    ...(entry.examples ?? []),
+    ...entry.meanings.flatMap((sense) => sense.examples ?? []),
+  ];
+  return new Set(vocabulary.map(packIdentity)).size < vocabulary.length ||
+    vocabulary.some(
+      (entry) =>
+        entry.notes !== undefined ||
+        entry.notesHidden !== undefined ||
+        examples(entry).some((example) => example.explanationHidden !== undefined),
+    )
+    ? 2
+    : 1;
 }
 
 const PACK_FILE_STEM_LIMIT = 80;
@@ -258,8 +411,8 @@ export function packFileName(name: string) {
  * larger packs use compact JSON so the file stays importable (A36). Returns a warning when even
  * the compact file exceeds the budget; the export itself is never withheld.
  */
-export async function exportPack(pack: Pack) {
-  const file = await makeNativePack(pack.id);
+export async function exportPack(pack: Pack, options?: PackExportOptions) {
+  const file = await makeNativePack(pack.id, options);
   let text = JSON.stringify(file, null, 2);
   if (utf8Length(text) > MAX_IMPORT_BYTES) text = JSON.stringify(file);
   download(text, packFileName(file.name), 'application/json');

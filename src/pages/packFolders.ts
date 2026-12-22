@@ -3,7 +3,7 @@ import type { Pack, PackFolder, Word } from '../domain/models';
 
 const preference = 'kotoba.packFolder';
 const changed = 'kotoba:pack-folder';
-export const unfiledName = 'Unfiled packs';
+export { unfiledName } from '../domain/packLabels';
 export const folderHref = (id?: string) =>
   id ? `/packs/folders/${encodeURIComponent(id)}` : '/packs/folders';
 

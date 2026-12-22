@@ -28,7 +28,8 @@ export function importSummary(preview: Preview) {
     new: preview.rows.filter((r) => r.kind !== 'invalid' && r.action === 'new').length,
     overwrite: preview.rows.filter((r) => r.kind !== 'invalid' && r.action === 'update').length,
     skip: preview.rows.filter((r) => r.kind !== 'invalid' && r.action === 'skip').length,
-    invalid: preview.rows.filter((r) => r.kind === 'invalid').length,
+    invalid: preview.rows.filter((r) => r.kind === 'invalid' && !r.omitted).length,
+    omitted: preview.rows.filter((r) => r.omitted).length,
     unresolved: preview.rows.filter(unresolvedDuplicate).length,
   };
 }

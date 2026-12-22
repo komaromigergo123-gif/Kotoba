@@ -36,7 +36,10 @@ it('round trips a native pack with accepted answers and the right example for ea
     manuallyDifficult: true,
     archived: true,
   });
-  const result = await makeNativePack(id);
+  // v0.17.0 (54): archived entries are left out unless they are asked for.
+  expect((await makeNativePack(id)).vocabulary).toEqual([]);
+  const result = await makeNativePack(id, { inactive: true });
+  expect(result.version).toBe(1);
   expect(
     result.vocabulary[0].meanings.map((sense) => [
       sense.meaning,
@@ -96,15 +99,21 @@ it('checks the whole library and distinguishes exact, uncertain, new, archived a
     meanings: [{ meaning: value }],
   });
   const result = (entry: unknown, words = [existing]) => review([entry], words).rows[0];
-  expect(result(meaning(' HANG. '))).toMatchObject({ status: 'existing', action: 'skip' });
+  expect(result(meaning(' HANG. '))).toMatchObject({ status: 'existing', action: 'link' });
   expect(result(meaning('make a phone call'))).toMatchObject({ status: 'review', action: 'skip' });
   expect(result(meaning('to hang a coat'))).toMatchObject({ status: 'meaning', action: 'skip' });
   expect(result({ ...meaning('to wash'), reading: 'あらう' }).status).toBe('new');
   expect(result({ ...meaning('hang'), reading: 'あらう' }).status).toBe('review');
   expect(result(meaning('hang'), [{ ...existing, archived: true }]).status).toBe('review');
-  expect(review([first, meaning('a different sense')]).rows[1]).toMatchObject({
+  expect(review([first, meaning(first.meanings[0].meaning)]).rows[1]).toMatchObject({
     withinFile: true,
     status: 'review',
+  });
+  // v0.17.0 (51): separately written senses stay separate entries.
+  expect(review([first, meaning('a different sense')]).rows[1]).toMatchObject({
+    distinct: true,
+    status: 'new',
+    action: 'create',
   });
   expect(result(first, [existing, { ...existing, id: 'legacy' }]).status).toBe('review');
 });
@@ -220,8 +229,11 @@ it('validates import destinations atomically and preserves interrupted learning 
   expect(await canUndo((await db.undoCheckpoints.get('practice'))!)).toBe(true);
 });
 
-it('combines same-form rows explicitly while keeping different readings separate', async () => {
-  const alternate = { ...first, meanings: [{ meaning: 'to multiply' }] };
+it('combines rows repeating a meaning explicitly while keeping different readings separate', async () => {
+  const alternate = {
+    ...first,
+    meanings: [{ meaning: first.meanings[0].meaning }, { meaning: 'to multiply' }],
+  };
   const differentReading = { ...first, reading: 'けける', meanings: [{ meaning: 'another term' }] };
   const model = review([first, alternate, differentReading]);
   expect(model.rows.map((row) => row.status)).toEqual(['new', 'review', 'new']);

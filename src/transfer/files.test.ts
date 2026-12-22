@@ -48,7 +48,8 @@ describe('transactional transfer and repository behavior', () => {
     const changed = await previewRows([{ ...row, id: word.id, notes: 'A new tip.' }]);
     changed.rows[0].action = 'update';
     await commitImport(changed);
-    expect((await db.words.get(word.id))?.notesHidden).toBeUndefined();
+    // v0.17.0 (48): a changed note without notes_hidden keeps the learner's choice.
+    expect((await db.words.get(word.id))?.notesHidden).toBe(false);
     await db.words.update(word.id, { notesHidden: true });
     await db.examples.put({
       id: 'e1',
