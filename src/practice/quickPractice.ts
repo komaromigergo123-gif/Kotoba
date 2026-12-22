@@ -1,4 +1,4 @@
-import type { Config, ExerciseId } from '../domain/models';
+import { defaultConfig, type Config, type ExerciseId } from '../domain/models';
 import { currentExercises, exercises } from './exercises';
 
 export const DIFFICULT_PRACTICE_COUNT = 10;
@@ -49,9 +49,35 @@ export function exercisePreferences(config: Config): Config {
   return { ...current, exercises: chosen };
 }
 
+/** Quick practice's question count unless the learner saves another one (v0.17.1, issue #23). */
+export const QUICK_PRACTICE_COUNT = defaultConfig.count;
+/** The default installed until v0.17.0; new installations have always started with it unsaved. */
+const FORMER_DEFAULT_COUNT = 12;
+
+/**
+ * Whether the saved preferences are exactly the ones an earlier version installed: Kotoba has
+ * written automatic exercises with every saved choice since v0.16.1, so the former default list
+ * with everything else untouched was never chosen. Any other 12 may be the learner's own count
+ * and is kept; Practice → Preferences changes it.
+ */
+function installedDefault(config: Config) {
+  const { count, exercises: list, ...rest } = config;
+  const { count: _count, exercises: _list, ...defaults } = defaultConfig;
+  return (
+    count === FORMER_DEFAULT_COUNT &&
+    list.length === FORMER_DEFAULT.length &&
+    FORMER_DEFAULT.every((id, i) => list[i] === id) &&
+    Object.entries({ ...defaults, ...rest }).every(
+      ([key, value]) =>
+        JSON.stringify(value) === JSON.stringify(defaults[key as keyof typeof defaults]),
+    )
+  );
+}
+
 export function quickPractice(config: Config): Config {
   return {
     ...exercisePreferences(config),
+    ...(installedDefault(config) ? { count: QUICK_PRACTICE_COUNT } : {}),
     wordIds: undefined,
     weakSkill: undefined,
     preferredExercises: undefined,

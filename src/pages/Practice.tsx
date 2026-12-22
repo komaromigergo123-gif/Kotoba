@@ -20,7 +20,9 @@ import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ChevronRight,
   Play,
   RotateCcw,
@@ -146,12 +148,12 @@ export function PracticePage() {
       return `${href}&review=history${from === 'overview' ? '&from=overview' : ''}`;
     return origin && isolatedSessionId(item.id) ? `${href}&from=${origin}` : href;
   };
-  function launch(next: Config) {
+  function launch(next: Config, activity?: Session['activity']) {
     setSetup(undefined);
     setError('');
     switchActivity(
       next.isolated ? 'difficult' : 'practice',
-      async () => hrefFor(await startSession(next)),
+      async () => hrefFor(await startSession(next, false, undefined, undefined, activity)),
       undefined,
       (e) => setError(e instanceof Error ? e.message : 'Could not start session'),
     );
@@ -259,7 +261,7 @@ export function PracticePage() {
           mixedNext={!!session.config.preparationGroupId && !isolated && stage?.next === 'prepare'}
           onNew={() => {
             if (pack && stage) launchPack(pack.id, stage.next, stage.active);
-            else launch(session.config);
+            else launch(session.config, session.activity);
           }}
           difficultWords={
             (!packId || pack) && (!selectedPacks.length || selectedLearning)
@@ -309,7 +311,7 @@ export function PracticePage() {
           <div className="inline">
             <Button
               disabled={busy || !selectPool(words, attempts, quick, metrics).length}
-              onClick={() => launch(quick)}
+              onClick={() => launch(quick, 'quick')}
             >
               <Play size={17} /> Start practice
             </Button>
@@ -397,7 +399,7 @@ export function PracticePage() {
           busy={busy}
           error={error}
           onClose={() => open()}
-          onLaunch={(config) => void launch(config)}
+          onLaunch={(config) => void launch(config, setup === 'custom' ? 'custom' : undefined)}
           onSave={(config) =>
             void run(async () => {
               await db.settings.update('user', { config });
@@ -408,6 +410,20 @@ export function PracticePage() {
         />
       )}
     </div>
+  );
+}
+/** Fewer difficult words is progress; without a count from the start nothing is claimed. */
+function DifficultChange({ before, now }: { before?: number; now: number }) {
+  if (before === undefined) return null;
+  const change = now - before;
+  if (!change) return <small>No change since the start</small>;
+  const Icon = change < 0 ? ArrowDown : ArrowUp;
+  return (
+    <small className={`difficult-change ${change < 0 ? 'result-correct' : 'result-increase'}`}>
+      <Icon size={14} aria-hidden="true" />
+      <span className="sr-only">{change < 0 ? 'Down ' : 'Up '}</span>
+      {Math.abs(change)} since the start
+    </small>
   );
 }
 function Results({
@@ -481,24 +497,20 @@ function Results({
           </ResultMetric>
         )}
         <ResultMetric label="Study time" value={studyTime} />
+        {/* The words left in this session's scope and the change since it began (v0.17.1). */}
+        {(isolated || difficultWords > 0 || !!session.difficultAtStart) && (
+          <ResultMetric label="Difficult words" value={difficultWords}>
+            <DifficultChange before={session.difficultAtStart} now={difficultWords} />
+          </ResultMetric>
+        )}
       </div>
       {/* Secondary actions sit with the metrics (v0.16.0, PD-03). */}
       <div className="results-secondary">
         <ReviewMistakes sessionId={session.id} />
         {/* Only when relevant (v0.16.5): a session with difficult words to practice. */}
         {!isolated && difficultWords > 0 && (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            aria-label={`Practice difficult words (${difficultWords})`}
-            onClick={onDifficult}
-          >
-            <span>
-              Practice difficult words{' '}
-              <span className="pack-action-count" aria-hidden="true">
-                ({difficultWords})
-              </span>
-            </span>
+          <Button variant="secondary" disabled={busy} onClick={onDifficult}>
+            Practice difficult words
           </Button>
         )}
       </div>
@@ -521,14 +533,7 @@ function Results({
           {/* A pack continues forward (a trailing arrow, like other forward actions); circular
               arrows mean the same Difficult words or Custom practice again (v0.16.3). */}
           {!forward && <RotateCcw size={16} aria-hidden="true" />}
-          {isolated ? (
-            <span>
-              Practice difficult words again{' '}
-              <span className="pack-action-count">({difficultWords})</span>
-            </span>
-          ) : (
-            (continuation ?? 'New session')
-          )}
+          {isolated ? 'Practice difficult words again' : (continuation ?? 'New session')}
           {forward && <ArrowRight size={16} aria-hidden="true" />}{' '}
           <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
         </Button>

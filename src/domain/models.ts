@@ -200,7 +200,7 @@ export type Config = z.infer<typeof configSchema>;
 export const defaultConfig: Config = {
   packIds: [],
   selection: 'mixed',
-  count: 12,
+  count: 10,
   unlimited: false,
   exercises: ['matching', 'ja-en-choice', 'en-ja-choice', 'ja-en-type', 'word-building', 'reading'],
   furigana: false,
@@ -399,6 +399,13 @@ export const sessionSchema = z.object({
   revision: z.number().int().nonnegative().optional(),
   feedback: attemptSchema.optional(),
   planned: z.number().int().nonnegative(),
+  /** Which practice activity started it (v0.17.1); absent on earlier sessions. */
+  activity: z.enum(['quick', 'custom']).optional(),
+  /**
+   * Difficult words in the session's scope when it started (v0.17.1), for the change its results
+   * show. Absent on earlier sessions, whose results show no change.
+   */
+  difficultAtStart: z.number().int().nonnegative().optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 export const pronunciationSchema = z.object({

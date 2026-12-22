@@ -2662,10 +2662,11 @@ progress::-moz-progress-bar {
   margin-inline-end: -4px;
   white-space: nowrap;
 }
+/* The label's own color and weight on every button, enabled or disabled (v0.17.1). */
 .pack-action-count {
   flex: none;
-  color: var(--muted);
-  font-weight: 400;
+  color: inherit;
+  font-weight: inherit;
   font-variant-numeric: tabular-nums;
 }
 .pack-card-actions .btn svg {
@@ -8019,4 +8020,30 @@ mark.practiced {
   gap: 2px;
   min-width: 0;
   margin: 0;
+}
+.results-metrics.session-metrics:has(> :nth-child(4):last-child) {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.results-metrics .difficult-change {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.results-metrics > div > small.result-increase {
+  color: var(--amber);
+}
+@media (max-width: 820px) {
+  .results-metrics.session-metrics:has(> :nth-child(4):last-child) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .results-metrics.session-metrics:has(> :nth-child(4):last-child) > .session-preparation {
+    grid-column: auto;
+    grid-row: auto;
+  }
+}
+/* Three cards without preparation keep one row; on phones the third fills the second. */
+@media (max-width: 600px) {
+  .results-metrics.session-metrics:not(:has(> .session-preparation)) > :nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
 }

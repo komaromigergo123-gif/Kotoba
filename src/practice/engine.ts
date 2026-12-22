@@ -1,8 +1,10 @@
 import Dexie from 'dexie';
 import {
   availablePackExamples,
+  difficultScope,
   introducedInPacks,
   introducedThrough,
+  packProgression,
   recordPackUnlocks,
   recordUnlocksForAttempt,
 } from '../guided/progression';
@@ -17,6 +19,7 @@ import {
   packContents,
   packPreparation,
   finalExamConfig,
+  packDifficultConfig,
   packExamUnlocked,
 } from '../progression/policy';
 import { introducedIds } from '../guided/policy';
@@ -79,6 +82,7 @@ import {
   nextContextExamples,
   plannedContextKey,
 } from './contextRotation';
+import { difficultPracticeConfig } from './quickPractice';
 import { eligibleTileWords } from './wordBuilding';
 import {
   currentExercises,
@@ -755,9 +759,10 @@ export async function startSession(
   persistPreferences = false,
   officialExam?: Session['officialExam'],
   examPlan?: { seed: number; sections: ExamState['sections'] },
+  activity?: Session['activity'],
 ) {
   return db.transaction('rw', db.tables, () =>
-    createSession(input, persistPreferences, officialExam, undefined, examPlan),
+    createSession(input, persistPreferences, officialExam, undefined, examPlan, activity),
   );
 }
 
@@ -877,7 +882,47 @@ async function planSession(
     requirementWords: introduced ? fullPack : undefined,
     answerWords: answerWords(words, introduced, packWords),
   });
-  return { config, questions };
+  return { config, questions, library: { words, attempts, examples, credits } };
+}
+
+/** The difficult words the session's own scope holds as it starts, as its results count them. */
+async function difficultAtStart(
+  session: Session,
+  { words, attempts, examples, credits }: Awaited<ReturnType<typeof planSession>>['library'],
+) {
+  const { config } = session;
+  if (config.mode && config.mode !== 'practice') return undefined;
+  const packId = packSessionId(session);
+  let allowed: Set<string> | undefined;
+  if (packId) {
+    const learning = await db.packLearning.get(packId);
+    const members = words.filter((word) => !word.archived && word.packIds.includes(packId));
+    const groupId = config.isolated
+      ? config.preparationGroupId
+      : packProgression(
+          packId,
+          members,
+          learning,
+          await db.sessions.toArray(),
+          attempts,
+          examples,
+          undefined,
+          credits,
+        ).group?.id;
+    allowed = difficultScope(learning, groupId).introduced;
+  } else if (config.packIds.length)
+    allowed = introducedInPacks(
+      words,
+      await db.packLearning.bulkGet(config.packIds),
+      config.packIds,
+    );
+  return selectPool(
+    allowed ? words.filter((word) => allowed.has(word.id)) : words,
+    attempts,
+    packId
+      ? packDifficultConfig(config, packId)
+      : difficultPracticeConfig(config, config.packIds, config.wordIds),
+  ).length;
 }
 
 /** Preview of a new official exam: the seed to begin it with and its sections (D14). */
@@ -905,10 +950,11 @@ async function createSession(
   officialExam?: Session['officialExam'],
   targetExercises?: GenerationEvidence['targetExercises'],
   examPlan?: { seed: number; sections: ExamState['sections'] },
+  activity?: Session['activity'],
 ) {
   const seed = examPlan?.seed ?? Math.floor(Math.random() * 2 ** 31);
   // A Dexie promise keeps the transaction zone across the native async plan (PrematureCommit).
-  const { config, questions } = await Dexie.Promise.resolve(
+  const { config, questions, library } = await Dexie.Promise.resolve(
     planSession(input, officialExam, targetExercises, seed),
   );
   const sections = officialExam && examSections(questions);
@@ -929,7 +975,11 @@ async function createSession(
     resolved: [],
     hintedQuestionIds: [],
     planned: plannedCount(questions),
+    activity,
   };
+  session.difficultAtStart = await Dexie.Promise.resolve(difficultAtStart(session, library));
+  if (!activity) delete session.activity;
+  if (session.difficultAtStart === undefined) delete session.difficultAtStart;
   await db.transaction('rw', [db.sessions, db.settings, db.undoCheckpoints, db.packs], async () => {
     if (
       await db.sessions

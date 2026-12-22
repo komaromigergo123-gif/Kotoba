@@ -79,7 +79,7 @@ describe('latest session on Home (v0.16.2)', () => {
     const summary = sessionSummary(multi, attempts, packs, [], today);
     expect(summary).toMatchObject({
       active: false,
-      type: 'Practice',
+      type: 'Custom practice',
       scope: 'Pack A, Pack B',
       action: 'View results',
       href: '/practice?session=multi',

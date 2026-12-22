@@ -54,6 +54,13 @@ export function HomePage() {
       </p>
     </div>
   );
+  /** The activity leads and its vocabulary is secondary; a pack's own practice leads with it. */
+  const sessionIdentity = (type: string, scope: string, titledByPack: boolean) => (
+    <div className="hero-identity">
+      <h3>{titledByPack ? scope : type}</h3>
+      <p>{titledByPack ? type : scope}</p>
+    </div>
+  );
   const stageProgress = (stage: Stage) =>
     stage.nextGroupUnlock ? (
       <NextGroupUnlock {...stage.nextGroupUnlock} />
@@ -91,10 +98,7 @@ export function HomePage() {
         const { session, planned, answered } = activity;
         return (
           <>
-            <div className="hero-identity">
-              <h3>{activity.scope}</h3>
-              <p>{activity.type}</p>
-            </div>
+            {sessionIdentity(activity.type, activity.scope, activity.titledByPack)}
             {planned ? (
               <ProgressLine
                 label="Progress"
@@ -132,16 +136,12 @@ export function HomePage() {
         );
         return (
           <>
-            {pack ? (
-              packIdentity(pack)
-            ) : (
-              <div className="hero-identity">
-                <h3>{summary.scope}</h3>
-              </div>
-            )}
+            {pack
+              ? packIdentity(pack)
+              : sessionIdentity(summary.type, summary.scope, activity.titledByPack)}
             {practice.kind === 'pack' && stageProgress(practice.stage)}
             <p className="hero-last">
-              Last activity <strong>{summary.type}</strong>
+              Last activity{activity.titledByPack && <strong> {summary.type}</strong>}
               {summary.details.map((detail) => (
                 <span key={detail}> · {detail}</span>
               ))}
@@ -178,7 +178,15 @@ export function HomePage() {
                   disabled={busy}
                   onClick={() =>
                     switchActivity('practice', async () =>
-                      sessionHref(await startSession(practice.config)),
+                      sessionHref(
+                        await startSession(
+                          practice.config,
+                          false,
+                          undefined,
+                          undefined,
+                          activity.summary.activity,
+                        ),
+                      ),
                     )
                   }
                 >

@@ -3,11 +3,13 @@ import {
   isolatedSessionId,
   ownSessionView,
   type Attempt,
+  type Config,
   type Pack,
   type Session,
 } from '../domain/models';
 import { packSessionId, sessionHref, sessionResumeAction } from '../guided/activity';
 import type { PackLearning } from '../guided/models';
+import { quickPractice } from '../practice/quickPractice';
 import { examResult, formatScore } from '../progression/policy';
 import { officialExamStatus } from '../progression/examHistory';
 
@@ -46,7 +48,12 @@ export function latestSession(sessions: Session[], attemptsBySession: Map<string
   );
 }
 
-export function sessionTypeName(session: Session, journeys: PackLearning[] = []) {
+export function sessionTypeName(
+  session: Session,
+  journeys: PackLearning[] = [],
+  /** The saved Quick practice preferences, to name sessions saved before v0.17.1. */
+  quick?: Config,
+) {
   if (session.officialExam) return 'Final exam';
   if (session.config.mode === 'assessment') return 'Assessment';
   if (session.config.mode === 'exam') return 'Practice exam';
@@ -58,8 +65,37 @@ export function sessionTypeName(session: Session, journeys: PackLearning[] = [])
     return index >= 0 ? `Group ${index + 1} practice` : 'Group practice';
   }
   if (packSessionId(session)) return 'Pack practice';
-  return 'Practice';
+  if (session.config.wordIds?.length) return 'Practice';
+  return session.activity === 'quick' || (!session.activity && quickConfig(session.config, quick))
+    ? 'Quick practice'
+    : 'Custom practice';
 }
+
+/** A session from before v0.17.1 kept no activity: Quick practice when it used its settings. */
+function quickConfig(config: Config, preferences?: Config) {
+  if (!preferences) return false;
+  const quick = quickPractice(preferences);
+  const same = (a: string[], b: string[]) =>
+    a.length === b.length && a.every((value) => b.includes(value));
+  return (
+    config.unlimited === quick.unlimited &&
+    (config.unlimited || config.count === quick.count) &&
+    config.selection === quick.selection &&
+    (config.objective ?? 'balanced') === (quick.objective ?? 'balanced') &&
+    !!config.adaptive === !!quick.adaptive &&
+    same(config.packIds, quick.packIds) &&
+    same(config.exercises, quick.exercises)
+  );
+}
+
+/**
+ * What a session's Home card leads with (v0.17.1): the pack it studies, otherwise the activity
+ * itself. Difficult words, Quick and Custom practice are the activity whatever they draw on.
+ */
+export const titledByPack = (session: Session) =>
+  !!packSessionId(session) &&
+  !isolatedSessionId(session.id) &&
+  session.guided?.phase !== 'difficult';
 
 export function sessionScope(session: Session, packs: Pack[]) {
   const packId = packSessionId(session);
@@ -89,6 +125,7 @@ export function sessionSummary(
   packs: Pack[],
   journeys: PackLearning[] = [],
   today = new Date(),
+  quick?: Config,
 ) {
   const own = practiced(attempts);
   const words = new Set(own.map((a) => a.vocabularyId)).size;
@@ -118,7 +155,9 @@ export function sessionSummary(
   const href = active ? sessionHref(session) : session.guided ? undefined : sessionHref(session);
   return {
     active,
-    type: sessionTypeName(session, journeys),
+    /** Practicing it again is the same activity. */
+    activity: session.activity,
+    type: sessionTypeName(session, journeys, quick),
     scope: sessionScope(session, packs),
     details,
     href: href && isolatedSessionId(session.id) && !active ? `${href}&from=home` : href,

@@ -15,7 +15,13 @@ import { selectPool } from '../practice/engine';
 import { difficultPracticeConfig } from '../practice/quickPractice';
 import { packDifficultConfig } from '../progression/policy';
 import { packDifficultPool } from '../progression/DifficultWords';
-import { latestSession, sessionScope, sessionSummary, sessionTypeName } from './lastSession';
+import {
+  latestSession,
+  sessionScope,
+  sessionSummary,
+  sessionTypeName,
+  titledByPack,
+} from './lastSession';
 
 export type HomeLibrary = {
   words: Word[];
@@ -52,6 +58,8 @@ export type HomeActivity =
       session: Session;
       type: string;
       scope: string;
+      /** The pack's name leads; otherwise the activity does and the scope is secondary. */
+      titledByPack: boolean;
       answered: number;
       planned?: number;
       action: string;
@@ -63,6 +71,7 @@ export type HomeActivity =
       kind: 'last';
       session: Session;
       summary: ReturnType<typeof sessionSummary>;
+      titledByPack: boolean;
       practice: HomePractice;
     }
   /** A pack journey without a later session, or the first pack to start (PA-07). */
@@ -197,12 +206,13 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
     return {
       kind: 'ongoing',
       session: ongoing,
-      type: sessionTypeName(ongoing, journeys),
+      type: sessionTypeName(ongoing, journeys, library.config),
+      titledByPack: titledByPack(ongoing),
       scope: sessionScope(ongoing, packs),
       answered: answeredCount(ongoing, own),
       planned: ongoing.config.unlimited ? undefined : ongoing.planned || undefined,
       action: sessionResumeAction(ongoing),
-      stage: pack && !ongoing.exam ? stageOf(library, pack) : undefined,
+      stage: pack && !ongoing.exam && titledByPack(ongoing) ? stageOf(library, pack) : undefined,
     };
   }
   // A pack studied more recently than the last session ended (an introduction, or a pack
@@ -221,7 +231,15 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
     return {
       kind: 'last',
       session: latest,
-      summary: sessionSummary(latest, attemptsBySession.get(latest.id) ?? [], packs, journeys),
+      summary: sessionSummary(
+        latest,
+        attemptsBySession.get(latest.id) ?? [],
+        packs,
+        journeys,
+        undefined,
+        library.config,
+      ),
+      titledByPack: titledByPack(latest),
       practice: homePractice(latest, library),
     };
   if (recent && recentStage) return { kind: 'pack', pack: recent, stage: recentStage };
