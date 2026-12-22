@@ -11,11 +11,15 @@ const copyLabels: Record<string, string> = {
   migration: 'Before connecting this device',
   'local-conflict': 'This device’s version',
   'remote-conflict': 'Account version',
+  'local-merge': 'This device before combining',
+  'remote-merge': 'Account before combining',
 };
 const copyDescriptions: Record<string, string> = {
   migration: 'This device’s library, saved before it first synchronized',
   'local-conflict': 'Saved when this device and the account had different versions',
   'remote-conflict': 'Saved when this device and the account had different versions',
+  'local-merge': 'Saved before changes from two devices were combined',
+  'remote-merge': 'Saved before changes from two devices were combined',
 };
 export const copyLabel = (copy: Pick<RecoveryCopy, 'label'>) =>
   copyLabels[copy.label] ?? 'Saved library';

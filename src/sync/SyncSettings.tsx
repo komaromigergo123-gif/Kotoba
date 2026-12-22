@@ -2,12 +2,11 @@ import Dexie from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cloud } from './client';
-import { readSyncState } from './engine';
+import { localLibrary, readSyncState } from './engine';
 import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
-import { createBackup } from '../backup/snapshot';
 import { content, portableTables } from './snapshot';
 import { db, initialize } from '../db/database';
 import { audioCache, resetNeuralRequests } from '../pronunciation/neural';
@@ -139,7 +138,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         throw new Error('Synchronization changed. Review the action again.');
       return {
         owner,
-        library: content(await createBackup(), false),
+        library: content(await localLibrary(binding?.base), false),
         conflictRevision: binding?.conflict?.revision,
       };
     });
@@ -178,7 +177,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         const binding = await readSyncState();
         if (binding && binding.owner !== owner)
           throw new Error('This device belongs to another account.');
-        if (binding && (binding.conflict || content(await createBackup()) !== binding.base))
+        if (
+          binding &&
+          (binding.conflict || content(await localLibrary(binding.base)) !== binding.base)
+        )
           throw new Error('Resolve conflicts and synchronize pending changes before signing out.');
         return binding;
       });
@@ -203,7 +205,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         )
           throw new Error('Synchronization changed. Review sign-out again.');
         if (!binding) return; // An unconnected library does not belong to the signed-in account.
-        if (binding.conflict || content(await createBackup()) !== binding.base)
+        if (binding.conflict || content(await localLibrary(binding.base)) !== binding.base)
           throw new Error('New local changes must synchronize first.');
         await Dexie.waitFor(checkAccount());
         for (const name of portableTables) await db.table(name).clear();

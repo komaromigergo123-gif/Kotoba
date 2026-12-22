@@ -5,10 +5,9 @@ import { formatWhen } from '../app/when';
 import { Button, Dialog } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { download } from '../transfer/download';
-import { createBackup } from './snapshot';
 import { prepareFullBackup } from './capacity';
 import { getBackupDevice } from './localBackups';
-import { readSyncState } from '../sync/engine';
+import { localLibrary, readSyncState } from '../sync/engine';
 import { content } from '../sync/snapshot';
 import { MAX_RECOVERY_COPIES, recoveryReview, removeRecovery } from '../sync/recovery';
 import { copyDescription, copyLabel, downloadRecoveryCopies } from '../sync/savedCopies';
@@ -49,7 +48,8 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
     setCopies(undefined);
     setError('');
     void (async () => {
-      const [local, state] = await Promise.all([createBackup(), readSyncState()]);
+      const state = await readSyncState();
+      const local = await localLibrary(state?.base);
       const who = sync.owner || state?.owner;
       if (!who) {
         if (current) {
