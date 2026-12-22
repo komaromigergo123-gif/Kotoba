@@ -199,7 +199,9 @@ describe('saved construction and typing', () => {
     await db.words.update(w.id, { notes: 'An updated note' });
     await refreshFutureQuestions();
     const [active, future] = (await db.sessions.get(s.id))!.questions;
-    expect(active).toEqual(original);
+    // The unanswered current question carries the edited word too (v0.17.0), tiles unchanged.
+    const edited = { ...original.targets[0], notes: 'An updated note' };
+    expect(active).toEqual({ ...original, targets: [edited] });
     expect(future.tiles).toEqual(saved.tiles);
     expect(future.expected).toEqual(saved.expected);
     expect(future.targets[0].notes).toBe('An updated note');

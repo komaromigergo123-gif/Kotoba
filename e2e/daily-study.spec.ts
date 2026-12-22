@@ -370,12 +370,15 @@ test.describe('local midnight', () => {
     // Yesterday stays in the totals: the ledger is unchanged.
     // The last-7-days summary keeps yesterday's time; the day six days before has left the range.
     await expect(page.locator('.statistics-summary')).toContainText('Study time25m 12s');
-    // All recorded time remains in the breakdowns (the Study time panel, PA-16).
-    await expect(page.locator('.study-breakdowns')).toContainText('32m 24s');
+    // The breakdowns follow the same range (v0.17.0, 25A).
+    await expect(page.locator('.study-breakdowns')).toContainText('25m 12s');
     // The last bar of the daily chart is the new day.
     await expect(
       page.locator('.study-statistics .recharts-cartesian-axis-tick-value').last(),
     ).toHaveText('Fri');
+    // Nothing left the ledger.
+    await page.getByLabel('Date range').selectOption('all');
+    await expect(page.locator('.study-breakdowns')).toContainText('32m 24s');
     expect(page.url()).toBe(url);
   });
 });

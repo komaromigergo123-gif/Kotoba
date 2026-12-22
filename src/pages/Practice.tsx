@@ -50,13 +50,23 @@ import { ExamResults } from '../practice/ExamResults';
 import { ExamSession } from '../practice/ExamSession';
 import { sectionedExam } from '../practice/examSession';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
-import { NextGroupUnlock } from '../guided/NextGroupUnlock';
+import { MixedPreparationNote, NextGroupUnlock } from '../guided/NextGroupUnlock';
+import { RecentAccuracy } from '../progression/RecentAccuracy';
 import { usePackLaunch } from '../guided/PackLaunch';
 
 const practiceOriginKey = (id: string) => `kotoba.practiceOrigin.${id}`;
 
 export function PracticePage() {
-  const { sessions, settings, packs, practiceWords: words, examples, run, credits } = useApp();
+  const {
+    sessions,
+    settings,
+    packs,
+    practiceWords: words,
+    examples,
+    run,
+    notify,
+    credits,
+  } = useApp();
   const location = useLocation();
   const [params] = useSearchParams();
   const initialPack = params.get('pack') ?? undefined;
@@ -65,7 +75,8 @@ export function PracticePage() {
   const [setup, setSetup] = useState<Setup | undefined>(() =>
     requestedSetup && Object.hasOwn(setupTitles, requestedSetup)
       ? (requestedSetup as Setup)
-      : initialPack
+      : // Quick practice preferences are part of the one setup screen (v0.17.0, 11A).
+        initialPack || requestedSetup === 'preferences'
         ? 'custom'
         : undefined,
   );
@@ -233,6 +244,7 @@ export function PracticePage() {
           session={session}
           attempts={attemptsBySession.get(session.id) ?? []}
           preparation={preparation}
+          recent={packPractice ? stage?.recent : undefined}
           unlock={session.config.preparation && !isolated ? stage?.nextGroupUnlock : undefined}
           back={back}
           busy={busy}
@@ -244,6 +256,7 @@ export function PracticePage() {
               selectPool(words, attempts, session.config, metrics).length > 0)
           }
           continuation={stage?.action}
+          mixedNext={!!session.config.preparationGroupId && !isolated && stage?.next === 'prepare'}
           onNew={() => {
             if (pack && stage) launchPack(pack.id, stage.next, stage.active);
             else launch(session.config);
@@ -300,7 +313,7 @@ export function PracticePage() {
             >
               <Play size={17} /> Start practice
             </Button>
-            <Button variant="ghost" onClick={() => open('preferences')}>
+            <Button variant="ghost" onClick={() => open('custom')}>
               <Settings2 size={17} /> Preferences
             </Button>
             {interrupted && (
@@ -319,7 +332,10 @@ export function PracticePage() {
             {(
               [
                 ['difficult', 'Start 10 questions on words that need more work'],
-                ['custom', 'Choose vocabulary, learning focus and session length'],
+                [
+                  'custom',
+                  'Choose vocabulary, learning focus and length, or change Quick practice',
+                ],
                 ['review', 'Review meanings and mark familiarity'],
               ] as const
             ).map(([id, description]) => {
@@ -377,7 +393,7 @@ export function PracticePage() {
         <PracticeSetup
           key={setup}
           activity={setup}
-          initialPack={setup === 'preferences' ? undefined : initialPack}
+          initialPack={initialPack}
           busy={busy}
           error={error}
           onClose={() => open()}
@@ -386,6 +402,7 @@ export function PracticePage() {
             void run(async () => {
               await db.settings.update('user', { config });
               open();
+              notify('Quick practice updated.');
             })
           }
         />
@@ -397,11 +414,13 @@ function Results({
   session,
   attempts,
   preparation,
+  recent,
   unlock,
   back,
   canRestart,
   busy,
   continuation,
+  mixedNext,
   difficultWords,
   recovery,
   onNew,
@@ -410,11 +429,15 @@ function Results({
   session: Session;
   attempts: Attempt[];
   preparation?: ReturnType<typeof packPreparation>;
+  /** The pack's recent accuracy, beside its preparation (15A). */
+  recent?: ReturnType<typeof packProgression>['recent'];
   unlock?: ReturnType<typeof packProgression>['nextGroupUnlock'];
   back: string;
   canRestart: boolean;
   busy: boolean;
   continuation?: string;
+  /** The pack's groups are done: its next practice is mixed exam preparation (10A). */
+  mixedNext: boolean;
   difficultWords: number;
   recovery?: ReactNode;
   onNew: () => void;
@@ -437,9 +460,9 @@ function Results({
   return (
     <div className="session-results">
       <ResultHeading />
-      {/* Accuracy, Exam readiness and Study time (v0.14.12, renamed v0.15.0): one row of equal
-          cards on wider screens; on phones Accuracy and Study time side by side, Exam readiness
-          below. */}
+      {/* Accuracy, Preparation progress and Study time (v0.14.12, renamed v0.17.0): one row of
+          equal cards on wider screens; on phones Accuracy and Study time side by side,
+          Preparation progress below. */}
       <div className="metrics-grid results-metrics session-metrics">
         <ResultMetric
           label="Accuracy"
@@ -483,6 +506,8 @@ function Results({
         <p className="muted results-note">No difficult words to practice</p>
       )}
       {unlock && <NextGroupUnlock {...unlock} />}
+      {mixedNext && <MixedPreparationNote />}
+      {recent && <RecentAccuracy recent={recent} />}
       {isolated && (
         <p className="muted results-note">
           Difficult-word practice does not change exam readiness or group unlocks

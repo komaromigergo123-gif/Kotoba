@@ -2,9 +2,18 @@ import { timingSummary } from './examTiming';
 import { readExamDrafts, draftOutcome } from './examDrafts';
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, CircleCheck, ListChecks, RotateCcw, Target, TriangleAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  CircleCheck,
+  Flag,
+  ListChecks,
+  RotateCcw,
+  Target,
+  TriangleAlert,
+} from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { objectiveEvidence } from '../analytics/metrics';
+import { effectiveDifficulty, objectiveEvidence } from '../analytics/metrics';
+import { DifficultWordsList } from '../progression/DifficultWords';
 import { ActionDialog, Button, ButtonLink } from '../components/ui';
 import { db } from '../db/database';
 import type { Pack, Session } from '../domain/models';
@@ -41,7 +50,7 @@ export function ExamResults({
   fromOverview?: boolean;
 }) {
   const { examples, sessions, settings, words, credits } = useApp();
-  const { attempts, attemptsBySession } = useAttemptHistory();
+  const { attempts, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
   const [offset, setOffset] = useState(0);
   const savedAnswers = attemptsBySession.get(session.id) ?? [];
@@ -115,6 +124,11 @@ export function ExamResults({
         )
       : undefined;
   const canRetake = !!stage?.unlocked;
+  // After a pass the words still worth work are offered, never required (14A).
+  const weak =
+    passed && !historical
+      ? members.filter((word) => effectiveDifficulty(word, metrics.get(word.id)))
+      : [];
   const date = session.endedAt ?? session.startedAt;
   // A new final exam opens its entrance first, which shows the generated plan (D14).
   const retake = () => {
@@ -238,6 +252,19 @@ export function ExamResults({
           >
             {() => <AnswerCards rows={answers} />}
           </ActionDialog>
+          {weak.length > 0 && (
+            <ActionDialog
+              title="Weak words"
+              label={
+                <>
+                  <Flag size={17} aria-hidden="true" /> Weak words ({weak.length})
+                </>
+              }
+              className="difficult-list-dialog"
+            >
+              {() => <DifficultWordsList words={weak} metrics={metrics} />}
+            </ActionDialog>
+          )}
           {!!missed?.total && (
             <Button
               variant="secondary"

@@ -27,7 +27,8 @@ import { meaningsOf, wordAnswers } from '../domain/meanings';
 import { now, type Word } from '../domain/models';
 import { familiarities, familiarityLabels } from '../domain/labels';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
-import { wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
+import { effectiveDifficulty, wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
+import { WordStatus, wordStatus, wordStatuses } from '../progression/WordStatus';
 import { PackImportDialog } from '../transfer/PackImportDialog';
 import { exportExclusionList } from '../transfer/packFormat';
 import { exportVocabulary } from '../transfer/files';
@@ -96,7 +97,10 @@ export function VocabularyPage() {
               ? excludedFrom.has(w.id)
               : w.archived === archived && (!pack || w.packIds.includes(pack))) &&
             (!activeTag || w.tags.some((item) => tagKey(item) === activeTag)) &&
-            (!status || metrics.get(w.id)?.status === status) &&
+            (!status ||
+              (status === 'Difficult'
+                ? effectiveDifficulty(w, metrics.get(w.id))
+                : wordStatus(metrics.get(w.id)) === status)) &&
             matchesQuery(index.get(w.id)!, query),
         )
         .sort((a, b) => {
@@ -161,7 +165,7 @@ export function VocabularyPage() {
       </select>
       <select aria-label="Filter status" value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">All statuses</option>
-        {['Unpracticed', 'Learning', 'Struggling', 'Familiar', 'Strong'].map((v) => (
+        {[...wordStatuses, 'Difficult'].map((v) => (
           <option key={v}>{v}</option>
         ))}
       </select>
@@ -482,9 +486,7 @@ export function VocabularyPage() {
                         )}
                       </td>
                       <td className="vocab-status">
-                        <span className={`status status-${m.status.toLowerCase()}`}>
-                          {m.status}
-                        </span>
+                        <WordStatus word={w} metrics={m} />
                       </td>
                       <td className="vocab-accuracy">
                         {m.accuracy === null ? (

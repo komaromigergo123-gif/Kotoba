@@ -12,7 +12,8 @@ import { startSession } from '../practice/engine';
 import { packDifficultPool } from '../progression/DifficultWords';
 import { sessionHref } from '../guided/activity';
 import type { SwitchTarget } from '../guided/PackLaunch';
-import { examSummary } from '../progression/PackProgress';
+import { examSummary, PassedExam } from '../progression/PackProgress';
+import { RecentAccuracy } from '../progression/RecentAccuracy';
 import { officialExamStatus } from '../progression/examHistory';
 import { packDifficultConfig } from '../progression/policy';
 import {
@@ -117,10 +118,8 @@ export function PackCard({
       {passed ? (
         // A passed pack shows one exam status with the latest result (v0.15.3).
         <div className="pack-stage" data-tone="success">
-          <div className="pack-stage-heading">
-            <strong>Exam passed</strong>
-            {latestExam && <span>{examSummary(latestExam.result)}</span>}
-          </div>
+          <PassedExam exams={exams} />
+          <RecentAccuracy recent={stage.recent} />
           {stage.session && (
             <p className="muted">
               {stage.label} · {answeredText(stage.session)}
@@ -180,6 +179,7 @@ export function PackCard({
           ) : (
             stage.detail && <p className="muted">{stage.detail}</p>
           )}
+          <RecentAccuracy recent={stage.recent} />
         </div>
       )}
       <div className="pack-card-actions">

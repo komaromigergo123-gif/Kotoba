@@ -379,8 +379,10 @@ describe('guided pack acquisition', () => {
     const saved = await db.sessions.get(s.id);
     await restoreBackup(await createBackup());
     expect(await db.sessions.get(s.id)).toEqual(saved);
-    const immutable = (await db.sessions.get(s.id))!.questions;
+    // Archiving updates the unanswered questions at once (v0.17.0); what follows changes nothing.
     await archiveWords([f.words[4].id]);
+    const immutable = (await db.sessions.get(s.id))!.questions;
+    expect(immutable.slice(0, index + 1)).toEqual(saved!.questions.slice(0, index + 1));
     await db.words.update(f.words[5].id, { packIds: [] });
     await syncLearning(packId);
     expect((await db.sessions.get(s.id))?.status).toBe('abandoned');

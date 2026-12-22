@@ -46,13 +46,16 @@ async function activeExam(sessionId: string, revision?: number) {
 
 type ActiveExam = Session & { exam: NonNullable<Session['exam']> };
 
-/** A pause or resume is one revision-checked write. A stale tab cannot restart a paused clock. */
-export function setExamPaused(id: string, revision: number, pause: boolean) {
+/**
+ * A pause or resume is one revision-checked write. A stale tab cannot restart a paused clock.
+ * `at` is when the learner left: a browser can freeze a page in the background before the write
+ * runs, and that time is not the exam's.
+ */
+export function setExamPaused(id: string, revision: number, pause: boolean, at = Date.now()) {
   return db.transaction('rw', db.sessions, async () => {
     const s = await activeExam(id, revision);
     const t = s?.exam.timing;
     if (!s || !t || t.state === 'finished' || pause !== (t.state === 'running')) return false;
-    const at = Date.now();
     const left = remaining(t, at);
     if (!left) return false;
     if (t.state === 'running') s.exam.responses = recoverDrafts(s);

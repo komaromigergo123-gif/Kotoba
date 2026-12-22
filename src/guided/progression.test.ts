@@ -22,7 +22,7 @@ import {
 import {
   canIntroduceNext,
   groupPreparation,
-  nextGroupUnlockPercent,
+  groupPreparationPercent,
   packProgression,
   preparationPercent,
 } from './progression';
@@ -268,7 +268,8 @@ it('finishes a 76-word introduction normally and keeps the next group behind the
   await credit('word-building', 1, 4);
   await credit('mental', 0, 4);
   expect((await stage()).groupProgress?.percent).toBeCloseTo(40, 10);
-  expect((await stage()).nextGroupUnlock?.percent).toBe(100);
+  expect((await stage()).nextGroupUnlock?.percent).toBeGreaterThanOrEqual(40);
+  expect((await stage()).nextGroupUnlock?.ready).toBe(true);
   expect((await journey()).groups[0].nextGroupUnlocked).toBe(true);
   await Promise.all([continuePack(packId), continuePack(packId), startLearning(packId, true)]);
   const saved = await journey();
@@ -334,7 +335,7 @@ it('defers saved premature groups without discarding the thirteen encountered wo
   expect((await journey()).groups[2].revealedWordId).toBeUndefined();
 });
 
-it('uses exact eligibility and only completes the displayed bar after access is available', async () => {
+it('uses exact eligibility and shows the real percentage against the 40% gate (21A)', async () => {
   await startLearning(packId);
   const group = (await journey()).groups[0];
   group.phase = 'complete';
@@ -352,17 +353,17 @@ it('uses exact eligibility and only completes the displayed bar after access is 
   expect(canIntroduceNext(group, packPreparation([], []), [], [])).toBe(false);
   for (const [actual, shown] of [
     [0, 0],
-    [17, 43],
-    [20, 50],
-    [39.99, 99],
-    [40, 100],
-    [56, 100],
+    [17, 17],
+    [30, 30],
+    [39.99, 39],
+    [40 - 5e-14, 40],
+    [40, 40],
+    [56, 56],
   ]) {
     const eligible = canIntroduceNext(group, score(actual, 'ja-en-type'), allowed, []);
-    expect(eligible).toBe(actual >= 40);
-    expect(nextGroupUnlockPercent(actual, eligible)).toBe(shown);
+    expect(eligible).toBe(actual > 39.9999);
+    expect(groupPreparationPercent(actual)).toBe(shown);
   }
-  expect(nextGroupUnlockPercent(17, true)).toBe(100);
 });
 
 it('names stages plainly and measures a group introduction by the group, not the pack (PA-05, PA-06)', async () => {

@@ -14,7 +14,7 @@ import {
 } from './ExerciseHeader';
 import { ExerciseStage } from './ExerciseStage';
 import { useApp } from '../app/context';
-import { useShortcuts } from './shortcuts';
+import { useSettling, useShortcuts } from './shortcuts';
 import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
 import { undoAllowed, undoScope } from './undo';
@@ -147,10 +147,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const [typed, setTyped] = useState<{ questionId: string; value: string }>();
   const answer = typed?.questionId === q.id ? typed.value : '';
   const setAnswer = (value: string) => setTyped({ questionId: q.id, value });
-  const [construction, setConstruction] = useState<{ questionId: string; tiles: number[] }>();
-  const selectedTiles = construction?.questionId === q.id ? construction.tiles : [];
+  // An edit can give the same question other tiles, which start unselected.
+  const boardKey = `${q.id}:${q.tiles?.join('') ?? ''}`;
+  const [construction, setConstruction] = useState<{ board: string; tiles: number[] }>();
+  const selectedTiles = construction?.board === boardKey ? construction.tiles : [];
   const [pair, setPair] = useState<{ questionId: string; id: string }>();
-  const left = pair?.questionId === q.id ? pair.id : '';
+  const left =
+    pair?.questionId === q.id && q.targets.some(({ id }) => id === pair.id) ? pair.id : '';
   const setLeft = (id: string) => setPair({ questionId: q.id, id });
   const audio = useSessionAudio(s, left);
   const [busy, setBusy] = useState(false);
@@ -409,6 +412,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     void submit(finalized);
   };
   const available = !busy && !feedback && !editing;
+  const settling = useSettling(q.id);
   const typing = exercise.render === 'typing';
   const building = exercise.render === 'word-building';
   const nextTarget = q.targets.find((w) => !s.resolved.includes(w.id));
@@ -421,7 +425,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     />
   );
   const tiles = q.tiles ?? [];
-  const setTiles = (indices: number[]) => setConstruction({ questionId: q.id, tiles: indices });
+  const setTiles = (indices: number[]) => setConstruction({ board: boardKey, tiles: indices });
   const selectTile = (i: number) => {
     if (available && !selectedTiles.includes(i)) setTiles([...selectedTiles, i]);
   };
@@ -517,7 +521,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         ]),
       ),
     },
-    { composing: () => composing.current },
+    {
+      composing: () => composing.current,
+      // Only a question nothing was entered for yet can be settling.
+      settling: () => available && !answer.trim() && !selectedTiles.length && settling(),
+    },
   );
   function leave(completed = false) {
     if (groupActivity) {
@@ -660,7 +668,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               ? s.officialExam
                 ? 'Final exam'
                 : 'Practice exam'
-              : 'Practice'
+              : s.config.preparation && !s.config.preparationGroupId
+                ? 'Exam preparation'
+                : 'Practice'
         }
         details={details}
         step={initialGroup ? 'practice' : undefined}
@@ -693,7 +703,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           data-renderer={exercise.render}
           data-exercise={q.exercise}
           data-deferred={deferred || undefined}
-          key={q.id}
+          key={`${q.id}:${q.exercise}`}
         >
           {exercise.render === 'introduction' ? (
             // Reveal first, then the shared familiarity ratings, like pack introductions (PA-08).

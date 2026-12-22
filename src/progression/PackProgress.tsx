@@ -4,7 +4,7 @@ import { vocabularySpeech } from '../pronunciation/policy';
 import { preparationPercent } from '../guided/progression';
 import { sessionHref } from '../guided/activity';
 import { formatScore, type examResult, type packPreparation } from './policy';
-import type { packExamHistory } from './examHistory';
+import { officialExamStatus, type packExamHistory } from './examHistory';
 import type { Word } from '../domain/models';
 
 /**
@@ -95,6 +95,27 @@ export function ExamHistory({
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * A passed pack (v0.17.0, 23A): the pass keeps its own score, and a later attempt that is not it
+ * is named separately, so a failed retake never reads as the pack's result.
+ */
+export function PassedExam({ exams }: { exams: ReturnType<typeof packExamHistory> }) {
+  const latest = exams.history[0];
+  return (
+    <>
+      <div className="pack-stage-heading">
+        <strong>Exam passed</strong>
+        {exams.learnedResult && <span>{examSummary(exams.learnedResult.result)}</span>}
+      </div>
+      {latest && latest.session.id !== exams.learnedResult?.session.id && (
+        <p className="muted">
+          Latest attempt · {examSummary(latest.result)} · {officialExamStatus(latest.result)}
+        </p>
+      )}
+    </>
   );
 }
 

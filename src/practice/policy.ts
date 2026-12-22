@@ -8,7 +8,7 @@ import {
   DIFFICULTY_WINDOW,
   RULES,
 } from '../analytics/metrics';
-import { currentExercises, registry, seeded, type Random } from './exercises';
+import { currentExercises, registry, replacementExercise, seeded, type Random } from './exercises';
 import { skillProgress } from '../progression/skills';
 
 // Engineering hypotheses, not an optimized or validated memory model.
@@ -158,8 +158,12 @@ export function chooseAdaptive(
     const ownSample = sample.filter((a) => a.exercise === id).slice(-DIFFICULTY_WINDOW);
     const retryWeight = 1 + ownSample.filter(difficulty).length / Math.max(1, ownSample.length);
     // Ordinary practice shares objective weight across renderers of the same skill.
+    // A group's preparation follows the pack's Learning focus (v0.17.0, 10A) as a preference: every
+    // exercise stays reachable, so no focus can block the next group. Exam preparation is mixed.
+    const focused =
+      config.preparationGroupId && config.objective && config.objective !== 'balanced';
     const objective = config.preparation
-      ? retryWeight
+      ? retryWeight * (focused ? Math.max(0.1, policy[skill]) : 1)
       : ((config.weakSkill ? 1 : policy[skill]) * need) /
         ids.filter((candidate) => skillOf(candidate) === skill).length;
     const repeated = recentExercises.filter((previous) => previous === id).length;
@@ -196,6 +200,35 @@ export function weakSkillExercises(
   );
   return matched.length ? matched : ids;
 }
+/**
+ * Words missed in the last ordinary session that asked them, with the exercise missed last
+ * (v0.17.0, owner decision 6A). Pack practice asks them first and prefers another exercise. A
+ * later session without a miss clears the word; difficult-word practice and retries never count.
+ */
+export function missedExercises(groups: ReadonlyMap<string, Attempt[]>) {
+  const missed = new Map<string, ExerciseId>();
+  for (const [id, attempts] of groups) {
+    let latest: Attempt | undefined;
+    let last: Attempt | undefined;
+    for (const a of attempts) {
+      // An earlier session's observations never matter once a later one is known.
+      if (latest && a.timestamp < latest.timestamp && a.sessionId !== latest.sessionId) continue;
+      if (!initialEvidence(a)) continue;
+      if (!latest || a.timestamp >= latest.timestamp) latest = a;
+      if (
+        difficulty(a) &&
+        (!last || last.sessionId !== a.sessionId || a.timestamp >= last.timestamp)
+      )
+        last = a;
+    }
+    if (last && last.sessionId === latest?.sessionId)
+      missed.set(id, currentExercise(last.exercise));
+  }
+  return missed;
+}
+const currentExercise = (id: ExerciseId): ExerciseId =>
+  id === 'context-meaning' ? 'ja-en-type' : replacementExercise(id);
+
 export function vocabularyWeight(
   w: Word,
   m: ReturnType<typeof wordMetrics> | undefined,

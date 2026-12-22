@@ -143,7 +143,12 @@ export function StatisticsPage() {
           }
         />
       </section>
-      <StudyStatistics packs={packs} packId={packId} rows={study} />
+      <StudyStatistics
+        packs={packs}
+        packId={packId}
+        rows={study?.filter((row) => row.day >= since)}
+        days={range === 'all' ? undefined : Number(range)}
+      />
       {/* Hidden until an exercise has checked answers; the rest are summarized (PD-04). */}
       {(assessed.length > 0 || !!evidence.total.self.total) && (
         <section className="panel stack exercise-statistics">
@@ -197,8 +202,9 @@ export function StatisticsPage() {
       )}
       {!assessed.length && !evidence.total.self.total && (
         <p className="muted exercise-unassessed">
-          No checked answers{packId ? ' for this pack' : ''} yet. Accuracy by exercise appears after
-          your first checked answer.
+          {since
+            ? `No checked answers${packId ? ' for this pack' : ''} in this date range.`
+            : `No checked answers${packId ? ' for this pack' : ''} yet. Accuracy by exercise appears after your first checked answer.`}
         </p>
       )}
       {/* The count, with the list on demand (v0.16.0); scope follows the filters above. */}
@@ -209,7 +215,9 @@ export function StatisticsPage() {
               Difficult words <span className="muted">({difficult.length})</span>
             </h2>
             <p className="muted">
-              {packId ? 'This pack' : 'All vocabulary'}
+              {/* A current state, unlike the history above (25A). */}
+              Current status · {packId ? 'this pack' : 'all vocabulary'} · not limited by the date
+              range
               {practicable.length !== difficult.length &&
                 ` · ${practicable.length} can be practiced now`}
             </p>

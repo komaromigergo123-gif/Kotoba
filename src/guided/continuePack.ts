@@ -85,6 +85,7 @@ export function continuePack(packId: string, resume = true) {
             scope,
             readinessQuestionCount(saved?.preferences),
             credits,
+            saved?.preferences.objective,
           );
     if (scope && !hasRecallCheck) await syncLearning(packId);
     return sessionHref(

@@ -38,7 +38,7 @@ test('Questions per session: legacy default, presets, custom count and validatio
     'true',
   );
   await expect(dialog.getByLabel('Question count')).toHaveValue('10');
-  await expect(dialog.getByText(/Applies to readiness practice once every group/)).toBeVisible();
+  await expect(dialog.getByText(/Applies to exam preparation once every group/)).toBeVisible();
   await expect(
     dialog.getByText(/learned pack’s practice continues until you finish/),
   ).toBeVisible();

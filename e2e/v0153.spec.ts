@@ -165,7 +165,7 @@ test('Overview after passing puts the exam result first', async ({ page }, info)
   await page.goto('/packs/synthetic-pack/overview');
   const exam = page.getByRole('region', { name: 'Final exam' });
   await expect(exam).toContainText('Exam passed');
-  await expect(exam).toContainText(/Latest exam · \d/);
+  await expect(exam).toContainText(/\d% · Grade [SA]/);
   await expect(page.getByRole('button', { name: 'Retake exam' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Exams (2)' })).toBeVisible();
   await expect(page.locator('.group-row').first()).toBeVisible();

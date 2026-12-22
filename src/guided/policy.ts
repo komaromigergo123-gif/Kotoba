@@ -105,6 +105,8 @@ export function planGuidedQuestions(
   reviewCounts = new Map<string, number>(),
   /** Words with familiarity credit (D39): their credited recognition exercises are complete. */
   credits: ReadonlySet<string> = noCredits,
+  /** The word introduced last: practice opens with another word when there is one (v0.17.0). */
+  introducedLast?: string,
 ) {
   const history = groupAttempts(attempts);
   const rng = seeded(seed);
@@ -229,6 +231,7 @@ export function planGuidedQuestions(
       targets.push(word);
     }
     if (!targets.length) return;
+    const opening = questions.length ? undefined : introducedLast;
     const batch: Config = {
       ...config,
       exercises: [
@@ -243,7 +246,7 @@ export function planGuidedQuestions(
       preferredExercises,
       preferredRecallDirections: undefined,
     };
-    for (const question of generateQuestions(pool, batch, seed + questions.length, undefined, {
+    for (const question of generateQuestions(pool, batch, seed + questions.length, opening, {
       attempts: poolAttempts,
       examples: poolExamples,
       answerWords: [...current, ...previous],

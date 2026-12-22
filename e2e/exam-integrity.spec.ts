@@ -1,5 +1,11 @@
 import { test, confirmDialog, expect, type Page } from './fixtures';
-import { examReadyFixture, openExamQuestion as open, rows, seedPack } from './exam-fixture';
+import {
+  examReadyFixture,
+  openExamQuestion as open,
+  rows,
+  seedPack,
+  uncoverExam,
+} from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
 // D14 review: drafts survive interruptions, outdated tabs never overwrite newer answers or submit a
@@ -36,6 +42,7 @@ test('drafts survive a rapid reload, navigation before autosave, clearing and a 
   await open(page, meaning);
   await page.getByLabel('Your answer').pressSequentially('rapid');
   await page.reload();
+  await uncoverExam(page);
   await expect(page.getByLabel('Your answer')).toHaveValue('rapid');
   await expect
     .poll(async () => (await active(page)).exam!.responses[s.questions[meaning].id]?.answer)
@@ -46,6 +53,7 @@ test('drafts survive a rapid reload, navigation before autosave, clearing and a 
   await page.getByLabel('Your answer').pressSequentially('miz');
   await expect(page.getByLabel('Your answer')).toHaveValue('みz');
   await page.reload();
+  await uncoverExam(page);
   await expect(page.getByLabel('Your answer')).toHaveValue('みz');
 
   // Moving on at once saves the answer as part of the navigation, without a conflict.
@@ -59,6 +67,7 @@ test('drafts survive a rapid reload, navigation before autosave, clearing and a 
   // Clearing an answer and reloading at once leaves the question unanswered.
   await page.getByLabel('Your answer').fill('');
   await page.reload();
+  await uncoverExam(page);
   await expect(page.getByLabel('Your answer')).toHaveValue('');
   await expect
     .poll(async () => (await active(page)).exam!.responses[s.questions[meaning].id])
@@ -74,6 +83,7 @@ test('drafts survive a rapid reload, navigation before autosave, clearing and a 
   const chosen = page.locator('.word-building-answer-tiles button');
   const label = await chosen.getAttribute('aria-label');
   await page.reload();
+  await uncoverExam(page);
   await expect(chosen).toHaveCount(1);
   await expect(chosen).toHaveAttribute('aria-label', label!);
 
@@ -91,6 +101,7 @@ test('drafts survive a rapid reload, navigation before autosave, clearing and a 
   const again = await restarted.newPage();
   await again.setViewportSize({ width: 1280, height: 800 });
   await again.goto(url);
+  await uncoverExam(again);
   await expect(again.getByLabel('Your answer')).toHaveValue('after restart');
   await restarted.close();
 });
@@ -106,6 +117,7 @@ test('an outdated tab cannot overwrite a newer answer or submit an unreviewed ex
   const other = await context.newPage();
   await other.setViewportSize({ width: 1280, height: 800 });
   await other.goto(page.url());
+  await uncoverExam(other);
   await expect(other.getByLabel('Your answer')).toHaveValue('');
 
   // Without unsaved edits, the other tab shows a newer answer as soon as it is saved.
@@ -299,7 +311,7 @@ test('a failed draft recovery keeps the journal and the next opening recovers it
     },
     [key, s.id, s.questions[q].id],
   );
-  // The save of that answer fails once, as a transient storage error would.
+  // Every save of that answer fails during the first opening, as a full disk would.
   await page.addInitScript(() => {
     const original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args: Parameters<typeof original>) {
@@ -307,25 +319,24 @@ test('a failed draft recovery keeps the journal and the next opening recovers it
         this.name === 'sessions' &&
         localStorage.getItem('test-fail-recovery') &&
         JSON.stringify(args[0]).includes('recovered answer')
-      ) {
-        localStorage.removeItem('test-fail-recovery');
+      )
         throw new DOMException('Synthetic storage failure', 'UnknownError');
-      }
       return original.apply(this, args);
     };
   });
   await page.reload();
   await expect(page.getByText(/Synthetic storage failure/)).toBeVisible();
-  expect(await page.evaluate(() => localStorage.getItem('test-fail-recovery'))).toBeNull();
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).not.toBeNull();
   expect((await active(page)).exam!.responses[s.questions[q].id]).toBeUndefined();
 
   // Opening the exam again recovers it and only then removes the journal.
+  await page.evaluate(() => localStorage.removeItem('test-fail-recovery'));
   await page.reload();
   await expect
     .poll(async () => (await active(page)).exam!.responses[s.questions[q].id]?.answer)
     .toBe('recovered answer');
   await expect.poll(() => page.evaluate((key) => localStorage.getItem(key), key)).toBeNull();
+  await uncoverExam(page);
   await expect(page.getByRole('button', { name: `Question ${q + 1}, answered` })).toBeVisible();
 });
 
@@ -360,6 +371,7 @@ test('a duplicated tab takes its own journal identity', async ({ page, context }
   await copy.addInitScript((id) => sessionStorage.setItem('kotoba-tab', id), original!);
   await copy.setViewportSize({ width: 1280, height: 800 });
   await copy.goto(page.url());
+  await uncoverExam(copy);
   await open(copy, q);
   await copy.getByLabel('Your answer').pressSequentially('duplicate');
   await expect
@@ -369,9 +381,12 @@ test('a duplicated tab takes its own journal identity', async ({ page, context }
   await expect
     .poll(async () => (await active(copy)).exam!.responses[s.questions[q].id]?.answer)
     .toBe('duplicate');
-  // The original's journal is neither overwritten, nor taken over, nor saved by the copy.
+  // The original's journal is neither overwritten nor taken over by the copy. Opening the copy
+  // paused the exam (24A), and a pause keeps every tab's unsaved answer.
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe(journal);
-  expect((await active(copy)).exam!.responses[s.questions[other].id]).toBeUndefined();
+  expect((await active(copy)).exam!.responses[s.questions[other].id]).toMatchObject({
+    answer: 'original tab',
+  });
   expect(
     await copy.evaluate(async () => (await navigator.locks.query()).held?.map((lock) => lock.name)),
   ).toEqual(expect.arrayContaining([`kotoba-tab:${original}`, `kotoba-tab:${own}`]));
@@ -384,7 +399,7 @@ async function showTime(page: Page, at: number) {
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
 }
 
-test('one shared budget runs through navigation, pauses only on Save & exit and expires during confirmation', async ({
+test('one shared budget runs through navigation, pauses on Save & exit and expires during confirmation', async ({
   page,
 }, info) => {
   await page.clock.setFixedTime(instant);
@@ -416,10 +431,10 @@ test('one shared budget runs through navigation, pauses only on Save & exit and 
   const resumed = t.deadline + 86400000;
   await page.clock.setFixedTime(resumed);
   await page.goto(url);
+  await uncoverExam(page);
   await expect(page.getByLabel('Your answer')).toBeEnabled();
   await expect(clock).toHaveText('01:05');
-  await page.clock.setFixedTime(resumed + 6000);
-  await page.reload();
+  await showTime(page, resumed + 6000);
   await expect(clock).toHaveText('00:59');
   await expect(clock).toHaveAttribute('data-warning', 'true');
   await page.screenshot({ path: info.outputPath('final-minute.png') });
@@ -478,6 +493,27 @@ test('a closed exam expires on reopening with the same absolute deadline', async
   await page.close();
   const next = await context.newPage();
   await next.clock.setFixedTime(t.deadline + 3600000);
+  // A crash or a killed app saves no pause: the running deadline is all that is left.
+  await next.goto('/');
+  await next.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  await next.evaluate(
+    ([id, timing]) =>
+      new Promise<void>((resolve) => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('sessions', 'readwrite');
+          const store = tx.objectStore('sessions');
+          const get = store.get(id as string);
+          get.onsuccess = () => store.put({ ...get.result, exam: { ...get.result.exam, timing } });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      }),
+    [s.id, t] as const,
+  );
   await next.goto(url);
   await expect(next.locator('.exam-summary')).toContainText('Time expired');
   const completed = (await rows<Session>(next, 'sessions')).find((row) => row.id === s.id);
@@ -498,6 +534,7 @@ test('two tabs share pause and score a last-second composition only once', async
   const url = page.url();
   const other = await context.newPage();
   await other.goto(url);
+  await uncoverExam(other);
   const input = other.getByLabel('Your answer');
   await expect(input).toBeEnabled();
   await page.getByRole('button', { name: 'Save & exit' }).click();
@@ -506,6 +543,7 @@ test('two tabs share pause and score a last-second composition only once', async
   await showTime(other, instant + 86400000);
   expect((await active(other)).exam?.timing?.state).toBe('paused');
   await page.goto(url);
+  await uncoverExam(page);
   await expect(input).toBeEnabled();
   const t = (await active(other)).exam!.timing;
   if (t?.state !== 'running') throw Error('Missing resumed deadline');
@@ -534,6 +572,7 @@ test('a sibling tab whose unsaved answer is kept by another tab’s Save & exit 
   const other = await context.newPage();
   await other.clock.setFixedTime(instant);
   await other.goto(url);
+  await uncoverExam(other);
   const input = other.getByLabel('Your answer');
   await expect(input).toBeEnabled();
   // An open composition holds the autosave, so only the device journal has the answer.
@@ -564,6 +603,7 @@ test('conflicting unsaved answers from two tabs at expiry: one is scored, the ot
   const other = await context.newPage();
   await other.clock.setFixedTime(instant);
   await other.goto(url);
+  await uncoverExam(other);
   // Open compositions hold both autosaves, so each answer is only in its tab's journal.
   for (const [tab, answer, at] of [
     [page, 'first tab', t.deadline - 2000],

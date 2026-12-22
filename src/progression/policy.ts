@@ -9,6 +9,7 @@ import {
 } from '../domain/models';
 import { effectiveDifficulty, groupAttempts, wordMetrics } from '../analytics/metrics';
 import { assessmentPreset } from '../practice/assessmentPolicy';
+import { missedExercises } from '../practice/policy';
 import { difficultPracticeConfig } from '../practice/quickPractice';
 
 import { weightedPreparation } from './weights';
@@ -128,6 +129,8 @@ export function preparationConfig(
   /** Readiness practice only (D34); group practice keeps its fixed plan. */
   questionCount = 10,
   credits: ReadonlySet<string> = noCredits,
+  /** The pack's Learning focus: group practice follows it, exam preparation is mixed (10A). */
+  focus: Config['objective'] = 'balanced',
 ): Config {
   const grouped = groupAttempts(attempts);
   const allowed = new Set(scope?.allowed.map((word) => word.id));
@@ -151,8 +154,10 @@ export function preparationConfig(
       .filter(({ word }) => effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? [])))
       .map(({ word }) => word.id),
   );
+  const missed = missedExercises(grouped);
   entries.sort(
     (a, b) =>
+      Number(missed.has(b.word.id)) - Number(missed.has(a.word.id)) ||
       Number(difficult.has(b.word.id)) - Number(difficult.has(a.word.id)) ||
       b.remaining.length / b.applicable - a.remaining.length / a.applicable,
   );
@@ -161,7 +166,7 @@ export function preparationConfig(
   const review = earlier.length ? Math.max(2, 10 - newest.length) : 0;
   const targets = scope
     ? [...newest.slice(0, 10 - Math.min(review, earlier.length)), ...earlier.slice(0, review)]
-    : entries.slice(0, 20);
+    : entries.slice(0, Math.max(20, Math.ceil(questionCount / 5)));
   return {
     ...packPracticeConfig(base, packId, false),
     wordIds: targets.map(({ word }) => word.id),
@@ -169,6 +174,7 @@ export function preparationConfig(
     unlimited: false,
     adaptive: true,
     preparation: true,
+    objective: scope ? focus : 'balanced',
     packActivity: 'preparation',
   };
 }

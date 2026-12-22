@@ -434,6 +434,21 @@ describe('official exam wall clock', () => {
     expect(countdown(1)).toBe('00:01');
     expect(countdown(0)).toBe('00:00');
   });
+  it('a pause written late keeps the time from when the learner left (24A)', async () => {
+    const { s } = await begin();
+    const t = s.exam!.timing!;
+    if (t.state !== 'running') throw Error('Missing deadline');
+    // The page was frozen in the background until after the deadline had passed.
+    now = t.deadline + 3600000;
+    expect(await setExamPaused(s.id, s.revision ?? 0, true, t.deadline - 5000)).toBe(true);
+    const paused = (await db.sessions.get(s.id))!;
+    expect(paused.exam!.timing).toMatchObject({ state: 'paused', remainingMs: 5000 });
+    // An expiry that raced it changes nothing, and Resume continues with the same remainder.
+    expect(await submitExam(s.id, undefined, undefined, t.deadline)).toBe(false);
+    expect(await setExamPaused(s.id, paused.revision!, false)).toBe(true);
+    expect(remaining((await db.sessions.get(s.id))!.exam!.timing!)).toBe(5000);
+  });
+
   it('keeps elapsed time and position on paused restore and refuses stale pause and resume', async () => {
     const { s } = await begin();
     const [q] = s.questions;

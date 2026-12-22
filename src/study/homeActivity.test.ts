@@ -263,4 +263,48 @@ describe('Home Continue learning (v0.16.3)', () => {
       practice: { kind: 'unavailable' },
     });
   });
+
+  it('offers difficult practice after it was the last activity, whatever pack came before (67A)', () => {
+    const failed = words.slice(0, 2).flatMap((word, i) =>
+      [0, 1].map((n) => ({
+        ...answered(`miss-${n}`, [word], n, 'incorrect' as 'correct')[0],
+        id: `miss-${i}-${n}`,
+        skill: 'meaning' as const,
+      })),
+    );
+    const pack = session(
+      'pack-session',
+      { packIds: [packId], packActivity: 'practice' },
+      { endedAt: at(20) },
+    );
+    const difficult = session('isolated-latest', { selection: 'weak' }, { endedAt: at(40) });
+    const result = homeActivity(
+      library(
+        [pack, difficult],
+        [
+          ...failed,
+          ...answered(pack.id, [words[3]], 20),
+          ...answered(difficult.id, [words[0]], 40),
+        ],
+      ),
+    );
+    expect(result).toMatchObject({
+      kind: 'last',
+      session: { id: 'isolated-latest' },
+      practice: { kind: 'difficult', count: 2 },
+    });
+  });
+
+  it('shows the pack’s own status during a pack session, not during library practice', () => {
+    const active = session(
+      'active-pack',
+      { packIds: [packId], packActivity: 'preparation', preparation: true },
+      { status: 'active', endedAt: undefined },
+    );
+    const result = homeActivity(library([active], answered(active.id, [words[0]])));
+    expect(result.kind === 'ongoing' && result.stage?.nextGroupUnlock).toBeTruthy();
+    const custom = session('custom', {}, { status: 'active', endedAt: undefined });
+    const other = homeActivity(library([custom], answered(custom.id, [words[0]])));
+    expect(other.kind === 'ongoing' && other.stage).toBeUndefined();
+  });
 });

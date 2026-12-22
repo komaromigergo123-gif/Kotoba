@@ -194,13 +194,28 @@ describe('preparation makes a second pass only over unfinished requirements', ()
         result: 'incorrect',
       }),
     );
-    expect(
+    const offered = (attempts: ReturnType<typeof attempt>[]) =>
       new Set(
-        draw('unfamiliar', failures)
+        draw('unfamiliar', attempts)
           .flat()
           .map(([, id]) => id),
-      ),
-    ).toEqual(new Set(packExercises));
+      );
+    // The next session prefers another exercise for a missed word (6A); one without a miss
+    // offers every unfinished exercise again.
+    expect(offered(failures)).toEqual(
+      new Set(packExercises.filter((exercise) => exercise !== 'ja-en-choice')),
+    );
+    const answered = members.map((word, i) =>
+      attempt(100 + i, {
+        vocabularyId: word.id,
+        sessionId: 'later',
+        exercise: 'ja-en-type',
+        skill: 'meaning',
+      }),
+    );
+    expect(offered([...failures, ...answered])).toEqual(
+      new Set(packExercises.filter((exercise) => exercise !== 'ja-en-type')),
+    );
   });
 });
 
@@ -539,7 +554,7 @@ describe('persisted exam answers and targeted practice', () => {
       examples,
     );
     expect(stage.groupProgress?.percent).toBe(0);
-    expect(stage.nextGroupUnlock?.percent).toBe(100);
+    expect(stage.nextGroupUnlock?.ready).toBe(true);
 
     for (const exam of [start, custom]) {
       await db.sessions.update(exam.id, { status: 'active' });

@@ -3,7 +3,7 @@ import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
-import { useShortcuts } from '../practice/shortcuts';
+import { useSettling, useShortcuts } from '../practice/shortcuts';
 import { UndoButton } from '../practice/UndoButton';
 import { usePhoneFooter } from '../practice/ExerciseFooter';
 import { PracticeEditor } from '../practice/PracticeEditor';
@@ -30,7 +30,7 @@ import { orderedMembers } from './policy';
 import { WordProgress } from '../progression/WordProgress';
 import { packPreparation } from '../progression/policy';
 import { ProgressLine } from '../components/LearningSummary';
-import { NextGroupUnlock } from './NextGroupUnlock';
+import { MixedPreparationNote, NextGroupUnlock } from './NextGroupUnlock';
 import { familiarities } from '../domain/labels';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { PromptWord } from '../practice/PromptWord';
@@ -178,18 +178,22 @@ export function GuidedLearningPage() {
     !!(group?.finishedEarly || group?.resumeSessionId) &&
     !active &&
     !busy;
-  useShortcuts({
-    next:
-      discovering && !revealed
-        ? reveal
-        : canResume
-          ? resumeGroup
-          : canContinue
-            ? continueGroup
-            : undefined,
-    unknown: discovering && revealed ? () => rate(0) : undefined,
-    known: discovering && revealed ? () => rate(2) : undefined,
-  });
+  const settling = useSettling(discovery?.id ?? '');
+  useShortcuts(
+    {
+      next:
+        discovering && !revealed
+          ? reveal
+          : canResume
+            ? resumeGroup
+            : canContinue
+              ? continueGroup
+              : undefined,
+      unknown: discovering && revealed ? () => rate(0) : undefined,
+      known: discovering && revealed ? () => rate(2) : undefined,
+    },
+    { settling: () => discovering && !revealed && settling() },
+  );
   if (!loaded || !ready) return <p role="status">Opening learning…</p>;
   if (!pack)
     return (
@@ -269,6 +273,7 @@ export function GuidedLearningPage() {
         {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
           <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
         )}
+        {stage.next === 'prepare' && <MixedPreparationNote />}
         {lastPractice && (
           <div className="results-secondary">
             <ReviewMistakes sessionId={lastPractice.id} />

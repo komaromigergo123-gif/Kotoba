@@ -11,7 +11,7 @@ import type { LearningGroup, PackLearning } from './models';
 import { introducedIds } from './policy';
 import { formatScore, packExamUnlocked, packPreparation } from '../progression/policy';
 import { packExamHistory } from '../progression/examHistory';
-import { groupAttempts } from '../analytics/metrics';
+import { groupAttempts, recentAccuracy } from '../analytics/metrics';
 import { packSessionId, sessionProgress, sessionResumeAction } from './activity';
 import { packExerciseEligibility } from '../progression/skills';
 import { db } from '../db/database';
@@ -110,15 +110,22 @@ export function canIntroduceNext(
   );
 }
 
-export function nextGroupUnlockPercent(preparation: number, unlocked: boolean) {
-  return unlocked
-    ? 100
-    : Math.min(99, Math.max(0, Math.round((preparation * 100) / NEXT_GROUP_THRESHOLD)));
-}
+/**
+ * The newest group's real preparation (v0.17.0, 21A), shown against the 40% unlock marker. Like
+ * every displayed percentage it is rounded down, but a score at the gate within arithmetic error
+ * reads as the gate it has reached.
+ */
+export const groupPreparationPercent = (preparation: number) =>
+  Math.min(100, Math.max(0, Math.floor(preparation + 1e-9)));
 
-// Learner-facing progress names (v0.15.0, PA-06): Exam readiness and Next group.
+/**
+ * Learner-facing progress names. Preparation progress (v0.17.0, 15A; Exam readiness before) is
+ * earned coverage and never falls; Recent accuracy is shown beside it.
+ */
 export const NEXT_GROUP_UNLOCK_LABEL = 'Next group';
-export const EXAM_READINESS_LABEL = 'Exam readiness';
+export const EXAM_READINESS_LABEL = 'Preparation progress';
+/** Marks the change from a group's practice to the whole pack's exam preparation (10A). */
+export const MIXED_PREPARATION_LABEL = 'Mixed exam preparation';
 
 export function introducedThrough(learning: PackLearning, group: LearningGroup) {
   return new Set(
@@ -284,7 +291,8 @@ export function packProgression(
   const nextGroupUnlock =
     groupProgress && frontier?.group.phase === 'complete' && (frontier.next || nextCount > 0)
       ? {
-          percent: nextGroupUnlockPercent(groupProgress.percent, frontier.ready),
+          percent: groupPreparationPercent(groupProgress.percent),
+          ready: frontier.ready,
           detail: frontier.ready
             ? `Group ${nextNumber} is ready to ${interrupted ? 'resume' : 'introduce'}`
             : nextCount
@@ -293,9 +301,11 @@ export function packProgression(
         }
       : undefined;
   const learned = exams.learned && unlocked;
-  const latest = exams.completed[0];
+  // A failed retake never replaces the pass it follows (23A).
+  const latest = learned ? exams.learnedResult : exams.completed[0];
   const examDetail =
     latest && `Exam · ${formatScore(latest.result.score)}% · Grade ${latest.result.grade}`;
+  const memberIds = new Set(members.map((word) => word.id));
   const info = {
     learning,
     group,
@@ -310,6 +320,8 @@ export function packProgression(
     availableExamples,
     practiceWords: frontier?.allowed ?? allowed,
     nextGroupUnlock,
+    /** The pack's latest checked answers, beside its earned preparation (15A). */
+    recent: recentAccuracy(attempts.filter((attempt) => memberIds.has(attempt.vocabularyId))),
     // Shown whatever else is active; the card asks how to switch (v0.14.5).
     canRetake: unlocked && exams.history.length > 0,
   };
