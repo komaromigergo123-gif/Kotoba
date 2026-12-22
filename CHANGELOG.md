@@ -2,6 +2,51 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.0 — Audit fixes across practice, editors, sync, imports, audio, performance and phone navigation
+
+**Your saved work**
+
+- **Two devices combine by themselves.** Answers, edits and packs changed on different devices are merged when they are compatible. Only a real collision asks, showing both values with nothing preselected; both versions stay saved. Theme and shortcuts now belong to each device; volume already did.
+- **Imports keep what you had.** Updating words from a spreadsheet keeps omitted columns and blank cells. A field is cleared only if you tick it, removals are listed first, and the last import can be undone.
+- **Restore is reversible.** It shows the library now and after, says whether your account changes, and keeps a checked copy you can go back to.
+- **Signing out** is refused until everything is uploaded, then removes the account's library, recordings and their index from the device. **Remove from this device** and **Reset everywhere** are separate.
+- **After an update**, a tab still running an older version becomes read-only (from v0.17.0 on). Unsaved editor changes survive a reload in the same tab.
+
+**Practice**
+
+- Missed words come first in the next session. An unlimited session of a finished pack rotates through the whole pack, weakest first.
+- One Custom practice setup with **Save as Quick default**. Learning focus applies to group learning, and results say when mixed exam preparation begins.
+- **Preparation progress** (formerly Exam readiness) is what you have earned; **Recent accuracy** stands beside it. The next group shows its real percentage against a 40% marker.
+- A harder correct answer also recovers the same easier recognition skill.
+- Exams pause and cover the question when you leave, until **Resume**. A failed retake no longer hides an earlier pass, and passed exams offer a weak-word list.
+- Edits and exclusions reach the running session at once, including the current unanswered question.
+- A second Enter right after Continue no longer reveals the next answer.
+
+**Editors**
+
+- **Accept once** corrects one attempt; **Always accept** stores the answer and names the word or blank it applies to.
+- The editor suggests すくった for 救った and offers **Review kana answers** for existing sentences. Nothing changes without your confirmation.
+- Words written alike with different readings show the reading where the question would be ambiguous.
+- Back closes one level and asks before losing edits. Adding a word you already have shows a comparison.
+- Previews use the same exercise view as practice, with **Restart preview**.
+
+**Packs and everyday use**
+
+- One **Import** detects packs, Kotoba spreadsheets and plain lists. Exact matches link by default.
+- Shared packs leave out hidden notes and archived or excluded words unless you include them.
+- Packs opens on every pack with folder filters and one search. Phones have one navigation row with **More**, and no keyboard settings.
+- Text on purple buttons in the dark theme is easier to read.
+
+**Audio, speed and help**
+
+- Word and sentence recordings are prepared quietly for the current and next questions, even with automatic playback off. The reading dictionary downloads in the background when readings are on.
+- Faster answers and editing in large libraries.
+- **Report a problem** in About Kotoba downloads a report without your words, answers, notes or account.
+
+**Compatibility:** no migration, and format 16 is unchanged. Update every device, then sync. A pack file with word notes, Hide note choices or separate same-form entries needs v0.17.0 to import.
+
+**Built but not switched on:** incremental history sync, and password recovery, invitations and account deletion. Both need server changes that this release does not make (SETUP.md).
+
 ## v0.16.9 — One sentence screen, notes you choose to show, and previews that match practice (published 2026-12-21, `77b30e7`, Pages run 50809775729)
 
 - **Edit sentence is one screen:** the sentence with Change blank, the translation, Fill in the blank with its accepted answers and multiple choice, then a divider and **Note (optional)** with **Hide note** on the right and a short hint. The After answering row, its separate view and the per-sentence “Meaning shown after answering” are gone; a link to a removed meaning gets a small inline repair only when it is broken.

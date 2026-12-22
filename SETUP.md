@@ -158,6 +158,17 @@ v0.16.5 needs no migration and keeps format 16. Exclusions and familiarity credi
 
 v0.16.4 needs no migration and keeps format 16. A pack's **Questions per session** is stored in that pack's synchronized preferences, which v0.16.3 and earlier do not know (D34 option A, the D19 pattern). Until every device runs v0.16.4, an older device that changes that pack's Pack settings, or uploads its whole library, resets the pack's count to 10 on every device; progress and every other preference are unaffected. Update every installed device in place (Settings → Application), reload or close other Kotoba tabs, check that each reads “Kotoba v0.16.4”, then choose the count; if a device updated later reset it, choose it again.
 
+### Updating to v0.17.0
+
+v0.17.0 needs no migration and keeps format 16 and the Dexie version. Update every device in place, reload or close other Kotoba tabs, then choose Sync now on each. A v0.16.9 device keeps synchronizing, with two limits: it shows the earlier whole-version conflict when both devices changed, and it still reads and writes the account's theme and shortcuts, which v0.17.0 devices ignore. A tab still open on v0.16.9 cannot be made read-only; that protection starts with v0.17.0 tabs. Pack files with word notes, Hide note choices or separate same-form entries use pack version 2, which v0.16.9 refuses without changing anything.
+
+### Held server work (never applied by a release)
+
+`supabase/pending` is outside `supabase/migrations`, so `supabase db push` never applies it. Neither part is needed by v0.17.0 and neither has run on a hosted project.
+
+- **Incremental history sync** (`20261222120000_incremental_history_v0170.sql`): back up; update every device to a build made with `VITE_KOTOBA_INCREMENTAL_SYNC=1`; apply the SQL. The first upload adopts the account and refuses older clients (“Update Kotoba before synchronizing.”). `supabase/recovery/revert_incremental_history_v0170.sql` returns to snapshots while every library fits 64 MiB.
+- **Private access** (`20261222130000_private_access_v0170.sql`): apply the SQL, add the owner to `kotoba_private.account_owners`, register `public.require_invitation` as the Before User Created hook, point the email templates at `?account=recovery|signup&token_hash=…`, and only then build with `VITE_KOTOBA_ACCOUNT_ACCESS=1` and consider sign-ups.
+
 ### Updating to v0.16.9 (Hide note choices)
 
 v0.16.9 needs no migration and keeps format 16. A Hide note choice is an optional field of the word (`notesHidden`) or sentence (`explanationHidden`); synchronization and backups carry it unchanged. A version before v0.16.9 ignores it (it shows or filters notes as before) and drops it if it saves that word or sentence or uploads a full snapshot, which returns that note to its earlier outcome. Update every installed device in place (Settings → About Kotoba), reload or close other Kotoba tabs and check that each reads “Kotoba v0.16.9” before changing Hide note; a choice dropped by an older device can simply be set again.
