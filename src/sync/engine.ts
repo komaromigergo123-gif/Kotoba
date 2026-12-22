@@ -8,6 +8,7 @@ import {
   content,
   devicePreferences,
   isEmpty,
+  lastSnapshotBytes,
   portableTables,
   withAccountPreferences,
 } from './snapshot';
@@ -61,6 +62,8 @@ export interface SyncState {
    */
   baseVersion?: number;
   lastSuccess?: string;
+  /** Size of the last snapshot exchanged with the account (v0.17.0). */
+  bytes?: number;
   /** Since v0.14.0 the remote library is held once, in the recovery copy `copy` (A16). */
   conflict?: Remote & { copy?: string };
 }
@@ -117,7 +120,11 @@ const unchangedSince = (base: string) =>
 export const hasPendingChanges = async (state: SyncState) =>
   !unchangedSince(state.base) && (await readLocal(state.base)).content !== state.base;
 const writeState = async (state: SyncState) => {
-  await db.deviceState.put({ key: stateKey, value: state });
+  const bytes = lastSnapshotBytes() ?? state.bytes;
+  await db.deviceState.put({
+    key: stateKey,
+    value: { ...state, ...(bytes === undefined ? {} : { bytes }) },
+  });
 };
 /**
  * Recheck library edits under the write lock and retain newer time checkpoints. Study-time rows

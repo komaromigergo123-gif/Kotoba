@@ -1,22 +1,18 @@
-import Dexie from 'dexie';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cloud } from './client';
 import { localLibrary, readSyncState } from './engine';
-import { assertSyncAccount, subscribeSync, syncSnapshot, syncNow } from './service';
+import { subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
-import { content, portableTables } from './snapshot';
-import { db, initialize } from '../db/database';
-import { audioCache, resetNeuralRequests } from '../pronunciation/neural';
-import { audioPrefetch } from '../pronunciation/prefetch';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { GENERATION_KEY, generationOf } from '../study/generation';
-import { conflictSnapshot } from './recovery';
+import { content, MAX_SYNC_BYTES, SYNC_WARNING_BYTES } from './snapshot';
+import { db } from '../db/database';
+import { ConflictDecision } from './ConflictDecision';
 import { downloadRecoveryCopies } from './savedCopies';
 import { SavedBackups } from '../backup/SavedBackups';
 import { formatWhen } from '../app/when';
+import { useSignOut } from './useSignOut';
 
 /** Plain-language synchronization states (v0.16.0); `data-sync-phase` keeps the raw state. */
 const phaseLabels: Record<string, string> = {
@@ -60,19 +56,12 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
   const state = useSyncExternalStore(subscribeSync, syncSnapshot);
   const { run } = useApp();
   const [confirm, confirmation] = useConfirm();
+  const [signOut, signOutConfirmation] = useSignOut();
   const [cleaning, setCleaning] = useState(false);
   const paused = state.storageFull && state.phase !== 'conflict';
   // Initial connection is offered only to a device not bound to this account (v0.16.6).
   const unconnected =
     !state.connected && (state.phase === 'migration' || state.phase === 'failed') && !paused;
-  // A37: when the two versions hold different study-time ledgers, a choice keeps one whole.
-  const separateLedgers = useLiveQuery(async () => {
-    if (state.phase !== 'conflict') return false;
-    const stored = (await readSyncState())?.conflict;
-    const conflict = stored && (await conflictSnapshot(stored));
-    const local = (await db.metadata.get(GENERATION_KEY))?.value ?? null;
-    return !!conflict && generationOf(conflict) !== local;
-  }, [state.phase]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -161,70 +150,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
       action: () => syncNow(action, decision),
     });
   }
-  async function signOut() {
-    if (!cloud || !navigator.locks) return;
-    const client = cloud;
-    const owner = state.owner;
-    async function checkAccount() {
-      const { data, error } = await client.auth.getSession();
-      if (error) throw new Error('Unable to read authentication. Sign in again.');
-      assertSyncAccount(data.session?.user.id, owner);
-    }
-    await syncNow('sync', { owner });
-    const approvedBinding = await navigator.locks.request('kotoba-sync', async () => {
-      await checkAccount();
-      return db.transaction('r', db.tables, async () => {
-        const binding = await readSyncState();
-        if (binding && binding.owner !== owner)
-          throw new Error('This device belongs to another account.');
-        if (
-          binding &&
-          (binding.conflict || content(await localLibrary(binding.base)) !== binding.base)
-        )
-          throw new Error('Resolve conflicts and synchronize pending changes before signing out.');
-        return binding;
-      });
-    });
-    await confirm({
-      title: 'Sign out?',
-      message:
-        'Your synchronized words, progress and preferences stay in your account. Kotoba removes its copy from this device, including backups saved before sync. Sign in again to download it.',
-      confirmLabel: 'Sign out',
-      destructive: true,
-      action: () => navigator.locks.request('kotoba-sync', clearDevice),
-    });
-    async function clearDevice() {
-      await checkAccount();
-      // Clear while authenticated. A failed logout leaves an empty device, never another account’s cache.
-      await db.transaction('rw', db.tables, async () => {
-        const binding = await readSyncState();
-        if (
-          binding?.owner !== approvedBinding?.owner ||
-          binding?.revision !== approvedBinding?.revision ||
-          binding?.base !== approvedBinding?.base
-        )
-          throw new Error('Synchronization changed. Review sign-out again.');
-        if (!binding) return; // An unconnected library does not belong to the signed-in account.
-        if (binding.conflict || content(await localLibrary(binding.base)) !== binding.base)
-          throw new Error('New local changes must synchronize first.');
-        await Dexie.waitFor(checkAccount());
-        for (const name of portableTables) await db.table(name).clear();
-        await db.deviceState.clear();
-      });
-      await checkAccount();
-      const { error } = await client.auth.signOut({ scope: 'local' });
-      if (error) throw error;
-      // No prepared or in-flight neural request outlives the account (v0.16.4).
-      audioPrefetch.stop();
-      resetNeuralRequests();
-      await audioCache.recordings.clear();
-      await initialize();
-      location.reload();
-    }
-  }
   return (
     <section className="panel stack">
       {confirmation}
+      {signOutConfirmation}
       <h2>Account</h2>
       {!cloud ? (
         <p>
@@ -302,49 +231,18 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 </div>
               )}
               {lockSupported && state.phase === 'conflict' && (
-                <div className="stack sync-decision">
-                  <p>
-                    This device and your account have different versions of your library. Choose the
-                    one to continue with; the other is not merged. Both stay saved on this device,
-                    and you can download them first.
-                  </p>
-                  {separateLedgers && (
-                    <p>
-                      Study time was reset or replaced separately on each side. The chosen version
-                      keeps only its own study time.
-                    </p>
-                  )}
-                  <ul className="sync-choices">
-                    <li>
-                      <strong>Keep this device’s version</strong>: your account and other devices
-                      receive this device’s library.
-                    </li>
-                    <li>
-                      <strong>Use account version</strong>: this device’s library is replaced by the
-                      one in your account.
-                    </li>
-                  </ul>
-                  <div className="settings-actions">
-                    <Button
-                      variant="secondary"
-                      onClick={() => void run(() => confirmSync('local'))}
-                    >
-                      Keep this device’s version
-                    </Button>
-                    <Button
-                      variant="secondary"
-                      onClick={() => void run(() => confirmSync('remote'))}
-                    >
-                      Use account version
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      onClick={() => void run(() => downloadRecoveryCopies(state.owner))}
-                    >
-                      Download both versions
-                    </Button>
-                  </div>
-                </div>
+                <ConflictDecision
+                  owner={state.owner}
+                  onWhole={(side) => void run(() => confirmSync(side))}
+                  onDownload={() => void run(() => downloadRecoveryCopies(state.owner))}
+                />
+              )}
+              {lockSupported && !paused && state.connected && state.bytes > SYNC_WARNING_BYTES && (
+                <p className="notice" data-tone="warning">
+                  Your library uses {Math.round(state.bytes / 2 ** 20)} of the{' '}
+                  {MAX_SYNC_BYTES / 2 ** 20} MB that synchronization can hold. Everything keeps
+                  working on this device; download a backup before the limit is reached.
+                </p>
               )}
               <div className="settings-actions">
                 {lockSupported && paused && (
@@ -362,11 +260,17 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 <Button
                   variant="secondary"
                   disabled={!lockSupported}
-                  onClick={() => void run(signOut)}
+                  onClick={() => void run(() => signOut())}
                 >
                   Sign out
                 </Button>
               </div>
+              {lockSupported && state.connected && (
+                <p className="muted">
+                  Your library also opens offline here, without signing in again. Anyone who can use
+                  this browser profile can open it, so sign out on a shared device.
+                </p>
+              )}
               <SavedBackups open={cleaning} onClose={() => setCleaning(false)} />
             </>
           ) : (

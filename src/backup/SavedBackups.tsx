@@ -5,7 +5,9 @@ import { formatWhen } from '../app/when';
 import { Button, Dialog } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { download } from '../transfer/download';
-import { prepareFullBackup } from './capacity';
+import { prepareFullBackup, serializeBackup } from './capacity';
+import { useRestore } from './RestoreBackup';
+import { readRollback } from './rollback';
 import { getBackupDevice } from './localBackups';
 import { localLibrary, readSyncState } from '../sync/engine';
 import { content } from '../sync/snapshot';
@@ -25,8 +27,9 @@ export async function downloadCurrentBackup() {
  * Data & backups and from Account's Free up space. It distinguishes the current library (a file
  * to download), automatic folder backups (files in the chosen folder) and the backups sync saves
  * in this browser before it replaces or compares the library. Only the last kind can be removed
- * here: the latest pair and a copy an open conflict needs are protected, removal needs a
- * selection and a confirmation, and nothing is removed automatically. When sync is paused
+ * here: the latest pair and a copy an open conflict needs are protected, and removal needs a
+ * selection and a confirmation. Copies of settled decisions are also rotated when sync needs the
+ * room (v0.17.0, `rotateSettled`). When sync is paused
  * because that space is full, a removal retries synchronization; success is reported by sync.
  */
 export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -41,6 +44,8 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
   const [confirm, confirmation] = useConfirm();
+  const [restore, restoreConfirmation] = useRestore();
+  const rollback = useLiveQuery(async () => (open ? await readRollback() : undefined), [open]);
   const paused = sync.storageFull && sync.phase !== 'conflict';
   useEffect(() => {
     if (!open) return;
@@ -136,6 +141,7 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
       busy={busy}
     >
       {confirmation}
+      {restoreConfirmation}
       <div className="stack saved-backups-body">
         {paused && (
           <p className="notice" data-tone="warning">
@@ -158,6 +164,40 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
             </Button>
           </div>
         </section>
+        {rollback && (
+          <section className="saved-group" aria-labelledby="saved-rollback">
+            <h3 id="saved-rollback">Before the last restore</h3>
+            <p className="muted">
+              Your library as it was {formatWhen(rollback.savedAt)}:{' '}
+              {rollback.snapshot.words.length} words, {rollback.snapshot.attempts.length} answers ·{' '}
+              {megabytes(rollback.bytes)}. The next restore replaces this copy.
+            </p>
+            <div className="settings-actions">
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void step(() => restore(rollback.snapshot).then(() => undefined))}
+              >
+                Go back to this library
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void step(async () =>
+                    download(
+                      serializeBackup(rollback.snapshot),
+                      'kotoba-backup-before-restore.json',
+                      'application/json',
+                    ),
+                  )
+                }
+              >
+                Download this copy
+              </Button>
+            </div>
+          </section>
+        )}
         <section className="saved-group" aria-labelledby="saved-folder">
           <h3 id="saved-folder">Automatic backups</h3>
           <p className="muted">
@@ -169,8 +209,9 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
         <section className="saved-group" aria-labelledby="saved-sync">
           <h3 id="saved-sync">Saved automatically before sync</h3>
           <p className="muted">
-            Before synchronization replaces or compares your library, Kotoba keeps a full copy in
-            this browser. Room for {MAX_RECOVERY_COPIES} backups or 256 MB.
+            Before synchronization replaces, compares or combines your library, Kotoba keeps a full
+            copy in this browser. Room for {MAX_RECOVERY_COPIES} backups or 256 MB; when it is
+            needed, the oldest copies of finished sync decisions are removed first.
           </p>
           {!copies ? (
             !error && <p role="status">Reading saved backups…</p>

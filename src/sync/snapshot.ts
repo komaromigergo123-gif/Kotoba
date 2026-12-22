@@ -1,6 +1,7 @@
 import { ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { validateBackup, type Backup } from '../backup/snapshot';
 import { timed } from '../app/startup';
+import { utf8Length } from '../domain/utf8';
 import type { Settings } from '../domain/models';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -129,6 +130,11 @@ export const isEmpty = (b: Backup) =>
   !b.packLearning.length &&
   !b.settings.some((setting) => setting.vocabularyTags?.length);
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
+/** From here on the learner is told that the library approaches the limit (v0.17.0). */
+export const SYNC_WARNING_BYTES = Math.floor(MAX_SYNC_BYTES * 0.75);
+let measuredBytes: number | undefined;
+/** The size of the last snapshot validated for the account; undefined before the first one. */
+export const lastSnapshotBytes = () => measuredBytes;
 /** Snapshots this module produced; validation and the size check ran on them once (A15). */
 const checked = new WeakSet<object>();
 /**
@@ -142,7 +148,8 @@ export function checkedSnapshot(input: unknown) {
     return copy;
   }
   const b = timed('snapshot-validation', () => portable(validateBackup(input)));
-  if (new TextEncoder().encode(JSON.stringify(b)).length > MAX_SYNC_BYTES)
+  measuredBytes = utf8Length(JSON.stringify(b));
+  if (measuredBytes > MAX_SYNC_BYTES)
     throw new Error(
       'Synchronization snapshot exceeds 48 MiB. Local data and backups remain available.',
     );

@@ -74,7 +74,29 @@ export function BackupSettings() {
   const supported = backupSupported();
   const value = settings.automaticBackups;
   const on = !!value?.enabled && !!device?.directory;
-  const needsAccess = on && /permission required/i.test(device?.status ?? '');
+  // The browser is asked for the real permission: the last run's status can be out of date after
+  // access was revoked, allowed again or a library was restored (v0.17.0).
+  const directory = device?.directory;
+  const [access, setAccess] = useState<PermissionState>();
+  useEffect(() => {
+    if (!directory) return setAccess(undefined);
+    let current = true;
+    const check = () => {
+      if (document.hidden) return;
+      directory
+        .queryPermission({ mode: 'readwrite' })
+        .catch((): PermissionState => 'denied')
+        .then((state) => current && setAccess(state));
+    };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      current = false;
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [directory, device?.status]);
+  const needsAccess = on && access !== undefined && access !== 'granted';
+  const missingFolder = !!value?.enabled && !!device && !directory;
   const failed = on && !needsAccess && /failed|could not be removed/i.test(device?.status ?? '');
 
   async function chooseFolder(changing: boolean) {
@@ -132,6 +154,12 @@ export function BackupSettings() {
       <h3>Automatic backups</h3>
       {!on ? (
         <>
+          {missingFolder && (
+            <p className="notice" data-tone="warning" role="status">
+              Automatic backups are not running: this device has no backup folder. Set them up
+              again.
+            </p>
+          )}
           <p className="muted">
             Saves a backup to a folder on this device once a day while Kotoba is open.
           </p>

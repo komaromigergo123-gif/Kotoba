@@ -6,9 +6,16 @@
   let ready = false;
   let failed = false;
   let failure;
+  const problems = new Set();
   const timer = setTimeout(() => fail('startup-timeout'), 20000);
   function fail(stage, error) {
     if (failed) return;
+    // Once Kotoba is open, a failed operation is reported inside it (v0.17.0): the launch panel
+    // would cover a session that still works.
+    if (ready) {
+      problems.forEach((listener) => listener(stage, error));
+      return;
+    }
     failed = true;
     failure = { stage, error };
     clearTimeout(timer);
@@ -40,6 +47,11 @@
       render();
     },
     fail,
+    isReady: () => ready,
+    onProblem(listener) {
+      problems.add(listener);
+      return () => problems.delete(listener);
+    },
   };
   window.addEventListener(
     'error',

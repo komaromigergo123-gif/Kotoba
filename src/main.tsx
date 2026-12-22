@@ -11,22 +11,31 @@ import { AccountBoundary } from './sync/AccountBoundary';
 import App from './app/App';
 import { AppProvider } from './app/context';
 import { initialize } from './db/database';
+import { recordProblem } from './diagnostics/problems';
+import { PageProblem, RuntimeProblems } from './diagnostics/RuntimeProblems';
+import { OutdatedTab } from './pwa/OutdatedTab';
 import './styles.css';
+/** Before Kotoba has opened, a failure belongs to the launch panel; afterwards to the page. */
+const report = (stage: string, error: unknown) => {
+  window.kotobaStartup?.fail(stage, error);
+  recordProblem(stage, error);
+};
+const opened = () => window.kotobaStartup?.isReady() ?? false;
 function RouteFailure() {
   const error = useRouteError();
-  React.useEffect(() => window.kotobaStartup?.fail('page-render', error), [error]);
-  return null;
+  React.useEffect(() => report('page-render', error), [error]);
+  return opened() ? <PageProblem /> : null;
 }
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { error: string }> {
-  state = { error: '' };
-  static getDerivedStateFromError(error: Error) {
-    return { error: error.message };
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
   render() {
-    return this.state.error ? null : this.props.children;
+    return this.state.failed ? opened() && <PageProblem /> : this.props.children;
   }
   componentDidCatch(error: Error) {
-    window.kotobaStartup?.fail('react-render', error);
+    report('react-render', error);
   }
 }
 timed('database-initialize', initialize)
@@ -41,6 +50,8 @@ timed('database-initialize', initialize)
                 errorElement: <RouteFailure />,
                 element: (
                   <AppProvider>
+                    <RuntimeProblems />
+                    <OutdatedTab />
                     <AccountBoundary>
                       <App />
                     </AccountBoundary>

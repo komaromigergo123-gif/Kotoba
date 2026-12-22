@@ -2,7 +2,6 @@ import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { SyncSettings } from '../sync/SyncSettings';
 import { AppSettings } from '../pwa/AppSettings';
 import { BackupSettings } from '../backup/BackupSettings';
-import { withBackupLock } from '../backup/lock';
 import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -16,22 +15,16 @@ import {
   Info,
   Keyboard,
   Palette,
-  Upload,
   UserRound,
   Volume2,
 } from 'lucide-react';
 import { useApp } from '../app/context';
 import { Button, Field } from '../components/ui';
-import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
-import { db, initialize } from '../db/database';
-import { freshGeneration } from '../study/generation';
-import { restoreBackup } from '../backup/snapshot';
-import { readBackupFile } from '../backup/capacity';
+import { db } from '../db/database';
 import { SavedBackups, downloadCurrentBackup } from '../backup/SavedBackups';
+import { ResetSettings } from '../backup/ResetSettings';
+import { RestoreBackup } from '../backup/RestoreBackup';
 import { usePersistedStorage } from '../backup/persistence';
-import { readSyncState } from '../sync/engine';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { cloud } from '../sync/client';
 import { inputCategories, type ReadingDisplay } from '../domain/models';
 import {
   furiganaModeLabels,
@@ -95,14 +88,9 @@ export function SettingsPage() {
   const pageTitle = sections.find(([id]) => id === section)![1];
   const fromList = !!(location.state as { fromList?: boolean } | null)?.fromList;
   const key = useShortcutLabel();
-  const { settings, run, notify } = useApp();
+  const { settings, run } = useApp();
   const persisted = usePersistedStorage();
-  // A device bound to an account replaces the account's library on reset as well.
-  const connected = useLiveQuery(async () => !!(await readSyncState()), [], false);
-  const [confirmRestore, restoreConfirmation] = useConfirm();
-  const [reset, setReset] = useState(false);
   const [managing, setManaging] = useState(false);
-  const [confirmation, setConfirmation] = useState('');
   const content = useRef<HTMLDivElement>(null);
   // On a category page the page title already names the category: a first panel heading that
   // repeats it is left out (v0.16.6), so the page never shows the same title twice.
@@ -317,40 +305,7 @@ export function SettingsPage() {
                     <Download size={16} />
                     Download backup
                   </Button>
-                  <label className="file-button">
-                    <Upload size={16} />
-                    Restore backup
-                    <input
-                      aria-label="Restore backup file"
-                      type="file"
-                      accept=".json"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f)
-                          void run(async () => {
-                            const backup = await readBackupFile(f);
-                            await confirmRestore({
-                              title: 'Restore this backup?',
-                              message: `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.`,
-                              confirmLabel: 'Replace data & restore',
-                              destructive: true,
-                              children: (
-                                <p className="error">
-                                  Restoring replaces all current application data. The complete
-                                  backup has been validated before this step. If synchronization is
-                                  connected, this replacement also synchronizes.
-                                </p>
-                              ),
-                              action: async () => {
-                                await restoreBackup(backup);
-                                notify('Backup restored.');
-                              },
-                            });
-                          });
-                        e.target.value = '';
-                      }}
-                    />
-                  </label>
+                  <RestoreBackup />
                 </div>
                 {persisted === false && !settings.automaticBackups?.enabled && (
                   <p className="notice" data-tone="warning">
@@ -368,22 +323,7 @@ export function SettingsPage() {
                 </button>
               </section>
               <SavedBackups open={managing} onClose={() => setManaging(false)} />
-              <section className="panel reset-row">
-                <span>
-                  <strong>Reset Kotoba</strong>
-                  <small>Delete all data on this device and start again</small>
-                </span>
-                <Button
-                  variant="ghost"
-                  className="danger-text"
-                  onClick={() => {
-                    setReset(true);
-                    setConfirmation('');
-                  }}
-                >
-                  Reset Kotoba
-                </Button>
-              </section>
+              <ResetSettings />
             </div>
           )}
           {section === 'account' && (
@@ -393,53 +333,6 @@ export function SettingsPage() {
           )}
         </div>
       </div>
-      {restoreConfirmation}
-      <ConfirmDialog
-        open={reset}
-        title="Reset Kotoba?"
-        message="This deletes every word, pack, progress record and preference on this device."
-        confirmLabel="Reset Kotoba"
-        destructive
-        confirmDisabled={confirmation !== 'RESET'}
-        onCancel={() => setReset(false)}
-        onConfirm={() =>
-          run(async () => {
-            await withBackupLock(() =>
-              db.transaction('rw', db.tables, async () => {
-                for (const table of db.tables)
-                  if (table.name !== 'deviceState') await table.clear();
-                await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
-                // A full replacement starts a fresh study-time ledger generation (A37).
-                await db.metadata.put(freshGeneration());
-              }),
-            );
-            await initialize();
-            setReset(false);
-            notify('Kotoba was reset.');
-          })
-        }
-      >
-        <p className={connected ? 'error' : 'muted'}>
-          {connected
-            ? 'Sync is connected: the library in your account is replaced as well, and your other devices receive the empty library.'
-            : cloud
-              ? 'This device isn’t connected to an account, so no account data changes.'
-              : 'Data in other browsers and devices is not affected.'}
-        </p>
-        <p className="muted">
-          This can’t be undone without a backup.{' '}
-          <Button variant="ghost" onClick={() => void run(downloadCurrentBackup)}>
-            <Download size={16} /> Download backup
-          </Button>
-        </p>
-        <Field label="Type RESET to confirm">
-          <input
-            aria-label="Reset confirmation"
-            value={confirmation}
-            onChange={(e) => setConfirmation(e.target.value)}
-          />
-        </Field>
-      </ConfirmDialog>
     </>
   );
 }

@@ -7,6 +7,7 @@ import {
   type Settings,
   type Word,
 } from '../domain/models';
+import { familiarityLabels } from '../domain/labels';
 import { WORD_ANSWERS_ID, wordAnswers, wordAnswersDetail } from '../domain/meanings';
 import { retainGroupUnlocks, type LearningGroup, type PackLearning } from '../guided/models';
 import { CREDIT_PREFIX } from '../progression/credit';
@@ -139,11 +140,6 @@ const objectUnit = (name: string, label: string): Unit => ({
   },
 });
 
-const familiarityLabels: Record<string, string> = {
-  familiar: 'Already familiar',
-  partial: 'Partially familiar',
-  unfamiliar: 'Unfamiliar',
-};
 const wordUnits: Unit[] = [
   { name: 'japanese', label: 'Japanese', fields: ['japanese'] },
   { name: 'reading', label: 'Reading', fields: ['reading'] },
@@ -189,7 +185,10 @@ const wordUnits: Unit[] = [
     name: 'familiarity',
     label: 'Familiarity',
     fields: ['familiarity'],
-    show: (row) => familiarityLabels[row.familiarity as string] ?? 'Not rated',
+    show: (row) =>
+      row.familiarity
+        ? familiarityLabels[row.familiarity as keyof typeof familiarityLabels]
+        : 'Not rated',
   },
   {
     name: 'difficulty',
