@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import {
   addChip,
+  archiveOthers,
   chips,
   confirmDialog,
   expect,
@@ -390,11 +391,10 @@ test('§4 touch drag across wrapped rows on a phone', async ({ page }) => {
   await expect(editor.locator('.sentence-backdrop mark')).toHaveText('待って');
 });
 
-test('§2 Sentence choice without wrong choices guides to + Add multiple choice', async ({
-  page,
-}) => {
+test('§2 Sentence choice without usable words guides to an own wrong choice', async ({ page }) => {
   await page.setViewportSize(desktop);
   await seed(page);
+  await archiveOthers(page, 'w-matsu');
   const editor = await openWaitSentence(page);
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   const preview = editor.locator('.editor-preview');
@@ -435,6 +435,7 @@ test('§2 Sentence choice without wrong choices guides to + Add multiple choice'
 test('§2 on a phone the cue reveals the editor and Preview leads back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await seed(page);
+  await archiveOthers(page, 'w-matsu');
   const editor = await openWaitSentence(page);
   const toggle = editor.getByRole('button', { name: 'Preview', exact: true });
   await toggle.click();
@@ -602,6 +603,7 @@ test('§5 reduced motion: equivalent static cues', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(desktop);
   await seed(page);
+  await archiveOthers(page, 'w-matsu');
   const editor = await openWaitSentence(page);
   await editor.getByRole('button', { name: 'Change blank', exact: true }).click();
   const cue = editor.locator('.edit-cue');

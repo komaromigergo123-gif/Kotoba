@@ -82,7 +82,12 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
   const repeatAction = page.getByRole('button', { name: /^Practice difficult words again/ });
   await expect(repeatAction).toHaveAccessibleName(/^Practice difficult words again(?! \()/);
-  await expect(repeatAction.locator('.pack-action-count')).toHaveText('(4)');
+  // The count is its own result card since v0.17.1, never repeated on the button.
+  const left = page
+    .locator('.results-metrics > div')
+    .filter({ hasText: 'Difficult words' })
+    .locator('strong');
+  await expect(left).toHaveText('4');
   await expect(repeatAction).toBeEnabled();
   await page.screenshot({ path: info.outputPath('difficult-results.png'), fullPage: true });
 
@@ -93,7 +98,7 @@ test('difficult practice uses ten questions and repeats from the current pool', 
     await vocabulary
       .getByRole('button', { name: `Remove difficult marking for ${word.japanese}`, exact: true })
       .click();
-    await expect(repeatAction).toHaveAccessibleName(`Practice difficult words again (${3 - i})`);
+    await expect(left).toHaveText(String(3 - i));
   }
   await expect(repeatAction).toBeDisabled();
   // The fifth difficult word belongs to another pack and stays outside the repeat scope.
@@ -103,7 +108,7 @@ test('difficult practice uses ten questions and repeats from the current pool', 
     .getByRole('button', { name: `Mark ${data.words[6].japanese} as difficult`, exact: true })
     .click();
   await vocabulary.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
-  await expect(repeatAction).toHaveAccessibleName(/^Practice difficult words again(?! \()/);
+  await expect(left).toHaveText('1');
   await expect(repeatAction).toBeEnabled();
   await vocabulary.close();
   await repeatAction.click();

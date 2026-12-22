@@ -47,6 +47,12 @@ export type Cloud = {
   remote: { revision: number; snapshot: Backup } | null;
   /** Saves answer with this HTTP status while set (a generic, non-retryable failure). */
   failSaves?: number;
+  /** Holds every library request until this resolves, as a slow connection does. */
+  hold?: Promise<unknown>;
+  /** Library requests fail like an unreachable service while set. */
+  down?: boolean;
+  /** Characters the account's usage function reports; requests to it are counted. */
+  audio?: { characters: number; checks: number };
 };
 /** Routes the service for `context` to `cloud`; returns `cloud` for inspection. */
 export async function fakeCloud(context: BrowserContext, cloud: Cloud = { remote: null }) {
@@ -62,6 +68,22 @@ export async function fakeCloud(context: BrowserContext, cloud: Cloud = { remote
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     const url = new URL(request.url());
+    if (url.pathname.includes('/rpc/japanese_audio_usage')) {
+      if (cloud.audio) cloud.audio.checks++;
+      return route.fulfill({
+        headers,
+        json: {
+          month: new Date().toISOString().slice(0, 7),
+          characters: cloud.audio?.characters ?? 0,
+          calls: 1,
+          allowance: 100000,
+        },
+      });
+    }
+    if (url.pathname.includes('/rest/v1/')) {
+      await cloud.hold;
+      if (cloud.down) return route.fulfill({ status: 503, headers, body: '{}' });
+    }
     if (url.pathname.includes('/rest/v1/learning_snapshot_receipts')) {
       const id = url.searchParams.get('operation_id')?.replace('eq.', '');
       const receipt = id ? receipts.get(id) : undefined;

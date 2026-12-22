@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import { ProgressLine } from '../components/LearningSummary';
+import { Fragment } from 'react';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
 import { installStarter } from '../domain/starter';
@@ -141,9 +142,18 @@ export function HomePage() {
               : sessionIdentity(summary.type, summary.scope, activity.titledByPack)}
             {practice.kind === 'pack' && stageProgress(practice.stage)}
             <p className="hero-last">
-              Last activity{activity.titledByPack && <strong> {summary.type}</strong>}
+              <span>Last activity</span>
+              {activity.titledByPack && (
+                <>
+                  {' '}
+                  <strong>{summary.type}</strong>
+                </>
+              )}
               {summary.details.map((detail) => (
-                <span key={detail}> · {detail}</span>
+                <Fragment key={detail}>
+                  {' '}
+                  <span>· {detail}</span>
+                </Fragment>
               ))}
             </p>
             {practice.kind === 'pack' ? (

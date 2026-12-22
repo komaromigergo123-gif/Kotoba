@@ -981,7 +981,7 @@ test.describe('mobile exercise polish', () => {
     await confirmDialog(page);
     await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
     await expect(page.locator('.results-actions kbd:visible')).toHaveCount(0);
-    for (const name of [/^New session/, /^Practice difficult words \(\d+\)$/]) {
+    for (const name of [/^New session/, /^Practice difficult words$/]) {
       const button = page.getByRole('button', { name });
       const measure = () =>
         button.evaluate((element) => {

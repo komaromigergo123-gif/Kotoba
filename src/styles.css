@@ -4213,7 +4213,7 @@ progress::-moz-progress-bar {
   .feedback-secondary,
   .practice-active .exercise-actions {
     display: grid;
-    grid-template-columns: repeat(3, 176px);
+    grid-template-columns: repeat(3, minmax(0, 188px));
     justify-content: center;
     justify-items: center;
     align-items: center;
@@ -4222,6 +4222,9 @@ progress::-moz-progress-bar {
   .introduction-secondary > .practice-edit,
   .feedback-secondary > .practice-edit {
     display: contents;
+  }
+  :is(.introduction-secondary, .feedback-secondary, .exercise-actions) .btn {
+    white-space: nowrap;
   }
   .introduction-secondary > .btn,
   .feedback-secondary > .btn,
@@ -5135,7 +5138,7 @@ progress::-moz-progress-bar {
 }
 /* As wide as 100%, so the row never moves while the level changes. */
 .voice-volume-value {
-  min-width: 4ch;
+  min-width: 5ch;
   color: var(--text);
   font-size: var(--text-sm);
   font-variant-numeric: tabular-nums;
@@ -7276,7 +7279,7 @@ mark.practiced {
   flex: none;
   min-height: var(--touch-min);
   margin: 0;
-  padding: 0 6px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
@@ -8093,8 +8096,8 @@ mark.practiced {
 }
 /* Progress from other devices (v0.17.1). The wait takes no space; only a failure asks something. */
 .freshness-checking {
-  height: 0;
-  margin: 0;
+  height: 28px;
+  margin: 0 0 -28px;
   font-size: var(--text-sm);
   line-height: 28px;
   text-align: center;

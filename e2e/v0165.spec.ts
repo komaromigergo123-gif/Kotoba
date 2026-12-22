@@ -77,10 +77,11 @@ for (const [name, viewport] of [
         }),
       );
       expect(new Set(buttons.map((b) => Math.round(b.top))).size).toBe(1);
+      // Undo left, Edit word in the middle, Edit sentence right (v0.17.1, fixed columns).
       const rowBox = (await row.boundingBox())!;
-      const left = Math.min(...buttons.map((b) => b.left));
-      const right = Math.max(...buttons.map((b) => b.right));
-      expect(Math.abs(left - rowBox.x - (rowBox.x + rowBox.width - right))).toBeLessThan(2);
+      const edit = (await row.getByRole('button', { name: 'Edit word' }).boundingBox())!;
+      expect(Math.abs(edit.x + edit.width / 2 - (rowBox.x + rowBox.width / 2))).toBeLessThan(2);
+      expect(buttons.map((b) => b.left)).toEqual(buttons.map((b) => b.left).sort((a, b) => a - b));
     } else {
       // Undo stays in the phone action footer (AGENTS.md).
       await expect(

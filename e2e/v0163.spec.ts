@@ -122,8 +122,8 @@ test('Continue learning follows Zelda, then global Difficult words, across reloa
   await page.goto('/');
   for (let i = 0; i < 2; i++) {
     await expect(hero(page)).toHaveAttribute('data-activity', 'ongoing');
-    await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('All vocabulary');
-    await expect(hero(page)).toContainText('Difficult words');
+    await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('Difficult words');
+    await expect(hero(page).locator('.hero-identity p')).toHaveText('All vocabulary');
     await expect(hero(page)).toContainText(/1 of \d+ questions/);
     await page.reload();
   }
@@ -138,10 +138,9 @@ test('Continue learning follows Zelda, then global Difficult words, across reloa
 
   await page.goto('/');
   await expect(hero(page)).toHaveAttribute('data-activity', 'last');
-  await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('All vocabulary');
-  await expect(hero(page).locator('.hero-last')).toContainText(
-    /Last activity Difficult words · Today .* · 1 word/,
-  );
+  await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('Difficult words');
+  await expect(hero(page).locator('.hero-identity p')).toHaveText('All vocabulary');
+  await expect(hero(page).locator('.hero-last')).toContainText(/Last activity · Today .* · 1 word/);
   await expect(hero(page).getByRole('link', { name: 'View results' })).toBeVisible();
   await capture(page, info, 'home-last-difficult');
   await hero(page)
@@ -189,7 +188,7 @@ test('the idle hero practices a custom selection again and never reruns a scored
   )!;
   await page.goto('/');
   await expect(hero(page)).toHaveAttribute('data-activity', 'last');
-  await expect(hero(page).locator('.hero-last')).toContainText('Last activity Practice');
+  await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('Custom practice');
   await hero(page).getByRole('button', { name: 'Practice again', exact: true }).click();
   await page.locator('.question-area').waitFor();
   const [again] = await activeSessions(page);

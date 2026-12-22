@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import {
   addChip,
+  archiveOthers,
   chips,
   confirmDialog,
   customPractice,
@@ -653,10 +654,9 @@ test('77B a preview answers, reveals and restarts like practice and saves nothin
   const select = preview.getByLabel('Exercise');
   const restart = preview.getByRole('button', { name: 'Restart preview', exact: true });
   await expect(preview).not.toContainText('not saved');
-  // The restart icon is in the header, outside the simulated exercise, with its tooltip.
+  // Restart preview is a named button in the header, outside the simulated exercise (v0.17.1).
   await expect(preview.locator('.editor-preview-heading .preview-restart')).toHaveCount(1);
-  await restart.hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Restart preview');
+  await expect(restart).toHaveText('Restart preview');
   const pristine = async () => expect(panel.locator('.feedback')).toHaveCount(0);
 
   await select.selectOption('introduction');
@@ -899,18 +899,7 @@ test('every cue stays clear of the action bar, also at 320×568 and with the key
       await editor.getByRole('button', { name: 'Preview', exact: true }).click();
       await editor.locator('.editor-preview').getByLabel('Exercise').selectOption(exercise);
     };
-    // Wrong choices: straight from the word to the open field.
     let editor = await openEditWord(page, '救う');
-    await choose(editor, 'sentence-choice');
-    const field = editor.locator('[data-edit="choice"] .chip-input');
-    await expect(field).toHaveClass(/cue-pulse/);
-    await expect(field).toHaveCSS('outline-style', 'solid');
-    await expect(editor.getByRole('textbox', { name: 'Wrong choice' })).toBeFocused();
-    await expectUnobscured(field);
-    await both(page, `cue-choice-${width}x${height}`);
-    // Back on the word with its preview selection.
-    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(title(page, 'Edit word')).toBeVisible();
     // Accepted answers take focus clear of the bar.
     await editor.getByRole('button', { name: 'Add accepted answer', exact: true }).click();
     await expectUnobscured(editor.getByRole('textbox', { name: 'Accepted answer' }));
@@ -933,6 +922,29 @@ test('every cue stays clear of the action bar, also at 320×568 and with the key
     const hide = editor.locator('.hide-note');
     await expect(hide).toHaveClass(/cue-pulse/);
     await expectUnobscured(hide);
+    await page.evaluate(() => sessionStorage.clear());
+  }
+  // Without another usable word: straight from the word to the open wrong-choice field.
+  await archiveOthers(page, 'w-save');
+  for (const [width, height] of [
+    [320, 568],
+    [390, 844],
+    [390, 480],
+    [844, 390],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const editor = await openEditWord(page, '救う');
+    await editor.getByRole('button', { name: 'Preview', exact: true }).click();
+    await editor.locator('.editor-preview').getByLabel('Exercise').selectOption('sentence-choice');
+    const field = editor.locator('[data-edit="choice"] .chip-input');
+    await expect(field).toHaveClass(/cue-pulse/);
+    await expect(field).toHaveCSS('outline-style', 'solid');
+    await expect(editor.getByRole('textbox', { name: 'Wrong choice' })).toBeFocused();
+    await expectUnobscured(field);
+    await both(page, `cue-choice-${width}x${height}`);
+    // Back on the word with its preview selection.
+    await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(title(page, 'Edit word')).toBeVisible();
     await page.evaluate(() => sessionStorage.clear());
   }
 });

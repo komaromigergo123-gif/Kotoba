@@ -1013,7 +1013,7 @@ test('difficult-word practice before full introduction stays within introduced v
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results', exact: true })).toBeVisible();
   const before = { journey: await journey(page), words: await rows<Word>(page, 'words') };
-  const difficult = page.getByRole('button', { name: /^Practice difficult words \(\d+\)$/ });
+  const difficult = page.getByRole('button', { name: 'Practice difficult words', exact: true });
   await expect(difficult).toBeEnabled();
   await difficult.click();
   await expect(page.locator('.question-area').first()).toBeVisible();

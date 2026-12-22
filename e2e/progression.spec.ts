@@ -843,11 +843,16 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveText([/Accuracy/, /Preparation progress/, /Study time/]);
+  await expect(metrics).toHaveText([
+    /Accuracy/,
+    /Preparation progress/,
+    /Study time/,
+    /Difficult words/,
+  ]);
   await expect(metrics.nth(1).locator('small.result-correct')).toHaveText(
     /^\+\d+(?:\.\d{1,2})?% this session$/,
   );
-  // v0.14.12: three equal cards in one row, without Words practiced.
+  // Equal cards in one row, without Words practiced; Difficult words joined in v0.17.1.
   const cards = () =>
     Promise.all([0, 1, 2].map(async (i) => (await metrics.nth(i).boundingBox())!));
   const [accuracy, preparation, time] = await cards();
@@ -893,14 +898,14 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(progress).toHaveCount(12);
   await singleLine();
-  // Phones: Accuracy and Study time side by side, Exam preparation full width below.
+  // Phones: four cards two by two.
   {
     const [accuracy, preparation, time] = await cards();
-    expect(accuracy.y).toBe(time.y);
-    expect(accuracy.width).toBeCloseTo(time.width, 0);
-    expect(time.x).toBeGreaterThan(accuracy.x + accuracy.width + 4);
-    expect(preparation.y).toBeGreaterThan(accuracy.y + accuracy.height + 4);
-    expect(preparation.width).toBeCloseTo(time.x + time.width - accuracy.x, 0);
+    expect(accuracy.y).toBe(preparation.y);
+    expect(accuracy.width).toBeCloseTo(preparation.width, 0);
+    expect(preparation.x).toBeGreaterThan(accuracy.x + accuracy.width + 4);
+    expect(time.y).toBeGreaterThan(accuracy.y + accuracy.height + 4);
+    expect(time.width).toBeCloseTo(accuracy.width, 0);
   }
   const narrow1 = (await progress.nth(0).boundingBox())!;
   const narrow2 = (await progress.nth(1).boundingBox())!;

@@ -272,9 +272,10 @@ test('difficult session results keep the same scope without the list (v0.16.5)',
   ).toBeVisible();
   // v0.16.5: completed results no longer offer the list; the repeat keeps the same scope.
   await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /^Practice difficult words again/ })).toContainText(
-    '(5)',
-  );
+  await expect(page.getByRole('button', { name: /^Practice difficult words again/ })).toBeEnabled();
+  await expect(
+    page.locator('.results-metrics > div').filter({ hasText: 'Difficult words' }).locator('strong'),
+  ).toHaveText('5');
 });
 
 test('two ordinary paused sessions are never described as group practice', async ({ page }) => {

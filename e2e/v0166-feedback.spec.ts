@@ -28,7 +28,7 @@ async function shoot(page: Page, name: string) {
 }
 const center = (box: { x: number; width: number }) => box.x + box.width / 2;
 
-/** The row's buttons share one line and sit centered in the row and in the feedback. */
+/** One line in fixed columns (v0.17.1): Undo left, Edit word centered, Edit sentence right. */
 async function expectCenteredRow(page: Page, container: string) {
   const row = page.locator(`${container} .feedback-secondary`);
   const boxes = await row.getByRole('button').evaluateAll((nodes) =>
@@ -43,10 +43,9 @@ async function expectCenteredRow(page: Page, container: string) {
   for (let i = 1; i < boxes.length; i++)
     expect(boxes[i].left - boxes[i - 1].right).toBeGreaterThanOrEqual(8);
   const rowBox = (await row.boundingBox())!;
-  const left = Math.min(...boxes.map((b) => b.left));
-  const right = Math.max(...boxes.map((b) => b.right));
-  expect(Math.abs(left - rowBox.x - (rowBox.x + rowBox.width - right))).toBeLessThan(2);
-  return { rowBox, mid: (left + right) / 2 };
+  const mid = center((await row.getByRole('button', { name: 'Edit word' }).boundingBox())!);
+  expect(Math.abs(mid - center(rowBox))).toBeLessThan(2);
+  return { rowBox, mid };
 }
 
 for (const [name, viewport] of layouts)

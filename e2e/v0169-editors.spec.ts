@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import {
   addChip,
+  archiveOthers,
   chips,
   confirmDialog,
   customPractice,
@@ -461,11 +462,12 @@ test('§2 §4 a renamed meaning and pending edits show in the preview before the
   expect(await stored(page, 'ex-shiren')).toEqual(trial);
 });
 
-test('§5 Edit word: Sentence choice without wrong choices leads to the sentence and its + Add multiple choice', async ({
+test('§5 Edit word: Sentence choice without usable words leads to the sentence and its own wrong choices', async ({
   page,
 }) => {
   await page.setViewportSize(desktop);
   await seed(page);
+  await archiveOthers(page, 'w-matsu');
   const editor = await openEditWord(page, '待つ');
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   const select = editor.locator('.editor-preview').getByLabel('Exercise');
@@ -578,6 +580,7 @@ test('§5 Edit sentence: the cue on selection, reopening with the same selection
 }) => {
   await page.setViewportSize(desktop);
   await seed(page);
+  await archiveOthers(page, 'w-matsu');
   const editor = await openDirectSentence(page, '待つ');
   const toggle = editor.getByRole('button', { name: 'Preview', exact: true });
   await toggle.click();
@@ -613,6 +616,7 @@ test('§5 phones: the word-level missing-choice flow keeps a clear way back', as
   for (const width of phones) {
     await page.setViewportSize({ width, height: 800 });
     await seed(page);
+    await archiveOthers(page, 'w-matsu');
     const editor = await openEditWord(page, '待つ');
     await editor.getByRole('button', { name: 'Preview', exact: true }).click();
     await editor.locator('.editor-preview').getByLabel('Exercise').selectOption('sentence-choice');
@@ -657,6 +661,7 @@ test('§4 phones: editing the note pins After answering above it without moving 
     await expect(editor).toHaveCount(0);
   }
   // Reduced motion: a cue is a static outline.
+  await archiveOthers(page, 'w-matsu');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize(desktop);
   const editor = await openDirectSentence(page, '待つ');

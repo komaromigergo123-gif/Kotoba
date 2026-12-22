@@ -366,3 +366,32 @@ export async function addChip(
 export function chips(editor: Locator, label: string) {
   return editor.getByRole('list', { name: label, exact: true }).locator('.chip-label');
 }
+
+/**
+ * Archives every word but one, so the library has no clearly different word for automatic
+ * sentence choices (v0.17.1) and the editors guide to the learner's own wrong choice.
+ */
+export async function archiveOthers(page: Page, keep: string) {
+  await page.evaluate(
+    (keep) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('kotoba');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const tx = open.result.transaction('words', 'readwrite');
+          const store = tx.objectStore('words');
+          const all = store.getAll();
+          all.onsuccess = () => {
+            for (const word of all.result)
+              if (word.id !== keep) store.put({ ...word, archived: true });
+          };
+          tx.oncomplete = () => {
+            open.result.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    keep,
+  );
+}

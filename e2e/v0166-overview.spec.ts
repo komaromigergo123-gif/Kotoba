@@ -46,7 +46,7 @@ async function practiceOnce(page: Page) {
     (await readTable<Session>(page, 'sessions')).find((s) => s.id === active.id)!.index;
   // The first exercise varies: a matching board reveals one pair at a time (R18).
   for (let pair = 0; pair < 5; pair++) {
-    if (await reveal.count()) {
+    if (active.questions[active.index].exercise !== 'mental') {
       await reveal.click();
       await page.getByRole('button', { name: /^Continue/ }).click();
     } else {

@@ -274,18 +274,18 @@ const entries: Entry[] = [
   },
   {
     title: 'Ordinary results difficult words',
-    prepare: at(ordinaryResult, /^Practice difficult words \(\d+\)$/),
+    prepare: at(ordinaryResult, 'Practice difficult words'),
     expected: weak,
   },
   { title: 'Pack results Practice', prepare: at(packResult, 'Practice'), expected: pack },
   {
     title: 'Pack results difficult words',
-    prepare: at(packResult, /^Practice difficult words \(\d+\)$/),
+    prepare: at(packResult, 'Practice difficult words'),
     expected: { ...weak, packIds: [packId], packActivity: 'difficult' },
   },
   {
     title: 'Difficult words results repeat',
-    prepare: at(`/practice?session=${difficultResultId}`, 'Practice difficult words again (2)'),
+    prepare: at(`/practice?session=${difficultResultId}`, 'Practice difficult words again'),
     expected: weak,
   },
   {

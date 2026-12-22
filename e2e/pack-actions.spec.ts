@@ -58,7 +58,8 @@ test('the card shows both secondary actions with the difficult-word count in bot
       label.evaluate((e) => getComputedStyle(e).color),
       count.evaluate((e) => getComputedStyle(e).color),
     ]);
-    expect(countColor).not.toBe(labelColor);
+    // As legible as the label (v0.17.1, issue #23, 9).
+    expect(countColor).toBe(labelColor);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       expect(
