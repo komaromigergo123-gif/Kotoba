@@ -7531,6 +7531,7 @@ mark.practiced {
 @media (max-width: 600px), (pointer: coarse) {
   .word-status {
     min-height: var(--touch-min);
+    min-width: var(--touch-min);
   }
 }
 .exam-difficult-warning {
