@@ -9,7 +9,8 @@ import { speech } from '../pronunciation/speech';
 
 /**
  * Add word (v0.16.7): from Vocabulary, a pack's Manage pack menu and Home's first use. `packId`
- * is the contextual default pack; without one the last pack a word was added to; '' is none.
+ * is the contextual default pack; without one the last pack a word was added to (v0.17.0: also from
+ * Vocabulary without a pack filter); '' is none.
  */
 export const openQuickCapture = (packId?: string) =>
   window.dispatchEvent(new CustomEvent('kotoba-quick-add', { detail: packId }));
@@ -34,7 +35,8 @@ export function QuickCapture() {
     const handler = (event: Event) => {
       if (protectedPractice) return;
       speech.cancel();
-      setPackId((event as CustomEvent<string | undefined>).detail);
+      // An event without a pack carries null: the last pack used applies, not “no pack”.
+      setPackId((event as CustomEvent<string | null>).detail ?? undefined);
       setExisting(undefined);
       setRound((n) => n + 1);
       setOpen(true);

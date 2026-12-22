@@ -47,7 +47,8 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
       width,
       height: width === 1280 ? 720 : width === 2560 ? 1440 : width === 390 ? 844 : 1080,
     });
-    for (const name of sections) {
+    // Phones have no Keyboard category (v0.17.0, 74).
+    for (const name of sections.filter((item) => width > 600 || item !== 'Keyboard')) {
       await openSettings(page, name);
       await contained(page);
       if (name === 'Appearance') {
