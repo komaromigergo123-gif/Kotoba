@@ -1,6 +1,7 @@
 import { creditKey } from '../progression/credit';
 import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
+import { tableVersion } from '../db/changes';
 import { discardLegacyWordFields, ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { now, type Session, type Word, type Pack, type Example } from '../domain/models';
 import type { UndoCheckpoint } from './undoModels';
@@ -34,21 +35,45 @@ const sessionState = (current?: Session, expected?: Session) => {
     ? { ...current, mentalRevealedIds: expected.mentalRevealedIds }
     : current;
 };
-// Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
-export async function readUndoGuard() {
-  const [words, packs, examples] = await Promise.all([
-    db.words.toArray(),
-    db.packs.toArray(),
-    db.examples.toArray(),
-  ]);
-  return undoGuard(words, packs, examples);
+type GuardTable = 'words' | 'packs' | 'examples';
+const guardSource = (table: GuardTable, rows: Word[] | Pack[] | Example[]) =>
+  stable(
+    table === 'packs'
+      ? (rows as Pack[]).map(({ lastLearningAt: _activity, ...pack }) => pack)
+      : rows,
+  )!;
+const sources = new Map<GuardTable, { version: string; text: string }>();
+/** A table's canonical content, reused while its version shows that nothing changed (v0.17.0). */
+async function readSource(table: GuardTable, fresh: boolean) {
+  const version = tableVersion(table);
+  const kept = sources.get(table);
+  if (!fresh && version && kept?.version === version) return kept.text;
+  const text = guardSource(table, await db[table].toArray());
+  if (version && tableVersion(table) === version) {
+    // Equal content keeps its text, so an unchanged guard is recognized by identity.
+    sources.set(table, { version, text: kept?.text === text ? kept.text : text });
+    return sources.get(table)!.text;
+  }
+  return text;
 }
-export function undoGuard(words: Word[], packs: Pack[], examples: Example[]) {
-  const source = stable([
-    words,
-    packs.map(({ lastLearningAt: _activity, ...pack }) => pack),
-    examples,
-  ])!;
+let lastGuard: { sources: string[]; guard: string } | undefined;
+/**
+ * Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
+ * `fresh` reads everything again: Undo itself never relies on a remembered version.
+ */
+export async function readUndoGuard(fresh = false) {
+  const parts = await Promise.all(
+    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh)),
+  );
+  if (!lastGuard?.sources.every((text, i) => text === parts[i]))
+    lastGuard = { sources: parts, guard: hashGuard(`[${parts.join(',')}]`) };
+  return lastGuard.guard;
+}
+export const undoGuard = (words: Word[], packs: Pack[], examples: Example[]) =>
+  hashGuard(
+    `[${guardSource('words', words)},${guardSource('packs', packs)},${guardSource('examples', examples)}]`,
+  );
+function hashGuard(source: string) {
   let hash = 2166136261;
   let second = 5381;
   for (let i = 0; i < source.length; i++) {
@@ -92,8 +117,8 @@ export async function sealLearning(packId: string, before: unknown) {
   ).flatMap((s) => (s ? [c.createdSessions.find((existing) => existing.id === s.id) ?? s] : []));
   await db.undoCheckpoints.update(scope, { expectedLearning: learning, createdSessions });
 }
-export async function canUndo(c: UndoCheckpoint) {
-  if (c.guard !== (await readUndoGuard())) return false;
+export async function canUndo(c: UndoCheckpoint, fresh = false) {
+  if (c.guard !== (await readUndoGuard(fresh))) return false;
   if (
     c.session &&
     (!undoAllowed(c.session) ||
@@ -140,7 +165,7 @@ export async function undoAnswer(scope: string) {
   return db.transaction('rw', db.tables, async () => {
     const c = await db.undoCheckpoints.get(scope);
     if (!c) return false;
-    if (!(await canUndo(c))) {
+    if (!(await canUndo(c, true))) {
       await db.undoCheckpoints.delete(scope);
       return false;
     }

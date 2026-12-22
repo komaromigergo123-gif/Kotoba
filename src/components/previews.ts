@@ -165,22 +165,57 @@ export function wordNeed(
   return undefined;
 }
 
+/** Generated from the whole library, so only when shown; eligible ones always have a question. */
+const libraryExercises: ExerciseId[] = ['matching', 'ja-en-choice', 'en-ja-choice'];
+
+/**
+ * An entry whose question is generated when it is first read (v0.17.0). The editors build the
+ * list on every keystroke; with the preview closed nothing reads it, and an open preview reads the
+ * one shown question instead of all of them.
+ */
+function lazyEntry(
+  entry: Pick<PreviewEntry, 'id' | 'label'>,
+  reason: () => string | undefined,
+  question: () => PreviewEntry,
+): PreviewEntry {
+  let generated: PreviewEntry | undefined;
+  let checked: { reason?: string } | undefined;
+  const result = () => (generated ??= question());
+  const unavailable = () => (checked ??= { reason: reason() }).reason;
+  return {
+    ...entry,
+    get question() {
+      return unavailable() ? undefined : result().question;
+    },
+    get reason() {
+      return (
+        unavailable() ??
+        // These always have a question once eligible, so the list need not generate them.
+        (libraryExercises.includes(entry.id as ExerciseId) ? undefined : result().reason)
+      );
+    },
+  };
+}
+
 export function wordPreviews(word: Word, library: Word[], examples: Example[]): PreviewEntry[] {
-  const pool = previewPool(word, library);
+  let pool: Word[] | undefined;
+  const words = () => (pool ??= previewPool(word, library));
   const entries = wordExercises.map((id): PreviewEntry => {
     const entry = { id, label: previewLabels[id] };
     const need = wordNeed(id, word, examples);
     if (need) return { ...entry, ...need };
-    if (!registry[id].eligible(word, pool, examples))
-      return { ...entry, reason: wordReason(id, word, examples) };
-    try {
-      const question = generate(id, word, pool, examples);
-      if (id === 'matching' && question.targets.length < 2)
-        return { ...entry, reason: wordReason(id, word, examples) };
-      return { ...entry, question };
-    } catch (error) {
-      return { ...entry, reason: error instanceof Error ? error.message : String(error) };
-    }
+    return lazyEntry(
+      entry,
+      () =>
+        registry[id].eligible(word, words(), examples) ? undefined : wordReason(id, word, examples),
+      () => {
+        try {
+          return { ...entry, question: generate(id, word, words(), examples) };
+        } catch (error) {
+          return { ...entry, reason: error instanceof Error ? error.message : String(error) };
+        }
+      },
+    );
   });
   return [...entries, { id: 'after-answering', label: previewLabels['after-answering'] }];
 }

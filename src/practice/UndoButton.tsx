@@ -18,12 +18,13 @@ export function UndoButton({
   disabled?: boolean;
   answerInput?: boolean;
 }) {
-  const { run, notify } = useApp();
+  const { run, notify, words, packs, examples } = useApp();
   const button = useRef<HTMLButtonElement>(null);
   const checkpoint = useLiveQuery(async () => {
     const value = await db.undoCheckpoints.get(scope);
     return value ? { value, available: await canUndo(value) } : undefined;
-  }, [scope]);
+    // The guard may come from memory (v0.17.0), so content changes are named here.
+  }, [scope, words, packs, examples]);
   // The checkpoint this button already undid, or is undoing, until its query catches up.
   const [consumed, setConsumed] = useState<object>();
   const undo = () => {

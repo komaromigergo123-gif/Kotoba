@@ -25,7 +25,8 @@ import {
   observeAttemptHistory,
   type AttemptHistory,
 } from '../analytics/attemptHistory';
-import { timed } from './startup';
+import type { Table } from 'dexie';
+import { observeRows, type Row } from '../db/tableObserver';
 import {
   activeExclusions,
   practiceLibrary,
@@ -91,11 +92,28 @@ export function useWordMetrics(wordId: string) {
   return useSyncExternalStore(store.subscribe, () => store.get()?.metrics.get(wordId));
 }
 
+/** A table's rows, updated incrementally after every commit in any tab; undefined until read. */
+function useRows<T extends Row>(table: Table<T, string>) {
+  const [state, setState] = useState<{ rows?: T[]; error?: unknown }>({});
+  useEffect(
+    () =>
+      observeRows(
+        table,
+        (rows) => setState({ rows }),
+        (error) => setState({ error: error ?? new Error('The library could not be read.') }),
+      ),
+    [table],
+  );
+  if (state.error) throw state.error;
+  return state.rows;
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
-  const words = useLiveQuery(() => timed('words-query', () => db.words.toArray()), []);
-  const packs = useLiveQuery(() => timed('packs-query', () => db.packs.toArray()), []);
-  const examples = useLiveQuery(() => timed('examples-query', () => db.examples.toArray()), []);
-  const sessions = useLiveQuery(() => timed('sessions-query', () => db.sessions.toArray()), []);
+  // Kept current by row (v0.17.0): an answer rereads its own session, not the whole library.
+  const words = useRows(db.words);
+  const packs = useRows(db.packs);
+  const examples = useRows(db.examples);
+  const sessions = useRows(db.sessions);
   const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
   const exclusionRows = useLiveQuery(() => readExclusions(db.metadata), []);
   const credits = useLiveQuery(() => readCredits(db.metadata), []);

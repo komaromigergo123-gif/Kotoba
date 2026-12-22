@@ -46,10 +46,24 @@ export function currentExercises(config: Config): Config {
 
 const sameWriting = (a: Word, b: Word) => japanese(a.japanese) === japanese(b.japanese);
 const answerKeys = (word: Word) => new Set(meaningAnswers(word).map(translationReviewKey));
-export const overlaps = (a: Word, b: Word) => {
-  const keys = answerKeys(a);
-  return meaningAnswers(b).some((meaning) => keys.has(translationReviewKey(meaning)));
+const shareKey = (a: Set<string>, b: Set<string>) => {
+  for (const key of b) if (a.has(key)) return true;
+  return false;
 };
+export const overlaps = (a: Word, b: Word) => shareKey(answerKeys(a), answerKeys(b));
+/**
+ * Normalized answers and writing per word of one pool (v0.17.0). Pairing compares every word with
+ * a whole library, so each word is normalized once per pool, like the pool's other indexes.
+ */
+type WordKeys = { answers: Set<string>; writing: string };
+const poolKeys = new WeakMap<Map<string, Word[]>, Map<Word, WordKeys>>();
+function keysIn(indexed: Map<string, Word[]>, word: Word) {
+  let keys = poolKeys.get(indexed);
+  if (!keys) poolKeys.set(indexed, (keys = new Map()));
+  let own = keys.get(word);
+  if (!own) keys.set(word, (own = { answers: answerKeys(word), writing: japanese(word.japanese) }));
+  return own;
+}
 const japaneseForms = (word: Word) => [
   word.japanese,
   ...word.acceptedJapanese,
@@ -97,12 +111,18 @@ function formsByWriting(pool: Word[]) {
   return index;
 }
 function safePair(a: Word, b: Word, indexed: Map<string, Word[]>, reverse = false) {
-  if (a.id === b.id || sameWriting(a, b) || overlaps(a, b)) return false;
+  if (a.id === b.id) return false;
+  const keysA = keysIn(indexed, a);
+  const keysB = keysIn(indexed, b);
+  if (keysA.writing === keysB.writing || shareKey(keysA.answers, keysB.answers)) return false;
   if (reverse) return !japaneseOverlap(a, b);
-  return (
-    !indexed.get(japanese(a.japanese))?.some((word) => word.id !== a.id && overlaps(word, b)) &&
-    !indexed.get(japanese(b.japanese))?.some((word) => word.id !== b.id && overlaps(word, a))
-  );
+  const clashes = (own: Word, writing: string, other: WordKeys) =>
+    indexed
+      .get(writing)
+      ?.some(
+        (word) => word.id !== own.id && shareKey(keysIn(indexed, word).answers, other.answers),
+      );
+  return !clashes(a, keysA.writing, keysB) && !clashes(b, keysB.writing, keysA);
 }
 
 export function distractors(target: Word, words: Word[], reverse = false) {
