@@ -1,13 +1,14 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
 import { SyncEngine, hasPendingChanges, readSyncState } from './engine';
-import { createTransport } from './transport';
+import { selectTransport } from './rowTransport';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { RetryableSyncError, retryDelay } from './errors';
 import { RecoveryCapacityError } from './recovery';
+import type { Choices } from './merge';
 
 let status = {
   phase: 'disconnected',
@@ -35,6 +36,8 @@ let status = {
    * and upload choices are offered only while it is false, never for an ordinary failure.
    */
   connected: false,
+  /** Size of the last library this device exchanged with the account, for the early warning. */
+  bytes: 0,
 };
 const listeners = new Set<() => void>();
 function update(change: Partial<typeof status>) {
@@ -52,7 +55,12 @@ export function assertSyncAccount(actualOwner: string | undefined, expectedOwner
   if (actualOwner !== expectedOwner) throw new Error('Account changed. Review the action again.');
 }
 
-type SyncConfirmation = { owner: string; library?: string; conflictRevision?: number };
+type SyncConfirmation = {
+  owner: string;
+  library?: string;
+  conflictRevision?: number;
+  choices?: Choices;
+};
 let running: Promise<void> | undefined;
 /** One owner-scoped automatic retry schedule (A38); confirmation actions never retry. */
 let retry: { owner: string; attempt: number; timer?: ReturnType<typeof setTimeout> } | undefined;
@@ -72,7 +80,7 @@ function scheduleRetry(owner: string, retryAfterMs?: number) {
   };
 }
 export async function syncNow(
-  action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' = 'sync',
+  action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' | 'combine' = 'sync',
   confirmation?: SyncConfirmation,
 ) {
   if (!cloud) return;
@@ -139,13 +147,20 @@ export async function syncNow(
           // A retry keeps the last diagnostic visible until it succeeds.
           message: status.retryable && status.owner === session.user.id ? status.message : '',
         });
-        const engine = new SyncEngine(createTransport(session.user.id), session.user.id, (stage) =>
-          update({ stage }),
+        const engine = new SyncEngine(
+          await selectTransport(session.user.id),
+          session.user.id,
+          (stage) => update({ stage }),
         );
         if (action === 'connect' || action === 'upload')
           await engine.connect(action === 'upload', confirmation?.library);
-        else if (action === 'local' || action === 'remote')
-          await engine.resolve(action, confirmation?.conflictRevision, confirmation?.library);
+        else if (action === 'local' || action === 'remote' || action === 'combine')
+          await engine.resolve(
+            action,
+            confirmation?.conflictRevision,
+            confirmation?.library,
+            confirmation?.choices,
+          );
         else await timed('background-sync', () => engine.sync(action === 'retry'));
         const state = await readSyncState();
         clearRetry();
@@ -171,6 +186,7 @@ export async function syncNow(
           attention: false,
           storageFull: false,
           connected: true,
+          bytes: state.bytes ?? 0,
         });
         if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
       });

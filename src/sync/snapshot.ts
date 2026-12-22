@@ -1,6 +1,8 @@
 import { ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { validateBackup, type Backup } from '../backup/snapshot';
 import { timed } from '../app/startup';
+import { utf8Length } from '../domain/utf8';
+import type { Settings } from '../domain/models';
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const portableTables = [
@@ -17,6 +19,39 @@ export const portableTables = [
   'corrections',
   'studyTime',
 ] as const;
+/**
+ * Theme and shortcuts belong to the device (v0.17.0, issue #22 decision 40), but the settings row
+ * needs a theme for every client, and earlier versions still synchronize both. The account
+ * therefore keeps the values it last held: this device sends those instead of its own, so
+ * changing them here is never a pending change, a conflict or a change on another device.
+ */
+export const devicePreferences = ['theme', 'shortcuts'] as const;
+/** The settings row of a canonical content string, read without parsing the whole library. */
+export function settingsOfContent(base: string): Settings | undefined {
+  const start = base.indexOf('"settings":[');
+  if (start < 0) return undefined;
+  const from = start + '"settings":'.length;
+  // Canonical keys are sorted, and a quote inside a string value is escaped, so only a real
+  // following table can match.
+  const ends = ['],"studyTime":', '],"undoCheckpoints":']
+    .map((next) => base.indexOf(next, from))
+    .filter((at) => at >= 0);
+  if (!ends.length) return undefined;
+  return (JSON.parse(base.slice(from, Math.min(...ends) + 1)) as Settings[])[0];
+}
+/** `b` as this device sends it: device preferences replaced by the account's own values. */
+export function withAccountPreferences(b: Backup, base?: string): Backup {
+  const account = base ? settingsOfContent(base) : undefined;
+  if (!account) return b;
+  return {
+    ...b,
+    settings: b.settings.map((row) => {
+      const settings = { ...row, theme: account.theme, shortcuts: account.shortcuts };
+      if (!settings.shortcuts) delete settings.shortcuts;
+      return settings;
+    }),
+  };
+}
 /** Device voice and directory preferences never cross devices. */
 export function portable(input: Backup): Backup {
   return normalized(structuredClone(input));
@@ -95,6 +130,17 @@ export const isEmpty = (b: Backup) =>
   !b.packLearning.length &&
   !b.settings.some((setting) => setting.vocabularyTags?.length);
 export const MAX_SYNC_BYTES = 48 * 1024 * 1024;
+/** The limit of the transport in use: one whole snapshot unless rows are synchronized. */
+let limit = MAX_SYNC_BYTES;
+export const syncLimit = () => limit;
+export const setSyncLimit = (bytes: number) => {
+  limit = bytes;
+};
+/** Three quarters of the limit: from here the learner is told that it approaches (v0.17.0). */
+export const nearSyncLimit = (bytes: number) => bytes > limit * 0.75;
+let measuredBytes: number | undefined;
+/** The size of the last snapshot validated for the account; undefined before the first one. */
+export const lastSnapshotBytes = () => measuredBytes;
 /** Snapshots this module produced; validation and the size check ran on them once (A15). */
 const checked = new WeakSet<object>();
 /**
@@ -108,9 +154,10 @@ export function checkedSnapshot(input: unknown) {
     return copy;
   }
   const b = timed('snapshot-validation', () => portable(validateBackup(input)));
-  if (new TextEncoder().encode(JSON.stringify(b)).length > MAX_SYNC_BYTES)
+  measuredBytes = utf8Length(JSON.stringify(b));
+  if (measuredBytes > limit)
     throw new Error(
-      'Synchronization snapshot exceeds 48 MiB. Local data and backups remain available.',
+      `Synchronization snapshot exceeds ${limit / 2 ** 20} MiB. Local data and backups remain available.`,
     );
   checked.add(b);
   return b;

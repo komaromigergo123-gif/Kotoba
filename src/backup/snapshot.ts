@@ -10,6 +10,7 @@ import { canUndo, undoGuard } from '../practice/undo';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { packLearningSchema } from '../guided/models';
 import { withBackupLock } from './lock';
+import { content } from '../sync/snapshot';
 import {
   wordSchema,
   packSchema,
@@ -346,27 +347,57 @@ function checkBackup(b: Backup) {
       throw new Error('Session feedback does not match its saved attempt.');
   }
 }
+/** Rows of `deviceState` that belong to this device rather than to the library being replaced. */
+const deviceRow = (key: string) =>
+  key.startsWith('sync-') || key.startsWith('restore-rollback-') || key === 'backups';
+
 export async function restoreBackup(input: unknown) {
   const b = validateBackup(input);
-  await withBackupLock(() =>
-    db.transaction('rw', db.tables, async () => {
-      for (const t of db.tables) if (t.name !== 'deviceState') await t.clear();
-      // Keep account binding and conflict recovery across portable restores.
-      await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
-      await db.words.bulkAdd(b.words);
-      await db.packs.bulkAdd(b.packs);
-      await db.folders.bulkAdd(b.folders);
-      await db.examples.bulkAdd(b.examples);
-      await db.sessions.bulkAdd(b.sessions);
-      await db.attempts.bulkAdd(b.attempts);
-      await db.settings.bulkAdd(b.settings);
-      await db.metadata.bulkAdd(b.metadata);
-      await db.packLearning.bulkAdd(b.packLearning);
-      await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
-      await db.corrections.bulkAdd(b.corrections);
-      await db.studyTime.bulkAdd(b.studyTime);
-      // The file's ledger is restored under a fresh generation, never the file's marker (A37).
-      await db.metadata.put(freshGeneration());
-    }),
-  );
+  await withBackupLock(() => replaceLibrary(b));
+}
+/**
+ * Replaces every library table with the validated `b` in one transaction. `expected` is the
+ * content the caller saved a copy of; `copy` is that copy's key, which then becomes the only
+ * rollback copy. Call it under the backup lock.
+ */
+export async function replaceLibrary(b: Backup, expected?: string, copy?: string) {
+  await db.transaction('rw', db.tables, async () => {
+    if (expected !== undefined && content(await createBackup(), false) !== expected)
+      throw new LibraryChangedError();
+    const own = await db.settings.get('user');
+    for (const t of db.tables) if (t.name !== 'deviceState') await t.clear();
+    // Keep account binding, conflict recovery and the backup folder across portable restores.
+    await db.deviceState.filter((row) => !deviceRow(row.key)).delete();
+    if (copy)
+      await db.deviceState
+        .filter((row) => row.key.startsWith('restore-rollback-') && row.key !== copy)
+        .delete();
+    await db.words.bulkAdd(b.words);
+    await db.packs.bulkAdd(b.packs);
+    await db.folders.bulkAdd(b.folders);
+    await db.examples.bulkAdd(b.examples);
+    await db.sessions.bulkAdd(b.sessions);
+    await db.attempts.bulkAdd(b.attempts);
+    // The backup folder is this device's permission, so its schedule is not the file's either
+    // (v0.17.0): another device's schedule would report backups that never run here.
+    await db.settings.bulkAdd(
+      b.settings.map(({ automaticBackups: _file, ...row }) => ({
+        ...row,
+        ...(own?.automaticBackups ? { automaticBackups: own.automaticBackups } : {}),
+      })),
+    );
+    await db.metadata.bulkAdd(b.metadata);
+    await db.packLearning.bulkAdd(b.packLearning);
+    await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
+    await db.corrections.bulkAdd(b.corrections);
+    await db.studyTime.bulkAdd(b.studyTime);
+    // The file's ledger is restored under a fresh generation, never the file's marker (A37).
+    await db.metadata.put(freshGeneration());
+  });
+}
+export class LibraryChangedError extends Error {
+  constructor() {
+    super('Your library changed while it was being saved. Nothing was replaced; try again.');
+    this.name = 'LibraryChangedError';
+  }
 }

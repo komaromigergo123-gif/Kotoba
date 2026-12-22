@@ -13,7 +13,8 @@ const pinsKey = 'sync-pinned-recovery';
 export const MAX_RECOVERY_COPIES = 8;
 export const MAX_RECOVERY_BYTES = 256 * 1024 * 1024;
 
-export type RecoveryLabel = 'migration' | 'local-conflict' | 'remote-conflict';
+export type RecoveryLabel =
+  'migration' | 'local-conflict' | 'remote-conflict' | 'local-merge' | 'remote-merge';
 type StoredCopy = {
   owner: string;
   snapshot: Backup;
@@ -27,8 +28,14 @@ type StoredCopy = {
    * earlier by their raw bytes are measured again once, so equal libraries share one copy.
    */
   hashVersion?: 2;
+  /**
+   * When the decision this copy was saved for was complete and the account held the result
+   * (v0.17.0). Only such a copy may be rotated; without it the copy is outstanding.
+   */
+  resolvedAt?: string;
 };
-export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion'>> & {
+export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion' | 'resolvedAt'>> & {
+  resolvedAt?: string;
   key: string;
   label: string;
 };
@@ -78,7 +85,7 @@ export async function recoveryCopies(owner: string): Promise<RecoveryCopy[]> {
         if ((await db.deviceState.get(row.key))?.value) await db.deviceState.put(row);
       });
     }
-    const { hashVersion: _version, ...described } = value as Required<StoredCopy>;
+    const { hashVersion: _version, ...described } = value as RecoveryCopy & StoredCopy;
     copies.push({ ...described, key: row.key, label: labelOf(row.key) });
   }
   return copies.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.key.localeCompare(b.key));
@@ -86,7 +93,7 @@ export async function recoveryCopies(owner: string): Promise<RecoveryCopy[]> {
 
 /** The latest copy of this device's library and of the remote library, per owner. */
 type Pins = { owner: string; local?: string; remote?: string };
-const side = (label: RecoveryLabel) => (label === 'remote-conflict' ? 'remote' : 'local');
+const side = (label: RecoveryLabel) => (label.startsWith('remote-') ? 'remote' : 'local');
 const readPins = async (owner: string) => {
   const pins = (await db.deviceState.get(pinsKey))?.value as Pins | undefined;
   return pins?.owner === owner ? pins : { owner };
@@ -100,6 +107,69 @@ export async function pinnedRecovery(owner: string) {
     ...[pins.local, pins.remote].filter((key): key is string => !!key),
     ...(state?.owner === owner && state.conflict?.copy ? [state.conflict.copy] : []),
   ]);
+}
+
+/**
+ * Called once a synchronization ended with the account holding this device's library and no
+ * conflict open: every copy saved for an earlier conflict or combination is settled. Copies made
+ * before connecting a device belong to no conflict and stay until the learner removes them.
+ * An unprotected settled copy of exactly `library`, which this device and the account both hold,
+ * stores nothing new and is removed.
+ */
+export async function markResolved(owner: string, library: string) {
+  let fresh = false;
+  await db.transaction('rw', db.deviceState, async () => {
+    const state = (await db.deviceState.get('sync-state'))?.value as
+      { owner: string; conflict?: unknown } | undefined;
+    if (state?.owner !== owner || state.conflict) return;
+    const settledAt = new Date().toISOString();
+    for (const key of await db.deviceState.where('key').startsWith(RECOVERY_PREFIX).primaryKeys()) {
+      if (!/^(local|remote)-(conflict|merge)$/.test(labelOf(key))) continue;
+      if (settled.has(key)) continue;
+      const row = await db.deviceState.get(key);
+      const value = row?.value as StoredCopy | undefined;
+      if (value?.owner !== owner) continue;
+      if (!value.resolvedAt)
+        await db.deviceState.put({ key, value: { ...value, resolvedAt: settledAt } });
+      settled.add(key);
+      fresh = true;
+    }
+  });
+  if (!fresh) return;
+  const current = await sha256(library);
+  await removeRecovery(
+    owner,
+    (await recoveryCopies(owner))
+      .filter((copy) => copy.resolvedAt && copy.hash === current)
+      .map((copy) => copy.key),
+  );
+}
+/** Keys already marked in this tab, so an ordinary synchronization reads no stored library. */
+const settled = new Set<string>();
+
+/**
+ * Makes room for `count` more copies of `bytes` in total by removing settled copies, oldest first
+ * (v0.17.0, decision 42). A copy is removed only when it is settled, not pinned, and both it and
+ * the protected latest pair still match their recorded hash; if a protected copy fails that
+ * check, everything stays, because an older copy may then be the only good one.
+ */
+async function rotateSettled(owner: string, count: number, bytes: number) {
+  const copies = await recoveryCopies(owner);
+  let total = copies.reduce((sum, copy) => sum + copy.bytes, 0);
+  let stored = copies.length;
+  const full = () => stored + count > MAX_RECOVERY_COPIES || total + bytes > MAX_RECOVERY_BYTES;
+  if (!full()) return;
+  const pinned = await pinnedRecovery(owner);
+  const verified = async (copy: RecoveryCopy) =>
+    (await measure(copy.snapshot).catch(() => undefined))?.hash === copy.hash;
+  for (const copy of copies) if (pinned.has(copy.key) && !(await verified(copy))) return;
+  for (const copy of copies) {
+    if (!full()) return;
+    if (!copy.resolvedAt || pinned.has(copy.key) || !(await verified(copy))) continue;
+    await removeRecovery(owner, [copy.key]);
+    stored--;
+    total -= copy.bytes;
+  }
 }
 
 /**
@@ -117,6 +187,16 @@ export async function saveRecovery<T>(
   const measured = await Promise.all(
     entries.map(async (entry) => ({ ...entry, ...(await measure(entry.snapshot)) })),
   );
+  const known = new Set((await recoveryCopies(owner)).map((copy) => copy.hash));
+  const added = [
+    ...new Map(measured.filter((m) => !known.has(m.hash)).map((m) => [m.hash, m])).values(),
+  ];
+  if (added.length)
+    await rotateSettled(
+      owner,
+      added.length,
+      added.reduce((sum, entry) => sum + entry.bytes, 0),
+    );
   return db.transaction('rw', db.deviceState, async () => {
     const pinned = await pinnedRecovery(owner);
     // Pinned copies first, so a duplicate never removes a copy a pin or conflict refers to.
@@ -143,6 +223,11 @@ export async function saveRecovery<T>(
     for (const entry of measured) {
       const existing = byHash.get(entry.hash);
       if (existing) {
+        // An equal copy now serves a new decision, so it is outstanding again.
+        const row = (await db.deviceState.get(existing))!;
+        const { resolvedAt, ...value } = row.value as StoredCopy;
+        if (resolvedAt) await db.deviceState.put({ key: existing, value });
+        settled.delete(existing);
         pins[side(entry.label)] = existing;
         keys.push(existing);
         continue;

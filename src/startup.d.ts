@@ -1,5 +1,11 @@
 interface Window {
-  kotobaStartup?: { ready(): void; fail(stage: string, error?: unknown): void };
+  kotobaStartup?: {
+    ready(): void;
+    /** Shows the launch panel; after `ready` it reports a problem to the open application. */
+    fail(stage: string, error?: unknown): void;
+    isReady(): boolean;
+    onProblem(listener: (stage: string, error?: unknown) => void): () => void;
+  };
   kotobaUpdates?: {
     getStatus(): AppUpdateStatus;
     subscribe(listener: () => void): () => void;

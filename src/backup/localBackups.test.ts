@@ -1,5 +1,5 @@
 import { beforeEach, expect, it } from 'vitest';
-import { db } from '../db/database';
+import { db, initialize } from '../db/database';
 import { defaultSettings } from '../domain/models';
 import { createBackup, restoreBackup, validateBackup } from './snapshot';
 import {
@@ -115,15 +115,25 @@ it('retains the last successful backup and timestamp after a failed write', asyn
   expect(f.state().files).toHaveLength(1);
   expect(f.files.has(name)).toBe(true);
 });
-it('never exports device handles or restores folder access', async () => {
+it('never exports device handles, and a restore keeps this device’s own folder and schedule', async () => {
+  await initialize();
+  const backup = await createBackup();
+  const schedule = { enabled: true, frequencyHours: 24 as const, retain: 14 };
+  // A file from another device never turns on backups that have no folder here (v0.17.0).
+  backup.settings[0].automaticBackups = { ...schedule, frequencyHours: 1 };
+  await restoreBackup(backup);
+  expect((await db.settings.get('user'))!.automaticBackups).toBeUndefined();
   await db.deviceState.put({
     key: 'backups',
     value: { directory: { name: 'private directory' }, files: [] },
   });
-  const backup = await createBackup();
-  expect(JSON.stringify(backup)).not.toContain('private directory');
+  await db.settings.update('user', { automaticBackups: schedule });
+  expect(JSON.stringify(await createBackup())).not.toContain('private directory');
   await restoreBackup(backup);
-  expect(await db.deviceState.count()).toBe(0);
+  expect((await db.deviceState.get('backups'))?.value).toMatchObject({
+    directory: { name: 'private directory' },
+  });
+  expect((await db.settings.get('user'))!.automaticBackups).toEqual(schedule);
 });
 it('recovers an interrupted retention manifest when an owned older file is already absent', async () => {
   const f = await setup();

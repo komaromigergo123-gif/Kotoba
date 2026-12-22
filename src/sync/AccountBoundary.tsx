@@ -1,7 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { cloud } from './client';
 import { readSyncState } from './engine';
+import { AccountLinkDialog } from '../account/AccountAccess';
+import { accountAccessEnabled } from '../account/accountFlows';
+import { clearTabNotes } from './leaveDevice';
 import { SyncSettings } from './SyncSettings';
 
 /** Cached learning data remains associated with its original account. */
@@ -26,6 +29,19 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     void cloud.auth.getSession().then(({ data }) => setIdentity(data.session?.user.id ?? null));
     return () => subscription.unsubscribe();
   }, []);
+  // Another tab signed out and removed the library: this tab's unsaved notes belong to it too.
+  const bound = useRef(false);
+  useEffect(() => {
+    if (binding === null && bound.current) clearTabNotes();
+    if (binding !== undefined) bound.current = !!binding;
+  }, [binding]);
+  if (cloud && accountAccessEnabled && binding !== undefined)
+    children = (
+      <>
+        <AccountLinkDialog client={cloud} boundOwner={binding?.owner} />
+        {children}
+      </>
+    );
   if (!cloud || binding === null) return children;
   const client = cloud;
   // Offline use is device-local; an explicit logout clears the bound data first.

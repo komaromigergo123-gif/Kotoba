@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { version } from '../../package.json';
 import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
+import { ReportProblem } from '../diagnostics/ReportProblem';
 import { useAppUpdateStatus } from './updates';
 
 const RELEASE_NOTES = 'https://github.com/komaromigergo123-gif/Kotoba/blob/main/CHANGELOG.md';
@@ -71,6 +72,7 @@ export function AppSettings() {
               {update === 'available' ? 'Apply available update' : 'Reload Kotoba'}
             </Button>
           )}
+          <ReportProblem />
         </div>
         {updateMessages[update] && <p role="status">{updateMessages[update]}</p>}
         <a className="release-notes" href={RELEASE_NOTES} target="_blank" rel="noreferrer">

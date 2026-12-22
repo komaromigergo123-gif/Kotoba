@@ -1227,3 +1227,80 @@ describe('recovery copy growth (v0.16.5)', () => {
     expect(review.filter((copy) => !copy.kept)).toHaveLength(review.length - 1);
   });
 });
+
+describe('rotation of settled recovery copies (v0.17.0, decision 42)', () => {
+  const word = { ...starterWords()[0], packIds: [] };
+  /** One conflict resolved with this device's version, then synchronized. */
+  async function conflict(i: number) {
+    await db.words.update(word.id, { notes: `local ${i}` });
+    remote.snapshot!.words[0].notes = `phone ${i}`;
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow('Conflicting offline');
+  }
+  async function settle(i: number) {
+    await conflict(i);
+    await engine().resolve('local');
+  }
+  const labels = async () => (await recoveryCopies('owner')).map((copy) => copy.label);
+  beforeEach(async () => {
+    await db.words.put(word);
+    await engine().connect(true);
+  });
+
+  it('ten resolved conflicts never fill the storage; the newest pair and the first copy stay', async () => {
+    for (let i = 0; i < 10; i++) await settle(i);
+    const copies = await recoveryCopies('owner');
+    expect(copies.length).toBeLessThanOrEqual(MAX_RECOVERY_COPIES);
+    expect(copies[0].label).toBe('migration');
+    const notes = copies.map((copy) => copy.snapshot.words[0].notes);
+    expect(notes).toEqual(expect.arrayContaining(['local 9', 'phone 9']));
+    expect(notes).not.toContain('phone 0');
+  });
+
+  it('keeps every copy of an open conflict and of unsynced work, however full', async () => {
+    for (let i = 0; i < 3; i++) await settle(i);
+    await conflict(3);
+    // A second change of the account replaces the open conflict's remote copy, not its history.
+    const open = await pinnedRecovery('owner');
+    for (const key of open) expect(await db.deviceState.get(key)).toBeDefined();
+    const outstanding = (await recoveryCopies('owner')).filter((copy) => !copy.resolvedAt);
+    expect(outstanding.map((copy) => copy.snapshot.words[0].notes)).toEqual(
+      expect.arrayContaining(['local 3', 'phone 3']),
+    );
+    expect(outstanding.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('removes nothing when a protected copy fails verification, and pauses instead', async () => {
+    for (let i = 0; i < 3; i++) await settle(i);
+    await engine().sync(true);
+    const [key] = await pinnedRecovery('owner');
+    const row = (await db.deviceState.get(key))!;
+    (row.value as { snapshot: Backup }).snapshot.words = [];
+    await db.deviceState.put(row);
+    const before = await labels();
+    await db.words.update(word.id, { notes: 'more' });
+    const entries = Array.from({ length: 4 }, (_, i) => {
+      const snapshot = structuredClone(remote.snapshot!);
+      snapshot.words[0].notes = `new ${i}`;
+      return { label: 'local-conflict' as const, snapshot };
+    });
+    await expect(saveRecovery('owner', entries)).rejects.toThrow(RecoveryCapacityError);
+    expect(await labels()).toEqual(before);
+  });
+
+  it('never rotates copies the learner made room for by hand or a migration copy', async () => {
+    const full = Array.from({ length: MAX_RECOVERY_COPIES - 1 }, (_, i) => {
+      const snapshot = structuredClone(remote.snapshot!);
+      snapshot.words[0].notes = `migration ${i}`;
+      return { label: 'migration' as const, snapshot };
+    });
+    await saveRecovery('owner', full);
+    await engine().sync(true);
+    await db.words.update(word.id, { notes: 'local' });
+    remote.snapshot!.words[0].notes = 'phone';
+    remote.revision++;
+    await expect(engine().sync()).rejects.toThrow(RecoveryCapacityError);
+    expect((await labels()).every((label) => label === 'migration')).toBe(true);
+    expect((await db.words.get(word.id))!.notes).toBe('local');
+  });
+});

@@ -455,8 +455,11 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     await expect(manual).toHaveAttribute('aria-pressed', 'false');
     await phone.goto('/settings?section=account');
     await pc.goto('/settings?section=appearance');
+    // The theme stays on the device (v0.17.0); another preference makes the account newer.
     await pc.getByLabel('Theme', { exact: true }).selectOption('light');
-    await expect.poll(() => remote?.snapshot.settings[0].theme).toBe('light');
+    await pc.getByLabel('Subtle animations').click();
+    await expect.poll(() => remote?.snapshot.settings[0].animations).toBe(false);
+    expect(remote?.snapshot.settings[0].theme).toBe('dark');
     await pc.goto('/settings?section=account');
     await contexts[1].setOffline(true);
     await mutate(phone, 'offline phone');

@@ -6,13 +6,26 @@ import {
   canonical,
   checkedSnapshot,
   content,
+  devicePreferences,
   isEmpty,
+  lastSnapshotBytes,
   portableTables,
+  withAccountPreferences,
 } from './snapshot';
+import { mergeLibraries, needsRefresh, type Choices, type MergeConflict } from './merge';
+import { recordPackUnlocks } from '../guided/progression';
+import { refreshFutureQuestions } from '../practice/editing';
+import { canUndo } from '../practice/undo';
 import { localChangeMarker } from '../db/changes';
 import { mergeStudyTime } from '../study/ledger';
 import { RetryableSyncError } from './errors';
-import { saveRecovery, type RecoveryLabel } from './recovery';
+import {
+  conflictSnapshot,
+  markResolved,
+  saveRecovery,
+  sha256,
+  type RecoveryLabel,
+} from './recovery';
 import {
   generationOf,
   generationOfContent,
@@ -22,7 +35,10 @@ import {
 
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
-  pull(fresh?: boolean, knownRevision?: number): Promise<Remote>;
+  /** `acknowledged` lets a transport read only what changed since that revision (v0.17.0). */
+  pull(fresh?: boolean, knownRevision?: number, acknowledged?: AcknowledgedBase): Promise<Remote>;
+  /** An unfinished upload continues under its operation ID instead of starting again. */
+  resumesUploads?: boolean;
   /**
    * `generation` is the study-time generation of the acknowledged revision being replaced; a
    * snapshot carrying another one is sent as an explicit, full replacement (A37).
@@ -55,6 +71,8 @@ export interface SyncState {
    */
   baseVersion?: number;
   lastSuccess?: string;
+  /** Size of the last snapshot exchanged with the account (v0.17.0). */
+  bytes?: number;
   /** Since v0.14.0 the remote library is held once, in the recovery copy `copy` (A16). */
   conflict?: Remote & { copy?: string };
 }
@@ -76,6 +94,7 @@ type PendingWrite = {
   version?: number;
 };
 const pendingKey = 'sync-pending-write';
+const initialKey = 'sync-initial-upload';
 const readPending = async (owner: string) => {
   const pending = (await db.deviceState.get(pendingKey))?.value as PendingWrite | undefined;
   return pending?.owner === owner ? pending : undefined;
@@ -88,13 +107,16 @@ const acknowledge = (state: SyncState) =>
   });
 export const readSyncState = async () =>
   (await db.deviceState.get(stateKey))?.value as SyncState | undefined;
+/** This device's library as it synchronizes: with the account's device preferences (`base`). */
+export const localLibrary = async (base?: string) =>
+  withAccountPreferences(await createBackup(), base);
 /** Local content read while the change marker held `marker` (A15). */
 let observed: { marker: number; content: string; at: number } | undefined;
 /** Bounds the effect of a change notification that never arrived. */
 const OBSERVATION_MS = 5 * 60_000;
-async function readLocal() {
+async function readLocal(base: string) {
   const marker = localChangeMarker();
-  const local = await createBackup();
+  const local = await localLibrary(base);
   const value = content(local);
   if (localChangeMarker() === marker) observed = { marker, content: value, at: Date.now() };
   return { local, content: value };
@@ -106,9 +128,13 @@ const unchangedSince = (base: string) =>
   observed.content === base;
 /** Whether this device holds local changes that the acknowledged revision does not contain. */
 export const hasPendingChanges = async (state: SyncState) =>
-  !unchangedSince(state.base) && (await readLocal()).content !== state.base;
+  !unchangedSince(state.base) && (await readLocal(state.base)).content !== state.base;
 const writeState = async (state: SyncState) => {
-  await db.deviceState.put({ key: stateKey, value: state });
+  const bytes = lastSnapshotBytes() ?? state.bytes;
+  await db.deviceState.put({
+    key: stateKey,
+    value: { ...state, ...(bytes === undefined ? {} : { bytes }) },
+  });
 };
 /**
  * Recheck library edits under the write lock and retain newer time checkpoints. Study-time rows
@@ -116,14 +142,25 @@ const writeState = async (state: SyncState) => {
  * row is library content, so the three-way check against the acknowledged base has already chosen
  * the authoritative ledger, and rows of a replaced generation are never merged back into it.
  */
-async function apply(snapshot: Backup, expectedLibrary: string, state: SyncState, remote?: Backup) {
+async function apply(
+  snapshot: Backup,
+  expectedLibrary: string,
+  state: SyncState,
+  remote?: Backup,
+  {
+    /** The base whose account preferences `expectedLibrary` was read with. */
+    previousBase,
+    /** Set for a combination of both versions: derived records are brought up to date. */
+    combined,
+  }: { previousBase?: string; combined?: { refresh: boolean } } = {},
+) {
   const b = checkedSnapshot(snapshot);
   const generation = generationOf(b);
   const sameLedger = (other: Backup) => generationOf(other) === generation;
   const remoteStudyTime = remote && sameLedger(remote) ? remote.studyTime : [];
   const remoteProgress = remote?.packLearning ?? [];
   await db.transaction('rw', db.tables, async () => {
-    const local = await createBackup();
+    const local = await localLibrary(previousBase);
     if (content(local, false) !== expectedLibrary)
       throw new RetryableSyncError(
         'Local data changed during synchronization. Retrying safely.',
@@ -156,12 +193,68 @@ async function apply(snapshot: Backup, expectedLibrary: string, state: SyncState
     if (incoming && settings)
       await db.settings.update('user', {
         automaticBackups: settings.automaticBackups,
+        ...Object.fromEntries(devicePreferences.map((name) => [name, settings[name]])),
         pronunciation: incoming.pronunciation
           ? { ...incoming.pronunciation, voiceURI: settings.pronunciation?.voiceURI ?? '' }
           : undefined,
       });
+    if (combined) {
+      // Answers from both devices can complete a threshold neither reached alone, and pending
+      // questions must show the combined words (decision 33).
+      await recordPackUnlocks(b.packLearning.map((learning) => learning.packId));
+      if (combined.refresh) await refreshFutureQuestions();
+      for (const checkpoint of await db.undoCheckpoints.toArray())
+        if (!(await canUndo(checkpoint))) await db.undoCheckpoints.delete(checkpoint.scope);
+    }
     await writeState(state);
   });
+}
+/** The acknowledged library as a snapshot, or undefined when this device never recorded one. */
+function baseSnapshot(base: string): Backup | undefined {
+  if (!base) return undefined;
+  const parsed = JSON.parse(base) as Backup;
+  return { ...parsed, folders: parsed.folders ?? [], studyTime: parsed.studyTime ?? [] };
+}
+/** `mergeLibraries` whose result is accepted only when it is a complete, valid library. */
+function combine(base: string, local: Backup, remote: Backup, choices?: Choices) {
+  const acknowledged = baseSnapshot(base);
+  if (!acknowledged)
+    return {
+      status: 'unsupported' as const,
+      reason: 'This device has no earlier synchronized version to compare with.',
+    };
+  const result = mergeLibraries(acknowledged, local, remote, choices);
+  if (result.status !== 'merged') return result;
+  try {
+    return { status: 'merged' as const, merged: checkedSnapshot(result.merged) };
+  } catch {
+    // Never apply a combination the application itself could not restore.
+    return {
+      status: 'unsupported' as const,
+      reason: 'The two versions could not be combined safely.',
+    };
+  }
+}
+export type ConflictReview = {
+  revision: number;
+  library: string;
+  /** Collisions the learner decides; everything else combines by itself. */
+  conflicts?: MergeConflict[];
+  /** Why the versions can only be kept whole. */
+  whole?: string;
+};
+/** What an open conflict needs, read from the two preserved versions without changing anything. */
+export async function reviewConflict(owner: string): Promise<ConflictReview | undefined> {
+  const state = await readSyncState();
+  if (state?.owner !== owner || !state.conflict) return undefined;
+  const local = await localLibrary(state.base);
+  const remote = await conflictSnapshot(state.conflict);
+  const review = { revision: state.conflict.revision, library: content(local, false) };
+  if (!remote) return { ...review, whole: 'The account version is not saved on this device.' };
+  const result = combine(state.base, local, checkedSnapshot(remote));
+  return result.status === 'unsupported'
+    ? { ...review, whole: result.reason }
+    : { ...review, conflicts: result.status === 'conflicts' ? result.conflicts : [] };
 }
 
 function libraryBase(base: string) {
@@ -185,8 +278,10 @@ export class SyncEngine {
     content: string,
     generation: Generation,
     acknowledged?: AcknowledgedBase,
+    /** The operation of an interrupted upload of exactly this content at this revision. */
+    unfinished?: string,
   ) {
-    const id = crypto.randomUUID();
+    const id = unfinished ?? crypto.randomUUID();
     const version = snapshot.version;
     const committed = await this.transport.push(
       revision,
@@ -252,6 +347,34 @@ export class SyncEngine {
       writeState({ ...state, conflict: { revision, snapshot: null, copy: keys.at(-1) } }),
     );
   }
+  /** Saves both versions, then replaces this device's library with their combination. */
+  private async applyCombined(
+    state: SyncState,
+    local: Backup,
+    remote: Remote & { snapshot: Backup },
+    merged: Backup,
+  ) {
+    await saveRecovery(this.owner, [
+      { label: 'local-merge', snapshot: local },
+      { label: 'remote-merge', snapshot: remote.snapshot },
+    ]);
+    await apply(
+      merged,
+      content(local, false),
+      {
+        owner: this.owner,
+        revision: remote.revision,
+        base: content(remote.snapshot),
+        baseVersion: remote.snapshot.version,
+        lastSuccess: new Date().toISOString(),
+      },
+      remote.snapshot,
+      {
+        previousBase: state.base,
+        combined: { refresh: needsRefresh(merged, [local, remote.snapshot]) },
+      },
+    );
+  }
   /** Identity is rechecked after every remote operation and before local writes (A39). */
   private async verified() {
     await this.transport.verify?.();
@@ -262,6 +385,16 @@ export class SyncEngine {
       throw new Error('This device belongs to another account. Sign out safely first.');
     return state;
   }
+  /** A first upload in parts keeps its operation ID, so an interrupted one continues (v0.17.0). */
+  private async initialOperation(library: string): Promise<Operation | undefined> {
+    if (!this.transport.resumesUploads) return undefined;
+    const hash = await sha256(library);
+    const saved = (await db.deviceState.get(initialKey))?.value as
+      { owner: string; id: string; hash: string } | undefined;
+    const id = saved?.owner === this.owner && saved.hash === hash ? saved.id : crypto.randomUUID();
+    await db.deviceState.put({ key: initialKey, value: { owner: this.owner, id, hash } });
+    return { id, record: async () => {} };
+  }
   /** Explicit first connection; never uploads a populated desktop implicitly. */
   async connect(confirmUpload = false, expectedLibrary?: string) {
     this.stage('Checking account binding');
@@ -271,9 +404,12 @@ export class SyncEngine {
       return this.sync();
     }
     this.stage('Creating local recovery snapshot');
-    const local = await createBackup();
+    const own = await createBackup();
     this.stage('Reading remote library');
     const remote = await this.transport.pull();
+    // The device's theme and shortcuts never make two equal libraries different (decision 40).
+    const account = remote.snapshot ? content(remote.snapshot) : undefined;
+    const local = withAccountPreferences(own, account);
     if (confirmUpload && (remote.revision !== 0 || remote.snapshot))
       throw new Error('A remote library already exists. Review the connection options.');
     if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
@@ -286,13 +422,19 @@ export class SyncEngine {
     // only different libraries need a decision (v0.16.5: no conflict for an identical library).
     if (remote.snapshot && (isEmpty(local) || content(local) === content(remote.snapshot))) {
       await saveRecovery(this.owner, [migration]);
-      await apply(remote.snapshot, content(local, false), {
-        owner: this.owner,
-        revision: remote.revision,
-        base: content(remote.snapshot),
-        baseVersion: remote.snapshot.version,
-        lastSuccess: new Date().toISOString(),
-      });
+      await apply(
+        remote.snapshot,
+        content(local, false),
+        {
+          owner: this.owner,
+          revision: remote.revision,
+          base: account!,
+          baseVersion: remote.snapshot.version,
+          lastSuccess: new Date().toISOString(),
+        },
+        undefined,
+        { previousBase: account },
+      );
     } else if (remote.snapshot) {
       await saveRecovery(
         this.owner,
@@ -313,7 +455,13 @@ export class SyncEngine {
       this.stage('Validating local backup');
       const snapshot = checkedSnapshot(local);
       this.stage('Uploading initial library');
-      const revision = await this.transport.push(remote.revision, snapshot, null);
+      const revision = await this.transport.push(
+        remote.revision,
+        snapshot,
+        null,
+        await this.initialOperation(content(snapshot)),
+      );
+      await db.deviceState.delete(initialKey);
       this.stage('Verifying remote readback');
       const verified = await this.transport.pull(true);
       if (
@@ -345,16 +493,20 @@ export class SyncEngine {
     // An idle device skips reading and serializing its library (A15).
     const idle = !thorough && !pending && unchangedSince(state.base);
     this.stage('Reading local library');
-    const read = idle ? undefined : await readLocal();
+    const read = idle ? undefined : await readLocal(state.base);
     this.stage('Reading remote library');
-    const remote = await this.transport.pull(false, state.revision);
+    const remote = await this.transport.pull(false, state.revision, {
+      revision: state.revision,
+      content: state.base,
+      version: state.baseVersion,
+    });
     if (remote.snapshot) assertSnapshot(remote.snapshot);
     await this.verified();
     if (idle && remote.revision === state.revision) {
       await writeState({ ...state, lastSuccess: new Date().toISOString() });
       return;
     }
-    const { local, content: localContent } = read ?? (await readLocal());
+    const { local, content: localContent } = read ?? (await readLocal(state.base));
     // Serialized once per cycle (A15).
     const remoteContent = remote.snapshot && content(remote.snapshot);
     if (pending) {
@@ -400,8 +552,21 @@ export class SyncEngine {
               lastSuccess: new Date().toISOString(),
             },
             remote.snapshot,
+            { previousBase: state.base },
           );
           return;
+        }
+        this.stage('Combining changes from both devices');
+        const result = combine(state.base, local, remote.snapshot);
+        if (result.status === 'merged') {
+          await this.applyCombined(
+            state,
+            local,
+            remote as Remote & { snapshot: Backup },
+            result.merged,
+          );
+          // Publishes the combination; interrupted here, it simply stays a pending local change.
+          return this.sync();
         }
         await this.preserveConflict(state, remote.revision, [
           { label: 'local-conflict', snapshot: local },
@@ -420,6 +585,7 @@ export class SyncEngine {
         localContent,
         generationOfContent(state.base),
         { revision: state.revision, content: state.base, version: state.baseVersion },
+        this.transport.resumesUploads && pending?.content === localContent ? pending.id : undefined,
       );
       // Acknowledges exactly the sent snapshot. Later edits remain pending across restarts.
       await acknowledge({
@@ -430,13 +596,21 @@ export class SyncEngine {
         lastSuccess: new Date().toISOString(),
       });
     } else await writeState({ ...state, lastSuccess: new Date().toISOString() });
+    // The account holds this device's library, so earlier decisions are complete and their
+    // copies may be rotated when space is needed (decision 42).
+    await markResolved(this.owner, localContent);
   }
   /**
    * Both library versions remain downloadable. Within one study-time generation, row identities
    * are unioned. Across generations the chosen side's ledger is kept whole; keeping this device's
    * ledger publishes it behind a fresh generation so every device adopts it explicitly (A37).
    */
-  async resolve(choice: 'local' | 'remote', expectedRevision?: number, expectedLibrary?: string) {
+  async resolve(
+    choice: 'local' | 'remote' | 'combine',
+    expectedRevision?: number,
+    expectedLibrary?: string,
+    choices?: Choices,
+  ) {
     this.stage('Resolving preserved conflict');
     const state = await this.state();
     if (expectedRevision !== undefined && state?.conflict?.revision !== expectedRevision)
@@ -453,10 +627,26 @@ export class SyncEngine {
       }
       throw new Error('The remote library changed. Review the conflict again.');
     }
-    const local = await createBackup();
+    const local = await localLibrary(state.base);
     if (expectedLibrary !== undefined && content(local, false) !== expectedLibrary)
       throw new Error('The local library changed. Review the conflict again.');
     if (remote.snapshot) validateBackup(remote.snapshot);
+    if (choice === 'combine') {
+      const result = remote.snapshot
+        ? combine(state.base, local, checkedSnapshot(remote.snapshot), choices)
+        : undefined;
+      if (result?.status === 'conflicts')
+        throw new Error('Choose a version for every difference before combining.');
+      if (result?.status !== 'merged')
+        throw new Error('These versions can’t be combined. Choose one version to continue with.');
+      await this.applyCombined(
+        state,
+        local,
+        remote as Remote & { snapshot: Backup },
+        result.merged,
+      );
+      return this.sync();
+    }
     // The pair is stored (or found already stored) before the destructive apply (A16).
     await saveRecovery(this.owner, [
       { label: 'local-conflict', snapshot: local },
@@ -477,6 +667,7 @@ export class SyncEngine {
           lastSuccess: new Date().toISOString(),
         },
         remote.snapshot,
+        { previousBase: state.base },
       );
       if (choice === 'local') await this.sync();
     } else if (choice === 'local') {
