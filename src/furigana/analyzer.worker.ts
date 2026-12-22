@@ -7,10 +7,9 @@
  * returns words and readings; it stores nothing else and sends nothing anywhere.
  */
 import init, { loadDictionaryFromBytes, Tokenizer } from 'lindera-wasm';
-// The package exports only its glue, so the WebAssembly file is addressed by path.
-import wasmUrl from '../../node_modules/lindera-wasm/lindera_wasm_bg.wasm?url';
 import type { AnalyzedToken } from './context';
-import { dictionary, furiganaCache } from './dictionary';
+import { furiganaCache } from './dictionary';
+import { analyzerFiles, downloadLock } from './files';
 
 export type AnalyzerRequest = { id: number; texts: string[] };
 export type AnalyzerResponse =
@@ -20,11 +19,7 @@ export type AnalyzerResponse =
 
 declare const self: DedicatedWorkerGlobalScope;
 
-const base = new URL(import.meta.env.BASE_URL, self.location.origin);
-const urls = [
-  new URL(wasmUrl, self.location.href).href,
-  ...dictionary.files.map((name) => new URL(`furigana/${dictionary.id}/${name}.gz`, base).href),
-];
+const urls = analyzerFiles();
 
 /** The bytes of each file from the device cache, downloading only the missing ones. */
 async function files(): Promise<{ bytes: ArrayBuffer[]; downloaded: number }> {
@@ -49,7 +44,7 @@ async function files(): Promise<{ bytes: ArrayBuffer[]; downloaded: number }> {
     return { bytes, downloaded };
   };
   // One download per device: another tab waits and then reads what this one stored.
-  return navigator.locks ? navigator.locks.request('kotoba-furigana-download', read) : read();
+  return navigator.locks ? navigator.locks.request(downloadLock, read) : read();
 }
 
 async function gunzip(bytes: ArrayBuffer) {

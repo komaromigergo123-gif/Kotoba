@@ -6,6 +6,8 @@ import { recordAudioAssistance } from './assistance';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 import { speech } from './speech';
 import { audioPrefetch, prefetchPlan } from './prefetch';
+import { prefetchQuestions } from './capacity';
+import { usePrefetch } from './usePrefetch';
 import { registry } from '../practice/exercises';
 import type { AudioSource } from './neural';
 
@@ -19,21 +21,10 @@ export function useSessionAudio(session: Session, selectedId: string) {
   // Cleanup belongs to the question even when it has no eligible primary shortcut.
   useEffect(() => () => speech.cancelMatching(`${q.id}:`), [q.id]);
   const preferences = settings.pronunciation ?? defaultPronunciation;
-  // Prepare the recordings automatic audio will play for this and the next questions (v0.16.4).
-  // The plan is replaced on every question and stopped when the session view closes.
-  useEffect(() => {
-    audioPrefetch.schedule(prefetchPlan(latest.current, preferences));
-  }, [
-    session.id,
-    session.index,
-    session.status,
-    session.questions.length,
-    preferences.enabled,
-    preferences.provider,
-    preferences.neuralVoice,
-    preferences.autoWord,
-    preferences.autoSentence,
-  ]);
+  // Prepare what this and the next questions can speak (v0.17.0), silently. The plan is replaced
+  // when its recordings change and stopped when the session view closes.
+  const planned = prefetchPlan(session, preferences, prefetchQuestions());
+  usePrefetch(planned);
   useEffect(() => () => audioPrefetch.stop(), [session.id]);
   const canPlay = (id: string, kind: AudioKind) => audioEligibility(latest.current, q, id, kind);
   function play(

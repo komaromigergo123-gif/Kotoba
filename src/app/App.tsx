@@ -4,6 +4,8 @@ import { useAutomaticBackups } from '../backup/BackupSettings';
 import { usePersistentStorageRequest } from '../backup/persistence';
 import { speech } from '../pronunciation/speech';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+
+import { useReadingPreparation } from '../furigana/prepare';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import {
   BookOpen,
@@ -65,6 +67,7 @@ export default function App() {
   const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
   useAutomaticBackups();
+  useReadingPreparation();
   usePersistentStorageRequest(ready, words.length > 0);
   useEffect(() => {
     const element = sidebar.current;

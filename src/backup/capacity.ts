@@ -34,12 +34,18 @@ export function serializeBackup(backup: unknown, limit = MAX_LOCAL_BACKUP_BYTES)
   return text;
 }
 
+const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
 /** Validates the current library and returns the compact text that download and folder backup write. */
 export async function prepareFullBackup(
   create: () => Promise<Backup> = createBackup,
   limit = MAX_LOCAL_BACKUP_BYTES,
 ) {
-  const backup = validateBackup(await create());
+  // Each step is long for a large library; the page can paint and react between them (v0.17.0).
+  const created = await create();
+  await breathe();
+  const backup = validateBackup(created);
+  await breathe();
   return { backup, text: serializeBackup(backup, limit) };
 }
 

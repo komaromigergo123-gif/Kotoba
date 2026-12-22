@@ -1,6 +1,7 @@
 import Dexie, { type Table } from 'dexie';
 import { cloud, cloudConfig } from '../sync/client';
 import { requestDeadline } from '../app/deadline';
+import { clearUsage, noteRequest } from './capacity';
 
 export const MAX_BYTES = 500 * 1024 * 1024;
 export const MAX_RECORDS = 10000;
@@ -44,6 +45,17 @@ export class AudioCache extends Dexie {
         await this.entries.update(key, { used: Date.now() });
         return entry.blob;
       }
+    });
+  }
+  /**
+   * Whether a recording is kept, marking it as used, without reading its audio (v0.17.0). The
+   * recording itself decides: earlier sign-outs removed recordings but kept their entries.
+   */
+  async hasAudio(key: string) {
+    return this.transaction('rw', [this.recordings, this.entries], async () => {
+      if (!(await this.recordings.where('key').equals(key).count())) return false;
+      await this.entries.update(key, { used: Date.now() });
+      return true;
     });
   }
   private async evict(state: CacheState, minimum = 0) {
@@ -106,7 +118,8 @@ export type AudioSource = { text: string; reading?: string };
 export const recordingKey = (text: string, voice: string, source?: AudioSource) =>
   JSON.stringify(['azure-v1-mp3', source?.text ?? text, source?.reading ?? '', text, voice]);
 type Origin = 'Neural cache' | 'Azure' | '';
-type Generation = { blob?: Blob; origin: Origin; reason: string; refused?: boolean };
+type Failure = 'throttled' | 'rejected' | 'invalid';
+type Generation = { blob?: Blob; origin: Origin; reason: string; failure?: Failure };
 /**
  * One network generation per recording key at a time (v0.16.4). Playback and prefetch join the
  * same request, so a prefetch in flight is reused by playback; the request is aborted only when
@@ -116,14 +129,40 @@ const generations = new Map<
   string,
   { result: Promise<Generation>; controller: AbortController; users: number; foreground: number }
 >();
-/** Accounts whose neural requests were refused (quota or authorization); prefetch stops for them. */
-const refusedAccounts = new Set<string>();
+/**
+ * Why preparation pauses for an account (v0.17.0). An authorization failure (401, 403) lasts until
+ * the account has a new session. A 429 is temporary: the first is usually the per-minute limit,
+ * which clears with the next minute; repeated ones mean a longer limit and are asked less often.
+ */
+const rejected = new Map<string, string>();
+const throttled = new Map<string, { until: number; count: number }>();
+function noteThrottle(account: string) {
+  const count = (throttled.get(account)?.count ?? 0) + 1;
+  const now = Date.now();
+  const nextMinute = (Math.floor(now / 60_000) + 1) * 60_000 + 1000;
+  throttled.set(account, {
+    count,
+    until: count === 1 ? nextMinute : now + (count === 2 ? 5 : 60) * 60_000,
+  });
+  return count;
+}
 /** True while playback waits for a network generation, so optional prefetch yields to it. */
 export const foregroundGenerating = () => [...generations.values()].some((g) => g.foreground > 0);
-export const neuralRefused = (account: string) => refusedAccounts.has(account);
+/** The account's sign-in was rejected; nothing is prepared until it has a new session. */
+export const neuralRejected = (account: string) => rejected.has(account);
+/** When a throttled account may be asked again in the background (0: now). */
+export const neuralThrottledUntil = (account: string) => throttled.get(account)?.until ?? 0;
+/** A new session ends an earlier authorization failure. */
+export function neuralSession(session: { access_token: string; user?: { id: string } } | null) {
+  const account = session?.user?.id;
+  if (account && rejected.has(account) && rejected.get(account) !== session.access_token)
+    rejected.delete(account);
+}
 /** Forget refusals and in-flight requests, for sign-out and account changes. */
 export function resetNeuralRequests() {
-  refusedAccounts.clear();
+  rejected.clear();
+  throttled.clear();
+  clearUsage();
   for (const generation of generations.values()) generation.controller.abort();
   generations.clear();
 }
@@ -148,6 +187,7 @@ async function generate(key: string, text: string, voice: string, signal: AbortS
   // Read binary directly: functions-js treats audio/mpeg as text in some releases.
   const deadline = requestDeadline(20_000, signal);
   let data: Blob;
+  noteRequest(text.length);
   try {
     const response = await fetch(`${cloudConfig.url}/functions/v1/japanese-audio`, {
       method: 'POST',
@@ -160,19 +200,34 @@ async function generate(key: string, text: string, voice: string, signal: AbortS
       body: JSON.stringify({ text, voice }),
     });
     if (!response.ok || !response.headers.get('Content-Type')?.startsWith('audio/')) {
-      const refused = [401, 403, 429].includes(response.status);
-      if (refused) refusedAccounts.add(session.user?.id ?? '');
+      const account = session.user?.id ?? '';
+      const { status } = response;
+      if (status === 429) {
+        const repeated = noteThrottle(account) > 1;
+        return {
+          origin: '',
+          failure: 'throttled',
+          reason: repeated
+            ? 'Neural voice limit reached. Kotoba tries again later; saved recordings still play.'
+            : 'Neural voice is busy. Try again in a minute.',
+        } satisfies Generation;
+      }
+      if (status === 401 || status === 403) {
+        rejected.set(account, session.access_token);
+        return {
+          origin: '',
+          failure: 'rejected',
+          reason: 'Neural authorization was rejected. Sign in again to create new recordings.',
+        } satisfies Generation;
+      }
       return {
         origin: '',
-        refused,
-        reason:
-          response.status === 429
-            ? 'Neural generation quota reached.'
-            : response.status === 401 || response.status === 403
-              ? 'Neural authorization was rejected.'
-              : 'Neural service returned no playable audio (HTTP ' + response.status + ').',
+        // The service will not accept this text; asking again cannot help.
+        failure: status === 400 || status === 413 ? 'invalid' : undefined,
+        reason: 'Neural service returned no playable audio (HTTP ' + status + ').',
       } satisfies Generation;
     }
+    throttled.delete(session.user?.id ?? '');
     data = await response.blob();
   } finally {
     deadline.dispose();
@@ -266,11 +321,16 @@ export async function neuralAudio(
   return result.blob;
 }
 
+export type PrefetchOutcome =
+  | 'cached'
+  | 'generated'
+  | 'stopped'
+  /** Offline, signed out, or a failed service: worth another try later. */
+  | 'unavailable'
+  | Failure;
 /**
  * Store a recording for later playback without playing it (v0.16.4 prefetch). Never reports a
- * playback status. Resolves to `refused` after a quota or authorization refusal, `unavailable`
- * when nothing could be generated (offline, signed out, not configured, failure), `generated`
- * after a network request and `cached` when the device already had it.
+ * playback status. `cached` means the device already had it and nothing was requested.
  */
 export async function prefetchNeuralAudio(
   text: string,
@@ -279,16 +339,16 @@ export async function prefetchNeuralAudio(
   source?: AudioSource,
   /** Called when a new network request starts (not for a cache hit or a joined request). */
   onRequest?: () => void,
-): Promise<'cached' | 'generated' | 'unavailable' | 'refused' | 'stopped'> {
+): Promise<PrefetchOutcome> {
   const key = recordingKey(text, voice, source);
-  if (await cachedAudio(key)) return 'cached';
+  if (await audioCache.hasAudio(key).catch(() => false)) return 'cached';
   if (signal.aborted) return 'stopped';
   const result = await joinGeneration(key, text, voice, signal, false, onRequest).catch(
     () => undefined,
   );
   if (signal.aborted) return 'stopped';
   if (result?.blob) return 'generated';
-  return result?.refused ? 'refused' : 'unavailable';
+  return result?.failure ?? 'unavailable';
 }
 
 /** The account neural requests would use now, or '' when signed out or unconfigured. */

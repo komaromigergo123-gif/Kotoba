@@ -4,14 +4,31 @@ import { defaultPronunciation, type Example, type Word } from '../domain/models'
 import { speech } from './speech';
 import { vocabularySpeech } from './policy';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
+import { audioPrefetch, introductionPlan } from './prefetch';
+import { prefetchQuestions } from './capacity';
+import { usePrefetch } from './usePrefetch';
 
 export function useIntroductionAudio(
   word: Word | undefined,
   revealed: boolean,
-  { example, showShortcut = true }: { example?: Example; showShortcut?: boolean } = {},
+  {
+    example,
+    showShortcut = true,
+    upcoming = [],
+  }: {
+    example?: Example;
+    showShortcut?: boolean;
+    /** The words introduced next, whose audio is prepared after this one's (v0.17.0). */
+    upcoming?: { word: Word; example?: Example }[];
+  } = {},
 ) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
+  usePrefetch(
+    word && introductionPlan([{ word, example }, ...upcoming], preferences, prefetchQuestions()),
+  );
+  const introducing = !!word;
+  useEffect(() => (introducing ? () => audioPrefetch.stop() : undefined), [introducing]);
   const play = () => {
     if (word)
       speech.play(vocabularySpeech(word), word.id, preferences, undefined, undefined, undefined, {

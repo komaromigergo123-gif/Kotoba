@@ -165,22 +165,51 @@ export function wordNeed(
   return undefined;
 }
 
+/**
+ * An entry whose question is generated when it is first read (v0.17.0). The editors build the
+ * list on every keystroke; with the preview closed nothing reads it, and an open preview generates
+ * the one shown question instead of all of them.
+ */
+function lazyEntry(
+  entry: { id: ExerciseId; label: string },
+  ineligible: () => string | undefined,
+  generated: () => PreviewEntry,
+): PreviewEntry {
+  let checked: { reason?: string } | undefined;
+  let result: PreviewEntry | undefined;
+  const unavailable = () => (checked ??= { reason: ineligible() }).reason;
+  const outcome = () => (result ??= generated());
+  return {
+    ...entry,
+    get question() {
+      return unavailable() ? undefined : outcome().question;
+    },
+    get reason() {
+      // Only Sentence choice can still fail once eligible: its wrong choices may all be correct.
+      return unavailable() ?? (entry.id === 'sentence-choice' ? outcome().reason : result?.reason);
+    },
+  };
+}
+
 export function wordPreviews(word: Word, library: Word[], examples: Example[]): PreviewEntry[] {
-  const pool = previewPool(word, library);
+  let pool: Word[] | undefined;
+  const words = () => (pool ??= previewPool(word, library));
   const entries = wordExercises.map((id): PreviewEntry => {
     const entry = { id, label: previewLabels[id] };
     const need = wordNeed(id, word, examples);
     if (need) return { ...entry, ...need };
-    if (!registry[id].eligible(word, pool, examples))
-      return { ...entry, reason: wordReason(id, word, examples) };
-    try {
-      const question = generate(id, word, pool, examples);
-      if (id === 'matching' && question.targets.length < 2)
-        return { ...entry, reason: wordReason(id, word, examples) };
-      return { ...entry, question };
-    } catch (error) {
-      return { ...entry, reason: error instanceof Error ? error.message : String(error) };
-    }
+    return lazyEntry(
+      entry,
+      () =>
+        registry[id].eligible(word, words(), examples) ? undefined : wordReason(id, word, examples),
+      () => {
+        try {
+          return { ...entry, question: generate(id, word, words(), examples) };
+        } catch (error) {
+          return { ...entry, reason: error instanceof Error ? error.message : String(error) };
+        }
+      },
+    );
   });
   return [...entries, { id: 'after-answering', label: previewLabels['after-answering'] }];
 }
