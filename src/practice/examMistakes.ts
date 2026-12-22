@@ -47,7 +47,7 @@ export function examMistakePlan(
     items.push(example);
     authored.set(example.targetVocabularyId, items);
   }
-  const eligible = session.officialExam && packExerciseEligibility(scope, config.acceptKana);
+  const eligible = session.officialExam && packExerciseEligibility(scope);
   const missed = new Map<string, Set<ExerciseId>>();
   for (const attempt of attempts) {
     if (attempt.sessionId !== session.id || !examMistake(attempt)) continue;

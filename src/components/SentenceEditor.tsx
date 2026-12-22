@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Check, Plus } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { clearEditorDraft, readEditorDraft, writeEditorDraft } from './editorDrafts';
 import { DraftNotice } from './DraftNotice';
 import { KanaSuggestion } from './KanaSuggestion';
@@ -103,7 +103,7 @@ export function SentenceEditor({
 }) {
   const [stored] = useState(example);
   const [newId] = useState(() => crypto.randomUUID());
-  const { words } = useApp();
+  const { words, examples } = useApp();
   const id = useId();
   const [confirm, confirmation] = useConfirm();
   const shape = sentenceShape(stored);
@@ -182,11 +182,19 @@ export function SentenceEditor({
     values.filter((v) => v !== draft.surface && !others.includes(v)).length
       ? undefined
       : 'Already accepted.';
+  /** An accepted answer in any spelling: never a wrong choice. */
+  const isCorrect = (value: string) =>
+    [
+      draft.surface,
+      ...others,
+      ...(target && japaneseKey(draft.surface) === japaneseKey(target.japanese)
+        ? [target.reading, ...target.readings, ...target.acceptedJapanese]
+        : []),
+    ].some((answer) => japaneseKey(answer, true) === japaneseKey(value, true));
   const wrongProblem = (values: string[], list = wrong) => {
     const fresh = values.filter((v) => !list.includes(v));
     if (!fresh.length) return 'Already a choice.';
-    if (values.some((v) => [draft.surface, ...others].includes(v)))
-      return 'A wrong choice must differ from the accepted answers.';
+    if (values.some(isCorrect)) return 'A wrong choice must differ from the accepted answers.';
     if (list.length + fresh.length > MAX_WRONG) return `Up to ${MAX_WRONG} wrong choices.`;
   };
   const live = ((): SentenceDraft => {
@@ -301,9 +309,12 @@ export function SentenceEditor({
     },
   });
   const entryList = useMemo(
-    () => sentencePreviews(target, library, shownBuilt, blankMissing(previewDraft)),
-    [target, library, shownBuilt, blankMissing(previewDraft)],
+    () => sentencePreviews(target, library, shownBuilt, blankMissing(previewDraft), examples),
+    [target, library, shownBuilt, blankMissing(previewDraft), examples],
   );
+  /** No library word is a clearly different answer, so only the learner's own choices work. */
+  const noAutomatic =
+    entryList.find((entry) => entry.id === 'sentence-choice')?.needs === 'choices';
   const unresolved =
     !!stored?.meaningId &&
     draft.meaningId === stored.meaningId &&
@@ -492,7 +503,7 @@ export function SentenceEditor({
   // control is being typed in, and never repeated for the same need.
   const shownEntry = entryList.find((entry) => entry.id === (temporary ?? exercise));
   const committedNeed = pendingLive
-    ? sentencePreviews(target, library, built, blankMissing(draft)).find(
+    ? sentencePreviews(target, library, built, blankMissing(draft), examples).find(
         (entry) => entry.id === shownEntry?.id,
       )?.needs
     : shownEntry?.needs;
@@ -921,7 +932,32 @@ export function SentenceEditor({
                     Add a wrong choice to use this sentence in Sentence choice.
                   </p>
                 )}
-                {choicesOpen || wrong.length ? (
+                {!(choicesOpen || wrong.length) && (
+                  // Automatic by default (v0.17.1, D47): nothing to fill in.
+                  <div className="choice-source">
+                    <p>
+                      <span className="field-label">Multiple choice</span>
+                      <span className="muted">
+                        {noAutomatic
+                          ? 'Automatic · not enough different words yet'
+                          : 'Automatic · from your vocabulary'}
+                      </span>
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="add-choices"
+                      onClick={() => {
+                        setChoicesOpen(true);
+                        setWrongInput('');
+                        if (!chosen.current) setExercise('sentence-choice');
+                      }}
+                    >
+                      Customize choices
+                    </Button>
+                  </div>
+                )}
+                {(choicesOpen || wrong.length > 0) && (
                   <ChipList
                     id={`${id}-choices`}
                     edit="choice"
@@ -954,7 +990,7 @@ export function SentenceEditor({
                     onAdd={addWrong}
                     onEdit={(key, value) => {
                       const from = key.slice('wrong:'.length);
-                      if ([draft.surface, ...others].includes(value))
+                      if (isCorrect(value))
                         return 'A wrong choice must differ from the accepted answers.';
                       update(
                         {
@@ -972,19 +1008,28 @@ export function SentenceEditor({
                       if (!rest.length) setChoicesOpen(false);
                     }}
                   />
-                ) : (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="chip-add-text add-choices"
-                    onClick={() => {
-                      setChoicesOpen(true);
-                      setWrongInput('');
-                      if (!chosen.current) setExercise('sentence-choice');
-                    }}
-                  >
-                    <Plus size={16} /> Add multiple choice
-                  </Button>
+                )}
+                {(choicesOpen || wrong.length > 0) && (
+                  <div className="choice-source">
+                    <p className="muted">
+                      {wrong.length
+                        ? 'Your choices replace the automatic ones.'
+                        : 'Choices stay automatic until you add one.'}
+                    </p>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="automatic-choices"
+                      onClick={() => {
+                        setWrongInput(undefined);
+                        setChipEdit(undefined);
+                        setChoicesOpen(false);
+                        update({ distractors: '' }, 'choices');
+                      }}
+                    >
+                      Use automatic choices
+                    </Button>
+                  </div>
                 )}
               </>
             )}

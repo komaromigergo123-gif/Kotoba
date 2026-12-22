@@ -258,12 +258,12 @@ export function generateQuestions(
   );
   const matchingEligibleWords = practice ? [...pool, ...knownPartners] : pool;
   const tileWords = evidence.tileWords ?? eligibleTileWords(packWords, groups);
-  const packEligible = packPractice
-    ? packExerciseEligibility(packWords, config.acceptKana)
-    : undefined;
+  /** The words an exercise draws on: tiles, sentence choices (the whole scope) or the pool. */
+  const wordsFor = (id: ExerciseId) =>
+    id === 'word-building' ? tileWords : id === 'sentence-choice' ? matchingScope : packWords;
+  const packEligible = packPractice ? packExerciseEligibility(packWords) : undefined;
   const requirementEligible =
-    evidence.requirementWords &&
-    packExerciseEligibility(evidence.requirementWords, config.acceptKana);
+    evidence.requirementWords && packExerciseEligibility(evidence.requirementWords);
   const metrics = metricsByWord(evidence.attempts ?? []);
   const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
   const requested = [...new Set(permittedExercises(config))].filter(
@@ -293,7 +293,13 @@ export function generateQuestions(
           return exerciseEligible(
             id,
             word,
-            id === 'matching' ? matchingEligibleWords : evidence.targetExercises ? packWords : pool,
+            id === 'matching'
+              ? matchingEligibleWords
+              : id === 'sentence-choice'
+                ? matchingScope
+                : evidence.targetExercises
+                  ? packWords
+                  : pool,
             config,
             wordExamples,
           );
@@ -318,15 +324,17 @@ export function generateQuestions(
         wordExamples,
         groups.get(word.id) ?? [],
         plannedContexts,
+        matchingScope,
       );
       const question = registry[exercise].generate(
         word,
-        exercise === 'word-building' ? tileWords : packWords,
+        wordsFor(exercise),
         rng,
         config,
         1,
         rotated,
         answerPool,
+        examples,
       );
       question.phase = 'initial';
       question.example ??= structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
@@ -560,18 +568,26 @@ export function generateQuestions(
     };
     const wordExamples = examplesByWord.get(w.id) ?? [];
     const rotated = (exercise: ExerciseId) =>
-      nextContextExamples(exercise, w, wordExamples, groups.get(w.id) ?? [], plannedContexts);
+      nextContextExamples(
+        exercise,
+        w,
+        wordExamples,
+        groups.get(w.id) ?? [],
+        plannedContexts,
+        matchingScope,
+      );
     let q =
       id === 'matching'
         ? makeMatching()
         : registry[id].generate(
             w,
-            id === 'word-building' ? tileWords : packWords,
+            wordsFor(id),
             rng,
             questionConfig,
             limit,
             rotated(id),
             answerPool,
+            examples,
           );
     if (
       (config.mode === 'exam' || config.mode === 'assessment') &&
@@ -588,12 +604,13 @@ export function generateQuestions(
         id = fallback;
         q = registry[id].generate(
           w,
-          id === 'word-building' ? tileWords : packWords,
+          wordsFor(id),
           rng,
           questionConfig,
           1,
           rotated(id),
           answerPool,
+          examples,
         );
       }
     }
@@ -698,6 +715,35 @@ export function sessionCandidates(words: Word[], config: Config, introduced?: Se
  */
 function answerWords(words: Word[], introduced?: Set<string>, packWords?: Word[]) {
   return introduced ? packWords : words.filter((w) => !w.archived);
+}
+/**
+ * What a question added during a session may draw sentence choices from (v0.17.1): the same scope
+ * as its planned questions, never a word or sentence of a group not introduced yet.
+ */
+async function choiceScope(s: Session, exercise: ExerciseId, fallback: Word[]) {
+  type Scope = {
+    words: Word[];
+    answers?: Word[];
+    examples?: Example[];
+    /** Sentences the session may show, when its introductions restrict them. */
+    available?: Set<string>;
+  };
+  if (exercise !== 'sentence-choice') return { words: fallback } as Scope;
+  const [words, examples] = await Promise.all([libraryWords(), db.examples.toArray()]);
+  const introduced = await sessionIntroductions(s.config, words);
+  const { fullPack, packWords } = sessionCandidates(words, s.config, introduced);
+  const scoped =
+    packWords ?? selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined });
+  const usable =
+    introduced && fullPack && packWords
+      ? availablePackExamples(examples, fullPack, packWords)
+      : examples;
+  return {
+    words: scoped,
+    answers: answerWords(words, introduced, packWords),
+    examples: usable,
+    available: introduced && new Set(usable.map((e) => e.id)),
+  } as Scope;
 }
 async function sessionAnswerWords(config: Config, words: Word[]) {
   const introduced = await sessionIntroductions(config, words);
@@ -1180,19 +1226,25 @@ export async function submitAnswer(
         if (q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') {
           // A retry is a new question, so it uses the current translation variant (A19).
           const config = { ...s.config, contextualVariant: 'translation' as const };
+          const scope = await choiceScope(s, q.exercise, [target]);
           const alternatives = (
             await db.examples.where('vocabularyIds').equals(targetId).toArray()
           ).filter(
-            (e) => e.id !== q.example?.id && registry[q.exercise].eligible(target, [target], [e]),
+            (e) =>
+              e.id !== q.example?.id &&
+              (!scope.available || scope.available.has(e.id)) &&
+              registry[q.exercise].eligible(target, scope.words, [e]),
           );
           if (alternatives.length)
             retry = registry[q.exercise].generate(
               target,
-              [target],
+              scope.words,
               seeded(s.seed + s.index + 1),
               config,
               1,
               alternatives,
+              scope.answers,
+              scope.examples,
             );
           // Reusing the original sentence still makes a new translation question.
           else retry.contextualVariant = 'translation';
@@ -1287,8 +1339,8 @@ export async function advanceSaved(s: Session) {
       const introduced = await sessionIntroductions(s.config);
       const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
       const members = new Map(packWords.map((word) => [word.id, word]));
-      const eligible = packExerciseEligibility(fullPack, s.config.acceptKana);
-      const available = packExerciseEligibility(packWords, s.config.acceptKana);
+      const eligible = packExerciseEligibility(fullPack);
+      const available = packExerciseEligibility(packWords);
       const matchingWords = packWords.filter((word) => savedPackWordIds.has(word.id));
       const credits = await readCredits(db.metadata);
       const prefix = questions.slice(0, s.index + 1);
@@ -1315,7 +1367,7 @@ export async function advanceSaved(s: Session) {
             credits.has(id),
           );
           const authored = availablePackExamples(examples, fullPack, packWords);
-          const remaining = progress.remaining.filter(
+          const remaining = [...progress.remaining, ...progress.optional].filter(
             (id) =>
               available(id, word, authored) &&
               (id !== 'matching' || registry.matching.eligible(word, matchingWords)),
@@ -1378,11 +1430,23 @@ export async function advanceSaved(s: Session) {
           ...currentExercises(s.config),
           mentalDirection: 'meaning',
         };
-        const permitted = permittedExercises(adaptiveConfig).filter(
-          (id) =>
-            id !== 'matching' &&
-            id !== 'introduction' &&
-            exerciseEligible(id, target, pool, adaptiveConfig, examples),
+        const candidates = permittedExercises(adaptiveConfig).filter(
+          (id) => id !== 'matching' && id !== 'introduction',
+        );
+        const scope =
+          examples.length && candidates.includes('sentence-choice')
+            ? await choiceScope(s, 'sentence-choice', pool)
+            : undefined;
+        const permitted = candidates.filter((id) =>
+          exerciseEligible(
+            id,
+            target,
+            id === 'sentence-choice' && scope ? scope.words : pool,
+            adaptiveConfig,
+            id === 'sentence-choice' && scope?.available
+              ? examples.filter((e) => scope.available!.has(e.id))
+              : examples,
+          ),
         );
         const ids = isolatedSessionId(s.id)
           ? weakSkillExercises(target, permitted, adaptiveConfig, wordMetrics(history))
@@ -1404,16 +1468,28 @@ export async function advanceSaved(s: Session) {
                   pool,
                   new Set((await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String)),
                 )
-              : pool;
+              : chosen === 'sentence-choice' && scope
+                ? scope.words
+                : pool;
           const replacement = registry[chosen].generate(
             target,
             words,
             seeded(s.seed + s.index + 1),
             adaptiveConfig,
             1,
-            nextContextExamples(chosen, target, examples, history, new Map()),
+            nextContextExamples(
+              chosen,
+              target,
+              chosen === 'sentence-choice' && scope?.available
+                ? examples.filter((e) => scope.available!.has(e.id))
+                : examples,
+              history,
+              new Map(),
+              words,
+            ),
             // The same answer pool as the session's initial questions (AUD-12).
             await sessionAnswerWords(s.config, await libraryWords()),
+            scope?.examples,
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
           replacement.retryOf = next.retryOf;

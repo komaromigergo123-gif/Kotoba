@@ -33,7 +33,7 @@ export function packPreparation(
     entries.push(example);
     authored.set(id, entries);
   }
-  const eligible = packExerciseEligibility(words, false);
+  const eligible = packExerciseEligibility(words);
   const entries = words.map((word) => {
     const evidence = grouped.get(word.id) ?? [];
     const examples = authored.get(word.id) ?? [];
@@ -134,7 +134,7 @@ export function preparationConfig(
 ): Config {
   const grouped = groupAttempts(attempts);
   const allowed = new Set(scope?.allowed.map((word) => word.id));
-  const eligible = scope && packExerciseEligibility(scope.allowed, false);
+  const eligible = scope && packExerciseEligibility(scope.allowed);
   const authored = new Map<string, Example[]>();
   for (const example of scope?.examples ?? []) {
     if (!example.targetVocabularyId) continue;

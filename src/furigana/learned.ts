@@ -38,8 +38,7 @@ export function learnedWords(
     }
   const eligibility = (pack: string) => {
     let found = byPool!.get(pack);
-    if (!found)
-      byPool!.set(pack, (found = packExerciseEligibility(members.get(pack) ?? [], false)));
+    if (!found) byPool!.set(pack, (found = packExerciseEligibility(members.get(pack) ?? [])));
     return found;
   };
   const authored = new Map<string, Example[]>();

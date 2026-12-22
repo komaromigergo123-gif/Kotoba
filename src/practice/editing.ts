@@ -8,11 +8,13 @@ import {
   japanese,
   now,
   plannedCount,
+  type Example,
   type Question,
   type Session,
   type Word,
 } from '../domain/models';
 import { distractors, registry, replacementExercise, seeded } from './exercises';
+import { sentenceOptions } from './sentenceChoices';
 import { protectedAnswers } from './readings';
 import { permittedExercises } from './policy';
 import { advanceSaved, exerciseEligible, libraryWords } from './engine';
@@ -30,21 +32,44 @@ const wordContent = (word: Word) =>
 const sameSet = (a: string[] = [], b: string[] = []) =>
   a.length === b.length && a.every((value) => b.includes(value));
 
+/** What sentence choices are drawn from while an active session is refreshed. */
+interface ChoiceScope {
+  words: Word[];
+  answers: Word[];
+  examples: Example[];
+}
+
 /** Options still valid keep their places; a lost one is replaced in place, or left out. */
-function refreshedChoices(q: Question, fresh: Question, target: Word, byId: Map<string, Word>) {
+function refreshedChoices(
+  q: Question,
+  fresh: Question,
+  target: Word,
+  byId: Map<string, Word>,
+  choices: ChoiceScope,
+) {
   const correct = fresh.choices.find((choice) => choice.id === target.id)!;
   if (q.exercise === 'sentence-choice') {
-    const wrong = fresh.choices.filter((choice) => choice.id !== target.id);
+    // Options that are still right to offer keep their places, also when a new draw of automatic
+    // choices would have picked others.
+    const wrong = [
+      ...sentenceOptions(target, fresh.example!, choices.words, choices.answers, choices.examples),
+      ...fresh.choices.filter((choice) => choice.id !== target.id),
+    ];
     const labels = new Set(q.choices.map((choice) => choice.label));
-    const spare = wrong.filter((choice) => !labels.has(choice.label));
+    const spare = fresh.choices.filter(
+      (choice) => choice.id !== target.id && !labels.has(choice.label),
+    );
     return [
       ...q.choices.flatMap((choice) =>
         choice.id === target.id
           ? [choice.label === correct.label ? choice : correct]
-          : (wrong.find((other) => other.label === choice.label) ?? spare.shift() ?? []),
+          : (wrong.find((other) => other.label === choice.label && other.id === choice.id) ??
+            wrong.find((other) => other.label === choice.label) ??
+            spare.shift() ??
+            []),
       ),
       ...spare,
-    ].slice(0, 4);
+    ].slice(0, Math.max(q.choices.length, fresh.choices.length));
   }
   const reverse = q.exercise === 'en-ja-choice';
   const options: Word[] = [target];
@@ -83,7 +108,13 @@ function refreshedChoices(q: Question, fresh: Question, target: Word, byId: Map<
  * identity, so help already used and the answer being typed stay with it, and everything an edit
  * does not touch (option order, tiles, the chosen sentence) stays as it was planned.
  */
-function refreshedQuestion(q: Question, fresh: Question, target: Word, byId: Map<string, Word>) {
+function refreshedQuestion(
+  q: Question,
+  fresh: Question,
+  target: Word,
+  byId: Map<string, Word>,
+  choices: ChoiceScope,
+) {
   const next: Question = {
     ...fresh,
     id: q.id,
@@ -93,7 +124,7 @@ function refreshedQuestion(q: Question, fresh: Question, target: Word, byId: Map
   };
   if (fresh.exercise !== q.exercise) return next;
   next.contextualVariant = q.contextualVariant;
-  if (q.choices.length) next.choices = refreshedChoices(q, fresh, target, byId);
+  if (q.choices.length) next.choices = refreshedChoices(q, fresh, target, byId, choices);
   const written = japanese(target.japanese);
   if (q.tiles && (canBuild(q.tiles, written) || !written)) {
     const answers = [...new Set([...fresh.expected, ...(fresh.equivalents ?? [])])].filter(
@@ -159,6 +190,14 @@ export async function refreshFutureQuestions() {
       const poolById = new Map(pool.map((word) => [word.id, word]));
       const available = scope.length ? availablePackExamples(examples, members, pool) : examples;
       const tileWords = scope.length ? pool : eligibleTileWords(pool, practiced);
+      // Sentence choices keep to the packs the session practices.
+      const choices: ChoiceScope = {
+        words: membership.length
+          ? answerWords.filter((word) => word.packIds.some((id) => membership.includes(id)))
+          : answerWords,
+        answers: answerWords,
+        examples: available,
+      };
       const inScope = (id: string) =>
         !membership.length || !!byId.get(id)?.packIds.some((packId) => membership.includes(packId));
 
@@ -172,7 +211,13 @@ export async function refreshFutureQuestions() {
         };
         const current = replacementExercise(q.exercise);
         const eligible = (id: Question['exercise'], entries = authored) =>
-          exerciseEligible(id, target, pool, config, entries);
+          exerciseEligible(
+            id,
+            target,
+            id === 'sentence-choice' ? choices.words : pool,
+            config,
+            entries,
+          );
         const id =
           q.exercise !== 'matching' && eligible(current)
             ? current
@@ -183,12 +228,13 @@ export async function refreshFutureQuestions() {
         const create = (seed: number) =>
           registry[id].generate(
             target,
-            id === 'word-building' ? tileWords : pool,
+            id === 'word-building' ? tileWords : id === 'sentence-choice' ? choices.words : pool,
             seeded(seed),
             config,
             1,
             sentences,
             answerWords,
+            available,
           );
         let fresh = create(s.seed + i);
         for (let n = 1; n <= 12 && id === q.exercise && fresh.prompt !== q.prompt; n++) {
@@ -196,7 +242,7 @@ export async function refreshFutureQuestions() {
           if (other.prompt === q.prompt) fresh = other;
         }
         fresh.example ??= structuredClone(own[0] ?? authored[0]);
-        const next = refreshedQuestion(q, fresh, target, poolById);
+        const next = refreshedQuestion(q, fresh, target, poolById, choices);
         // An untouched question stays the very same record.
         return sameRecord(q, next) ? q : next;
       };

@@ -176,7 +176,7 @@ const guideText: Record<PreviewNeed, string> = {
   sentence: 'This exercise needs a sentence.',
   blank: 'This exercise needs Fill in the blank.',
   picker: 'This exercise needs a blank.',
-  choices: 'This exercise needs a wrong choice.',
+  choices: 'Your vocabulary has no clearly different word to offer as a wrong choice yet.',
 };
 // Named apart from the editor controls they lead to.
 const guideAction: Record<PreviewNeed, string> = {

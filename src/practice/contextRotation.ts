@@ -1,5 +1,6 @@
 import { english, type Attempt, type Example, type ExerciseId, type Word } from '../domain/models';
 import { contextualAnswers, unresolvedSense } from '../domain/meanings';
+import { hasSentenceChoices } from './sentenceChoices';
 
 export const contextualExercise = (id: ExerciseId) =>
   id === 'context-meaning' || id === 'sentence-completion' || id === 'sentence-choice';
@@ -19,6 +20,8 @@ export function nextContextExamples(
   examples: Example[],
   history: Attempt[],
   planned: ReadonlyMap<string, number>,
+  /** The words automatic sentence choices come from. */
+  pool: Word[],
 ) {
   if (!contextualExercise(id)) return examples;
   const counts = new Map<string, number>();
@@ -37,7 +40,7 @@ export function nextContextExamples(
         ? contextualAnswers(word, example).length > 0 &&
           !!(example.targetSurface || example.meaningId)
         : example.segments.some((part) => part.blank) &&
-          (id !== 'sentence-choice' || !!example.distractors?.length)),
+          (id !== 'sentence-choice' || hasSentenceChoices(word, example, pool))),
   );
   const weight = (example: Example) => {
     const key = contextKey(example);

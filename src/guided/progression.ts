@@ -101,7 +101,7 @@ export function canIntroduceNext(
   // floating-point units below 40. Compare at arithmetic precision.
   const arithmeticError = Number.EPSILON * NEXT_GROUP_THRESHOLD * entries.length;
   if (group.nextGroupUnlocked || percent >= NEXT_GROUP_THRESHOLD - arithmeticError) return true;
-  const eligible = packExerciseEligibility(allowed, false);
+  const eligible = packExerciseEligibility(allowed);
   const byWord = examplesByTarget(examples);
   // A changed pool can leave only exercises whose partners or authored answers
   // are still in future groups. Keep the score honest and allow learning to proceed.

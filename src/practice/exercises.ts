@@ -21,6 +21,7 @@ import { shuffle, type Random } from './random';
 import { canBuild } from '../domain/characters';
 import { wordTiles } from './wordBuilding';
 export { seeded, shuffle, type Random } from './random';
+import { hasSentenceChoices, orderedChoices, singleBlank, wrongChoices } from './sentenceChoices';
 export const replacementExercise = (id: ExerciseId): ExerciseId =>
   id === 'en-ja-type' ? 'word-building' : id;
 
@@ -191,6 +192,8 @@ export interface Exercise {
     limit: number,
     examples?: Example[],
     answerPool?: Word[],
+    /** Every sentence in scope, whose inflected forms can serve as automatic choices. */
+    context?: Example[],
   ) => Question;
   evaluate: (q: Question, answer: string, target?: Word) => boolean;
   render: 'matching' | 'choice' | 'typing' | 'mental' | 'introduction' | 'word-building';
@@ -451,7 +454,7 @@ const contextualExercises = (
     ['sentence-choice', 'Sentence completion (multiple choice)', 'recognition'],
   ] as const
 ).map(([id, name, skill]): Exercise => {
-  const eligibleExamples = (w: Word, examples: Example[]) =>
+  const eligibleExamples = (w: Word, examples: Example[], pool: Word[]) =>
     examples.filter(
       (e) =>
         e.targetVocabularyId === w.id &&
@@ -459,9 +462,8 @@ const contextualExercises = (
         (id === 'context-meaning'
           ? contextualAnswers(w, e).length && (e.targetSurface || e.meaningId)
           : e.targetSurface &&
-            e.segments.filter((s) => s.blank).length === 1 &&
-            e.segments.some((s) => s.blank && s.acceptedAnswers.length) &&
-            (id !== 'sentence-choice' || !!e.distractors?.length)),
+            singleBlank(e) &&
+            (id !== 'sentence-choice' || hasSentenceChoices(w, e, pool))),
     );
   return {
     id,
@@ -475,9 +477,9 @@ const contextualExercises = (
           : 'Type the missing Japanese expression.',
     symbol: '文',
     render: id === 'sentence-choice' ? 'choice' : 'typing',
-    eligible: (w, _pool, examples = []) => eligibleExamples(w, examples).length > 0,
-    generate: (w, _pool, rng, config, _limit, examples = []) => {
-      const candidates = eligibleExamples(w, examples);
+    eligible: (w, pool, examples = []) => eligibleExamples(w, examples, pool).length > 0,
+    generate: (w, pool, rng, config, _limit, examples = [], answerPool = pool, context = []) => {
+      const candidates = eligibleExamples(w, examples, pool);
       const e = candidates[Math.floor(rng() * candidates.length)];
       if (!e) throw new Error('No authored contextual sentence available.');
       const blank = e.segments.find((segment) => segment.blank);
@@ -492,26 +494,13 @@ const contextualExercises = (
           if (japanese(blank!.text) === japanese(w.japanese)) expected.push(w.reading);
         }
       }
-      const choices =
-        id === 'sentence-choice'
-          ? shuffle(
-              [
-                { id: w.id, label: expected[0] },
-                ...[...new Set(e.distractors)]
-                  .filter(
-                    (d) =>
-                      !expected.some(
-                        (a) => japanese(a, config.acceptKana) === japanese(d, config.acceptKana),
-                      ),
-                  )
-                  .slice(0, 3)
-                  .map((label, i) => ({ id: `distractor:${e.id}:${i}`, label })),
-              ],
-              rng,
-            )
-          : [];
-      if (id === 'sentence-choice' && choices.length < 2)
-        throw new Error('Scaffolding needs a distinct authored distractor.');
+      const wrong =
+        id === 'sentence-choice' ? wrongChoices(w, e, pool, rng, answerPool, context) : [];
+      if (id === 'sentence-choice' && !wrong.length)
+        throw new Error('This sentence needs eligible words that are clearly different answers.');
+      const choices = wrong.length
+        ? orderedChoices([{ id: w.id, label: expected[0] }, ...wrong], rng)
+        : [];
       return {
         id: uid(),
         exercise: id,

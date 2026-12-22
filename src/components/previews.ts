@@ -8,6 +8,7 @@ import {
 } from '../domain/models';
 import { unresolvedSense } from '../domain/meanings';
 import { registry, seeded } from '../practice/exercises';
+import { hasSentenceChoices, manualChoices } from '../practice/sentenceChoices';
 import type { EditField } from './editHighlight';
 
 /**
@@ -29,7 +30,7 @@ export interface PreviewEntry {
   reason?: string;
   /**
    * What the learner still has to add (v0.16.8, extended in v0.16.9): no sentence, an example
-   * without Fill in the blank, a missing blank or no wrong choice. Selectable under its normal
+   * without Fill in the blank, a missing blank or no usable wrong choice. Selectable under its normal
    * name; the editor guides to the control instead of reporting an error.
    */
   needs?: PreviewNeed;
@@ -102,8 +103,24 @@ export function previewPool(word: Word, library: Word[]) {
   return [word, ...library.filter((other) => other.id !== word.id && !other.archived)];
 }
 
-function generate(id: ExerciseId, word: Word, pool: Word[], examples: Example[]) {
-  const question = registry[id].generate(word, pool, seeded(1), defaultConfig, 6, examples);
+/** `context`: the library's sentences, whose inflected forms can serve as automatic choices. */
+function generate(
+  id: ExerciseId,
+  word: Word,
+  pool: Word[],
+  examples: Example[],
+  context: Example[] = examples,
+) {
+  const question = registry[id].generate(
+    word,
+    pool,
+    seeded(1),
+    defaultConfig,
+    6,
+    examples,
+    pool,
+    context,
+  );
   // Like a session, a question without its own sentence shows one of the word's examples.
   if (!question.example && id !== 'matching')
     question.example = examples.find((example) => example.vocabularyIds.includes(word.id));
@@ -139,12 +156,14 @@ const singleBlank = (example: Example) => example.segments.filter((s) => s.blank
 
 /**
  * What a word's sentence exercise still needs, with the sentences it applies to (v0.16.9): a
- * sentence, Fill in the blank on one of its examples, or wrong choices on a sentence with a blank.
+ * sentence, Fill in the blank on one of its examples, or a wrong choice of the learner's own when
+ * the library has no clearly different word for automatic choices (v0.17.1).
  */
 export function wordNeed(
   id: ExerciseId,
   word: Word,
   examples: Example[],
+  pool: () => Word[] = () => [word],
 ): Pick<PreviewEntry, 'needs' | 'sentences'> | undefined {
   if (id !== 'sentence-completion' && id !== 'sentence-choice') return undefined;
   const mine = examples.filter((example) => example.vocabularyIds.includes(word.id));
@@ -160,7 +179,10 @@ export function wordNeed(
     if (!blanks.length) return undefined;
     return { needs: 'blank', sentences: blanks.map((example) => example.id) };
   }
-  if (id === 'sentence-choice' && !usable.some((example) => example.distractors?.length))
+  if (
+    id === 'sentence-choice' &&
+    !usable.some((example) => manualChoices(example) || hasSentenceChoices(word, example, pool()))
+  )
     return { needs: 'choices', sentences: usable.map((example) => example.id) };
   return undefined;
 }
@@ -185,7 +207,7 @@ function lazyEntry(
       return unavailable() ? undefined : outcome().question;
     },
     get reason() {
-      // Only Sentence choice can still fail once eligible: its wrong choices may all be correct.
+      // Only Sentence choice can still fail once eligible: no clearly different choice remains.
       return unavailable() ?? (entry.id === 'sentence-choice' ? outcome().reason : result?.reason);
     },
   };
@@ -196,7 +218,7 @@ export function wordPreviews(word: Word, library: Word[], examples: Example[]): 
   const words = () => (pool ??= previewPool(word, library));
   const entries = wordExercises.map((id): PreviewEntry => {
     const entry = { id, label: previewLabels[id] };
-    const need = wordNeed(id, word, examples);
+    const need = wordNeed(id, word, examples, words);
     if (need) return { ...entry, ...need };
     return lazyEntry(
       entry,
@@ -221,6 +243,8 @@ export function sentencePreviews(
   draft: Example | Error,
   /** Fill in the blank is on but no valid blank is chosen: the picker is the next action. */
   blankMissing = false,
+  /** The library's sentences; the draft stands for its stored version. */
+  context: Example[] = [],
 ): PreviewEntry[] {
   const after = {
     id: 'after-answering' as const,
@@ -259,22 +283,24 @@ export function sentencePreviews(
           ...entry,
           reason: 'The meaning linked to this sentence was removed. Choose a meaning again.',
         };
-      if (id === 'sentence-choice' && !draft.distractors?.length)
-        return { ...entry, needs: 'choices' as const };
       const pool = previewPool(target, library);
       if (!registry[id].eligible(target, pool, [draft]))
-        return { ...entry, reason: 'Not available for this sentence.' };
+        return id === 'sentence-choice' && !manualChoices(draft)
+          ? { ...entry, needs: 'choices' as const }
+          : {
+              ...entry,
+              reason:
+                id === 'sentence-choice'
+                  ? 'Wrong answer choices must differ from the correct answers.'
+                  : 'Not available for this sentence.',
+            };
       try {
-        return { ...entry, question: generate(id, target, pool, [draft]) };
+        const others = context.filter((example) => example.id !== draft.id);
+        return { ...entry, question: generate(id, target, pool, [draft], [draft, ...others]) };
       } catch (error) {
         return {
           ...entry,
-          reason:
-            id === 'sentence-choice'
-              ? 'Wrong answer choices must differ from the correct answers.'
-              : error instanceof Error
-                ? error.message
-                : String(error),
+          reason: error instanceof Error ? error.message : String(error),
         };
       }
     }),

@@ -361,7 +361,7 @@ export function WordEditor({
 
   /**
    * Lead from a preview to what an exercise needs (v0.16.9): Add sentence, or the sentence's own
-   * Fill in the blank or + Add multiple choice, opened with the draft kept and a way back.
+   * Fill in the blank or Customize choices, opened with the draft kept and a way back.
    */
   function guide(need: PreviewNeed, sentence?: string, wanted: PreviewId = exercise) {
     const narrow = window.matchMedia('(max-width: 880px)').matches;

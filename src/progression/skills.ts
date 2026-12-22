@@ -9,15 +9,16 @@ import {
   type ExerciseId,
   type Word,
 } from '../domain/models';
-import { meaningAnswers } from '../domain/meanings';
+import { meaningAnswers, unresolvedSense } from '../domain/meanings';
 import { exercises, registry, replacementExercise } from '../practice/exercises';
+import { manualChoices, singleBlank } from '../practice/sentenceChoices';
 import { FAMILIARITY_CREDIT } from './credit';
 
 export const packExercises = exercises.flatMap(({ id }) =>
   id === 'introduction' || id === 'en-ja-type' || id === 'context-meaning' ? [] : [id],
 );
 
-export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
+export function packExerciseEligibility(pool: Word[]) {
   const written = new Map<string, Word[]>();
   const byMeaning = new Map<string, Word[]>();
   const add = (index: Map<string, Word[]>, key: string, word: Word) => {
@@ -31,21 +32,6 @@ export function packExerciseEligibility(pool: Word[], acceptKana: boolean) {
   }
   return (id: ExerciseId, word: Word, examples: Example[]) => {
     if (!registry[id].eligible(word, pool, examples)) return false;
-    if (id === 'sentence-choice')
-      return examples.some(
-        (example) =>
-          registry[id].eligible(word, pool, [example]) &&
-          example.distractors?.some(
-            (choice) =>
-              !example.segments.some(
-                (segment) =>
-                  segment.blank &&
-                  segment.acceptedAnswers.some(
-                    (answer) => japanese(choice, acceptKana) === japanese(answer, acceptKana),
-                  ),
-              ),
-          ),
-      );
     // Identical prompts with conflicting expected answers cannot reliably check the target.
     const form = japanese(word.japanese);
     if (id === 'matching' || id === 'ja-en-choice')
@@ -127,14 +113,38 @@ export function preparationSkills(
   eligible: ReturnType<typeof packExerciseEligibility>,
   credited = false,
 ) {
-  const applicable = packExercises.filter((id) => eligible(id, word, examples));
   const complete = skillProgress(attempts, credited);
+  /**
+   * Automatic sentence choices (v0.17.1, D47) are an opportunity, never a requirement: a success
+   * adds its weight, and a word prepared before they existed stays prepared. A sentence with its
+   * own wrong choices keeps requiring them, as before.
+   */
+  const own = examples.filter(
+    (example) =>
+      example.targetVocabularyId === word.id &&
+      !!singleBlank(example) &&
+      !unresolvedSense(word, example),
+  );
+  const required = own.filter(manualChoices);
+  const automatic = own.length > required.length;
+  const applicable = packExercises.filter((id) =>
+    id === 'sentence-choice'
+      ? (own.length === required.length && eligible(id, word, examples)) ||
+        (required.length > 0 && eligible(id, word, required)) ||
+        (automatic && complete.has(id))
+      : eligible(id, word, examples),
+  );
   const remaining = applicable.filter((id) => !complete.has(id));
   const total = applicable.reduce((sum, id) => sum + preparationWeights[id], 0);
   const incomplete = remaining.reduce((sum, id) => sum + preparationWeights[id], 0);
   return {
     applicable: applicable.length,
     remaining,
+    /** Exercises that would still add preparation without being required. */
+    optional:
+      automatic && !complete.has('sentence-choice') && !remaining.includes('sentence-choice')
+        ? (['sentence-choice'] as ExerciseId[])
+        : [],
     percent: total ? (100 * (total - incomplete)) / total : 100,
   };
 }

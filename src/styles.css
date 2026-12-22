@@ -8004,3 +8004,19 @@ mark.practiced {
     padding-block: 6px;
   }
 }
+
+/* v0.17.1 (issue #23). Sentence choices: the current source and the way to the other one. */
+.choice-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.choice-source > p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
