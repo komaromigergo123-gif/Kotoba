@@ -16,7 +16,9 @@ const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
 const v0146 = process.argv.includes('--v0146-only');
 const v0148 = process.argv.includes('--v0148-only');
-const v0169 = process.argv.includes('--v0169-only');
+const v0170 = process.argv.includes('--v0170-only');
+// The v0.17.0 upgrade repeats every v0.16.9 check with its own additions.
+const v0169 = v0170 || process.argv.includes('--v0169-only');
 const v0135 = process.argv.includes('--v0135-only');
 const v0110 = process.argv.includes('--v0110-only');
 const v0101 = process.argv.includes('--v0101-only');
@@ -28,18 +30,21 @@ const v014x = v0146 || v0148 || v0169;
 const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135 || v014x;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.17.0': path.resolve('artifacts/upgrade/v0170-base/dist'),
   '0.16.9': path.resolve('artifacts/upgrade/v0169-base/dist'),
   '0.14.8': path.resolve('artifacts/upgrade/v0148-base/dist'),
   '0.14.6': path.resolve('artifacts/upgrade/v0146-base/dist'),
   '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
   candidate: path.resolve(
-    v0169
-      ? 'artifacts/upgrade/v0169'
-      : v0148
-        ? 'artifacts/upgrade/v0148'
-        : v0146
-          ? 'artifacts/upgrade/v0146'
-          : 'artifacts/upgrade/v0135',
+    v0170
+      ? 'artifacts/upgrade/v0170'
+      : v0169
+        ? 'artifacts/upgrade/v0169'
+        : v0148
+          ? 'artifacts/upgrade/v0148'
+          : v0146
+            ? 'artifacts/upgrade/v0146'
+            : 'artifacts/upgrade/v0135',
   ),
   '0.12.0': path.resolve('artifacts/upgrade/v0120'),
   '0.11.0': path.resolve(v0120 ? 'artifacts/upgrade/v0110-base/dist' : 'artifacts/upgrade/v0110'),
@@ -63,6 +68,7 @@ const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), '
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
+  [v0170, '0.17.0', 'candidate'],
   [v0169, '0.16.9', 'candidate'],
   [v0148, '0.14.8', 'candidate'],
   [v0146, '0.14.6', 'candidate'],
@@ -279,7 +285,7 @@ try {
   }
   if (currentAudioCache) {
     await page.evaluate(
-      (exercise) =>
+      ({ exercise, shortcuts }) =>
         new Promise((resolve, reject) => {
           const open = indexedDB.open('kotoba');
           open.onsuccess = () => {
@@ -290,6 +296,7 @@ try {
             get.onsuccess = () =>
               store.put({
                 ...get.result,
+                ...(shortcuts ? { shortcuts } : {}),
                 config: {
                   ...get.result.config,
                   adaptive: false,
@@ -304,7 +311,10 @@ try {
             tx.onerror = () => reject(tx.error);
           };
         }),
-      v0100 ? 'en-ja-type' : 'ja-en-type',
+      {
+        exercise: v0100 ? 'en-ja-type' : 'ja-en-type',
+        shortcuts: v0170 ? { tile10: ['Backquote'] } : undefined,
+      },
     );
     await page.reload();
   }
@@ -719,8 +729,22 @@ try {
         row,
       );
     await checkpoint(
-      `Practice interrupted in v0.16.9 resumes in v${label(toRelease)} without a duplicate answer`,
+      `Practice interrupted in v${fromRelease} resumes in v${label(toRelease)} without a duplicate answer`,
     );
+  }
+  if (v0170) {
+    // v0.17.1 reads the saved Quick practice as it was and keeps an old position key working.
+    const session = (await snapshot(page)).sessions.find((s) => !s.guided);
+    assert.equal(session.difficultAtStart, undefined);
+    await page.goto(url + '#/practice');
+    await expect(page.locator('.learning-hero')).toContainText('Type the meaning');
+    await expect(page.locator('.learning-hero')).toContainText('10 questions');
+    await page.goto(url + '#/settings?section=keyboard');
+    await expect(
+      page.locator('.shortcut-row').filter({ hasText: 'Character tile 10' }),
+    ).toContainText('old position');
+    assert.deepEqual((await snapshot(page)).settings[0].shortcuts, { tile10: ['Backquote'] });
+    await checkpoint('Saved Quick practice and an old position key are kept');
   }
   if (v0148) {
     // v0.14.9 (D22): the upgraded installation downloads the analyzer once, then reads
@@ -889,25 +913,27 @@ try {
     );
   }
   await writeFile(
-    v0169
-      ? 'artifacts/upgrade/results-v0169.json'
-      : v0148
-        ? 'artifacts/upgrade/results-v0148.json'
-        : v0101
-          ? 'artifacts/upgrade/results-v0101.json'
-          : v0100
-            ? 'artifacts/upgrade/results-v0100.json'
-            : v091
-              ? 'artifacts/upgrade/results-v091.json'
-              : v090
-                ? 'artifacts/upgrade/results-v090.json'
-                : v080
-                  ? 'artifacts/upgrade/results-v080.json'
-                  : v061
-                    ? 'artifacts/upgrade/results-v061.json'
-                    : releaseOnly
-                      ? 'artifacts/upgrade/results-v060.json'
-                      : 'artifacts/upgrade/results.json',
+    v0170
+      ? 'artifacts/upgrade/results-v0170.json'
+      : v0169
+        ? 'artifacts/upgrade/results-v0169.json'
+        : v0148
+          ? 'artifacts/upgrade/results-v0148.json'
+          : v0101
+            ? 'artifacts/upgrade/results-v0101.json'
+            : v0100
+              ? 'artifacts/upgrade/results-v0100.json'
+              : v091
+                ? 'artifacts/upgrade/results-v091.json'
+                : v090
+                  ? 'artifacts/upgrade/results-v090.json'
+                  : v080
+                    ? 'artifacts/upgrade/results-v080.json'
+                    : v061
+                      ? 'artifacts/upgrade/results-v061.json'
+                      : releaseOnly
+                        ? 'artifacts/upgrade/results-v060.json'
+                        : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

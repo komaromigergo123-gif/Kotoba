@@ -154,7 +154,7 @@ async function phase(
       ),
     );
     expect(q.targets.every((w) => introduced.has(w.id))).toBe(true);
-    expect(q.choices.every((c) => introduced.has(c.id))).toBe(true);
+    expect(q.choices.every((c) => introduced.has(c.id.replace(/^word:/, '')))).toBe(true);
     expect(q.exercise).not.toBe('matching');
     if (s.feedback) await page.getByRole('button', { name: 'Continue', exact: true }).click();
     else if (q.exercise === 'mental') {
@@ -1026,7 +1026,7 @@ test('difficult-word practice before full introduction stays within introduced v
   const introduced = new Set(Object.keys(before.journey.groups[0].introduced));
   for (const q of review.questions) {
     expect(q.targets.every((w) => introduced.has(w.id))).toBe(true);
-    expect(q.choices.every((c) => introduced.has(c.id))).toBe(true);
+    expect(q.choices.every((c) => introduced.has(c.id.replace(/^word:/, '')))).toBe(true);
   }
   expect(
     review.questions.some(
@@ -1064,7 +1064,7 @@ test('difficult-word practice before full introduction stays within introduced v
   expect(general.config).toMatchObject({ introducedOnly: true, packIds: ['guided-pack'] });
   for (const q of general.questions) {
     expect(q.targets.every((w) => introduced.has(w.id))).toBe(true);
-    expect(q.choices.every((c) => introduced.has(c.id))).toBe(true);
+    expect(q.choices.every((c) => introduced.has(c.id.replace(/^word:/, '')))).toBe(true);
   }
   expect(general.questions.some((q) => q.targets.some((w) => w.id === futureId))).toBe(false);
 });

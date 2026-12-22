@@ -1009,7 +1009,8 @@ export function SentenceEditor({
                     }}
                   />
                 )}
-                {(choicesOpen || wrong.length > 0) && (
+                {/* Without usable words there is nothing automatic to go back to. */}
+                {(wrong.length > 0 || (choicesOpen && !noAutomatic)) && (
                   <div className="choice-source">
                     <p className="muted">
                       {wrong.length

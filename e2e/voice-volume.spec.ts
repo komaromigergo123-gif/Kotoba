@@ -2,26 +2,25 @@ import { test, addStarter, customPractice, confirmDialog, expect, type Page } fr
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { StudyTime } from '../src/study/ledger';
 
-// v0.14.8: a device-local Voice audio volume that only sets the playback level. v0.17.0 (72): it
-// sits in the exercise header on desktops and tablets, beside Save & exit, and in Settings →
+// v0.14.8: a device-local Voice audio volume that only sets the playback level. v0.17.1: it sits at
+// the top right of exercises on desktops and tablets, beside the study indicator, and in Settings →
 // Audio; ordinary pages, results, exams and phones show no slider of their own.
 
 const slider = (page: Page) => page.getByRole('slider', { name: 'Voice volume', exact: true });
 const setting = (page: Page) => page.getByRole('slider', { name: /^Voice audio volume/ });
 
-/** The slider sits in the exercise header between Save & exit and the centered title. */
-async function expectInHeader(page: Page) {
+/** At the top right beside the study indicator, above and apart from the centered header (v0.17.1). */
+async function expectTopRight(page: Page) {
   await expect(page.locator('.exercise-header')).toBeVisible();
   await expect(slider(page)).toHaveCount(1);
   await expect(slider(page)).toBeVisible();
   const header = (await page.locator('.exercise-header').boundingBox())!;
-  const exit = (await page.getByRole('button', { name: 'Save & exit' }).boundingBox())!;
   const block = (await page.locator('.voice-volume').boundingBox())!;
+  const indicator = (await page.locator('.study-indicator').boundingBox())!;
   const title = (await page.locator('.exercise-header h1').boundingBox())!;
-  expect(block.x).toBeGreaterThanOrEqual(exit.x + exit.width);
-  expect(block.x + block.width).toBeLessThanOrEqual(title.x + 1);
-  expect(block.y).toBeGreaterThanOrEqual(header.y - 1);
-  expect(block.y + block.height).toBeLessThanOrEqual(header.y + header.height + 1);
+  expect(block.x + block.width).toBeLessThanOrEqual(indicator.x);
+  expect(indicator.x + indicator.width).toBeLessThan(page.viewportSize()!.width);
+  expect(block.y + block.height).toBeLessThanOrEqual(header.y + 1);
   expect(Math.abs(title.x + title.width / 2 - (header.x + header.width / 2))).toBeLessThan(12);
 }
 
@@ -97,7 +96,7 @@ test('Settings → Audio holds the same level as the practice header, both ways'
   expect(await rows<Record<string, unknown>>(page, 'settings')).toEqual(settingsBefore);
 });
 
-test('sits in the header of introductions, practice and feedback, not in results', async ({
+test('sits at the top right of introductions, practice and feedback, not in results', async ({
   page,
 }) => {
   await addStarter(page);
@@ -108,16 +107,16 @@ test('sits in the header of introductions, practice and feedback, not in results
     .getByRole('button', { name: 'Start learning', exact: true })
     .click();
   await expect(page.locator('.practice-active')).toBeVisible();
-  await expectInHeader(page);
+  await expectTopRight(page);
   await page.getByRole('button', { name: 'Save & exit' }).click();
 
   const setup = await customPractice(page, ['Japanese → English'], { count: 1 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.practice-active')).toBeVisible();
-  await expectInHeader(page);
+  await expectTopRight(page);
   await page.getByRole('button', { name: /^Reveal answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
-  await expectInHeader(page);
+  await expectTopRight(page);
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect(slider(page)).toHaveCount(0);
@@ -198,9 +197,9 @@ test('works from the keyboard and mouse without taking over exercise shortcuts',
 }) => {
   await addStarter(page);
   await startTyping(page);
-  // Keyboard: Tab reaches it after Save & exit; arrows, Home and End change it by 5%.
-  await page.getByRole('button', { name: 'Save & exit' }).focus();
-  await page.keyboard.press('Tab');
+  // Keyboard: Tab order follows the top bar; arrows, Home and End change it by 5%.
+  await page.locator('.study-indicator').focus();
+  await page.keyboard.press('Shift+Tab');
   await expect(slider(page)).toBeFocused();
   await page.keyboard.press('ArrowLeft');
   await expect(slider(page)).toHaveValue('95');
