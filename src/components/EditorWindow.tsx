@@ -10,6 +10,8 @@ import {
 import { Eye, EyeOff } from 'lucide-react';
 import { Button, Dialog } from './ui';
 import { useConfirm } from './ConfirmDialog';
+import { useBackLayer } from './backLayers';
+import { keepInView } from './editHighlight';
 
 /**
  * The shared editor window (v0.16.7, owner issue #19): one dialog whose title follows the
@@ -29,6 +31,8 @@ interface Chrome {
   active?: boolean;
   /** The view shows its own preview beside it (After answering): the window is wide. */
   wide?: boolean;
+  /** The learner confirmed discarding: forget the drafts kept for a reload (v0.17.0). */
+  discard?: () => void;
 }
 interface ChromeState {
   set: (chrome: Chrome) => void;
@@ -46,12 +50,25 @@ export function useEditorChrome(chrome: Chrome) {
   // A stable back action that always calls the view's latest one.
   const back = useRef(chrome.back);
   back.current = chrome.back;
+  const discard = useRef(chrome.discard);
+  discard.current = chrome.discard;
   const [goBack] = useState(() => () => back.current?.());
+  const [forget] = useState(() => () => discard.current?.());
   const hasBack = !!chrome.back;
   const active = chrome.active ?? true;
   useLayoutEffect(() => {
-    if (active) set({ ...chrome, back: hasBack ? goBack : undefined });
-  }, [set, goBack, chrome.title, chrome.preview, hasBack, chrome.dirty, active, chrome.wide]);
+    if (active) set({ ...chrome, back: hasBack ? goBack : undefined, discard: forget });
+  }, [
+    set,
+    goBack,
+    forget,
+    chrome.title,
+    chrome.preview,
+    hasBack,
+    chrome.dirty,
+    active,
+    chrome.wide,
+  ]);
   return context;
 }
 
@@ -106,7 +123,11 @@ function WindowSession({
       message: 'Your changes are not saved.',
       confirmLabel: 'Discard changes',
       destructive: true,
-    }).then((discard) => discard && onClose());
+    }).then((discard) => {
+      if (!discard) return;
+      latest.current.discard?.();
+      onClose();
+    });
   };
   const setPreviewOpen = (next: boolean) => {
     // Phones and narrow windows show one view at a time: keep the editor's scroll position and
@@ -141,6 +162,13 @@ function WindowSession({
     close: requestClose,
   };
   const showing = chrome.preview && previewOpen;
+  // Back (browser, Android gesture) closes only the innermost level (v0.17.0, 35A).
+  useBackLayer(true, () => {
+    if (busy) return;
+    if (showing && window.matchMedia('(max-width: 880px)').matches) setPreviewOpen(false);
+    else if (latest.current.back) latest.current.back();
+    else requestClose();
+  });
   return (
     <Dialog
       className={`editor-dialog${showing || chrome.wide ? ' preview-open' : ''}`}
@@ -247,6 +275,25 @@ export function EditorFrame({
     const top = active.getBoundingClientRect().top;
     if (top < below) content.scrollTop -= below - top;
   }, [shown, previewKind]);
+  // A software keyboard shrinks the window (v0.17.0): keep the field being typed in, and the line
+  // of its caret, between the header or pinned preview and the action bar.
+  useEffect(() => {
+    const node = fields.current;
+    if (!node) return;
+    const keep = () => {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && node.contains(active)) keepInView(active);
+    };
+    const later = () => requestAnimationFrame(keep);
+    window.addEventListener('resize', later);
+    window.visualViewport?.addEventListener('resize', later);
+    node.addEventListener('input', keep);
+    return () => {
+      window.removeEventListener('resize', later);
+      window.visualViewport?.removeEventListener('resize', later);
+      node.removeEventListener('input', keep);
+    };
+  }, []);
   // A focused field removed from the page (a chip's edit closed with Escape) sends no blur.
   useEffect(() => {
     const node = fields.current;

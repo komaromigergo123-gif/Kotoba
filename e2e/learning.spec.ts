@@ -84,7 +84,8 @@ test('sentence editor previews authored questions, saves and practices contextua
   const editor = page.locator('.editor-dialog');
   await editor.getByLabel('Japanese sentence', { exact: true }).fill('冷たい水をください。');
   await editor.getByLabel('English translation').fill('Please give me cold water.');
-  await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
+  // The only exact place of the word is preselected (v0.17.0).
+  await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toBeChecked();
   await expect(chips(editor, 'Accepted when typing').first()).toHaveText('水');
   await addChip(editor, 'accepted answer', 'みず');
   await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();

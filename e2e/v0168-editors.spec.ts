@@ -294,21 +294,21 @@ test('§1 §4 §5 sentence fields, the blank picker (taps, endpoints, drag, canc
   await expect.poll(() => plain(prompt)).toBe('ここで＿＿＿待っていてくれ。');
   await expect.poll(() => highlighted(page)).toEqual(['＿＿＿']);
   // Endpoints, reverse, one character, shortening and starting over, without closing.
-  const startOver = picker.getByRole('button', { name: 'Start over', exact: true });
+  const clearSelection = picker.getByRole('button', { name: 'Clear selection', exact: true });
   for (const [taps, expected] of [
     [['し', 'く'], 'ここで＿＿＿待っていてくれ。'],
     [['く', 'し'], 'ここで＿＿＿待っていてくれ。'],
     [['ら'], 'ここでしば＿＿＿く待っていてくれ。'],
     [['し', 'く', 'ば'], 'ここで＿＿＿らく待っていてくれ。'],
   ] as const) {
-    await startOver.click();
+    await clearSelection.click();
     await expect(result).toHaveCount(0);
     for (const text of taps) await char(text).click();
     await expect(result).toHaveText(expected);
     await expect.poll(() => plain(prompt)).toBe(expected);
   }
   // Keyboard: each character is a button.
-  await startOver.click();
+  await clearSelection.click();
   await char('し').focus();
   await page.keyboard.press('Enter');
   await char('く').focus();
@@ -405,22 +405,26 @@ test('§2 Sentence choice without wrong choices guides to + Add multiple choice'
     'Sentence choice',
     'After answering',
   ]);
-  // Collapsed: the add button pulses; no error, no “unavailable”.
+  // Selecting it goes straight to the wrong-choice field (v0.17.0): expanded, focused and cued,
+  // with one line beside it; no error, no “unavailable”.
   await select.selectOption('sentence-choice');
-  await expect(editor.locator('.add-choices')).toHaveClass(/cue-pulse/);
+  const input = editor.getByRole('textbox', { name: 'Wrong choice' });
+  await expect(editor.locator('[data-edit="choice"] .chip-input')).toHaveClass(/cue-pulse/);
+  await expect(input).toBeFocused();
+  await expect(editor.locator('.edit-cue')).toHaveText(
+    'Add a wrong choice to use this sentence in Sentence choice.',
+  );
   await expect(preview.getByText('Not available')).toHaveCount(0);
   await expect(preview.locator('.preview-guide')).toBeVisible();
   await page.screenshot({ path: `${shots}/choice-cue-desktop.png` });
-  // Expanded: the empty choice input pulses instead.
-  await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
-  const input = editor.getByRole('textbox', { name: 'Wrong choice' });
-  await expect(input).toBeVisible();
+  // Again after another exercise.
   await select.selectOption('example');
   await select.selectOption('sentence-choice');
   await expect(editor.locator('[data-edit="choice"] .chip-input')).toHaveClass(/cue-pulse/);
   // One valid wrong choice: the working exercise, still selected, nothing saved.
   await input.fill('行って');
   await input.press('Enter');
+  await expect(editor.locator('.edit-cue')).toHaveCount(0);
   await expect(select).toHaveValue('sentence-choice');
   await expect(preview.locator('.answer-card')).toHaveCount(2);
   await editor.getByRole('button', { name: 'Edit 行って' }).click();
@@ -436,11 +440,11 @@ test('§2 on a phone the cue reveals the editor and Preview leads back', async (
   await toggle.click();
   await editor.locator('.editor-preview').getByLabel('Exercise').selectOption('sentence-choice');
   await expect(editor.locator('.editor-main')).toBeVisible();
-  const add = editor.locator('.add-choices');
-  await expect(add).toHaveClass(/cue-pulse/);
-  await expect(add).toBeInViewport();
+  const field = editor.locator('[data-edit="choice"] .chip-input');
+  await expect(field).toHaveClass(/cue-pulse/);
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(editor.getByRole('textbox', { name: 'Wrong choice' })).toBeFocused();
   await both(page, 'choice-cue-390');
-  await add.click();
   await addChip(editor, 'wrong choice', '行って');
   await expect(toggle).toHaveClass(/cue-pulse/);
   await toggle.click();
@@ -606,7 +610,7 @@ test('§5 reduced motion: equivalent static cues', async ({ page }) => {
   await editor.getByRole('button', { name: 'Cancel', exact: true }).first().click();
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   await editor.locator('.editor-preview').getByLabel('Exercise').selectOption('sentence-choice');
-  const add = editor.locator('.add-choices');
+  const add = editor.locator('[data-edit="choice"] .chip-input');
   await expect(add).toHaveClass(/cue-pulse/);
   await expect(add).toHaveCSS('outline-style', 'solid');
   await expect(add).toHaveCSS('animation-name', 'none');

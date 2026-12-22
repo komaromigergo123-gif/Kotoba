@@ -30,25 +30,25 @@ async function rejectAnswer(page: Page) {
   await page.getByRole('textbox').fill(answer);
   await page.getByRole('button', { name: /^Check answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
-  await page.getByRole('button', { name: `Also accept “${answer}”`, exact: true }).click();
+  await page.getByRole('button', { name: `Always accept “${answer}”`, exact: true }).click();
   const dialog = page.locator('.confirm-dialog');
-  await expect(dialog.getByRole('heading')).toHaveText(`Add “${answer}” as an accepted answer?`);
+  await expect(dialog.getByRole('heading')).toHaveText(`Always accept “${answer}”?`);
   return dialog;
 }
 
 const water = async (page: Page) =>
   (await readTable<Word>(page, 'words')).find((word) => word.id === 'synthetic-water')!;
 
-test('Also accept saves the answer once for the word and shows it in the word editor', async ({
+test('Always accept saves the answer once for the word and shows it in the word editor', async ({
   page,
 }) => {
   const question = await seed(page, 'ja-en-type');
   expect(question.targets[0].id).toBe('synthetic-water');
   const dialog = await rejectAnswer(page);
-  await expect(dialog).toContainText('It counts as correct when typing the meaning of this word.');
+  await expect(dialog).toContainText('Accepted from now on when you type the meaning of 水.');
   await expect(dialog.locator('select')).toHaveCount(0);
   await expect(dialog.locator('.accept-exam-warning')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Accept & save' }).click();
+  await dialog.getByRole('button', { name: 'Always accept', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.locator('.feedback')).toContainText(/Accepted|Correct/);
   const saved = await water(page);
@@ -77,7 +77,7 @@ test('several meanings: no meaning is chosen and sense identities stay unchanged
   await page.reload();
   const dialog = await rejectAnswer(page);
   await expect(dialog.locator('select')).toHaveCount(0);
-  await dialog.getByRole('button', { name: 'Accept & save' }).click();
+  await dialog.getByRole('button', { name: 'Always accept', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const saved = await water(page);
   expect(saved.meanings).toEqual(['water', 'cold water']);

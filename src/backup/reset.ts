@@ -1,3 +1,4 @@
+import { clearEditorDrafts } from '../components/editorDrafts';
 import { db, initialize } from '../db/database';
 import { freshGeneration } from '../study/generation';
 import { withBackupLock } from './lock';
@@ -15,5 +16,7 @@ export async function resetLibrary() {
       await db.metadata.put(freshGeneration());
     }),
   );
+  // An unsaved draft of a deleted word would bring its vocabulary back.
+  clearEditorDrafts();
   await initialize();
 }

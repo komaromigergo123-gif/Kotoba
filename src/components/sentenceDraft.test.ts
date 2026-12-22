@@ -6,6 +6,7 @@ import {
   followBlank,
   placeBlank,
   draftFromExample,
+  exactBlank,
   exampleFromDraft,
   occurrences,
   sentenceShape,
@@ -262,5 +263,25 @@ describe('a stored sentence without segments (v0.16.7)', () => {
     const bare = { ...single, segments: undefined } as unknown as Example;
     expect(sentenceShape(bare)).toEqual({ kind: 'example' });
     expect(draftFromExample(bare, 'sukuu').practice).toBe(false);
+  });
+});
+
+describe('the only exact blank (32A)', () => {
+  const of = (japanese: string, reading: string, acceptedJapanese: string[] = []) =>
+    word('w', japanese, reading, ['x'], { acceptedJapanese });
+  it('preselects one exact occurrence', () => {
+    expect(exactBlank(of('救う', 'すくう'), '人を救うために走る。')).toEqual({
+      surface: '救う',
+      occurrence: 0,
+    });
+    expect(exactBlank(of('テスト', 'テスト'), '明日のテストです。')?.surface).toBe('テスト');
+  });
+  it('leaves repeated, inflected and embedded text to the learner', () => {
+    expect(exactBlank(of('水', 'みず'), '水と水。')).toBeUndefined();
+    expect(exactBlank(of('救う', 'すくう'), '彼を救った。')).toBeUndefined();
+    expect(exactBlank(of('生', 'せい'), '人生は長い。')).toBeUndefined();
+    expect(exactBlank(of('テスト', 'テスト'), 'テストケースです。')).toBeUndefined();
+    expect(exactBlank(of('居る', 'いる'), '見ているのか。')).toBeUndefined();
+    expect(exactBlank(undefined, '救う。')).toBeUndefined();
   });
 });

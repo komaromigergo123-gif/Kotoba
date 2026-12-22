@@ -683,7 +683,7 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await page.screenshot({ path: info.outputPath('mobile-pack-preparation-keyboard.png') });
   await check.click();
   await expect(page.locator('.feedback-incorrect')).toBeVisible();
-  await page.getByRole('button', { name: 'Accept manually', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept once', exact: true }).click();
   await expect(page.locator('.feedback-correct')).toContainText('Accepted manually');
   await page.setViewportSize({ width: 412, height: 892 });
   await page.screenshot({ path: info.outputPath('mobile-pack-preparation-feedback.png') });

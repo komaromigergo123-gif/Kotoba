@@ -36,8 +36,8 @@ export interface WordDraft {
   newPack: string;
 }
 
-let localKey = 0;
-const newKey = () => `new-${++localKey}`;
+// Unique across reloads too: an unsaved draft keeps its keys (`editorDrafts.ts`).
+const newKey = () => `new-${uid()}`;
 const same = (a: string, b: string) => english(a) === english(b);
 const unique = (values: string[]) =>
   values.filter((value, i) => values.findIndex((other) => same(other, value)) === i);

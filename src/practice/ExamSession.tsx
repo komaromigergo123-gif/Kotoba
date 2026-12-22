@@ -11,10 +11,10 @@ import { useNavigate, useNavigationType } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Play, SkipForward } from 'lucide-react';
 import { useApp } from '../app/context';
 import { useConfirm } from '../components/ConfirmDialog';
-import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
+import { finalizeKana } from '../components/JapaneseInput';
 import { Button } from '../components/ui';
 import { db } from '../db/database';
-import type { ExamResponse, InputCategory, Question, Session } from '../domain/models';
+import type { ExamResponse, Question, Session } from '../domain/models';
 import { touchPackActivity } from '../guided/activity';
 import { examSectionNames } from '../progression/policy';
 import { useStudyTime } from '../study/useStudyTime';
@@ -47,8 +47,8 @@ import { wordTileActions } from './shortcutPolicy';
 import { ShortcutKey } from './ShortcutKey';
 import { useSettling, useShortcuts } from './shortcuts';
 import { useImmersiveLearning } from './useImmersiveLearning';
+import { answerCategory, QuestionPrompt, TypedAnswer } from './ExerciseView';
 import { WordBuilding } from './WordBuilding';
-import { SentenceText } from '../furigana/SentenceText';
 import { prepareSentences } from '../furigana/analyzer';
 
 type Sectioned = Session & { exam: NonNullable<Session['exam']> };
@@ -514,11 +514,6 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   );
 }
 
-const categories: Partial<Record<Question['exercise'], InputCategory>> = {
-  reading: 'reading',
-  'sentence-completion': 'completion',
-};
-
 /** The text and tiles that show a saved response in the editor. */
 const shownResponse = (saved: ExamResponse | undefined, building: boolean) => ({
   text: saved?.kind === 'answer' && !building ? saved.answer : '',
@@ -548,7 +543,7 @@ const ExamQuestion = forwardRef<
 ) {
   const { run, settings } = useApp();
   const building = q.exercise === 'word-building';
-  const category = categories[q.exercise];
+  const category = answerCategory(q);
   const kanaEnabled = !!category && (settings.kanaInput?.[category] ?? true);
   const tiles = q.tiles ?? [];
   const [initial] = useState(() => {
@@ -758,8 +753,19 @@ const ExamQuestion = forwardRef<
       settling: () => !busy && !text.trim() && !selected.length && settling(),
     },
   );
-  const english = building;
-  const contextual = q.exercise === 'sentence-completion';
+  const toggleKana = () => {
+    if (category)
+      void run(() =>
+        db.settings.update('user', {
+          kanaInput: {
+            production: settings.kanaInput?.production ?? true,
+            reading: settings.kanaInput?.reading ?? true,
+            completion: settings.kanaInput?.completion ?? true,
+            [category]: !kanaEnabled,
+          },
+        }),
+      );
+  };
   return (
     <section
       className="question-area"
@@ -767,26 +773,7 @@ const ExamQuestion = forwardRef<
       data-exercise={q.exercise}
       data-deferred
     >
-      <div
-        className={`question-prompt ${english ? 'english-prompt' : ''} ${contextual ? 'contextual-prompt' : ''}`}
-        lang={english ? 'en' : 'ja'}
-      >
-        {contextual ? (
-          // Sentence furigana (D22) never reads the tested word or the blank.
-          <SentenceText
-            text={q.prompt}
-            referenced={q.example?.vocabularyIds}
-            conceal={q.example?.targetSurface || q.targets[0]?.japanese}
-          />
-        ) : (
-          q.prompt
-        )}
-      </div>
-      {contextual && q.contextualVariant !== 'japanese-only' && q.example?.translation && (
-        <p className="context-translation" lang="en">
-          {q.example.translation}
-        </p>
-      )}
+      <QuestionPrompt question={q} mode="final-exam" />
       {building ? (
         <WordBuilding
           tiles={tiles}
@@ -797,56 +784,29 @@ const ExamQuestion = forwardRef<
           onClear={() => inputTime() && setSelected([])}
         />
       ) : (
-        <form
-          className="answer-form"
-          autoComplete="off"
-          onSubmit={(e) => {
-            e.preventDefault();
-            proceed();
+        <TypedAnswer
+          question={q}
+          mode="final-exam"
+          inputRef={input}
+          value={text}
+          submitted={false}
+          disabled={busy}
+          kana={kanaEnabled}
+          onKanaToggle={toggleKana}
+          onValueChange={(value) => {
+            if (inputTime()) setText(value);
           }}
-        >
-          <JapaneseInput
-            inputRef={input}
-            enabled={kanaEnabled}
-            showToggle={!!category}
-            onToggle={() => {
-              if (category)
-                void run(() =>
-                  db.settings.update('user', {
-                    kanaInput: {
-                      production: settings.kanaInput?.production ?? true,
-                      reading: settings.kanaInput?.reading ?? true,
-                      completion: settings.kanaInput?.completion ?? true,
-                      [category]: !kanaEnabled,
-                    },
-                  }),
-                );
-            }}
-            aria-label="Your answer"
-            data-practice-answer
-            type="text"
-            autoComplete="off"
-            autoCorrect="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            lang={category ? 'ja' : 'en'}
-            placeholder={category ? 'ここに入力…' : 'Type the English meaning…'}
-            value={text}
-            disabled={busy}
-            onValueChange={(value) => {
-              if (inputTime()) setText(value);
-            }}
-            onCompositionStart={() => {
-              composing.current = true;
-            }}
-            onCompositionEnd={() => {
-              composing.current = false;
-            }}
-            onBlur={() => {
-              composing.current = false;
-            }}
-          />
-        </form>
+          onCompositionStart={() => {
+            composing.current = true;
+          }}
+          onCompositionEnd={() => {
+            composing.current = false;
+          }}
+          onBlur={() => {
+            composing.current = false;
+          }}
+          onSubmit={proceed}
+        />
       )}
     </section>
   );

@@ -35,6 +35,7 @@ export function RecallCard({
   direction,
   audio,
   readOnly = false,
+  rated,
 }: {
   word: Word;
   example?: Example;
@@ -51,6 +52,8 @@ export function RecallCard({
   audio?: (text: string, kind: 'word' | 'sentence') => ReactNode;
   /** An editor preview: no difficulty control. */
   readOnly?: boolean;
+  /** A preview's chosen rating; practice moves on instead. */
+  rated?: 0 | 1 | 2;
 }) {
   return (
     <div className="recall-answer stack">
@@ -68,7 +71,7 @@ export function RecallCard({
       {/* On phones the reveal and the ratings sit in the action footer (v0.14.11). */}
       {!revealed ? (
         <FooterSlot>
-          <Button data-practice-primary disabled={busy} onClick={onReveal}>
+          <Button type="button" data-practice-primary disabled={busy} onClick={onReveal}>
             {discovery ? 'Continue' : 'Check answer'} <ShortcutKey action="next" active={!busy} />
           </Button>
         </FooterSlot>
@@ -93,7 +96,14 @@ export function RecallCard({
             <>
               <div className="inline recall-ratings">
                 {twoChoices.map((i) => (
-                  <Button key={i} variant="secondary" disabled={busy} onClick={() => onRate(i)}>
+                  <Button
+                    key={i}
+                    type="button"
+                    variant="secondary"
+                    disabled={busy}
+                    aria-pressed={rated === undefined ? undefined : rated === i}
+                    onClick={() => onRate(i)}
+                  >
                     {discovery
                       ? familiarityLabels[familiarities[i]]
                       : mentalRatingLabels[mentalRatings[i]]}

@@ -74,7 +74,7 @@ for (const theme of ['dark', 'light'] as const)
       await expect(page.getByRole('button', { name: 'Continue' })).toHaveCount(1);
       await expect(footer(page).getByRole('button', { name: 'Check answer' })).toHaveCount(0);
       // Contextual actions stay in the feedback.
-      await expect(feedback.getByRole('button', { name: 'Accept manually' })).toBeVisible();
+      await expect(feedback.getByRole('button', { name: 'Accept once' })).toBeVisible();
       await expect(feedback.getByRole('button', { name: 'Edit word' })).toBeVisible();
       await expectFooter(page);
       // Scrolled to the end, the feedback ends above the footer; the footer stays in place.
@@ -145,7 +145,7 @@ for (const width of [320, 1280])
     await seed(page, 'ja-en-type');
     await page.getByLabel('Your answer').fill('not this');
     await page.keyboard.press('Enter');
-    const action = page.getByRole('button', { name: 'Also accept “not this”', exact: true });
+    const action = page.getByRole('button', { name: 'Always accept “not this”', exact: true });
     await expect(action).toBeVisible();
     for (const button of await page.locator('.feedback .btn-ghost').all()) {
       const metrics = await button.evaluate((node) => {

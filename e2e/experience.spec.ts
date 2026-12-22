@@ -315,7 +315,8 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   const editor = page.locator('.editor-dialog');
   await editor.getByLabel('Japanese sentence', { exact: true }).fill('氷が溶けると水になります。');
   await editor.getByLabel('English translation').fill('When ice melts, it becomes water.');
-  await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
+  // The only exact place of the word is preselected (v0.17.0).
+  await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toBeChecked();
   await expect(chips(editor, 'Accepted when typing')).toHaveText(['水', /^みず/]);
   await addChip(editor, 'accepted answer', 'みず');
   await expect(page.getByText(/Japanese-only/)).toHaveCount(0);

@@ -83,7 +83,11 @@ export async function clearAccountCaches() {
   clearTabNotes();
   try {
     for (const key of Object.keys(localStorage))
-      if (key.startsWith('kotoba-exam-draft:') || key === 'kotoba.packFolder')
+      if (
+        key.startsWith('kotoba-exam-draft:') ||
+        key === 'kotoba.packFolder' ||
+        key === 'kotoba.kanaReview.skipped'
+      )
         localStorage.removeItem(key);
   } catch {
     // Unavailable storage holds nothing.
