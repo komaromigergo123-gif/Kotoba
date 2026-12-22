@@ -39,7 +39,9 @@ import { listTags } from '../vocabulary/tags';
 import { PracticeAction, practiceAction } from '../vocabulary/ExcludeAction';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { refreshFutureQuestions } from '../practice/editing';
-import { captureCandidates, saveCapture } from '../capture/service';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { packLabels } from '../domain/packLabels';
+import { captureCandidates, findPackByName, saveCapture } from '../capture/service';
 import { db } from '../db/database';
 import { uid, type Example, type Word } from '../domain/models';
 
@@ -89,6 +91,9 @@ export function WordEditor({
   initialExercise,
 }: WordEditorProps) {
   const { packs, words, examples, settings, exclusions, run, notify } = useApp();
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  // Packs may share a name: they are told apart by their folder (v0.17.0).
+  const packNamesById = packLabels(packs, folders);
   const id = useId();
   const [original, setOriginal] = useState(initialWord);
   const adding = !original;
@@ -434,7 +439,7 @@ export function WordEditor({
             result = (await saveCapture(value, next.packIds, next.newPack, existing?.id)).word;
           else {
             if (next.newPack.trim()) {
-              const found = await db.packs.where('name').equals(next.newPack.trim()).first();
+              const found = await findPackByName(next.newPack);
               const created = found?.id ?? uid();
               if (!found)
                 await db.packs.add({
@@ -581,7 +586,7 @@ export function WordEditor({
                       })
                     }
                   />
-                  {pack.name}
+                  {packNamesById.get(pack.id)}
                 </label>
               ))}
             </fieldset>
@@ -772,9 +777,7 @@ export function WordEditor({
       </div>
     );
 
-  const packNames = draft.packIds
-    .map((pid) => packs.find((pack) => pack.id === pid)?.name)
-    .filter(Boolean) as string[];
+  const packNames = draft.packIds.map((pid) => packNamesById.get(pid)).filter(Boolean) as string[];
   const packSummary = [...packNames, ...(draft.newPack.trim() ? [draft.newPack.trim()] : [])];
   const others = acceptedList(draft);
   const row = (
@@ -954,8 +957,11 @@ export function WordEditor({
               type="button"
               variant="ghost"
               className="link-button add-sentence"
-              disabled={!preview}
-              onClick={() => open({ sentence: `new-${uid()}` })}
+              // A typed first meaning counts before Enter or Add (v0.17.0): it joins the draft.
+              disabled={!livePreview}
+              onClick={() => {
+                if (preview || commitPending()) open({ sentence: `new-${uid()}` });
+              }}
             >
               <Plus size={16} /> Add sentence
             </Button>

@@ -665,6 +665,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         details={details}
         step={initialGroup ? 'practice' : undefined}
         busy={busy || editing}
+        // Exams and protected checks play nothing.
+        voice={!exam && !assessment && !deferred}
         history={
           // Protected assessments and exams never offer history.
           !exam && !assessment && !deferred ? (

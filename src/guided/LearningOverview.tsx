@@ -139,10 +139,10 @@ export function LearningOverviewPage() {
       ? 'Not in a group yet'
       : (rows.find((row) => row.id === filter)?.name ?? 'All words');
   const tabs = [
-    ['progress', 'Progress'],
-    ['difficult', `Difficult (${difficult.length})`],
-    ['exams', `Exams (${exams.history.length})`],
-    ['excluded', `Excluded (${excluded.length})`],
+    ['progress', 'Progress', undefined],
+    ['difficult', 'Difficult', difficult.length],
+    ['exams', 'Exams', exams.history.length],
+    ['excluded', 'Excluded', excluded.length],
   ] as const;
 
   // An information dashboard (v0.16.0, PD-06/PD-11): launching stays on the pack card.
@@ -222,7 +222,7 @@ export function LearningOverviewPage() {
       {(!!members.length || !!excluded.length) && (
         <>
           <div className="overview-tabs" role="tablist" aria-label="Overview sections">
-            {tabs.map(([id, label]) => (
+            {tabs.map(([id, label, count]) => (
               <button
                 key={id}
                 type="button"
@@ -243,6 +243,8 @@ export function LearningOverviewPage() {
                 }}
               >
                 {label}
+                {/* Phones fit all four tabs; each section states its count (decision 70). */}
+                {count !== undefined && <span className="tab-count"> ({count})</span>}
               </button>
             ))}
           </div>
@@ -362,12 +364,15 @@ export function LearningOverviewPage() {
             )}
             {tab === 'difficult' && (
               <>
+                <h2>
+                  Difficult words <span className="heading-count">{difficult.length}</span>
+                </h2>
                 <p className="muted">
                   {saved
                     ? 'Introduced words of this pack that need more work. '
                     : 'Words of this pack that need more work. '}
-                  Each weak skill clears after 3 correct answers in a row. Practice them from the
-                  pack card.
+                  Each weak skill clears after 3 correct answers in a row. To practice them, use
+                  Practice difficult words on the pack card.
                 </p>
                 {difficult.length ? (
                   <DifficultWordsList words={difficult} metrics={metrics} />
@@ -375,6 +380,11 @@ export function LearningOverviewPage() {
                   <p className="muted">No difficult words</p>
                 )}
               </>
+            )}
+            {tab === 'exams' && (
+              <h2>
+                Final exams <span className="heading-count">{exams.history.length}</span>
+              </h2>
             )}
             {tab === 'exams' &&
               (exams.history.length ? (
@@ -389,6 +399,9 @@ export function LearningOverviewPage() {
               ))}
             {tab === 'excluded' && (
               <>
+                <h2>
+                  Excluded words <span className="heading-count">{excluded.length}</span>
+                </h2>
                 <p className="muted">
                   Excluded words stay out of this pack's introductions, practice and exams. Their
                   progress and history are kept.

@@ -82,3 +82,28 @@ export function storedHidden(
   if (!text.trim()) return original?.hidden;
   return hidden;
 }
+
+/** How many saved notes stay hidden after answering, for export choices. */
+export function hiddenNotes(words: readonly Word[], examples: readonly Example[]) {
+  const byId = new Map(words.map((word) => [word.id, word]));
+  return (
+    words.filter(
+      (word) =>
+        word.notes.trim() &&
+        !shownNote(word.notes, word.notesHidden, word, legacyDefinitions(word)),
+    ).length +
+    examples.filter((example) => {
+      const word = byId.get(example.targetVocabularyId ?? example.vocabularyIds[0]);
+      return (
+        !!word &&
+        !!example.explanation?.trim() &&
+        !shownNote(
+          example.explanation,
+          example.explanationHidden,
+          word,
+          legacyDefinitions(word, example),
+        )
+      );
+    }).length
+  );
+}

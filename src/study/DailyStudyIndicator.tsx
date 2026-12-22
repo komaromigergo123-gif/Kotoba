@@ -14,7 +14,6 @@ import {
   wholeMinutes,
 } from './dailyGoal';
 import { useTodayStudyTime } from './useToday';
-import { VoiceVolume } from '../pronunciation/VoiceVolume';
 
 const RADIUS = 15;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
@@ -160,9 +159,9 @@ export function DailyGoalDialog({
 }
 
 /**
- * Today's study time and the optional daily goal, in the shell's top bar (v0.14.6), with the
- * device's voice audio volume 12px beneath it (v0.14.8, gap v0.14.10). The bar is desktop and tablet only:
- * phones show neither (v0.14.10); Home and Statistics carry today's time and Settings the volume.
+ * Today's study time and the optional daily goal, in the shell's top bar (v0.14.6). The
+ * bar is desktop and tablet only (v0.14.10): on phones Home and Statistics carry today's time.
+ * Voice audio is in the exercise header and Settings → Audio (v0.17.0, decision 72).
  */
 export function DailyStudyIndicator() {
   const { settings } = useApp();
@@ -193,7 +192,6 @@ export function DailyStudyIndicator() {
             </button>
           }
         />
-        <VoiceVolume />
       </div>
     </div>
   );

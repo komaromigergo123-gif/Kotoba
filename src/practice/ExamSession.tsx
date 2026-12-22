@@ -360,6 +360,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         details={pack && { packName: pack.name }}
         busy={busy}
         finishLabel="Submit exam"
+        voice={false}
         onExit={leave}
         onFinish={() => void submit()}
       />

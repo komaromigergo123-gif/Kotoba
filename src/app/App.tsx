@@ -1,13 +1,22 @@
-import { folderHref, rememberPacks, useRememberedPacks } from '../pages/packFolders';
 import { QuickCapture } from '../capture/QuickCapture';
 import { SyncAttention } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
 import { usePersistentStorageRequest } from '../backup/persistence';
 import { speech } from '../pronunciation/speech';
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
-import { Home, Gamepad2, BookOpen, Layers3, ChartNoAxesCombined, Settings } from 'lucide-react';
+import {
+  BookOpen,
+  ChartNoAxesCombined,
+  Ellipsis,
+  Gamepad2,
+  Home,
+  Layers3,
+  Settings,
+} from 'lucide-react';
+import { Dialog } from '../components/ui';
 import { useApp } from './context';
+import { PHONE, useMedia } from './useMedia';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
 import { HomePage } from '../pages/Home';
@@ -45,17 +54,13 @@ const links = [
   ['/statistics', 'Statistics', ChartNoAxesCombined],
   ['/settings', 'Settings', Settings],
 ] as const;
+/** Destinations phones keep behind More, so the bottom navigation is one row (decision 71). */
+const moreLinks: readonly string[] = ['/statistics', '/settings'];
 export default function App() {
-  const { settings, ready, packs, words } = useApp();
+  const { settings, ready, words } = useApp();
   const location = useLocation();
-  const packsHref = useRememberedPacks();
-  const activityPackId = /^\/packs\/([^/]+)\/(?:learn|overview|session|exam)$/.exec(
-    location.pathname,
-  )?.[1];
-  const activityPack = packs.find((pack) => pack.id === activityPackId);
-  useEffect(() => {
-    if (activityPack) rememberPacks(folderHref(activityPack.folderId));
-  }, [activityPack]);
+  const phone = useMedia(PHONE);
+  const [more, setMore] = useState(false);
   const updateStatus = useAppUpdateStatus();
   const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
@@ -100,12 +105,30 @@ export default function App() {
     return () => media.removeEventListener('change', apply);
   }, [settings]);
   useEffect(() => {
+    setMore(false);
     speech.cancel();
     window.scrollTo(0, 0);
   }, [location.pathname, location.search]);
   useEffect(() => {
     if (settings.pronunciation?.enabled === false) speech.cancel();
   }, [settings.pronunciation?.enabled]);
+  const navLink = (to: string, label: string, Icon: typeof Home) => {
+    const update = to === '/settings' && updateAvailable;
+    return (
+      <NavLink
+        key={to}
+        to={update ? '/settings?section=app' : to}
+        end={to === '/'}
+        // A link to the current page changes no route, so it closes More itself.
+        onClick={() => setMore(false)}
+        aria-description={update ? 'Application update available' : undefined}
+      >
+        <Icon size={19} />
+        {label}
+        {update && <span className="app-update-dot" aria-hidden="true" />}
+      </NavLink>
+    );
+  };
   return (
     <div className="app-shell">
       <aside className="sidebar" ref={sidebar}>
@@ -117,31 +140,36 @@ export default function App() {
         </NavLink>
 
         <nav aria-label="Main navigation">
-          {links.map(([to, label, Icon]) => (
-            <NavLink
-              key={to}
-              to={
-                to === '/packs'
-                  ? packsHref
-                  : to === '/settings' && updateAvailable
-                    ? '/settings?section=app'
-                    : to
-              }
-              className={
-                to === '/packs' && location.pathname.startsWith('/packs') ? 'active' : undefined
-              }
-              end={to === '/'}
-              aria-description={
-                to === '/settings' && updateAvailable ? 'Application update available' : undefined
+          {links
+            .filter(([to]) => !phone || !moreLinks.includes(to))
+            .map(([to, label, Icon]) => navLink(to, label, Icon))}
+          {phone && (
+            <Dialog
+              open={more}
+              onOpenChange={setMore}
+              title="More"
+              className="more-menu"
+              trigger={
+                <button
+                  type="button"
+                  className={
+                    moreLinks.some((to) => location.pathname.startsWith(to)) ? 'active' : undefined
+                  }
+                  aria-description={updateAvailable ? 'Application update available' : undefined}
+                >
+                  <Ellipsis size={19} aria-hidden="true" />
+                  More
+                  {updateAvailable && <span className="app-update-dot" aria-hidden="true" />}
+                </button>
               }
             >
-              <Icon size={19} />
-              {label}
-              {to === '/settings' && updateAvailable && (
-                <span className="app-update-dot" aria-hidden="true" />
-              )}
-            </NavLink>
-          ))}
+              <nav className="more-links" aria-label="More destinations">
+                {links
+                  .filter(([to]) => moreLinks.includes(to))
+                  .map(([to, label, Icon]) => navLink(to, label, Icon))}
+              </nav>
+            </Dialog>
+          )}
         </nav>
       </aside>
       <main className="main" data-page={location.pathname.split('/')[1] || 'home'}>

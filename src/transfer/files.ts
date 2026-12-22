@@ -510,6 +510,40 @@ export const omitInvalidRows = (preview: Preview): Preview => ({
 export async function readImport(file: File): Promise<Preview> {
   return previewSpreadsheet(await readSpreadsheet(file));
 }
+async function loadWorkbook(file: File) {
+  const { default: ExcelJS } = await import('exceljs');
+  const book = new ExcelJS.Workbook();
+  try {
+    const { compatibleWorkbook } = await import('./xlsx');
+    await book.xlsx.load(await compatibleWorkbook(await file.arrayBuffer()));
+  } catch (error) {
+    if (error instanceof Error && error.name === 'WorkbookLimitError') throw error;
+    throw new Error(
+      'Could not read this Excel workbook. Choose a valid, unencrypted .xlsx file exported by your spreadsheet application. CSV is also supported.',
+    );
+  }
+  return { book, ExcelJS };
+}
+
+/** The first worksheet of an ordinary workbook as cells; undefined for Kotoba's own workbook. */
+export async function readWorkbookTable(file: File): Promise<string[][] | undefined> {
+  const { book, ExcelJS } = await loadWorkbook(file);
+  if (book.getWorksheet('Vocabulary')) return;
+  const sheet = book.worksheets.find((ws) => ws.actualRowCount);
+  if (!sheet) return [];
+  if (sheet.rowCount > 10001) throw new Error('Worksheet exceeds 10,000 rows.');
+  const cells: string[][] = [];
+  sheet.eachRow((row, n) => {
+    const values: string[] = [];
+    row.eachCell((cell, column) => {
+      if (cell.type === ExcelJS.ValueType.Formula)
+        throw new Error(`Formula cells are not accepted (${sheet.name}, row ${n}).`);
+      values[column - 1] = cell.text;
+    });
+    cells.push(Array.from(values, (value) => value ?? ''));
+  });
+  return cells;
+}
 /** Kotoba's own CSV and workbook columns, which can update entries and keep identities. */
 export async function readSpreadsheet(file: File): Promise<SpreadsheetSource> {
   if (file.size > MAX_IMPORT_BYTES) throw importTooLarge();
@@ -526,17 +560,7 @@ export async function readSpreadsheet(file: File): Promise<SpreadsheetSource> {
       throw new Error(parsed.errors.map((e) => `Row ${(e.row ?? 0) + 2}: ${e.message}`).join('; '));
     rows = parsed.data;
   } else if (file.name.toLowerCase().endsWith('.xlsx')) {
-    const { default: ExcelJS } = await import('exceljs');
-    const book = new ExcelJS.Workbook();
-    try {
-      const { compatibleWorkbook } = await import('./xlsx');
-      await book.xlsx.load(await compatibleWorkbook(await file.arrayBuffer()));
-    } catch (error) {
-      if (error instanceof Error && error.name === 'WorkbookLimitError') throw error;
-      throw new Error(
-        'Could not read this Excel workbook. Choose a valid, unencrypted .xlsx file exported by your spreadsheet application. CSV is also supported.',
-      );
-    }
+    const { book, ExcelJS } = await loadWorkbook(file);
     const sheet = book.getWorksheet('Vocabulary');
     if (!sheet) throw new Error('Missing Vocabulary worksheet.');
     if (sheet.rowCount > 10001) throw new Error('Import limit: 10,000 rows.');

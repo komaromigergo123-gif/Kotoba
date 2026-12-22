@@ -1,7 +1,7 @@
 import { uniqueTags } from '../domain/tags';
 import { z } from 'zod';
 import { db } from '../db/database';
-import { legacyDefinitions, legacyNoteShown, shownNote } from '../domain/notes';
+import { hiddenNotes, legacyDefinitions, legacyNoteShown, shownNote } from '../domain/notes';
 import { readExclusions } from '../vocabulary/exclusionRows';
 import { meaningAnswers, meaningsOf, translationKey, wordAnswers } from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
@@ -309,36 +309,24 @@ async function packMembers(id: string) {
 export async function packExportSummary(id: string) {
   return db.transaction('r', [db.words, db.examples, db.metadata], async () => {
     const { active, archived, excluded } = await packMembers(id);
-    const words = new Map(active.map((word) => [word.id, word]));
     const examples = await db.examples
       .where('vocabularyIds')
-      .anyOf([...words.keys()])
+      .anyOf(active.map((word) => word.id))
       .distinct()
       .toArray();
-    const hidden = (
-      text: string | undefined,
-      choice: boolean | undefined,
-      word: Word,
-      example?: Example,
-    ) => !!text?.trim() && !shownNote(text, choice, word, legacyDefinitions(word, example));
     return {
       words: active.length,
       sentences: examples.length,
       archived: archived.length,
       excluded: excluded.length,
-      hiddenNotes:
-        active.filter((word) => hidden(word.notes, word.notesHidden, word)).length +
-        examples.filter((example) => {
-          const word = words.get(example.targetVocabularyId ?? example.vocabularyIds[0]);
-          return !!word && hidden(example.explanation, example.explanationHidden, word, example);
-        }).length,
+      hiddenNotes: hiddenNotes(active, examples),
     };
   });
 }
 
 export async function makeNativePack(
   id: string,
-  { hiddenNotes = false, inactive = false }: PackExportOptions = {},
+  { hiddenNotes: shareHidden = false, inactive = false }: PackExportOptions = {},
 ): Promise<NativePack> {
   return db.transaction('r', [db.packs, db.words, db.examples, db.metadata], async () => {
     const pack = await db.packs.get(id);
@@ -364,7 +352,7 @@ export async function makeNativePack(
       }
     // Separately authored entries stay separate, each with its own meanings and sentences.
     const vocabulary = words.map((word) =>
-      toPackEntry(word, byWord.get(word.id) ?? [], { hiddenNotes }),
+      toPackEntry(word, byWord.get(word.id) ?? [], { hiddenNotes: shareHidden }),
     );
     return nativePackSchema.parse({
       format: 'kotoba-pack',

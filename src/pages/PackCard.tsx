@@ -1,6 +1,6 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo } from 'react';
-import { ChevronRight, Play, Plus } from 'lucide-react';
+import { ChevronRight, Play, Plus, Upload } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import { ManagePackMenu, type PackActions } from './PackManagement';
@@ -34,6 +34,7 @@ export function PackCard({
   studyTime,
   busy,
   standalone,
+  folderName,
   switchActivity,
   continueLearning,
   actions,
@@ -43,6 +44,8 @@ export function PackCard({
   studyTime?: number;
   busy: boolean;
   standalone: boolean;
+  /** Shown where packs of several folders are listed together (v0.17.0). */
+  folderName?: string;
   switchActivity: (target: SwitchTarget, start: () => Promise<string>, examPackId?: string) => void;
   continueLearning: (next: PackNext, active?: Session) => void;
   actions: PackActions;
@@ -102,6 +105,7 @@ export function PackCard({
           <ManagePackMenu pack={pack} actions={actions} />
         </div>
         <p className="muted">
+          {folderName && `${folderName} · `}
           {members.length} {members.length === 1 ? 'word' : 'words'}
           {studyTime !== undefined && (
             <>
@@ -194,6 +198,11 @@ export function PackCard({
           >
             <PrimaryIcon size={16} aria-hidden="true" /> {stage.action}
           </Button>
+          {stage.next === 'empty' && (
+            <ButtonLink variant="secondary" to={`/packs/${pack.id}?import=pack`}>
+              <Upload size={16} aria-hidden="true" /> Import
+            </ButtonLink>
+          )}
           {canRetake && (
             <Button
               variant="secondary"
