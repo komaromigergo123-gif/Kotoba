@@ -362,3 +362,72 @@ test('Report a problem shows and saves only counts, states and versions (82)', a
   await page.setViewportSize(phoneSize);
   await shoot(page, 'report-phone');
 });
+
+test('automatic backups show the folder’s real access after it is revoked and after a restore (43)', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const access = () => localStorage.getItem('synthetic-access') ?? 'granted';
+    Object.assign(FileSystemDirectoryHandle.prototype, {
+      queryPermission: async () => access(),
+      requestPermission: async () => {
+        localStorage.setItem('synthetic-access', 'granted');
+        return 'granted';
+      },
+    });
+    Object.defineProperty(window, 'showDirectoryPicker', {
+      configurable: true,
+      value: async () =>
+        (await navigator.storage.getDirectory()).getDirectoryHandle('synthetic', { create: true }),
+    });
+  });
+  await page.goto('/settings?section=data');
+  await write(page, 'words', library.slice(0, 1));
+  const panel = page.locator('[data-automatic-backups]');
+  await panel.getByRole('button', { name: 'Set up automatic backups' }).click();
+  await expect(panel).toHaveAttribute('data-automatic-backups', 'on');
+  const allow = panel.getByRole('button', { name: 'Allow folder access' });
+  await expect(allow).toHaveCount(0);
+  // The browser forgets the permission; no backup has run since.
+  await page.evaluate(() => localStorage.setItem('synthetic-access', 'prompt'));
+  await page.reload();
+  await expect(allow).toBeVisible();
+  await allow.click();
+  await expect(allow).toHaveCount(0);
+  // Restoring a file keeps this device's folder and schedule.
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download backup', exact: true }).first().click();
+  const file = readFileSync((await (await downloading).path())!);
+  await page
+    .getByLabel('Restore backup file')
+    .setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: file });
+  await confirmDialog(page, 'Replace data & restore');
+  await expect(page.getByText('Backup restored.')).toBeVisible();
+  await expect(panel).toHaveAttribute('data-automatic-backups', 'on');
+  await expect(panel.locator('.backup-facts')).toContainText('synthetic');
+});
+
+test('Account warns early about the size limit, and the library opens offline (45, 65)', async ({
+  browser,
+}) => {
+  const { contexts, phone, unavailable, close } = await devices(browser);
+  try {
+    test.skip(unavailable, 'Requires the documented synthetic Supabase build configuration.');
+    await expect(phone.locator('.notice')).toHaveCount(0);
+    const rows = await readTable<{ key: string; value: object }>(phone, 'deviceState');
+    const state = rows.find((row) => row.key === 'sync-state')!;
+    await write(phone, 'deviceState', [
+      { ...state, value: { ...state.value, bytes: 40 * 2 ** 20 } },
+    ]);
+    await account(phone);
+    await expect(phone.locator('.notice')).toContainText('40 of the 48 MB');
+    await shoot(phone, 'size-warning-phone');
+    await phone.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+    await phone.reload();
+    await contexts[1].setOffline(true);
+    await phone.goto('/vocabulary');
+    await expect(phone.getByText('みず').first()).toBeVisible();
+  } finally {
+    await close();
+  }
+});
