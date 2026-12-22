@@ -294,6 +294,8 @@ test('a learner without packs adds a word with an example and practices it', asy
   await expect(page.getByRole('dialog', { name: 'Add sentence' })).toBeVisible();
   await form.getByLabel('Japanese sentence').fill('水を飲みます。');
   await form.getByLabel('English translation').fill('I drink water.');
+  // An example only: the preselected blank (v0.17.0) is turned off.
+  await form.getByRole('switch', { name: 'Fill in the blank' }).click();
   await form.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Add word' })).toBeVisible();
   await form.getByRole('button', { name: 'Add word', exact: true }).click();

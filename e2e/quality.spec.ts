@@ -380,7 +380,7 @@ test('quick capture repeats, handles duplicate restoration and defaults to the l
   await expect(packs).toContainText('Synthetic refinement collection');
   await fillWord(editor, '花', 'はな', ['flower']);
   await editor.getByRole('button', { name: 'Add word', exact: true }).click();
-  await page.getByRole('button', { name: 'Restore & add to pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Restore existing entry', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   const words = await rows<{ id: string; archived: boolean }>(page, 'words');
   expect(words.find((w) => w.id === 'synthetic-archived')?.archived).toBe(false);

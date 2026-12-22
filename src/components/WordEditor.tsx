@@ -164,13 +164,13 @@ export function WordEditor({
     !!chipEdit &&
     chipEdit.value.trim() !==
       (draft.senses.find((sense) => sense.key === chipEdit.key)?.meaning ?? chipEdit.key);
-  const pending =
-    [meaningInput, answerInput, variantInput, readingInput].some((text) => text?.trim()) ||
-    chipChanged;
+  const viewPending = !!variantInput?.trim() || !!readingInput?.trim() || chipChanged;
+  const pending = viewPending || !!meaningInput?.trim() || !!answerInput?.trim();
   const dirty =
     JSON.stringify(draft) !== JSON.stringify(initial) || !!Object.keys(changes).length || pending;
   // A focused view's own changes, lost if it is cancelled.
-  const viewDirty = !!snapshot && (JSON.stringify(draft) !== JSON.stringify(snapshot) || pending);
+  const viewDirty =
+    !!snapshot && (JSON.stringify(draft) !== JSON.stringify(snapshot) || viewPending);
   const update = (next: WordDraft, field?: EditedField) => {
     setDraft(next);
     setError('');
@@ -416,7 +416,14 @@ export function WordEditor({
   function open(next: View) {
     const content = anchor.current?.closest('.dialog-content');
     if (content) scroll.current = content.scrollTop;
-    if (next !== 'word' && typeof next === 'string') setSnapshot(draft);
+    // Text still in an add field or a chip is kept with the draft; what a list refuses stays in
+    // its field for the way back.
+    const refused = (text?: string) =>
+      splitEntries(text ?? '').some((value) => answerProblem(draft, value));
+    setDraft(live);
+    if (!refused(meaningInput)) setMeaningInput(undefined);
+    if (!refused(answerInput)) setAnswerInput(undefined);
+    if (next !== 'word' && typeof next === 'string') setSnapshot(live);
     setEditing(undefined);
     setNoteEditing(false);
     setChipEdit(undefined);

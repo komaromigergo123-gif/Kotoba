@@ -52,7 +52,7 @@ export function DuplicateComparison({
     ['Note', existing.notes.trim()],
     ['Source', existing.source.trim()],
   ];
-  const use = existing.archived ? 'Restore' : 'Use existing entry';
+  const use = existing.archived ? 'Restore existing entry' : 'Use existing entry';
   return (
     <section className="candidate" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>
