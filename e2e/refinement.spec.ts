@@ -225,6 +225,7 @@ test('library filters, full-filter selection and familiarization keep objective 
   await expect(page.getByRole('button', { name: 'Select all 1 matching entries' })).toHaveCount(0);
   await page.getByLabel('Select all visible', { exact: true }).check();
   await page.getByRole('button', { name: 'Select all 1 matching entries' }).click();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Familiarize selected', exact: true }).click();
   const next = page.getByRole('button', { name: 'Continue', exact: true });
   await expect(next.locator('kbd')).toHaveText('Enter / Space');
@@ -240,6 +241,7 @@ test('library filters, full-filter selection and familiarization keep objective 
   const familiarity = async () =>
     (await rows<Word>(page, 'words')).find((word) => word.japanese === '装備')?.familiarity;
   expect(await familiarity()).toBe('unfamiliar');
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Clear selected familiarity' }).click();
   await expect.poll(familiarity).toBeUndefined();
   expect(await rows<Attempt>(page, 'attempts')).toEqual(before);

@@ -419,8 +419,8 @@ for (const viewport of [
     await bar();
     // The session header starts at the page's own top spacing, with no empty bar above it.
     const header = (await page.locator('.practice-active > *').first().boundingBox())!;
-    // On desktop Voice audio (v0.14.8, 31px with a mouse) and a 12px gap (v0.14.10) sit between.
-    expect(header.y).toBeLessThan(phone ? 24 : 75 + 31 + 12);
+    // Voice audio is in the exercise header itself since v0.17.0 (72).
+    expect(header.y).toBeLessThan(phone ? 24 : 75);
     await page.reload();
     await expect(page.locator('.practice-active')).toBeVisible();
     await bar();

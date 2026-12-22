@@ -2,8 +2,13 @@ import { test, expect, type Page, addStarterContent } from './fixtures';
 
 async function checkNavigation(page: Page, safeBottom: number) {
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
-  const links = nav.getByRole('link');
-  await expect(links).toHaveCount(6);
+  // One row since v0.17.0: four destinations and More for Statistics and Settings.
+  const links = nav.locator(':scope > a, :scope > button');
+  await expect(links).toHaveText(['Home', 'Practice', 'Vocabulary', 'Packs', 'More']);
+  const tops = await links.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().top),
+  );
+  expect(new Set(tops).size).toBe(1);
   const height = await page.evaluate(() => innerHeight);
   for (const link of await links.all()) {
     const box = (await link.boundingBox())!;
@@ -26,9 +31,8 @@ for (const width of [360, 390, 412, 430])
     await page.goto('/');
     await checkNavigation(page, 24);
     await page.getByRole('link', { name: 'Packs', exact: true }).click();
-    await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
-    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
-    await page.getByLabel('Paste pack JSON').fill('A long input '.repeat(100));
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Or paste words').fill('A long input '.repeat(100));
     await page.setViewportSize({ width, height: 430 });
     const dialog = (await page.getByRole('dialog').boundingBox())!;
     expect(dialog.y).toBeGreaterThanOrEqual(15);

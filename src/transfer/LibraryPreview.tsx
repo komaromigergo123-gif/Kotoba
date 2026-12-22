@@ -56,6 +56,8 @@ export function LibraryPreview({
   async function update(change: Parameters<typeof updatePreview>[1]) {
     setBusy(true);
     setError('');
+    // The choice shows at once; the rows follow when they are matched again.
+    setPreview({ ...preview, ...change });
     try {
       setPreview(await updatePreview(preview, change));
     } catch (reason) {

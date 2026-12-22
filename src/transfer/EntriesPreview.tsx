@@ -81,6 +81,10 @@ export function EntriesPreview({
   const labels = useMemo(() => packLabels(packs, folders), [packs, folders]);
   const target = packs.find((pack) => pack.id === destination);
   const summary = packSummary(preview);
+  const show = (value: string) => {
+    setFilter(value);
+    setPage(0);
+  };
   function change(index: number, patch: Partial<ImportRow>) {
     setPreview({
       ...preview,
@@ -192,10 +196,13 @@ export function EntriesPreview({
         </p>
         <ul>
           <li>{words(summary.created)} created</li>
-          <li>
-            {words(summary.linked)} linked to your library
-            {summary.exact > 0 && ` · ${summary.exact} exact`}
-          </li>
+          {summary.linked > 0 && (
+            <li>
+              {words(summary.linked)} linked to your library
+              {summary.exact > 0 &&
+                ` · ${summary.exact} exact ${summary.exact === 1 ? 'match' : 'matches'}`}
+            </li>
+          )}
           {summary.updated > 0 && <li>{words(summary.updated)} gain a meaning without linking</li>}
           {summary.separate > 0 && (
             <li>{words(summary.separate)} kept as separate entries with the same spelling</li>
@@ -209,13 +216,7 @@ export function EntriesPreview({
           {summary.undecided > 0 && (
             <li>
               {summary.undecided} left out until you choose an action{' '}
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setFilter('undecided');
-                  setPage(0);
-                }}
-              >
+              <Button variant="ghost" onClick={() => show('undecided')}>
                 Review
               </Button>
             </li>
@@ -223,40 +224,57 @@ export function EntriesPreview({
           {summary.skipped + summary.excluded > 0 && (
             <li>{summary.skipped + summary.excluded} left out</li>
           )}
-          {summary.invalid > 0 && <li className="error">{summary.invalid} need correction</li>}
+          {summary.invalid > 0 && (
+            <li className="error">
+              {summary.invalid} {summary.invalid === 1 ? 'needs' : 'need'} a correction{' '}
+              <Button variant="ghost" onClick={() => show('invalid')}>
+                Correct
+              </Button>
+            </li>
+          )}
         </ul>
       </div>
       <div className="inline">
-        <Button
-          variant="secondary"
-          onClick={() =>
-            setPreview({
-              ...preview,
-              rows: preview.rows.map((row) =>
-                row.status === 'existing' ? { ...row, action: 'link' } : row,
-              ),
-            })
-          }
-        >
-          Link all exact matches
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() =>
-            setPreview({
-              ...preview,
-              rows: preview.rows.map((row) =>
-                row.status === 'invalid'
-                  ? { ...row, excluded: true }
-                  : row.status !== 'new'
-                    ? { ...row, action: 'skip' }
-                    : row,
-              ),
-            })
-          }
-        >
-          Skip existing and flagged rows
-        </Button>
+        {preview.rows.some(
+          (row) => row.status === 'existing' && !row.excluded && row.action === 'skip',
+        ) && (
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setPreview({
+                ...preview,
+                rows: preview.rows.map((row) =>
+                  row.status === 'existing' ? { ...row, action: 'link' } : row,
+                ),
+              })
+            }
+          >
+            Link all exact matches
+          </Button>
+        )}
+        {preview.rows.some(
+          (row) =>
+            !row.excluded &&
+            (row.status === 'invalid' || (row.status !== 'new' && row.action !== 'skip')),
+        ) && (
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setPreview({
+                ...preview,
+                rows: preview.rows.map((row) =>
+                  row.status === 'invalid'
+                    ? { ...row, excluded: true }
+                    : row.status !== 'new'
+                      ? { ...row, action: 'skip' }
+                      : row,
+                ),
+              })
+            }
+          >
+            Skip existing and flagged rows
+          </Button>
+        )}
         {preview.rows.some((row) => row.withinFile && !row.excluded) && (
           <Button variant="secondary" onClick={() => setPreview(combineNewRows(preview))}>
             Combine repeated new entries

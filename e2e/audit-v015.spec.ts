@@ -255,15 +255,11 @@ test('first run offers Start learning (PA-07, PA-30, PA-15)', async ({ page }) =
   await expect(hero.getByRole('link', { name: /Browse packs/ })).toBeVisible();
   await hero.getByRole('button', { name: 'Start learning', exact: true }).click();
   await expect(page).toHaveURL(/\/packs\/[^/]+\/learn$/);
-  // Packs: New pack and Import pack at the top level; the folder list stays (owner override).
+  // v0.17.0 (56): Packs opens on every pack, with New pack, Import and New folder.
   await page.goto('/packs');
-  await expect(page.locator('.folder-card')).not.toHaveCount(0);
-  for (const name of ['New pack', 'Import pack', 'New folder'])
+  await expect(page.locator('.pack-card')).not.toHaveCount(0);
+  for (const name of ['New pack', 'Import', 'New folder'])
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
-  await expect(
-    page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Packs' }),
-  ).toBeVisible();
 });
 
 test('a started introduction shows its own group percentage on the pack and Home (PA-05, PA-06, PA-26, PA-33, PA-34)', async ({
@@ -271,7 +267,6 @@ test('a started introduction shows its own group percentage on the pack and Home
 }, info) => {
   await addStarter(page);
   await page.goto('/packs');
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.locator('.pack-card').first().getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByText('10 words · Up next', { exact: true })).toBeVisible();
   await expect(page.getByRole('progressbar', { name: 'Exam readiness' })).toBeVisible();
@@ -394,7 +389,7 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   ]);
   await page.goto('/settings?section=data');
   await expect(page.getByRole('button', { name: 'Import format' })).toHaveCount(0);
-  // v0.16.6: starter content moved to Import pack; Reset Kotoba is a compact row.
+  // v0.16.6: starter content moved to Import; Reset Kotoba is a compact row.
   await expect(page.getByText('Starter vocabulary')).toHaveCount(0);
   await page.getByRole('button', { name: 'Reset Kotoba', exact: true }).click();
   const reset = page.getByRole('dialog', { name: 'Reset Kotoba?' });
@@ -404,8 +399,8 @@ test('Settings: audio order and dependencies, keyboard groups, data wording (PA-
   await page.goto('/vocabulary');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page.getByRole('button', { name: 'Import format', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Vocabulary import format' })).toContainText(
-    'Required: japanese, reading, meanings',
+  await expect(page.getByRole('dialog', { name: 'Import format' })).toContainText(
+    'A word list needs the Japanese and an English meaning',
   );
 });
 
@@ -609,9 +604,6 @@ for (const theme of ['dark', 'light'] as const)
       const sliders = [
         page.getByRole('slider', { name: /^Voice audio volume/ }),
         page.getByRole('slider', { name: /^Playback speed/ }),
-        ...(viewport.width > 600
-          ? [page.getByRole('slider', { name: 'Voice audio', exact: true })]
-          : []),
       ];
       for (const slider of sliders) {
         await expect(slider).toHaveClass(/range-slider/);

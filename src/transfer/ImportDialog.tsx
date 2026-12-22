@@ -214,7 +214,7 @@ function ImportSource({
       <Field label="Or paste words">
         <textarea
           rows={4}
-          placeholder={'食べる, たべる, to eat\n水 - water'}
+          placeholder={'食べる, たべる, to eat\n水, みず, water'}
           value={pasted}
           onChange={(event) => onPasted(event.target.value)}
         />

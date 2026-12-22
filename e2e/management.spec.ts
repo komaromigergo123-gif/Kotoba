@@ -39,7 +39,7 @@ const seedRow = (i: number, id = `existing-${i}`) => ({
 });
 async function openImport(page: Page, buffer: Buffer, name: string) {
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page.getByLabel('Vocabulary import file').setInputFiles({
+  await page.getByLabel('Import file').setInputFiles({
     name,
     buffer,
     mimeType: name.endsWith('.xlsx')
@@ -138,7 +138,6 @@ test('220-row contextual workbook: bulk overwrite, archived restore, ambiguous r
     ]);
   }
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   const card = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Synthetic contextual pack', exact: true }) });
@@ -194,6 +193,7 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   await page.goto('/vocabulary');
   await importCsv(page, [seedRow(0), seedRow(1)]);
   await page.getByLabel('Select all visible').check();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Archive selected', exact: true }).click();
   await confirmDialog(page);
   const before = await readTable<Word>(page, 'words');
@@ -211,11 +211,13 @@ test('bulk skip preserves archived vocabulary while importing mapped sentences; 
   expect(await readTable<Example>(page, 'examples')).toHaveLength(220);
   await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Select all visible').check();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Restore selected', exact: true }).click();
   await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('original meaning');
   await expect(page.locator('.word-link')).toHaveCount(2);
   await page.getByLabel('Select all visible').check();
+  await page.getByRole('button', { name: 'More actions' }).click();
   await page.getByRole('button', { name: 'Permanently delete selected', exact: true }).click();
   await confirmDialog(page);
   await expect(page.locator('.word-link')).toHaveCount(0);

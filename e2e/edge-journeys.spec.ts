@@ -92,7 +92,6 @@ test('packs can be created, edited, assigned, and deleted without deleting words
 }) => {
   await starter(page);
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.getByRole('button', { name: 'New pack', exact: true }).click();
   await page.getByLabel('Pack name').fill('My collection');
   await page
@@ -105,8 +104,11 @@ test('packs can be created, edited, assigned, and deleted without deleting words
   await page.getByRole('button', { name: 'Save pack', exact: true }).click();
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Select 水', exact: true }).check();
-  await page.getByLabel('Bulk pack').selectOption({ label: 'Renamed collection' });
-  await page.getByRole('button', { name: 'Assign', exact: true }).click();
+  await page.getByRole('button', { name: 'Add to pack', exact: true }).click();
+  const assign = page.getByRole('dialog', { name: 'Add to pack' });
+  await assign.getByRole('combobox').selectOption({ label: 'Renamed collection' });
+  await assign.getByRole('button', { name: 'Add to pack', exact: true }).click();
+  await expect(assign).toHaveCount(0);
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
   const card = page
     .locator('.pack-card')
@@ -128,13 +130,13 @@ test('small collections keep mixed practice usable and CSV import resolves dupli
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   const csv = 'japanese,reading,meanings\nねこ,ねこ,"[""cat""]"';
   await page
-    .getByLabel('Vocabulary import file')
+    .getByLabel('Import file')
     .setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit ねこ', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page
-    .getByLabel('Vocabulary import file')
+    .getByLabel('Import file')
     .setInputFiles({ name: 'one.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await expect(page.getByText('1 duplicate', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Import action row 2')).toHaveValue('skip');
