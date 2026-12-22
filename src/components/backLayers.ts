@@ -14,8 +14,8 @@ const layers: Layer[] = [];
 const KEY = 'kotobaLayer';
 let timer: ReturnType<typeof setTimeout> | undefined;
 let listening = false;
-/** The router position whose unused entry is on top: Back from it also leaves its page. */
-let unused: number | undefined;
+/** The router position whose extra entry is the current one: Back from it, unused, also leaves. */
+let above: number | undefined;
 /** The router position just returned to over its unused entry: Forward steps over it. */
 let below: number | undefined;
 
@@ -24,17 +24,17 @@ const state = () => history.state as HistoryState;
 const marked = () => !!state()?.[KEY];
 const position = () => Number(state()?.idx ?? 0);
 
-/** Match the history entry to whether a level is open, after the current updates settle. */
+/** Put the extra entry above this page's own. The router's state is kept: to it nothing changed. */
+function arm() {
+  below = undefined;
+  if (!marked()) history.pushState({ ...(state() ?? {}), [KEY]: true }, '');
+  above = position();
+}
+/** Give an open level its entry, after the current updates settle. */
 function settle() {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    if (!layers.length) {
-      unused = marked() ? position() : undefined;
-      return;
-    }
-    unused = below = undefined;
-    // The router's own state is kept, so to it this is the same entry.
-    if (!marked()) history.pushState({ ...(state() ?? {}), [KEY]: true }, '');
+    if (layers.length) arm();
   });
 }
 
@@ -42,25 +42,28 @@ function onPop() {
   const top = layers.at(-1);
   if (marked()) {
     // An unused entry: continue in the direction of travel.
-    if (top) return settle();
+    if (top) return arm();
     if (below === position()) {
       below = undefined;
-      unused = position();
+      above = position();
       history.forward();
     } else {
       below = position();
-      unused = undefined;
+      above = undefined;
       history.back();
     }
     return;
   }
+  const left = above === position();
+  above = undefined;
   if (top) {
     top.back();
-    settle();
+    // At once, not after the update: a second quick Back must find the entry, or it would leave
+    // the page with an editor open. When this closed the last level the entry stays unused.
+    arm();
     return;
   }
-  if (unused !== undefined && unused === position()) {
-    unused = undefined;
+  if (left) {
     below = position();
     history.back();
   }

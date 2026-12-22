@@ -120,16 +120,14 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
       held = true;
     };
     place();
-    refit.current = fit;
+    // Before the learner interacts, content that arrives with a render still re-centers the block.
+    refit.current = () => (!held && matchMedia(DESKTOP).matches ? place() : fit());
     // Changing a size inside the observer's own callback raises a window error (“ResizeObserver
     // loop”), so a change that did not come from a render is fitted in the next frame.
     let frame = 0;
     const observer = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        if (!held && matchMedia(DESKTOP).matches) place();
-        else fit();
-      });
+      frame = requestAnimationFrame(() => refit.current?.());
     });
     const observed = [node, area(), node.querySelector('.exercise-footer')];
     for (const target of observed) if (target) observer.observe(target);

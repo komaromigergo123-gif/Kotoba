@@ -124,6 +124,18 @@ test('desktop pages and every exercise retain readable desktop and mobile layout
     // The desktop stage re-centers on the resize event after leaving the phone layout (D13).
     await expect(page.locator('.exercise-stage')).toHaveAttribute('style', /--stage-offset/);
     const prompt = page.locator('.question-prompt');
+    // Measure once the resized layout has settled: two frames without movement.
+    if (await prompt.count())
+      await expect
+        .poll(() =>
+          prompt.evaluate(async (node) => {
+            const top = () => node.getBoundingClientRect().top;
+            const first = top();
+            for (let i = 0; i < 2; i++) await new Promise((next) => requestAnimationFrame(next));
+            return top() === first;
+          }),
+        )
+        .toBe(true);
     const before = (await prompt.count()) ? await prompt.boundingBox() : null;
     if (exercise.render === 'matching') {
       const cards = page.locator('.match-card');

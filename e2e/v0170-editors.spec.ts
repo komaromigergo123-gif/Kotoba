@@ -193,6 +193,23 @@ test('35A browser Back closes one level at a time and asks before losing edits',
   await page.goBack();
   await expect(title(page, 'Discard changes?')).toHaveCount(0);
   await expect(title(page, 'Edit word')).toBeVisible();
+  // Two Backs with nothing rendered between them never leave the page with an editor open.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        const second = () => {
+          addEventListener('popstate', () => resolve(), { once: true });
+          history.back();
+        };
+        addEventListener('popstate', second, { once: true });
+        history.back();
+      }),
+  );
+  await expect(page).toHaveURL(/\/vocabulary$/);
+  await expect(editor).toBeVisible();
+  const question = title(page, 'Discard changes?');
+  if (await question.isVisible())
+    await page.locator('.confirm-dialog').getByRole('button', { name: 'Cancel' }).click();
   await page.goBack();
   await confirmDialog(page, 'Discard changes');
   await expect(editor).toHaveCount(0);
