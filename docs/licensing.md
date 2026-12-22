@@ -10,8 +10,8 @@ Prepared for owner issue #22, decision 83. This is an inventory and a list of op
 | --- | --- | --- | --- |
 | IPADIC 2.7.0 dictionary (NAIST, with ICOT Free Software entries), as compiled by Lindera | `public/furigana/ipadic-7.1.0/` | NAIST and ICOT terms: free use and redistribution with the notice attached | Yes: `NOTICE.txt` beside the files |
 | Lindera WebAssembly analyzer 7.1.0 | build asset `lindera_wasm_bg-*.wasm` | MIT | Yes: `public/furigana/lindera-wasm-LICENSE.txt` |
-| Starter vocabulary (60 words) and example sentences | `src/domain/starter.ts`, `src/domain/contextExamples.ts` | Written for this project according to its history; no external source is recorded | Not applicable |
-| Icons, app marks and manifest images | `public/` | Written for this project according to its history; no external source is recorded | Not applicable |
+| Starter vocabulary (60 words) and example sentences | `src/domain/starter.ts`, `src/domain/contextExamples.ts` | No external source is recorded in the repository; the owner should confirm the origin | Not applicable |
+| Icons, app marks and manifest images | `public/` | No external source is recorded in the repository; the owner should confirm the origin | Not applicable |
 | Fonts | None bundled. Inter, Noto and Yu fonts are named only as system fallbacks | Not distributed | Not applicable |
 | Benchmark sentences | `docs/furigana/reference.txt` | Test reference in the repository, not shipped in the application | Not applicable |
 
