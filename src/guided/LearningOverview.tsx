@@ -1,5 +1,6 @@
 import { officialExamStatus } from '../progression/examHistory';
-import { examPassed, packDifficultConfig } from '../progression/policy';
+import { packDifficultConfig } from '../progression/policy';
+import { RecentAccuracy } from '../progression/RecentAccuracy';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -20,7 +21,7 @@ import {
   preparationPercent,
 } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
-import { examSummary, ExamHistory, WordPreparation } from '../progression/PackProgress';
+import { examSummary, ExamHistory, PassedExam, WordPreparation } from '../progression/PackProgress';
 import { DifficultWordsList, packDifficultPool } from '../progression/DifficultWords';
 import { ManagePackMenu, usePackManagement } from '../pages/PackManagement';
 import { formatTotalTime, sumStudyTime } from '../study/ledger';
@@ -173,18 +174,11 @@ export function LearningOverviewPage() {
         >
           {passed ? (
             <div className="overview-exam-status">
-              <strong>Exam passed</strong>
-              {latestExam && (
-                <span>
-                  Latest exam · {examSummary(latestExam.result)}
-                  {!examPassed(latestExam.result) && (
-                    <span className="muted"> · {officialExamStatus(latestExam.result)}</span>
-                  )}
-                </span>
-              )}
-              {exams.best && exams.best.session.id !== latestExam?.session.id && (
+              <PassedExam exams={exams} />
+              {exams.best && exams.best.session.id !== exams.learnedResult?.session.id && (
                 <span className="muted">Personal best · {examSummary(exams.best.result)}</span>
               )}
+              <RecentAccuracy recent={stage.recent} />
             </div>
           ) : (
             <>
@@ -193,6 +187,7 @@ export function LearningOverviewPage() {
                 <span className="muted">
                   {preparation.ready} of {members.length} words ready
                 </span>
+                <RecentAccuracy recent={stage.recent} />
               </div>
               {/* Introduced words and the next unlock are separate measures (PA-06). */}
               {(saved || latestExam) && (

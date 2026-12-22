@@ -361,7 +361,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   await expect.poll(async () => (await authored()).translation).toBe('Melting ice becomes water.');
   expect((await authored()).japaneseOnly).toBe(true);
   await page.goto('/practice?activity=preferences');
-  const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  const preferences = page.getByRole('dialog', { name: 'Custom practice' });
   await openExercisePreferences(preferences);
   await preferences.getByLabel('Choose exercises adaptively').uncheck();
   await preferences.locator('.setup-exercises input').first().waitFor();
@@ -369,7 +369,7 @@ test('retired Japanese-only approval is preserved and explicit Quick Practice sa
   while (await checked.count()) await checked.first().uncheck();
   await preferences.getByLabel('Type the meaning', { exact: true }).check();
   await preferences.getByLabel('Question count').fill('7');
-  await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
+  await preferences.getByRole('button', { name: 'Save as Quick default', exact: true }).click();
   await expect(preferences).toHaveCount(0);
   await setup(page, 'Matching pairs', 6);
   await start(page);

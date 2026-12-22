@@ -63,6 +63,15 @@ export function HomePage() {
     ) : (
       <p className="stage-text">{stage.label}</p>
     );
+  /** Where the pack stands while one of its sessions is ongoing (v0.17.0). */
+  const packStatus = (stage: Stage) =>
+    stage.nextGroupUnlock ? (
+      <NextGroupUnlock {...stage.nextGroupUnlock} />
+    ) : stage.exams.learned && stage.unlocked ? (
+      <p className="muted">Exam passed</p>
+    ) : stage.status?.percent !== undefined ? (
+      <ProgressLine label={stage.status.label} value={stage.status.percent} />
+    ) : null;
   const continuePack = (pack: Pack, stage: Stage) => (
     <Button disabled={busy} onClick={() => launchPack(pack.id, stage.next, stage.active)}>
       <Play size={16} aria-hidden="true" /> {stage.action}
@@ -95,6 +104,7 @@ export function HomePage() {
                 {answered} {answered === 1 ? 'question' : 'questions'} answered
               </p>
             )}
+            {activity.stage && packStatus(activity.stage)}
             {/* One primary action: the exact saved session (a group's practice opens its page). */}
             <ButtonLink data-session-id={session.id} to={sessionHref(session)}>
               <Play size={16} aria-hidden="true" /> {activity.action}

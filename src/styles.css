@@ -7353,3 +7353,140 @@ mark.practiced {
 .sentence-repair .field-hint {
   margin: 0;
 }
+
+/* ---- v0.17.0 practice ---- */
+/* The newest group's real percentage against the 40% unlock marker (21A). */
+.threshold-progress {
+  position: relative;
+}
+.threshold-marker {
+  position: absolute;
+  inset-block: -3px;
+  width: 2px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--text);
+  pointer-events: none;
+}
+.next-group-unlock[data-ready] .threshold-marker {
+  background: var(--green);
+}
+.recent-accuracy {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+.recent-accuracy strong,
+.pack-stage[data-tone='success'] .recent-accuracy strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.session-results > .recent-accuracy {
+  text-align: center;
+}
+.overview-exam-status .pack-stage-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.overview-exam-status .pack-stage-heading > strong {
+  color: var(--green);
+  font-size: 1.2rem;
+}
+.overview-exam-status > p {
+  margin: 0;
+}
+.learning-hero > .next-group-unlock {
+  width: 100%;
+}
+/* The change from group learning to mixed exam preparation (10A). */
+.mixed-preparation-note {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius-md);
+  background: var(--accent-dim);
+  color: var(--text);
+  font-size: var(--text-md);
+}
+/* One plain status with the difficult flag; details open on tap (22A). */
+.word-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.word-status:hover .status {
+  border-color: var(--accent);
+}
+.word-status-flag {
+  flex: none;
+  color: var(--amber);
+}
+.word-status-details p {
+  margin: 0;
+}
+.word-status-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.word-status-facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.word-status-facts dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px), (pointer: coarse) {
+  .word-status {
+    min-height: var(--touch-min);
+  }
+}
+.exam-difficult-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--amber-dim);
+  font-size: var(--text-md);
+}
+.exam-difficult-warning > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--amber);
+}
+/* A backgrounded or reopened exam shows only its cover until Resume (24A). */
+.exam-session [hidden] {
+  display: none !important;
+}
+.exam-cover {
+  align-items: center;
+  margin-block: auto;
+  padding: clamp(32px, 14vh, 140px) 16px 32px;
+  text-align: center;
+}
+.exam-cover > :is(h2, p) {
+  margin: 0;
+}
+.exam-cover > .btn {
+  align-self: center;
+  min-width: min(100%, 240px);
+}
+@media (max-width: 600px) {
+  /* Answer choices move toward the thumb by the free space ExerciseStage measures (73A). */
+  .practice-active .question-area[data-renderer='choice'] .answer-options {
+    margin-top: calc(var(--choice-gap, 14px) + var(--thumb-offset, 0px));
+  }
+}

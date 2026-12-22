@@ -76,10 +76,10 @@ it('an ongoing group practice shows its answered count and the pack readiness (p
   expect(current.label).toBe('Practice in progress');
   expect(current.session).toEqual({ answered: 0, planned: sessionProgress(practice).planned });
   expect(current.session!.planned).toBeGreaterThan(0);
-  // No next-group unlock yet: the pack's own Exam readiness, never an empty block.
+  // No next-group unlock yet: the pack's own Preparation progress, never an empty block.
   expect(current.nextGroupUnlock).toBeUndefined();
   expect(current.status).toEqual({
-    label: 'Exam readiness',
+    label: 'Preparation progress',
     percent: current.preparation.percent,
     detail: `${current.preparation.ready} of 12 words ready`,
   });
@@ -110,7 +110,7 @@ it('all words introduced: readiness with the ready count, and excluded words lea
   const practice = await introduceGroup();
   let current = await stage();
   expect(current.pending).toHaveLength(0);
-  expect(current.status?.label).toBe('Exam readiness');
+  expect(current.status?.label).toBe('Preparation progress');
   expect(current.status?.detail).toMatch(/ of 12 words ready$/);
   await excludeFromPack(fixture.words[11].id, packId);
   current = await stage();
@@ -153,7 +153,7 @@ it('an ongoing Final exam counts its saved responses', async () => {
   expect(current.label).toBe('Exam in progress');
   expect(current.action).toBe('Resume exam');
   expect(current.session).toEqual({ answered: 2, planned: 3 });
-  expect(current.status?.label).toBe('Exam readiness');
+  expect(current.status?.label).toBe('Preparation progress');
 });
 
 it('an unlimited session has no planned total', () => {

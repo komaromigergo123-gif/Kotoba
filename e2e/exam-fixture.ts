@@ -4,6 +4,16 @@ import { registry, seeded } from '../src/practice/exercises';
 import { packContents } from '../src/progression/policy';
 import { defaultConfig } from '../src/domain/models';
 
+/** A reloaded or directly opened exam stays covered until Resume (v0.17.0, 24A). */
+export async function uncoverExam(page: Page) {
+  await page
+    .locator('.exam-cover')
+    .getByRole('button', { name: 'Resume exam', exact: true })
+    .click();
+  await expect(page.locator('.exam-cover')).toHaveCount(0);
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
+}
+
 export async function openExamQuestion(page: Page, index: number) {
   const navigator = page.getByRole('navigation', { name: 'Exam questions' });
   const marker = navigator.getByRole('button', { name: new RegExp(`^Question ${index + 1},`) });

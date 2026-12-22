@@ -400,7 +400,13 @@ for (const long of [false, true])
         await expect(page.getByRole('button', { name: 'Skip a pair', exact: true })).toBeHidden();
         await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
         await expect(left.first()).toBeDisabled();
-        expect(await boxes()).toEqual(before);
+        // The reveal's feedback may lift the board as a whole to fit the screen (D26), which both
+        // v0.16.9 and this version do; its cards keep their size and places within it.
+        const placed = (list: Awaited<ReturnType<typeof boxes>>) =>
+          list.map((box) => ({ ...box, y: box.y - list[0].y }));
+        const revealed = await boxes();
+        expect(placed(revealed)).toEqual(placed(before));
+        expect(revealed[0].y).toBeLessThanOrEqual(before[0].y);
         if (long) {
           const scroll = await left
             .first()

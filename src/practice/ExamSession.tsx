@@ -6,8 +6,9 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, SkipForward } from 'lucide-react';
+import { flushSync } from 'react-dom';
+import { useNavigate, useNavigationType } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Play, SkipForward } from 'lucide-react';
 import { useApp } from '../app/context';
 import { useConfirm } from '../components/ConfirmDialog';
 import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
@@ -44,7 +45,7 @@ import { ExerciseHeader } from './ExerciseHeader';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
 import { wordTileActions } from './shortcutPolicy';
 import { ShortcutKey } from './ShortcutKey';
-import { useShortcuts } from './shortcuts';
+import { useSettling, useShortcuts } from './shortcuts';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { WordBuilding } from './WordBuilding';
 import { SentenceText } from '../furigana/SentenceText';
@@ -101,22 +102,60 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const left = timing ? remaining(timing) : undefined;
   const expired = left === 0;
   const [saving, setBusy] = useState(false);
-  const busy = saving || expired || paused;
+  /**
+   * The question is covered as soon as the exam goes into the background (v0.17.0, 24A), before
+   * its pause is saved, and stays covered until Resume. A sibling tab and a reopened page show a
+   * saved pause the same way.
+   */
+  const opened = useNavigationType();
+  const [covered, setCovered] = useState(opened === 'POP');
+  const concealed = !expired && (covered || paused);
+  const busy = saving || expired || concealed;
   const [retry, setRetry] = useState(false);
-  // Only reopening a paused session resumes it. A mounted sibling tab must stay paused.
-  const resumeOnOpen = useRef(paused);
+  // A Resume exam link has already asked to resume; a reload, a restored page or browser Back has
+  // not (`covered` above). A mounted sibling tab must stay paused.
+  const resumeOnOpen = useRef(paused && opened === 'PUSH');
   function resume() {
     void run(async () => {
-      if (!(await setExamPaused(s.id, s.revision ?? 0, false)))
-        setNotice('The exam changed. Reopen it to resume.');
+      const done = await enqueue(async () => {
+        const fresh = await db.sessions.get(s.id);
+        // An exam that never saved its pause (untimed, or already resumed) only uncovers.
+        return (
+          fresh?.exam?.timing?.state !== 'paused' || setExamPaused(s.id, fresh.revision ?? 0, false)
+        );
+      });
+      if (done) setCovered(false);
+      else setNotice('The exam changed. Reopen it to resume.');
     });
   }
+  /** Stop the clock of an exam that went, or was reopened, behind its cover. */
+  const pause = (at = Date.now()) =>
+    // A pause that cannot be saved is reported: the covered exam would still be running.
+    void run(() =>
+      enqueue(async () => {
+        const fresh = await db.sessions.get(s.id);
+        if (fresh?.status === 'active' && fresh.exam?.timing?.state === 'running')
+          await setExamPaused(s.id, fresh.revision ?? 0, true, at);
+      }),
+    );
   useEffect(() => {
-    if (resumeOnOpen.current) {
-      resumeOnOpen.current = false;
-      resume();
-    }
+    if (covered) pause();
+    else if (resumeOnOpen.current) resume();
+    resumeOnOpen.current = false;
   }, [s.id]);
+  // After Resume the answer is ready to type in again, without opening a touch keyboard.
+  const wasConcealed = useRef(concealed);
+  // A Submit exam question from before the cover is outdated afterwards: it is not shown again.
+  const [covers, setCovers] = useState(0);
+  const askedAt = useRef(0);
+  useEffect(() => {
+    if (concealed) setCovers((n) => n + 1);
+    if (wasConcealed.current && !concealed && !matchMedia('(pointer: coarse)').matches)
+      document
+        .querySelector<HTMLElement>('.exam-session [data-practice-answer]')
+        ?.focus({ preventScroll: true });
+    wasConcealed.current = concealed;
+  }, [concealed]);
   useEffect(() => {
     if (!deadline || expired) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -149,7 +188,9 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const current = useRef<Handle>(null);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const [confirm, confirmation] = useConfirm();
-  useStudyTime(expired || paused ? undefined : { sessionId: s.id, packId, exercise: q.exercise });
+  useStudyTime(
+    expired || concealed ? undefined : { sessionId: s.id, packId, exercise: q.exercise },
+  );
   function enqueue<T>(task: () => Promise<T>) {
     const result = queue.current.then(task);
     queue.current = result.catch(() => undefined);
@@ -246,9 +287,15 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   useEffect(() => {
     if (expired && deadline) expire();
   }, [expired, deadline]);
-  // Leaving the page or the app saves at once; the journal covers what this cannot finish.
+  // Leaving the page or the app covers the question, saves the answer and pauses the clock at
+  // once; the journal covers an answer this cannot finish.
   useEffect(() => {
-    const flush = () => void write(take).catch(() => undefined);
+    const flush = () => {
+      const at = Date.now();
+      flushSync(() => setCovered(true));
+      void write(take).catch(() => undefined);
+      pause(at);
+    };
     const hidden = () => document.visibilityState === 'hidden' && flush();
     addEventListener('pagehide', flush);
     document.addEventListener('visibilitychange', hidden);
@@ -259,7 +306,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   }, [s.id]);
   useEffect(() => setNotice(undefined), [q.id]);
   async function act(operation: () => Promise<unknown>) {
-    if (lock.current || paused || expired) return;
+    if (lock.current || concealed || expired) return;
     lock.current = true;
     setBusy(true);
     try {
@@ -272,7 +319,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const go = (index: number) => act(() => write(take, index));
   const last = s.index === s.questions.length - 1;
   async function submit() {
-    if (lock.current || paused || expired) return;
+    if (lock.current || concealed || expired) return;
     let reviewed: Session | false | undefined;
     await act(async () => {
       reviewed = await write(take);
@@ -283,6 +330,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
     const skipped = saved.filter((r) => r.kind === 'skip').length;
     const answered = saved.length - skipped;
     const unanswered = reviewed.questions.length - saved.length;
+    askedAt.current = covers;
     void confirm({
       title: 'Submit exam?',
       message: (
@@ -358,19 +406,36 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           )
         }
         details={pack && { packName: pack.name }}
-        busy={busy}
+        busy={saving || expired}
         finishLabel="Submit exam"
-        onExit={leave}
+        finishDisabled={concealed}
+        // Behind the cover the exam is already saved and paused.
+        onExit={concealed ? () => navigate(`/packs/${packId}`) : leave}
         onFinish={() => void submit()}
       />
-      {paused && <Button onClick={resume}>Resume exam</Button>}
       {expired && (
         <p role="status">
           Time expired.{' '}
           {retry ? <Button onClick={expire}>Retry submission</Button> : 'Submitting exam…'}
         </p>
       )}
-      <header className="exam-progress">
+      {concealed && (
+        <section className="exam-cover stack" aria-labelledby="exam-cover-title">
+          <h2 id="exam-cover-title">Exam paused</h2>
+          <p className="muted">
+            {timing
+              ? 'The timer is stopped and your answers are saved.'
+              : 'Your answers are saved.'}
+          </p>
+          <Button data-practice-primary autoFocus onClick={resume}>
+            <Play size={16} aria-hidden="true" /> Resume exam
+          </Button>
+          <Button variant="ghost" onClick={() => navigate(`/packs/${packId}`)}>
+            Return to pack
+          </Button>
+        </section>
+      )}
+      <header className="exam-progress" hidden={concealed}>
         <h2>{examSectionNames[section.exercise]}</h2>
         <span className="muted">
           Section {section.section + 1} of {s.exam.sections.length}
@@ -379,7 +444,8 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           {s.index + 1} / {total}
         </span>
       </header>
-      <div className="exam-workspace">
+      {/* Kept mounted so an unfinished answer survives, but neither shown nor reachable. */}
+      <div className="exam-workspace" hidden={concealed} inert={concealed}>
         <ExamQuestion
           key={q.id}
           ref={current}
@@ -435,15 +501,15 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           </div>
         </div>
       </div>
-      <ExamNavigator session={s} busy={busy} onSelect={(index) => void go(index)} />
-      {!last && (
+      {!concealed && <ExamNavigator session={s} busy={busy} onSelect={(index) => void go(index)} />}
+      {!last && !concealed && (
         <footer className="exam-submit-footer">
           <Button variant="secondary" disabled={busy} onClick={() => void submit()}>
             Submit exam
           </Button>
         </footer>
       )}
-      {!expired && !paused && confirmation}
+      {!expired && !concealed && askedAt.current === covers && confirmation}
     </div>
   );
 }
@@ -668,6 +734,7 @@ const ExamQuestion = forwardRef<
   const proceed = () => {
     if (!busy && !composing.current) onNext();
   };
+  const settling = useSettling(q.id);
   const select = (i: number) => {
     if (!selected.includes(i) && inputTime()) setSelected([...selected, i]);
   };
@@ -685,7 +752,11 @@ const ExamQuestion = forwardRef<
         ]),
       ),
     },
-    { composing: () => composing.current },
+    {
+      composing: () => composing.current,
+      // A repeated Enter must not pass a question that has just appeared (75B).
+      settling: () => !busy && !text.trim() && !selected.length && settling(),
+    },
   );
   const english = building;
   const contextual = q.exercise === 'sentence-completion';

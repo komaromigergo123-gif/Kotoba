@@ -353,6 +353,9 @@ async function sync(
       false,
       reviewCounts,
       credits,
+      Object.entries(group.introduced)
+        .filter(([, entry]) => entry.source === 'discovered')
+        .at(-1)?.[0],
     );
     if (questions.length) {
       const session = makeSession(learning, group, questions, config, 'practice');

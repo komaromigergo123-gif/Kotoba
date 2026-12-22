@@ -3,6 +3,7 @@ import { forgetExclusions } from '../vocabulary/exclusionRows';
 import { CREDIT_PREFIX, parseCredits } from '../progression/credit';
 import { discardLegacyWordFields } from '../domain/legacyVocabulary';
 import { undoGuard } from '../practice/undo';
+import { refreshFutureQuestions } from '../practice/editing';
 import { upgradeSyncBase } from '../sync/snapshot';
 import Dexie, { type Table } from 'dexie';
 import { trackLocalChanges } from './changes';
@@ -168,6 +169,8 @@ export async function saveWord(word: Word, original?: Word) {
       updatedAt: now(),
     });
     await recordPackUnlocks(packIds);
+    // Unanswered questions of a running session follow the edit (v0.17.0, 33A).
+    if (current) await refreshFutureQuestions();
   });
 }
 export async function setFamiliarity(ids: string[], familiarity: Word['familiarity']) {
@@ -186,6 +189,7 @@ export async function archiveWords(ids: string[], archived = true) {
     await recordPackUnlocks(packIds);
     await db.words.where('id').anyOf(ids).modify({ archived, updatedAt: now() });
     await recordPackUnlocks(packIds);
+    if (archived) await refreshFutureQuestions();
   });
 }
 export async function deleteWords(ids: string[]) {

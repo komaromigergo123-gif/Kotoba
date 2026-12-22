@@ -7,7 +7,7 @@ import {
   type Page,
   startQuickPractice,
 } from './fixtures';
-import { examReadyFixture, seedPack } from './exam-fixture';
+import { examReadyFixture, seedPack, uncoverExam } from './exam-fixture';
 import { countdown } from '../src/practice/examTiming';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
@@ -764,7 +764,7 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);
 });
 
-test('backgrounding freezes Today while the official countdown continues between sections', async ({
+test('backgrounding pauses Today and the official countdown until Resume (24A)', async ({
   page,
   context,
 }) => {
@@ -780,9 +780,13 @@ test('backgrounding freezes Today while the official countdown continues between
   await tick(page, 2000, 'hidden');
   await expect(today).toContainText('0m 02s');
   await tick(page, 10000, 'visible');
-  await clockHeld(page);
-  await expect(clock).toHaveText(countdown(limit - 12000));
+  // Returning keeps the exam covered; neither clock ran, and neither runs before Resume.
+  await expect(page.locator('.exam-cover')).toBeVisible();
+  await tick(page, 5000);
+  await expect(clock).toHaveText(countdown(limit - 2000));
   await expect(today).toContainText('0m 02s');
+  await uncoverExam(page);
+  await clockHeld(page);
   await page.getByRole('button', { name: 'All questions' }).click();
   await page.locator('.exam-marker').last().click();
   await expect(page.getByRole('button', { name: /^Question 12,/ })).toHaveAttribute(
@@ -791,7 +795,7 @@ test('backgrounding freezes Today while the official countdown continues between
   );
   await tick(page, 3000);
   await expect(today).toContainText('0m 05s');
-  await expect(clock).toHaveText(countdown(limit - 15000));
+  await expect(clock).toHaveText(countdown(limit - 5000));
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await expect(clock).toHaveCount(0);
   await tick(page, 60000);

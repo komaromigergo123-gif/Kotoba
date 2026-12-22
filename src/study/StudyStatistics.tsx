@@ -14,11 +14,40 @@ import { useLocalDay } from './useLocalDay';
 
 type Period = 'day' | 'week' | 'month';
 
-function studySeries(summary: ReturnType<typeof summarizeStudyTime>, period: Period, now: number) {
-  const current = studyPeriods(now);
-  const count = period === 'month' ? 6 : period === 'week' ? 8 : 7;
+/** Bars and title of the chart: its own span, never past the selected date range (25A). */
+export function chartSpan(period: Period, now: number, days?: number) {
+  const usual = period === 'month' ? 6 : period === 'week' ? 8 : 7;
+  let count = usual;
+  if (days) {
+    const start = new Date(localDay(now) + 'T12:00:00');
+    start.setDate(start.getDate() - days + 1);
+    const current = studyPeriods(now);
+    const first = studyPeriods(+start);
+    const covered =
+      period === 'day'
+        ? days
+        : period === 'week'
+          ? Math.round((Date.parse(current.monday) - Date.parse(first.monday)) / 604_800_000) + 1
+          : (Number(current.day.slice(0, 4)) - Number(first.day.slice(0, 4))) * 12 +
+            Number(current.day.slice(5, 7)) -
+            Number(first.day.slice(5, 7)) +
+            1;
+    count = Math.min(usual, covered);
+  }
+  const unit = period === 'month' ? 'month' : period === 'week' ? 'week' : 'day';
   const title =
-    period === 'month' ? 'Last 6 months' : period === 'week' ? 'Last 8 weeks' : 'Last 7 days';
+    days && count < usual ? `Last ${days} days` : `Last ${count} ${unit}${count === 1 ? '' : 's'}`;
+  return { count, title };
+}
+
+function studySeries(
+  summary: ReturnType<typeof summarizeStudyTime>,
+  period: Period,
+  now: number,
+  days?: number,
+) {
+  const current = studyPeriods(now);
+  const { count, title } = chartSpan(period, now, days);
   const values = Array.from({ length: count }, (_, index) => {
     const offset = index - count + 1;
     const date = new Date((period === 'week' ? current.monday : current.day) + 'T12:00:00');
@@ -74,10 +103,14 @@ export function StudyStatistics({
   packs,
   packId,
   rows,
+  days,
 }: {
   packs: Pack[];
   packId: string;
+  /** The rows of the selected date range. */
   rows: StudyTime[] | undefined;
+  /** The date range in days; absent for all time. */
+  days?: number;
 }) {
   const [period, setPeriod] = useState<Period>('day');
   const day = useLocalDay();
@@ -92,7 +125,10 @@ export function StudyStatistics({
       <section className="panel stack study-statistics">
         <h2>Study time</h2>
         {unavailable}
-        <p className="muted">No study time recorded{packId ? ' for this pack' : ' yet'}.</p>
+        <p className="muted">
+          No study time recorded{packId ? ' for this pack' : days ? '' : ' yet'}
+          {days ? ' in this date range' : ''}.
+        </p>
       </section>
     );
 
@@ -106,7 +142,7 @@ export function StudyStatistics({
   }
   if (deleted) packEntries.push(['Deleted packs', deleted]);
   packEntries.sort((a, b) => b[1] - a[1]);
-  const recent = studySeries(summary, period, today);
+  const recent = studySeries(summary, period, today, days);
   const exerciseEntries: [string, number][] = [...summary.byExercise]
     .sort((a, b) => b[1] - a[1])
     .map(([id, duration]) => [

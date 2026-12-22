@@ -90,12 +90,12 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     await saveConfig(page, { retrieval: 'mental' });
     // PA-10: the objective is a Quick practice preference.
     await page.goto('/practice?activity=preferences');
-    const preferences = page.getByRole('dialog', { name: 'Quick practice preferences' });
+    const preferences = page.getByRole('dialog', { name: 'Custom practice' });
     // v0.16.0: the objective is a choice with a short explanation.
     // v0.16.1: the production objective is labeled Recall.
     const focus = objective === 'production' ? 'Recall' : objective;
     await preferences.getByRole('radio', { name: new RegExp(`^${focus}`, 'i') }).check();
-    await preferences.getByRole('button', { name: 'Save preferences', exact: true }).click();
+    await preferences.getByRole('button', { name: 'Save as Quick default', exact: true }).click();
     await expect
       .poll(async () => (await rows<Settings>(page, 'settings'))[0].config.objective)
       .toBe(objective);

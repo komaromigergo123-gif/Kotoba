@@ -25,7 +25,6 @@ export const setupTitles = {
   custom: 'Custom practice',
   difficult: 'Difficult words',
   review: 'Vocabulary review',
-  preferences: 'Quick practice preferences',
 } as const;
 /** Learning focus (v0.16.1, formerly Objective); stored values are unchanged. */
 export const learningFocusOptions = [
@@ -74,7 +73,6 @@ export function PracticeSetup({
 }) {
   const { packs, settings, practiceWords: words } = useApp();
   const { attempts, metrics } = useAttemptHistory();
-  const preferences = activity === 'preferences';
   const review = activity === 'review';
   const difficult = activity === 'difficult';
   const [config, setConfig] = useState<Config>(() => {
@@ -116,6 +114,9 @@ export function PracticeSetup({
   // Automatic exercises need no choice; Customize exercises opens for a restriction (v0.16.1).
   const automatic = usesAutomaticExercises(config);
   const [showExercises, setShowExercises] = useState(() => !automatic);
+  const incomplete =
+    noPackChosen ||
+    (!review && (!config.exercises.length || (!config.unlimited && !difficult && !countValid)));
   const emptyMessage = difficult
     ? 'No difficult words in this selection.'
     : !words.some((word) => !word.archived)
@@ -132,7 +133,6 @@ export function PracticeSetup({
           const count = config.unlimited || review || difficult ? config.count : Number(countDraft);
           if (!review && !difficult && !config.unlimited && !validQuestionCount(count)) return;
           if (review) setReviewWords(pool);
-          else if (preferences) onSave({ ...config, count });
           else onLaunch({ ...launch, count });
         }}
       >
@@ -377,7 +377,7 @@ export function PracticeSetup({
             )}
           </>
         )}
-        {!preferences && !loading && !noPackChosen && (
+        {!loading && !noPackChosen && (
           <div className="setup-summary" role="status">
             {pool.length ? (
               <>
@@ -400,17 +400,21 @@ export function PracticeSetup({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            disabled={
-              busy ||
-              noPackChosen ||
-              (!review && (!config.exercises.length || (!config.unlimited && !countValid))) ||
-              (!preferences && !pool.length)
-            }
-          >
-            {!preferences && <Play size={16} />}{' '}
-            {preferences ? 'Save preferences' : review ? 'Start review' : 'Start practice'}
+          {/* Quick practice changes only here, never by starting a session (v0.17.0, 11A). */}
+          {activity === 'custom' && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy || incomplete}
+              onClick={() =>
+                onSave({ ...config, count: config.unlimited ? config.count : Number(countDraft) })
+              }
+            >
+              Save as Quick default
+            </Button>
+          )}
+          <Button type="submit" disabled={busy || incomplete || !pool.length}>
+            <Play size={16} /> {review ? 'Start review' : 'Start practice'}
           </Button>
         </div>
       </form>

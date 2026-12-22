@@ -40,7 +40,7 @@ test('fresh preferences use every suitable exercise without a choice', async ({ 
   await addStarter(page);
   for (const [activity, title, action] of [
     ['custom', 'Custom practice', 'Start practice'],
-    ['preferences', 'Quick practice preferences', 'Save preferences'],
+    ['preferences', 'Custom practice', 'Save as Quick default'],
   ] as const) {
     await page.goto(`/practice?activity=${activity}`);
     const setup = page.getByRole('dialog', { name: title });
@@ -76,7 +76,7 @@ test('legacy empty adaptive preferences are repaired on read without being rewri
   await expect(page.getByRole('button', { name: 'Start practice' }).last()).toBeEnabled();
   expect((await settingsConfig(page)).exercises).toEqual([]);
   await page.goto('/practice?activity=preferences');
-  await page.getByRole('button', { name: 'Save preferences' }).click();
+  await page.getByRole('button', { name: 'Save as Quick default' }).click();
   await expect.poll(async () => automatic(await settingsConfig(page))).toBe(true);
 });
 
@@ -85,7 +85,7 @@ test('an intentional restriction stays authoritative with actionable validation'
 }) => {
   await library(page, { adaptive: true, exercises: ['reading'] });
   await page.goto('/practice?activity=preferences');
-  const setup = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  const setup = page.getByRole('dialog', { name: 'Custom practice' });
   const details = setup.locator('.setup-exercises-details');
   await expect(details).toHaveAttribute('open');
   await expect(details.locator('summary')).toContainText('1 of 9, adaptive');
@@ -97,11 +97,11 @@ test('an intentional restriction stays authoritative with actionable validation'
   await expect(
     setup.getByText('Choose at least one exercise, or use all exercises.'),
   ).toBeVisible();
-  await expect(setup.getByRole('button', { name: 'Save preferences' })).toBeDisabled();
+  await expect(setup.getByRole('button', { name: 'Save as Quick default' })).toBeDisabled();
   await setup.getByRole('button', { name: 'Use all exercises' }).click();
   await expect(details.locator('summary')).toContainText('All suitable exercises');
   await setup.getByLabel('Flashcards', { exact: true }).uncheck();
-  await setup.getByRole('button', { name: 'Save preferences' }).click();
+  await setup.getByRole('button', { name: 'Save as Quick default' }).click();
   await expect
     .poll(async () => (await settingsConfig(page)).exercises.length)
     .toBe(PRACTICE_EXERCISES.length - 1);

@@ -483,14 +483,14 @@ test('guided backup restore, archive/restore, membership edits and permanent del
     )
     .toBe(true);
   await page.goto('/packs/guided-pack/learn');
-  await expect
-    .poll(
-      async () => (await rows<Session>(page, 'sessions')).find((s) => s.id === original.id)?.status,
-    )
-    .toBe('abandoned');
-  expect(
-    (await active(page))!.questions.every((q) => q.targets.every((w) => w.id !== f.words[0].id)),
-  ).toBe(true);
+  await expect(page.locator('.question-area')).toBeVisible();
+  // v0.17.0 (33A, 34A): the archived word leaves the running session, which keeps its other
+  // questions instead of being replaced.
+  const kept = (await active(page))!;
+  expect(kept.id).toBe(original.id);
+  expect(kept.questions.map((q) => q.id)).toEqual(
+    original.questions.filter((q) => q.targets[0].id !== f.words[0].id).map((q) => q.id),
+  );
   await page.getByRole('link', { name: 'Vocabulary', exact: true }).click();
   await page.getByRole('button', { name: 'Show archived', exact: true }).click();
   await page.getByLabel('Search vocabulary').fill('water');
@@ -949,9 +949,11 @@ test('Pack Overview shows actual preparation for introduced groups and labels on
   await page.goto(overview);
   await expect(unlock).toBeVisible();
   await expect(card(2)).toContainText('Currently practicing');
-  expect(Number(await unlock.getAttribute('value'))).toBeGreaterThan(
-    groupPreparation(learning.groups[1], preparation).percent,
+  // The group's real percentage, with the unlock as a marker on the same scale (21A).
+  expect(Number(await unlock.getAttribute('value'))).toBe(
+    Math.floor(groupPreparation(learning.groups[1], preparation).percent),
   );
+  await expect(page.locator('.threshold-marker').first()).toHaveAttribute('style', /40%/);
   await expect(card(3)).toContainText('Up next');
   await expect(card(4)).toContainText('Upcoming');
   for (const [index, item] of learning.groups.entries()) {
@@ -1039,7 +1041,7 @@ test('difficult-word practice before full introduction stays within introduced v
   await expect(metrics).toContainText('Accuracy');
   await expect(metrics).not.toContainText('Words practiced');
   await expect(metrics).toContainText('Study time');
-  await expect(metrics).not.toContainText('Exam readiness');
+  await expect(metrics).not.toContainText('Preparation progress');
   await expect(page.locator('.word-progress-row')).toHaveCount(0);
   await expect(page.locator('.next-group-unlock')).toHaveCount(0);
   await expect(

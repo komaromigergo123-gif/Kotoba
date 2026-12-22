@@ -105,7 +105,7 @@ describe('session engine', () => {
     expect(targetIds(retried)).toEqual(targetIds(recall));
   });
 
-  it('resumes saved targets and reuses them when an unlimited pack session adds a batch', async () => {
+  it('resumes saved targets and rotates to other words when an unlimited pack session adds a batch', async () => {
     await db.words.bulkPut(packWords);
     const practice = await startSession({
       ...packConfig,
@@ -127,7 +127,9 @@ describe('session engine', () => {
     }
     const extended = (await db.sessions.get(practice.id))!;
     expect(extended.planned).toBeGreaterThan(practice.planned);
-    expect(targetIds(extended)).toEqual(targetIds(practice));
+    // The next batch asks words the session has not asked yet (7A).
+    const next = extended.questions.slice(practice.questions.length);
+    expect(next.some((q) => targetIds(practice).has(q.targets[0].id))).toBe(false);
   });
 
   it('rejects insufficient eligible vocabulary instead of fabricating choices', () => {

@@ -125,7 +125,7 @@ export function PackSettings({
           )}
         </div>
         <p className="muted field-hint">
-          Applies to readiness practice once every group is introduced. Fewer questions are planned
+          Applies to exam preparation once every group is introduced. Fewer questions are planned
           when fewer remain. Group practice keeps its own length, and a learned pack’s practice
           continues until you finish it.
         </p>
@@ -146,6 +146,10 @@ export function PackSettings({
             </span>
           </label>
         ))}
+        <p className="muted field-hint">
+          Applies while you learn the groups. Once every group is introduced, exam preparation mixes
+          all exercises.
+        </p>
       </fieldset>
       <label className="check-line">
         <input

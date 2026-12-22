@@ -65,7 +65,7 @@ for (const [name, viewport] of layouts)
     page,
   }) => {
     await page.setViewportSize(viewport);
-    // All words introduced, not yet ready: Exam readiness with the ready count.
+    // All words introduced, not yet ready: Preparation progress with the ready count.
     await seedPack(page, freshPack());
     await page.goto('/packs/synthetic-pack');
     const active = await practiceOnce(page);
@@ -73,7 +73,7 @@ for (const [name, viewport] of layouts)
     const stage = card(page).locator('.pack-stage');
     await expect(stage).toContainText('Practice in progress');
     await expect(stage).toContainText(`1 of ${active.planned} answered`);
-    await expect(stage).toContainText('Exam readiness');
+    await expect(stage).toContainText('Preparation progress');
     await expect(stage).toContainText(/\d+ of 12 words ready/);
     await expect(card(page).getByRole('button', { name: /^Resume practice/ })).toBeVisible();
     // No empty space: the stage block is no taller than its content.
@@ -141,7 +141,7 @@ for (const [name, viewport] of layouts)
     const stage = card(page).locator('.pack-stage');
     await expect(stage).toContainText('Practice in progress');
     await expect(stage).toContainText(/0 of \d+ answered/);
-    await expect(stage).toContainText('Exam readiness');
+    await expect(stage).toContainText('Preparation progress');
     await expect(stage).toContainText(/\d+ of \d+ words ready/);
     await shoot(page, `pack-card-group-practice-${name}`, false);
   });

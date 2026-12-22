@@ -55,6 +55,8 @@ export type HomeActivity =
       answered: number;
       planned?: number;
       action: string;
+      /** The pack's own status during a pack session, never its session progress. */
+      stage?: Stage;
     }
   | { kind: 'introduction'; pack: Pack; stage: Stage }
   | {
@@ -191,6 +193,7 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
   }
   if (ongoing) {
     const own = attemptsBySession.get(ongoing.id) ?? [];
+    const pack = packs.find(({ id }) => id === packSessionId(ongoing));
     return {
       kind: 'ongoing',
       session: ongoing,
@@ -199,6 +202,7 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
       answered: answeredCount(ongoing, own),
       planned: ongoing.config.unlimited ? undefined : ongoing.planned || undefined,
       action: sessionResumeAction(ongoing),
+      stage: pack && !ongoing.exam ? stageOf(library, pack) : undefined,
     };
   }
   // A pack studied more recently than the last session ended (an introduction, or a pack

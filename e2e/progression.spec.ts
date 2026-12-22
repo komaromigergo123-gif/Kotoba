@@ -43,7 +43,7 @@ test('old preferences open with active exercises and Mental recall hides the rea
   await setup.getByLabel('Flashcards', { exact: true }).check();
   await setup.getByLabel('Type the meaning', { exact: true }).uncheck();
   await setup.getByLabel('Choose exercises adaptively').uncheck();
-  await setup.getByRole('button', { name: 'Save preferences' }).click();
+  await setup.getByRole('button', { name: 'Save as Quick default' }).click();
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   for (const [index, key] of ['Enter', 'Space'].entries()) {
     const area = page.locator('.question-area');
@@ -699,7 +699,7 @@ test('mobile pack preparation credits manual acceptance, resumes feedback and un
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect(
-    page.locator('.results-metrics').getByText('Exam readiness', { exact: true }),
+    page.locator('.results-metrics').getByText('Preparation progress', { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Word progress' })).toBeVisible();
   const gain = page.locator('.results-metrics small.result-correct');
@@ -843,7 +843,7 @@ test('desktop Word building uses shortcuts and keeps session actions above long 
   await confirmDialog(page);
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const metrics = page.locator('.results-metrics > div');
-  await expect(metrics).toHaveText([/Accuracy/, /Exam readiness/, /Study time/]);
+  await expect(metrics).toHaveText([/Accuracy/, /Preparation progress/, /Study time/]);
   await expect(metrics.nth(1).locator('small.result-correct')).toHaveText(
     /^\+\d+(?:\.\d{1,2})?% this session$/,
   );

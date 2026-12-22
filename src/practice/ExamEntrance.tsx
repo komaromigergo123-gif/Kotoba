@@ -1,7 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, ChevronDown } from 'lucide-react';
+import { ArrowLeft, ChevronDown, TriangleAlert } from 'lucide-react';
+import { effectiveDifficulty } from '../analytics/metrics';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink, Empty } from '../components/ui';
 import { db } from '../db/database';
@@ -27,7 +28,7 @@ type Plan = { seed: number; sections: ExamState['sections']; contents: string };
 export function ExamEntrancePage() {
   const { packId = '' } = useParams();
   const { packs, words, examples, sessions, settings, credits } = useApp();
-  const { attemptsBySession, attemptsByWord } = useAttemptHistory();
+  const { attemptsBySession, attemptsByWord, metrics } = useAttemptHistory();
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
   // Phones hide the global navigation here like other learning screens; Begin exam and Return to
@@ -57,6 +58,10 @@ export function ExamEntrancePage() {
     );
   const contents = stage?.exams.contents;
   const ready = !!stage?.unlocked;
+  // Difficulty never blocks a prepared pack; before the first pass it is worth knowing (16A).
+  const difficult = stage?.exams.learned
+    ? 0
+    : members.filter((word) => effectiveDifficulty(word, metrics.get(word.id))).length;
   useEffect(() => {
     if (!ready || !contents || plan?.contents === contents) return;
     let current = true;
@@ -148,7 +153,10 @@ export function ExamEntrancePage() {
                     <li>Skip questions and return to edit answers before submitting.</li>
                     <li>Review feedback after submission.</li>
                     <li>Unanswered questions receive no credit.</li>
-                    <li>Save &amp; exit pauses the timer.</li>
+                    <li>
+                      Save &amp; exit pauses the timer. So does leaving Kotoba: the question stays
+                      covered until you resume.
+                    </li>
                     <li>The exam submits automatically when time runs out.</li>
                   </ul>
                 </div>
@@ -157,6 +165,15 @@ export function ExamEntrancePage() {
               !previewError && <p role="status">Preparing the exam…</p>
             )}
           </section>
+          {difficult > 0 && (
+            <p className="exam-difficult-warning" role="note">
+              <TriangleAlert size={17} aria-hidden="true" />
+              <span>
+                {difficult === 1 ? '1 word is' : `${difficult} words are`} still difficult. You can
+                take the exam now or practice {difficult === 1 ? 'it' : 'them'} first from the pack.
+              </span>
+            </p>
+          )}
           {error && <p role="alert">{error}</p>}
           {previewError && (
             <p role="alert">

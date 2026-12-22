@@ -30,6 +30,7 @@ export function ExerciseHeader({
   busy,
   history,
   finishLabel = 'Finish session',
+  finishDisabled = false,
   onExit,
   onFinish,
 }: {
@@ -41,6 +42,8 @@ export function ExerciseHeader({
   history?: ReactNode;
   /** A sectioned final exam ends with Submit exam instead of Finish session (D14). */
   finishLabel?: string;
+  /** Finishing is unavailable while leaving still is (a covered exam). */
+  finishDisabled?: boolean;
   onExit: () => void;
   onFinish: () => void;
 }) {
@@ -66,7 +69,7 @@ export function ExerciseHeader({
             type="button"
             variant="ghost"
             className="exercise-header-finish"
-            disabled={busy}
+            disabled={busy || finishDisabled}
             onClick={onFinish}
           >
             {finishLabel}

@@ -3,6 +3,7 @@ import {
   initialRetrieval,
   progressionEvidence,
   dimensions,
+  english,
   type Attempt,
   type Skill,
 } from '../domain/models';
@@ -55,30 +56,75 @@ export const DIFFICULTY_RECOVERY = 3;
 export const DIFFICULTY_WINDOW = 5;
 
 /**
+ * Whether a harder checked answer also shows what every recorded recognition failure tested
+ * (v0.17.0, owner decision 12A): typing the meaning covers choosing or matching it, producing the
+ * word from the same English covers choosing it, and typing a sentence's blank covers choosing it
+ * in the same sentence. The answer must name the same sense: a homograph's meaning, another
+ * prompt or another sentence never counts. It only advances the recovery of a word already weak
+ * in recognition; every other skill and manual marks keep their own evidence.
+ */
+function recoversRecognition(answer: Attempt, failures: Attempt[]) {
+  return failures.every((failure) => {
+    switch (answer.exercise) {
+      case 'ja-en-type':
+        return (
+          (['matching', 'ja-en-choice', 'ja-en-type'].includes(failure.exercise) ||
+            (failure.exercise === 'mental' &&
+              (failure.recallDirection ?? 'meaning') === 'meaning')) &&
+          failure.expected.some((meaning) => english(meaning) === english(answer.answer))
+        );
+      case 'word-building':
+      case 'en-ja-type':
+        return (
+          failure.exercise === 'en-ja-choice' && english(failure.prompt) === english(answer.prompt)
+        );
+      case 'sentence-completion':
+        return (
+          failure.exercise === 'sentence-choice' &&
+          !!failure.contextKey &&
+          failure.contextKey === answer.contextKey
+        );
+      default:
+        return false;
+    }
+  });
+}
+
+/**
  * Automatic difficulty per skill. Its evidence is every initial observation, including
  * difficult-word practice (v0.15.3): those answers can mark and recover a skill like any other
  * initial answer, while corrective retries, support and introductions never count.
  */
 function difficultyState(sorted: Attempt[]) {
-  const skills = new Map<Skill, { recent: boolean[]; successes: string[]; weak: boolean }>();
+  const skills = new Map<
+    Skill,
+    { recent: boolean[]; successes: string[]; weak: boolean; failures: Attempt[] }
+  >();
   let recoveryStartedAt: string | undefined;
   for (const attempt of sorted) {
     const skill = dimension(attempt);
-    if (independent(attempt)) observe(skill, false, attempt.timestamp);
-    else if (difficulty(attempt)) {
-      observe(skill, true, attempt.timestamp);
+    if (independent(attempt)) {
+      observe(skill, false, attempt);
+      const recognition = skills.get('recognition');
+      if (recognition?.weak && recoversRecognition(attempt, recognition.failures))
+        observe('recognition', false, attempt);
+    } else if (difficulty(attempt)) {
+      observe(skill, true, attempt);
       if (skill !== 'recognition' && skillDifficulty(attempt, 'recognition'))
-        observe('recognition', true, attempt.timestamp);
+        observe('recognition', true, attempt);
     }
   }
-  function observe(skill: Skill, failed: boolean, timestamp: string) {
-    const state = skills.get(skill) ?? { recent: [], successes: [], weak: false };
+  function observe(skill: Skill, failed: boolean, attempt: Attempt) {
+    const state = skills.get(skill) ?? { recent: [], successes: [], weak: false, failures: [] };
     state.recent = [...state.recent.slice(1 - DIFFICULTY_WINDOW), failed];
-    if (failed) state.successes = [];
-    else state.successes.push(timestamp);
+    if (failed) {
+      state.successes = [];
+      state.failures = [...state.failures.slice(1 - DIFFICULTY_WINDOW), attempt];
+    } else state.successes.push(attempt.timestamp);
     if (state.successes.length >= DIFFICULTY_RECOVERY) {
       state.weak = false;
       state.recent = [];
+      state.failures = [];
       const start = state.successes.shift()!;
       if (
         skill !== 'recognition' &&
@@ -160,6 +206,19 @@ export function rate(attempts: Attempt[]) {
 /** Whole-percent accuracy, rounded down so it never shows a threshold that was not reached. */
 export function percent(n: number | null) {
   return n === null ? 'Not assessed' : `${Math.floor(n * 100 + 1e-7)}%`;
+}
+/** How many of the latest checked answers Recent accuracy describes. */
+export const RECENT_ANSWERS = 30;
+/**
+ * Accuracy over the latest checked initial answers (v0.17.0, owner decision 15A), shown beside
+ * Preparation progress: preparation is earned coverage and never falls, this follows the latest
+ * results. Difficult-word practice and self-ratings are left out, like every accuracy.
+ */
+export function recentAccuracy(attempts: Attempt[], limit = RECENT_ANSWERS) {
+  const checked = objectiveEvidence(attempts)
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
+    .slice(-limit);
+  return { count: checked.length, accuracy: rate(checked) };
 }
 export const objectiveEvidence = (attempts: Attempt[]) => attempts.filter(eligibleIndependent);
 export const assessmentLabels = mentalRatingLabels;

@@ -49,6 +49,28 @@ export function RecoveryMeter({ streak }: { streak: number }) {
   );
 }
 
+export function DifficultyReasons({ word, metrics }: { word: Word; metrics?: Metrics }) {
+  return (
+    <ul className="difficult-reasons">
+      {difficultyReasons(word, metrics).map(({ label, streak, note, manual }) => (
+        <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
+          <span className="difficulty-kind">{label}</span>
+          {streak === undefined ? (
+            <span className="muted">{note}</span>
+          ) : (
+            <span className="difficult-streak">
+              <RecoveryMeter streak={streak} />
+              <b>
+                {streak}/{DIFFICULTY_RECOVERY}
+              </b>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function DifficultWordsList({
   words,
   metrics,
@@ -78,25 +100,7 @@ export function DifficultWordsList({
             <span>{word.meanings.join(' / ')}</span>
             {membership?.(word) && <small className="muted">{membership(word)}</small>}
           </div>
-          <ul className="difficult-reasons">
-            {difficultyReasons(word, metrics.get(word.id)).map(
-              ({ label, streak, note, manual }) => (
-                <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
-                  <span className="difficulty-kind">{label}</span>
-                  {streak === undefined ? (
-                    <span className="muted">{note}</span>
-                  ) : (
-                    <span className="difficult-streak">
-                      <RecoveryMeter streak={streak} />
-                      <b>
-                        {streak}/{DIFFICULTY_RECOVERY}
-                      </b>
-                    </span>
-                  )}
-                </li>
-              ),
-            )}
-          </ul>
+          <DifficultyReasons word={word} metrics={metrics.get(word.id)} />
         </li>
       ))}
     </ul>

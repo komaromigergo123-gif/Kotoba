@@ -165,9 +165,9 @@ test('Quick practice preferences hold the count and objective, edited without fi
   await expect(page.getByRole('radio', { name: /^Balanced/ })).toHaveCount(0);
 
   await page.goto('/practice?activity=preferences');
-  const dialog = page.getByRole('dialog', { name: 'Quick practice preferences' });
+  const dialog = page.getByRole('dialog', { name: 'Custom practice' });
   const count = dialog.getByLabel('Question count', { exact: true });
-  const save = dialog.getByRole('button', { name: 'Save preferences', exact: true });
+  const save = dialog.getByRole('button', { name: 'Save as Quick default', exact: true });
   // An empty draft is allowed while typing; it is validated, not replaced.
   await count.fill('');
   await expect(count).toHaveValue('');
@@ -274,7 +274,7 @@ test('a started introduction shows its own group percentage on the pack and Home
   await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.locator('.pack-card').first().getByRole('link', { name: 'Overview' }).click();
   await expect(page.getByText('10 words · Up next', { exact: true })).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Exam readiness' })).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Preparation progress' })).toBeVisible();
   // v0.15.3: study time sits in the compact header instead of a metric card.
   await expect(page.locator('.overview-subtitle')).toContainText(' words · 0m');
   // v0.16.0 (PD-06): Overview informs; learning starts from the pack card.

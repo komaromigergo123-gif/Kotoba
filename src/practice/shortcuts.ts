@@ -16,6 +16,7 @@ interface Registration {
   settings?: Shortcuts;
   dialog?: boolean;
   composing?: () => boolean;
+  settling?: () => boolean;
 }
 const registrations = new Set<RefObject<Registration>>();
 const editedAnswers = new WeakSet<HTMLInputElement>();
@@ -24,11 +25,18 @@ const recordEdit = (e: Event) => {
     editedAnswers.add(e.target);
 };
 let compositionTarget: EventTarget | null = null;
+/** When Enter or Space last acted, and how long another press can belong to the same action. */
+let primaryHandledAt = -Infinity;
+const REPEAT_MS = 1500;
 const start = (e: CompositionEvent) => {
   compositionTarget = e.target;
 };
 const end = (e: Event) => {
   if (compositionTarget === e.target) compositionTarget = null;
+};
+/** A click or tap in between makes the next Enter or Space a new decision. */
+const pointer = () => {
+  primaryHandledAt = -Infinity;
 };
 function dispatch(e: KeyboardEvent) {
   if (
@@ -81,6 +89,20 @@ function dispatch(e: KeyboardEvent) {
     matches = matches.filter(([action]) => action !== 'reveal');
   if (matches.length !== 1) return;
   const [action, handler] = matches[0];
+  // A second Enter or Space meant for the last question must not reveal, or leave, the one that
+  // has just replaced it (v0.17.0, 75B). Other keys, later presses and an Enter that follows a
+  // rating or a click act as usual.
+  if (
+    primary &&
+    performance.now() - primaryHandledAt < REPEAT_MS &&
+    ['reveal', 'next', 'submit'].includes(action) &&
+    // A key pressed on the new question's own focused button is meant for it.
+    !element.closest('button[data-practice-primary]') &&
+    [...registrations].some(({ current: entry }) => entry.settling?.())
+  ) {
+    e.preventDefault();
+    return;
+  }
   if (e.repeat) {
     e.preventDefault();
     return;
@@ -95,16 +117,31 @@ function dispatch(e: KeyboardEvent) {
   )
     return;
   e.preventDefault();
+  // A key in between, such as a rating, makes the next Enter or Space a new decision.
+  primaryHandledAt = primary ? performance.now() : -Infinity;
   handler?.();
 }
 export function useShortcutLabel() {
   const { settings } = useApp();
   return (action: string) => shortcutLabel(settings.shortcuts, action);
 }
+/** How long a newly shown question ignores a leftover Enter or Space. */
+export const QUESTION_SETTLE_MS = 400;
+/**
+ * Whether the question shown under `key` has just appeared. An answer already edited is a
+ * deliberate one, so the caller leaves it out.
+ */
+export function useSettling(key: string) {
+  const shown = useRef({ key: '', at: 0 });
+  useLayoutEffect(() => {
+    shown.current = { key, at: performance.now() };
+  }, [key]);
+  return () => performance.now() - shown.current.at < QUESTION_SETTLE_MS;
+}
 /** One dispatcher resolves all currently active actions, including audio and undo. */
 export function useShortcuts(
   handlers: ShortcutHandlers,
-  options: { dialog?: boolean; composing?: () => boolean } = {},
+  options: { dialog?: boolean; composing?: () => boolean; settling?: () => boolean } = {},
 ) {
   const { settings } = useApp();
   const entry = useRef<Registration>({ handlers, settings: settings.shortcuts, ...options });
@@ -116,6 +153,7 @@ export function useShortcuts(
   useEffect(() => {
     if (!registrations.size) {
       window.addEventListener('keydown', dispatch);
+      window.addEventListener('pointerdown', pointer, true);
       window.addEventListener('input', recordEdit, true);
       window.addEventListener('compositionstart', start);
       window.addEventListener('compositionend', end);
@@ -126,6 +164,7 @@ export function useShortcuts(
       registrations.delete(entry);
       if (!registrations.size) {
         window.removeEventListener('keydown', dispatch);
+        window.removeEventListener('pointerdown', pointer, true);
         window.removeEventListener('input', recordEdit, true);
         window.removeEventListener('compositionstart', start);
         window.removeEventListener('compositionend', end);

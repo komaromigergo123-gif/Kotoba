@@ -68,6 +68,7 @@ import { finalizeSectionedExam, sectionedExam } from './examSession';
 import {
   chooseAdaptive,
   adaptiveIntroduction,
+  missedExercises,
   permittedExercises,
   vocabularyWeight,
   weakSkillExercises,
@@ -180,8 +181,32 @@ export interface GenerationEvidence {
   prioritizeTargetOrder?: boolean;
   /** Words with familiarity credit (D39); preparation treats their credited exercises as done. */
   credits?: ReadonlySet<string>;
+  /** A finished pack's review (7A): scored questions each word had in the session so far. */
+  reviewed?: ReadonlyMap<string, number>;
+  /** Exercises each word already had in the session; another one is preferred. */
+  asked?: ReadonlyMap<string, ReadonlySet<ExerciseId>>;
 }
 const PACK_PRACTICE_WORD_LIMIT = 10;
+/** Longer sessions draw on more words, so a chosen question count can be planned (8A). */
+const packWordLimit = (count: number) => Math.max(PACK_PRACTICE_WORD_LIMIT, Math.ceil(count / 5));
+
+/** Unlimited practice of a finished pack rotates through the whole pack in batches (7A). */
+const rotatesPack = (config: Config) =>
+  !!config.unlimited && config.packActivity === 'practice' && !config.isolated;
+
+/** How often each word was a scored question of the session, and in which exercises. */
+function sessionCoverage(questions: Question[]) {
+  const reviewed = new Map<string, number>();
+  const asked = new Map<string, Set<ExerciseId>>();
+  for (const question of questions) {
+    if (question.phase === 'corrective' || question.phase === 'followup') continue;
+    for (const { id } of scoredTargets(question)) {
+      reviewed.set(id, (reviewed.get(id) ?? 0) + 1);
+      asked.set(id, (asked.get(id) ?? new Set()).add(question.exercise));
+    }
+  }
+  return { reviewed, asked };
+}
 
 function sessionWordIds(questions: Question[]) {
   return new Set(questions.flatMap((question) => question.targets.map((word) => word.id)));
@@ -327,15 +352,49 @@ export function generateQuestions(
       : config.count;
   if (config.unlimited && (config.selection === 'weak' || config.selection === 'unpracticed'))
     count = Math.min(count, usable.length);
+  // Words missed last time come first in pack practice (6A).
+  const missed =
+    packPractice && !config.isolated && !evidence.targetExercises
+      ? missedExercises(groups)
+      : new Map<string, ExerciseId>();
+  const rotation = packPractice && rotatesPack(config);
+  if (rotation) {
+    // One batch of the rotation: only words the current round has not asked yet. A word added
+    // during the session joins the current round instead of repeating until it catches up.
+    const reviewed = evidence.reviewed ?? new Map<string, number>();
+    const rounds = Math.max(0, ...usable.map((word) => reviewed.get(word.id) ?? 0));
+    const round = (word: Word) => Math.max(reviewed.get(word.id) ?? 0, rounds - 1);
+    const lowest = Math.min(...usable.map(round));
+    usable = usable.filter((word) => round(word) === lowest);
+    count = Math.min(PACK_PRACTICE_WORD_LIMIT, usable.length);
+  }
+  /** Weakest first (7A): missed last time, difficult, lower accuracy, then longest unpracticed. */
+  const weakness = (word: Word) => {
+    const m = metrics.get(word.id);
+    return {
+      flagged: missed.has(word.id) ? 0 : effectiveDifficulty(word, m) ? 1 : 2,
+      accuracy: m?.accuracy ?? 0,
+      last: m?.last ?? '',
+    };
+  };
   const weightedOrder = (words: Word[]) =>
     words
       .map((word) => ({
         word,
+        weak: rotation ? weakness(word) : undefined,
+        missed: missed.has(word.id) ? 0 : 1,
         priority:
           -Math.log(Math.max(Number.MIN_VALUE, rng())) /
           vocabularyWeight(word, metrics.get(word.id), config),
       }))
-      .sort((a, b) => a.priority - b.priority)
+      .sort(
+        (a, b) =>
+          (a.weak && b.weak
+            ? a.weak.flagged - b.weak.flagged ||
+              a.weak.accuracy - b.weak.accuracy ||
+              a.weak.last.localeCompare(b.weak.last)
+            : a.missed - b.missed) || a.priority - b.priority,
+      )
       .map(({ word }) => word);
   const orderedTargets = (words: Word[]) =>
     targetOrder
@@ -349,7 +408,7 @@ export function generateQuestions(
     if (!selectedIds) {
       const selected = new Map<string, Word>();
       const limit = Math.min(
-        PACK_PRACTICE_WORD_LIMIT,
+        packWordLimit(count),
         requested.includes('matching') ? Math.max(MATCHING_PAIRS, count) : count,
       );
       const ranked = usable.length > limit ? orderedTargets(usable) : usable;
@@ -421,6 +480,15 @@ export function generateQuestions(
       throw new Error(
         'This vocabulary selection needs an even question count or another exercise to avoid a one-pair matching round.',
       );
+    // A different exercise from the one missed last time, or already used for the word in this
+    // session, when the word has another (6A, 7A).
+    for (const used of [
+      seenTargets.has(w.id) ? undefined : missed.get(w.id),
+      ...(evidence.asked?.get(w.id) ?? []),
+    ]) {
+      const others = used ? ids.filter((id) => id !== used) : ids;
+      if (others.some((id) => id !== 'introduction')) ids = others;
+    }
     const recent = questions.slice(-3).map((question) => question.exercise);
     const preferred = config.preferredExercises?.[w.id];
     const fallback = preferred === 'sentence-completion' ? 'word-building' : 'ja-en-type';
@@ -740,7 +808,14 @@ async function planSession(
   const matchingScope =
     generationScope ??
     selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
-  const questions = generateQuestions(pool, config, seed, undefined, {
+  // A pack session does not open with the word answered last, when it has others.
+  const latest = isPackPractice(config)
+    ? attempts.reduce<Attempt | undefined>(
+        (last, a) => (last && last.timestamp >= a.timestamp ? last : a),
+        undefined,
+      )
+    : undefined;
+  const questions = generateQuestions(pool, config, seed, latest?.vocabularyId, {
     attempts,
     credits,
     officialExam: !!officialExam,
@@ -1182,7 +1257,8 @@ export async function advance(sessionId: string, feedbackId?: string) {
     await sealSession(s);
   });
 }
-async function advanceSaved(s: Session) {
+/** Leaves the resolved current question: the next one, the next batch or the results. */
+export async function advanceSaved(s: Session) {
   const q = s.questions[s.index];
   if (s.resolved.length < q.targets.length) {
     await db.sessions.update(s.id, { feedback: undefined });
@@ -1372,7 +1448,9 @@ async function advanceSaved(s: Session) {
       await finishSession(s.id);
       return;
     }
-    const savedPackWordIds = isPackPractice(s.config) ? sessionWordIds(s.questions) : undefined;
+    const rotation = rotatesPack(s.config);
+    const savedPackWordIds =
+      isPackPractice(s.config) && !rotation ? sessionWordIds(s.questions) : undefined;
     const usableIds = new Set(
       pool.filter((w) => !savedPackWordIds || savedPackWordIds.has(w.id)).map((w) => w.id),
     );
@@ -1397,7 +1475,7 @@ async function advanceSaved(s: Session) {
           credits,
           examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
           savedPackWordIds,
-          covered: [...covered],
+          ...(rotation ? sessionCoverage(s.questions) : { covered: [...covered] }),
           packWords: introduced || isPackPractice(s.config) ? packWords : undefined,
           matchingScope:
             introduced || isPackPractice(s.config)
