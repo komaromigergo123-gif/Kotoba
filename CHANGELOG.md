@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.0 — Audit fixes across practice, editors, sync, imports, audio, performance and phone navigation
+## v0.17.0 — Audit fixes across practice, editors, sync, imports, audio, performance and phone navigation (published 2026-12-22, `afbd3e3`, Pages run 51056757094)
 
 **Your saved work**
 
