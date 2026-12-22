@@ -17,6 +17,8 @@ export async function saveCapture(
   destination: string | string[],
   newPackName: string,
   existingId?: string,
+  /** The existing entry as compared, and as it should be saved with the chosen additions. */
+  merge?: { compared: Word; merged: Word },
 ) {
   return db.transaction('rw', db.tables, async () => {
     const chosen = (Array.isArray(destination) ? destination : [destination]).filter(Boolean);
@@ -38,8 +40,11 @@ export async function saveCapture(
     if (packs.some((pack) => !pack)) throw new Error('Choose an available pack.');
     const existing = existingId ? await db.words.get(existingId) : undefined;
     if (existingId && !existing) throw new Error('This entry was removed. Check duplicates again.');
+    // The comparison was made against this exact entry; another one needs a new comparison.
+    if (existing && merge && JSON.stringify(existing) !== JSON.stringify(merge.compared))
+      throw new Error('This entry changed. Go back and compare again before saving.');
     const value = wordSchema.parse({
-      ...(existing ?? word),
+      ...((existing && merge?.merged) ?? existing ?? word),
       packIds: [...new Set([...(existing?.packIds ?? word.packIds), ...packIds])],
       archived: false,
       updatedAt: now(),

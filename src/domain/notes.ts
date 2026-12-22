@@ -61,8 +61,9 @@ export function initialHidden(
   word: Word | undefined,
   definitions: string[],
 ) {
-  if (hidden !== undefined) return hidden;
+  // A new note always starts hidden, also after an earlier visible one was removed (v0.17.0).
   if (!text?.trim()) return true;
+  if (hidden !== undefined) return hidden;
   // Without the word only the boilerplate can be recognized.
   if (!word) return !text.replace(BOILERPLATE, '').trim();
   return legacyNoteShown(text, word, definitions) === undefined;

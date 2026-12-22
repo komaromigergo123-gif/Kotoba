@@ -2,8 +2,8 @@ import { packSessionId, touchPackActivity } from '../guided/activity';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { Eye, SkipForward } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { SkipForward } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { introducedIds } from '../guided/policy';
 import {
@@ -21,15 +21,9 @@ import { undoAllowed, undoScope } from './undo';
 import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
-import { JapaneseInput, finalizeKana } from '../components/JapaneseInput';
+import { finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import {
-  plannedCount,
-  scoredTargets,
-  type Session,
-  type Attempt,
-  type InputCategory,
-} from '../domain/models';
+import { plannedCount, scoredTargets, type Session, type Attempt } from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
@@ -48,12 +42,22 @@ import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
 import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
-import { PromptWord } from './PromptWord';
+import {
+  answerCategory,
+  ChoiceOptions,
+  MatchingBoard,
+  MatchingComplete,
+  QuestionPrompt,
+  RevealAnswer,
+  TypedAnswer,
+  WordPrompt,
+} from './ExerciseView';
+import { englishPrompt, modeRules, promptTranslation, sessionMode } from './exerciseMode';
+import { AcceptAnswer, AcceptScope } from './AcceptAnswer';
 import { SessionHistory } from './SessionHistory';
 import { useNavigate } from 'react-router-dom';
 import { useImmersiveLearning } from './useImmersiveLearning';
 import { useStudyTime } from '../study/useStudyTime';
-import { SentenceText } from '../furigana/SentenceText';
 import { prepareSentences } from '../furigana/analyzer';
 import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
@@ -174,27 +178,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     : 'Check answer';
   const assessment = s.config.mode === 'assessment' || s.config.guidedCheck;
   const exam = !!s.config.mode && s.config.mode !== 'practice';
-  function matchingStyle(resolved: boolean, result?: string) {
-    if (!resolved) return '';
-    return deferred
-      ? 'submitted'
-      : result === 'correct'
-        ? 'matched'
-        : result === 'incorrect'
-          ? 'incorrect-choice'
-          : 'submitted';
-  }
-  function matchingLabel(result?: string) {
-    return deferred
-      ? 'Saved'
-      : result === 'incorrect'
-        ? 'Incorrect'
-        : result === 'skipped'
-          ? 'Skipped'
-          : result === 'revealed'
-            ? 'Answer revealed'
-            : 'Saved';
-  }
+  // What this session's mode allows; the renderers are shared with previews and exams (77B).
+  const mode = sessionMode(s.config);
+  const rules = modeRules[mode];
   const rightResolved = (id: string) =>
     exam ? !!s.matchingChosenIds?.includes(id) : s.resolved.includes(id);
   const rightResult = (id: string) =>
@@ -214,18 +200,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const completed = completedBeforeQuestion + completedInQuestion;
   const position = completedBeforeQuestion + Math.min(completedInQuestion + 1, scored.length);
   const target = q.targets[0];
-  const productionPrompt =
-    q.exercise === 'word-building' ||
-    q.exercise.startsWith('en-') ||
-    (q.exercise === 'mental' && q.recallDirection === 'production');
-  const category: InputCategory | undefined =
-    q.exercise === 'en-ja-type'
-      ? 'production'
-      : q.exercise === 'reading'
-        ? 'reading'
-        : q.exercise === 'sentence-completion'
-          ? 'completion'
-          : undefined;
+  const productionPrompt = englishPrompt(q);
+  const category = answerCategory(q);
   const kanaEnabled = !!category && (settings.kanaInput?.[category] ?? true);
   const readingTarget =
     exercise.render === 'matching' ? q.targets.find((w) => w.id === left) : target;
@@ -370,24 +346,17 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
    */
   async function saveAlternative(answer: string) {
     const outdates = await alternativeOutdatesExam(s.id, answer).catch(() => false);
-    const target =
-      q.example?.targetVocabularyId &&
-      ['context-meaning', 'sentence-completion'].includes(q.exercise)
-        ? 'this authored example'
-        : 'this vocabulary entry';
+    const word = feedbackWord ?? target;
     void confirm({
-      title: `Add “${answer}” as an accepted answer?`,
-      message:
-        q.exercise === 'ja-en-type'
-          ? 'It counts as correct when typing the meaning of this word. It is never shown as a question or a choice. Check the spelling.'
-          : `It is saved for ${target}. Check the spelling and intended sense.`,
+      title: `Always accept “${answer.trim()}”?`,
+      message: <AcceptScope question={q} word={word} />,
       children: outdates && (
         <p className="accept-exam-warning">
           This changes the content of a final exam you took, so its current result becomes outdated
           until you retake the exam.
         </p>
       ),
-      confirmLabel: 'Accept & save',
+      confirmLabel: 'Always accept',
       action: () => accept(answer),
     });
   }
@@ -555,9 +524,6 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         ),
     });
   }
-  const contextTarget = q.exercise === 'context-meaning' ? q.example?.targetSurface : undefined;
-  const contextParts = contextTarget ? q.prompt.split(contextTarget) : [];
-  const highlighted = contextParts.length > 1;
   const contextInstructionId = q.exercise === 'context-meaning' ? `context-${q.id}` : undefined;
   const showAmbiguity =
     !feedback &&
@@ -597,13 +563,6 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     (q.exercise === 'context-meaning'
       ? audio.button(q.prompt, target.id, 'sentence')
       : audio.button(vocabularySpeech(target)));
-  const contextualPrompt = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
-    q.exercise,
-  );
-  const promptTranslation =
-    ['sentence-completion', 'sentence-choice'].includes(q.exercise) &&
-    q.contextualVariant !== 'japanese-only' &&
-    !!q.example?.translation;
   const matchingComplete =
     exercise.render === 'matching' &&
     !!feedback &&
@@ -613,8 +572,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // feedback or Flashcards reveal screen (v0.16.6, issue #18 §6). On phones Undo stays in the
   // action footer (AGENTS.md); exams and protected checks show neither.
   const secondaryRow =
-    !deferred &&
-    !assessment &&
+    rules.correct &&
     (feedback
       ? !!feedbackWord && !matchingComplete
       : exercise.render === 'mental' && mentalRevealed);
@@ -635,21 +593,26 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       {submitLabel} {shortcut('submit')}
     </Button>
   );
-  // On phones Reveal answer sits in the action footer below the primary action (v0.14.11).
-  const revealAction = canRevealOrSkip && !assessment && !deferred && (
-    <FooterSlot slot="secondary">
-      <div className="reveal-action">
-        <Button
-          variant="ghost"
-          disabled={busy || !nextTarget}
-          onClick={() => submit('', nextTarget?.id, 'revealed')}
-        >
-          <Eye size={16} />
-          Reveal answer {shortcut('reveal', available && !!nextTarget)}
-        </Button>
-      </div>
-    </FooterSlot>
+  const revealAction = canRevealOrSkip && rules.reveal && (
+    <RevealAnswer
+      disabled={busy || !nextTarget}
+      onReveal={() => void submit('', nextTarget?.id, 'revealed')}
+      shortcut={shortcut('reveal', available && !!nextTarget)}
+    />
   );
+  const toggleKana = () => {
+    if (category)
+      void run(() =>
+        db.settings.update('user', {
+          kanaInput: {
+            production: settings.kanaInput?.production ?? true,
+            reading: settings.kanaInput?.reading ?? true,
+            completion: settings.kanaInput?.completion ?? true,
+            [category]: !kanaEnabled,
+          },
+        }),
+      );
+  };
   return (
     <div className="practice-active" data-keyboard-open={keyboardOpen || undefined}>
       <ExerciseHeader
@@ -701,11 +664,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             // Unfamiliar and Partially familiar record it as studied.
             !feedback && (
               <div className="discovery-question">
-                <div className="question-prompt ja-with-audio" lang="ja">
-                  <PromptWord audio={audio.button(vocabularySpeech(target))}>
-                    <h2>{target.japanese}</h2>
-                  </PromptWord>
-                </div>
+                <WordPrompt word={target} audio={audio.button(vocabularySpeech(target))} />
                 <RecallCard
                   discovery
                   word={target}
@@ -723,163 +682,41 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               </div>
             )
           ) : exercise.render === 'matching' ? (
-            <>
-              <p className="muted">Select a Japanese word, then its English meaning.</p>
-              <div className="matching-board">
-                <div>
-                  {q.targets.map((w, index) => (
-                    <div className="match-item" key={w.id}>
-                      <button
-                        className={`match-card japanese-card ${left === w.id ? 'selected' : ''} ${matchingStyle(s.resolved.includes(w.id), s.matchingResults?.[w.id]?.result)} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.vocabularyId === w.id ? 'incorrect-choice' : ''}`}
-                        disabled={busy || !!feedback || s.resolved.includes(w.id)}
-                        onClick={() => setLeft(left === w.id ? '' : w.id)}
-                      >
-                        <span lang="ja">{w.japanese}</span>
-                        {shortcut(`left${index + 1}`, available && !s.resolved.includes(w.id))}
-                        {s.resolved.includes(w.id) &&
-                          (!deferred && s.matchingResults?.[w.id]?.result === 'correct' ? (
-                            <small className="sr-only">Correct pair</small>
-                          ) : (
-                            <small>{matchingLabel(s.matchingResults?.[w.id]?.result)}</small>
-                          ))}
-                        {!deferred &&
-                          !exam &&
-                          matchFlash?.result === 'incorrect' &&
-                          matchFlash.vocabularyId === w.id && <small>Try again</small>}
-                      </button>
-                      <div className="match-audio">{audio.button(vocabularySpeech(w), w.id)}</div>
-                    </div>
-                  ))}
-                </div>
-                <div>
-                  {q.choices.map((c, index) => (
-                    <button
-                      key={c.id}
-                      className={`match-card ${matchingStyle(rightResolved(c.id), rightResult(c.id))} ${!deferred && matchFlash?.result === 'incorrect' && matchFlash.distractorId === c.id ? 'incorrect-choice' : ''}`}
-                      disabled={busy || !!feedback || !left || rightResolved(c.id)}
-                      onClick={() => submit(c.id, left)}
-                    >
-                      <span className="match-meaning">{c.label}</span>
-                      {shortcut(`right${index + 1}`, available && !!left && !rightResolved(c.id))}
-                      {rightResolved(c.id) &&
-                        (!deferred && rightResult(c.id) === 'correct' ? (
-                          <small className="sr-only">Correct pair</small>
-                        ) : (
-                          <small>{matchingLabel(rightResult(c.id))}</small>
-                        ))}
-                      {!deferred &&
-                        !exam &&
-                        matchFlash?.result === 'incorrect' &&
-                        matchFlash.distractorId === c.id && <small>Try again</small>}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {revealAction}
+            <MatchingBoard
+              question={q}
+              mode={mode}
+              once={exam}
+              selected={left}
+              leftResolved={(id) =>
+                s.resolved.includes(id) ? { result: s.matchingResults?.[id]?.result } : undefined
+              }
+              rightResolved={(id) => (rightResolved(id) ? { result: rightResult(id) } : undefined)}
+              missed={
+                matchFlash?.result === 'incorrect'
+                  ? { left: matchFlash.vocabularyId, right: matchFlash.distractorId }
+                  : undefined
+              }
+              disabled={busy || !!feedback}
+              onSelect={setLeft}
+              onMatch={(id) => void submit(id, left)}
+              shortcut={(action, active) => shortcut(action, available && active)}
+              audio={(word) => audio.button(vocabularySpeech(word), word.id)}
+              reveal={revealAction}
+            >
               {readingControl}
-              <p role="status" className="muted">
-                {!deferred && matchFlash?.result === 'incorrect'
-                  ? exam
-                    ? 'Incorrect pair saved. Continue with another word.'
-                    : 'Incorrect pair. Try another pairing.'
-                  : ''}
-              </p>
-            </>
+            </MatchingBoard>
           ) : (
             <>
-              <div
-                className={`question-prompt ${productionPrompt ? 'english-prompt' : ''} ${contextualPrompt ? 'contextual-prompt' : ''}`}
-                lang={productionPrompt ? 'en' : 'ja'}
+              <QuestionPrompt
+                question={q}
+                mode={mode}
+                audio={promptAudio}
+                readingVisible={readingVisible}
+                answered={!!feedback || mentalRevealed}
+                acceptKana={s.config.acceptKana}
               >
-                {readingVisible &&
-                !q.example?.targetVocabularyId &&
-                q.exercise !== 'reading' &&
-                !q.exercise.startsWith('en-') &&
-                (contextualPrompt || highlighted) ? (
-                  <ruby>
-                    {q.prompt}
-                    <rt>{target.reading}</rt>
-                  </ruby>
-                ) : highlighted ? (
-                  contextParts.map((part, i) => (
-                    <Fragment key={i}>
-                      {i > 0 && <mark>{contextTarget}</mark>}
-                      <SentenceText text={part} referenced={q.example?.vocabularyIds} />
-                    </Fragment>
-                  ))
-                ) : contextualPrompt ? (
-                  // Sentence furigana (D22) never reads the tested word or the blank.
-                  <SentenceText
-                    text={q.prompt}
-                    referenced={q.example?.vocabularyIds}
-                    conceal={q.example?.targetSurface || target.japanese}
-                  />
-                ) : (
-                  // A word prompt is centered on its own; its speaker hangs beside it (v0.14.12).
-                  <PromptWord audio={promptAudio}>
-                    {readingVisible &&
-                    !q.example?.targetVocabularyId &&
-                    q.exercise !== 'reading' &&
-                    !q.exercise.startsWith('en-') ? (
-                      <ruby>
-                        {q.prompt}
-                        <rt>{target.reading}</rt>
-                      </ruby>
-                    ) : (
-                      q.prompt
-                    )}
-                  </PromptWord>
-                )}
-                {(contextualPrompt || highlighted) && promptAudio}
-              </div>
-              {readingControl}
-              {readingVisible && q.example?.targetVocabularyId && (
-                <p className="muted revealed-reading" lang="ja">
-                  {target.reading}
-                </p>
-              )}
-              {(q.exercise === 'sentence-completion' || q.exercise === 'sentence-choice') &&
-                q.contextualVariant !== 'japanese-only' &&
-                q.example?.translation && (
-                  <p className="context-translation" lang="en">
-                    {q.example.translation}
-                  </p>
-                )}
-              {contextInstructionId && (!feedback || !highlighted) && (
-                <p className="muted" id={contextInstructionId}>
-                  {highlighted ? (
-                    <>
-                      Type the highlighted expression’s meaning.{' '}
-                      <span className="sr-only">
-                        Answer for <span lang="ja">{contextTarget}</span>.
-                      </span>
-                    </>
-                  ) : feedback ? (
-                    <>
-                      Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
-                    </>
-                  ) : (
-                    <>
-                      Type the meaning of{' '}
-                      <strong lang="ja">{contextTarget || target.japanese}</strong> in this
-                      sentence.
-                    </>
-                  )}
-                </p>
-              )}
-              {q.exercise === 'en-ja-type' && !feedback && (
-                <p className="muted">
-                  {s.config.acceptKana
-                    ? 'Type the Japanese word (kana accepted).'
-                    : 'Type the written form.'}
-                </p>
-              )}
-              {q.exercise === 'sentence-completion' && !feedback && (
-                <p className="muted">Type the missing expression.</p>
-              )}
-              {q.exercise === 'reading' && !feedback && (
-                <p className="muted">Type the kana reading.</p>
-              )}
+                {readingControl}
+              </QuestionPrompt>
               {exercise.render === 'mental' ? (
                 !feedback && (
                   <RecallCard
@@ -929,87 +766,57 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 )
               ) : exercise.render === 'choice' ? (
                 <>
-                  <div className="answer-options">
-                    {q.choices.map((c, index) => (
-                      <div className="choice-item" key={c.id}>
-                        <button
-                          className={`answer-card ${!deferred && feedback && c.id === target.id ? 'correct-choice' : ''} ${!deferred && feedback?.distractorId === c.id ? 'incorrect-choice' : ''}`}
-                          disabled={busy || !!feedback}
-                          onClick={() => submit(c.id)}
-                        >
-                          <span lang={q.exercise === 'en-ja-choice' ? 'ja' : 'en'}>{c.label}</span>
-                          {shortcut(`choice${index + 1}`)}
-                        </button>
-                        {q.exercise === 'en-ja-choice' &&
-                          c.id !== feedbackWord?.id &&
-                          // Keyed by the option's own word, as its word playback is, so one
-                          // recording serves both and a played option warms autoplay (A68).
-                          audio.button(c.reading || c.label, target.id, 'option', c.id, {
-                            text: c.label,
-                            reading: c.reading,
-                          })}
-                      </div>
-                    ))}
-                  </div>
+                  <ChoiceOptions
+                    question={q}
+                    mode={mode}
+                    answered={!!feedback}
+                    chosen={feedback?.distractorId}
+                    disabled={busy || !!feedback}
+                    onChoose={(id) => void submit(id)}
+                    shortcut={(index) => shortcut(`choice${index + 1}`)}
+                    audio={(c) =>
+                      q.exercise === 'en-ja-choice' &&
+                      c.id !== feedbackWord?.id &&
+                      // Keyed by the option's own word, as its word playback is, so one
+                      // recording serves both and a played option warms autoplay (A68).
+                      audio.button(c.reading || c.label, target.id, 'option', c.id, {
+                        text: c.label,
+                        reading: c.reading,
+                      })
+                    }
+                  />
                   {revealAction}
                 </>
               ) : !feedback || answerShown ? (
                 <>
-                  <form
+                  <TypedAnswer
+                    question={q}
+                    mode={mode}
                     id={formId}
-                    className="answer-form"
-                    autoComplete="off"
-                    data-answered={!!feedback || undefined}
-                    data-result={feedback && !deferred ? feedback.result : undefined}
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      submitTyped();
+                    inputRef={input}
+                    value={feedback ? feedback.answer : answer}
+                    submitted={!!feedback}
+                    result={feedback?.result}
+                    disabled={busy || !!feedback}
+                    kana={kanaEnabled}
+                    onKanaToggle={toggleKana}
+                    aria-describedby={!feedback ? contextInstructionId : undefined}
+                    onValueChange={setAnswer}
+                    onCompositionStart={() => {
+                      composing.current = true;
                     }}
+                    onCompositionEnd={() => {
+                      composing.current = false;
+                    }}
+                    onBlur={() => {
+                      composing.current = false;
+                    }}
+                    onSubmit={submitTyped}
                   >
-                    <JapaneseInput
-                      inputRef={input}
-                      enabled={kanaEnabled}
-                      showToggle={!!category && !feedback}
-                      onToggle={() => {
-                        if (category)
-                          void run(() =>
-                            db.settings.update('user', {
-                              kanaInput: {
-                                production: settings.kanaInput?.production ?? true,
-                                reading: settings.kanaInput?.reading ?? true,
-                                completion: settings.kanaInput?.completion ?? true,
-                                [category]: !kanaEnabled,
-                              },
-                            }),
-                          );
-                      }}
-                      aria-label="Your answer"
-                      aria-describedby={!feedback ? contextInstructionId : undefined}
-                      data-practice-answer
-                      type="text"
-                      autoComplete="off"
-                      autoCorrect="off"
-                      autoCapitalize="off"
-                      spellCheck={false}
-                      lang={category ? 'ja' : 'en'}
-                      placeholder={!category ? 'Type the English meaning…' : 'ここに入力…'}
-                      value={feedback ? feedback.answer : answer}
-                      disabled={busy || !!feedback}
-                      onValueChange={setAnswer}
-                      onCompositionStart={() => {
-                        composing.current = true;
-                      }}
-                      onCompositionEnd={() => {
-                        composing.current = false;
-                      }}
-                      onBlur={() => {
-                        composing.current = false;
-                      }}
-                    />
                     {/* Hidden, not removed, after submission so the answer keeps its width; on
                         phones it sits in the action footer until submission (v0.14.11). */}
                     {!phoneFooter && checkButton}
-                  </form>
+                  </TypedAnswer>
                   {phoneFooter && !feedback && <FooterSlot>{checkButton}</FooterSlot>}
                   {revealAction}
                 </>
@@ -1033,24 +840,20 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             </p>
           )}
           {matchingComplete ? (
-            <div
-              className={`feedback matching-complete ${allMatched ? 'feedback-correct' : ''}`}
-              role="status"
-            >
-              <strong>{allMatched ? 'All pairs matched' : 'All pairs completed'}</strong>
+            <MatchingComplete allMatched={allMatched}>
               <FooterSlot>
                 <Button data-practice-primary disabled={busy} onClick={() => next()}>
                   Continue {shortcut('next', !busy && !editing)}
                 </Button>
               </FooterSlot>
-            </div>
+            </MatchingComplete>
           ) : feedback && feedbackWord ? (
             <PracticeFeedback
               feedback={feedback}
               question={q}
               word={feedbackWord}
               promptSentence={promptSentence}
-              promptTranslation={promptTranslation}
+              promptTranslation={!!promptTranslation(q)}
               target={target}
               wordAudio={audio.button(vocabularySpeech(feedbackWord), feedbackWord.id)}
               sentenceAudio={
@@ -1058,20 +861,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               }
               acceptance={
                 canAcceptManually(s) && (
-                  <div className="inline">
-                    <Button variant="ghost" disabled={busy} onClick={() => void accept()}>
-                      Accept manually
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      disabled={busy}
-                      onClick={() => void saveAlternative(feedback.answer)}
-                    >
-                      {q.exercise === 'ja-en-type'
-                        ? `Also accept “${feedback.answer.trim()}”`
-                        : 'Accept & save alternative'}
-                    </Button>
-                  </div>
+                  <AcceptAnswer
+                    question={q}
+                    answer={feedback.answer}
+                    disabled={busy}
+                    onOnce={() => void accept()}
+                    onAlways={() => void saveAlternative(feedback.answer)}
+                  />
                 )
               }
             >
@@ -1094,7 +890,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             </PracticeFeedback>
           ) : null}
         </section>
-        {canRevealOrSkip && (assessment || deferred) && (
+        {canRevealOrSkip && !rules.reveal && (
           <div className="question-actions">
             <Button
               variant="ghost"

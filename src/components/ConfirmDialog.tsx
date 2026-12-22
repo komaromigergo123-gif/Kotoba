@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog } from './ui';
+import { backLayersOpen, useBackLayer } from './backLayers';
 
 export interface ConfirmOptions {
   title: string;
@@ -42,6 +43,9 @@ export function ConfirmDialog({
   const cancel = useRef<HTMLButtonElement>(null);
   const confirm = useRef<HTMLButtonElement>(null);
   const id = useId();
+  // Over an editor, Back answers the confirmation with Cancel (v0.17.0).
+  const [level] = useState(backLayersOpen);
+  useBackLayer(open && level, cancelRequest);
   useLayoutEffect(() => {
     mounted.current = true;
     return () => {

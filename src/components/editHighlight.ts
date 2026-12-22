@@ -254,16 +254,65 @@ export function useEditHighlight(
   }, [key, scope, ref]);
 }
 
+/** What a cue's ring and a finger need around a control. */
+const CLEARANCE = 12;
+
 /**
- * A required next action: bring `element` into view and pulse it gently in purple twice (a
- * static outline with reduced motion). The class is removed when the cue ends.
+ * Scroll an editor so `element` is fully clear of what is pinned over it: the header, the compact
+ * phone preview and the action bar (v0.17.0). A taller element keeps its start in view, a text
+ * area its caret's line. Outside an editor the browser's own scrolling is enough.
+ */
+export function keepInView(element: HTMLElement, smooth = false) {
+  const behavior = smooth ? 'smooth' : 'instant';
+  const content = element.closest<HTMLElement>('.dialog-content');
+  // Pinned controls are always in view.
+  if (content && element.closest('.dialog-header, .editor-actions, .editor-side')) return;
+  if (!content) return element.scrollIntoView({ block: 'nearest', behavior });
+  const frame = element.closest('.editor-frame');
+  const pinned = [
+    content.querySelector('.dialog-header'),
+    frame?.getAttribute('data-preview') === 'feedback' &&
+    window.matchMedia('(max-width: 880px)').matches
+      ? frame.querySelector('.editor-side')
+      : null,
+  ];
+  const box = content.getBoundingClientRect();
+  const height = window.visualViewport?.height ?? window.innerHeight;
+  const top = Math.max(
+    box.top,
+    ...pinned.map((node) => (node ? node.getBoundingClientRect().bottom : 0)),
+  );
+  const actions = frame?.querySelector<HTMLElement>('.editor-actions');
+  const sticky = actions && getComputedStyle(actions).position === 'sticky';
+  const bottom = Math.min(
+    box.bottom,
+    height,
+    sticky ? actions.getBoundingClientRect().top : Number.POSITIVE_INFINITY,
+  );
+  let { top: from, bottom: to } = element.getBoundingClientRect();
+  if (element instanceof HTMLTextAreaElement && to - from > bottom - top - 2 * CLEARANCE) {
+    const line = parseFloat(getComputedStyle(element).lineHeight) || 24;
+    const before = element.value.slice(0, element.selectionEnd).split('\n').length;
+    to = Math.min(to, from + before * line + CLEARANCE - element.scrollTop);
+    from = Math.max(from, to - line - CLEARANCE);
+  }
+  const below = to + CLEARANCE - bottom;
+  const above = top + CLEARANCE - from;
+  const by = above > 0 ? -above : below > 0 ? Math.min(below, -above) : 0;
+  if (by) content.scrollBy({ top: by, behavior });
+}
+
+/**
+ * A required next action: bring `element` into view, clear of anything pinned over it, and pulse
+ * it gently in purple twice (a static outline with reduced motion). The class is removed when the
+ * cue ends.
  */
 export function pulse(element: Element | null | undefined) {
   if (!(element instanceof HTMLElement)) return;
   const reduced =
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
     document.documentElement.dataset.motion === 'off';
-  element.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  keepInView(element, !reduced);
   element.classList.remove('cue-pulse');
   void element.offsetWidth;
   element.classList.add('cue-pulse');

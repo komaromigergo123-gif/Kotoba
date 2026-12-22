@@ -91,6 +91,31 @@ export function suggestedSurface(word: Word | undefined, japanese: string) {
   );
 }
 
+const han = /\p{Script=Han}/u;
+const katakana = /[\p{Script=Katakana}ー]/u;
+
+/**
+ * The one place the word stands in the sentence exactly as written (v0.17.0, issue #22 32A), or
+ * nothing when it is absent, repeated, inflected or part of a longer word (生 in 人生). Only such
+ * a blank is preselected; every other sentence is left to the learner.
+ */
+export function exactBlank(word: Word | undefined, japanese: string) {
+  const surface = suggestedSurface(word, japanese);
+  const starts = occurrences(japanese, surface);
+  if (starts.length !== 1) return undefined;
+  const before = japanese[starts[0] - 1] ?? '';
+  const after = japanese[starts[0] + surface.length] ?? '';
+  for (const script of [han, katakana])
+    if (
+      (script.test(surface[0]) && script.test(before)) ||
+      (script.test(surface.at(-1)!) && script.test(after))
+    )
+      return undefined;
+  // One or two kana can be any part of the sentence.
+  if (surface.length < 3 && !han.test(surface) && !katakana.test(surface)) return undefined;
+  return { surface, occurrence: 0 };
+}
+
 const leadingSurface = (example?: Example) => {
   const blank = (example?.segments ?? []).find((s) => s.blank);
   return !blank || blank.acceptedAnswers[0] === blank.text;

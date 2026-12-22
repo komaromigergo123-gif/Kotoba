@@ -68,6 +68,10 @@ const collidingReadings = (word: Word, pool: Word[]) => {
       [other.reading, ...other.readings].some((r) => !expected.has(japanese(r, true))),
   );
 };
+const sharesReading = (a: Word, b: Word) => {
+  const readings = new Set([a.reading, ...a.readings].map((r) => japanese(r, true)));
+  return [b.reading, ...b.readings].some((r) => readings.has(japanese(r, true)));
+};
 const meaningIndices = new WeakMap<Word[], Map<string, Word[]>>();
 function formsByMeaning(pool: Word[]) {
   const cached = meaningIndices.get(pool);
@@ -202,11 +206,22 @@ function create(
       const meaningRecall =
         id === 'ja-en-type' || (id === 'mental' && mentalDirection === 'meaning');
       const indexed = formsByWriting(pool);
-      const applicable = meaningRecall
+      const alike = meaningRecall
         ? (formsByWriting(answerPool).get(japanese(w.japanese)) ?? []).filter(
             (word) => word.id !== w.id,
           )
         : [];
+      // Words written alike but read differently (人気 にんき, ひとけ) are told apart beside the
+      // prompt (v0.17.0, 29A), so only the tested word counts. Words that also share a reading
+      // cannot be told apart: their meanings stay accepted.
+      const applicable = alike.filter((word) => sharesReading(w, word));
+      const others = alike.filter((word) => !sharesReading(w, word));
+      const disambiguation = !others.length
+        ? undefined
+        : id === 'mental'
+          ? // Flashcards ask for the reading too: name the readings it is not.
+            { notReadings: [...new Set(others.map((word) => word.reading))] }
+          : { reading: w.reading };
       let expected = [...new Set([w, ...applicable].flatMap(meaningAnswers))];
       const otherMeanings = applicable.length
         ? [...new Set(applicable.flatMap((word) => word.meanings))].filter(
@@ -335,6 +350,7 @@ function create(
         prompt,
         expected: [...expected],
         otherMeanings,
+        ...(disambiguation ? { disambiguation } : {}),
         acceptKana: config.acceptKana,
       };
     },

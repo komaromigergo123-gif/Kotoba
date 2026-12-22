@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { defaultConfig, type Example } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { registry, seeded } from './exercises';
@@ -121,7 +121,10 @@ it('protects matching, both choice directions, reading and exam evaluation from 
   );
   expect(questions).toHaveLength(pool.length);
   const typed = questions.find((question) => question.targets[0].id === word.id)!;
-  expect(registry['ja-en-type'].evaluate(typed, 'a legacy sense')).toBe(true);
+  // Written alike but read differently: the reading tells them apart, and only the tested word
+  // counts (v0.17.0, issue #22 29A; earlier the other word's meaning was accepted).
+  expect(typed.disambiguation).toEqual({ reading: word.reading });
+  expect(registry['ja-en-type'].evaluate(typed, 'a legacy sense')).toBe(false);
   expect(registry['ja-en-type'].evaluate(typed, 'wear glasses')).toBe(true);
 });
 
@@ -144,4 +147,56 @@ it('uses a fair meaning question in exams when a production prompt has competing
     expect(questions).toHaveLength(2);
     expect(questions.every((question) => question.exercise === 'ja-en-type')).toBe(true);
   }
+});
+
+describe('words written alike (29A)', () => {
+  const popularity = {
+    ...base,
+    id: 'ninki',
+    japanese: '人気',
+    reading: 'にんき',
+    readings: [],
+    acceptedJapanese: [],
+    meanings: ['popularity'],
+    meaningDetails: undefined,
+  };
+  const presence = {
+    ...popularity,
+    id: 'hitoke',
+    reading: 'ひとけ',
+    meanings: ['sign of life'],
+  };
+  const other = { ...popularity, id: 'mizu', japanese: '水', reading: 'みず', meanings: ['water'] };
+  const pool = [popularity, presence, other];
+  const ask = (id: 'ja-en-type' | 'mental' | 'ja-en-choice' | 'matching', words = pool) =>
+    registry[id].generate(words[0], words, seeded(1), defaultConfig, 6);
+
+  it('shows the reading only where the typed meaning would be ambiguous', () => {
+    const typed = ask('ja-en-type');
+    expect(typed.disambiguation).toEqual({ reading: 'にんき' });
+    expect(typed.expected).toEqual(['popularity']);
+    expect(typed.otherMeanings).toBeUndefined();
+    expect(registry['ja-en-type'].evaluate(typed, 'sign of life')).toBe(false);
+    expect(ask('ja-en-type', [other, popularity, presence]).disambiguation).toBeUndefined();
+    expect(ask('ja-en-type', [popularity, other]).disambiguation).toBeUndefined();
+  });
+  it('never shows the reading a Flashcard asks for; it names the reading it is not', () => {
+    const card = ask('mental');
+    expect(card.disambiguation).toEqual({ notReadings: ['ひとけ'] });
+    expect(JSON.stringify(card.disambiguation)).not.toContain('にんき');
+  });
+  it('keeps choices and pairs unambiguous without a hint, and avoids the reading question', () => {
+    for (const id of ['ja-en-choice', 'matching'] as const) {
+      const question = ask(id);
+      expect(question.disambiguation).toBeUndefined();
+      expect(question.choices.map((choice) => choice.label)).not.toContain('sign of life');
+    }
+    expect(registry.reading.eligible(popularity, pool)).toBe(false);
+  });
+  it('accepts every meaning of words that also share the reading', () => {
+    const second = { ...popularity, id: 'ninki-2', meanings: ['public favor'] };
+    const typed = ask('ja-en-type', [popularity, second, other]);
+    expect(typed.disambiguation).toBeUndefined();
+    expect(typed.expected).toEqual(['popularity', 'public favor']);
+  });
 });

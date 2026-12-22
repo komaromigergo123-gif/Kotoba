@@ -18,6 +18,10 @@ import {
 } from './previews';
 import { editFocusOf, pulse, type EditFocus, type EditTarget } from './editHighlight';
 import { detachSentence } from './sentenceDraft';
+import { clearEditorDraft, readEditorDraft, writeEditorDraft } from './editorDrafts';
+import { DraftNotice } from './DraftNotice';
+import { DuplicateComparison, type DuplicateChoice } from './DuplicateComparison';
+import { useReadingSuggestion } from './useReadingSuggestion';
 import {
   acceptedList,
   addAnswers,
@@ -43,7 +47,24 @@ import { captureCandidates, saveCapture } from '../capture/service';
 import { db } from '../db/database';
 import { uid, type Example, type Word } from '../domain/models';
 
-type View = 'word' | 'packs' | 'spellings' | 'notes' | { sentence: string; cue?: PreviewNeed };
+type View =
+  | 'word'
+  | 'packs'
+  | 'spellings'
+  | 'notes'
+  | { sentence: string; cue?: PreviewNeed; exercise?: PreviewId };
+
+/** What is typed but not saved, kept in this tab for a reload (v0.17.0). */
+interface WordJournal {
+  /** The new word's ID, which its new sentences refer to. */
+  wordId: string;
+  draft: WordDraft;
+  changes: Record<string, Example | null>;
+  meaningInput?: string;
+  answerInput?: string;
+  variantInput?: string;
+  readingInput?: string;
+}
 
 export interface WordEditorProps {
   /** The word to edit; none adds a word. */
@@ -92,7 +113,12 @@ export function WordEditor({
   const id = useId();
   const [original, setOriginal] = useState(initialWord);
   const adding = !original;
-  const [newId] = useState(() => uid());
+  // Unsaved changes of this tab, restored after a reload (v0.17.0).
+  const journalKey = `word:${original?.id ?? 'new'}`;
+  const journalBase = original ? JSON.stringify(original) : '';
+  const [saved, setSaved] = useState(() => readEditorDraft<WordJournal>(journalKey));
+  const restored = saved?.base === journalBase ? saved.value : undefined;
+  const [newId] = useState(() => (adding && restored?.wordId) || uid());
   const wordId = original?.id ?? newId;
   const defaultPacks = () => {
     if (packId !== undefined) return packId ? [packId] : [];
@@ -100,21 +126,25 @@ export function WordEditor({
     return last && packs.some((pack) => pack.id === last) ? [last] : [];
   };
   const [initial, setInitial] = useState(() => draftFromWord(original, defaultPacks()));
-  const [draft, setDraft] = useState<WordDraft>(initial);
+  const [draft, setDraft] = useState<WordDraft>(restored?.draft ?? initial);
   // Sentence changes kept with the draft: a value replaces or adds, null removes.
-  const [changes, setChanges] = useState<Record<string, Example | null>>({});
+  const [changes, setChanges] = useState<Record<string, Example | null>>(restored?.changes ?? {});
   const [view, setView] = useState<View>('word');
   const [snapshot, setSnapshot] = useState<WordDraft>();
-  const [meaningInput, setMeaningInput] = useState<string | undefined>(adding ? '' : undefined);
-  const [answerInput, setAnswerInput] = useState<string>();
-  const [variantInput, setVariantInput] = useState<string>();
-  const [readingInput, setReadingInput] = useState<string>();
+  const [meaningInput, setMeaningInput] = useState<string | undefined>(
+    restored?.meaningInput ?? (adding && !restored?.draft.senses.length ? '' : undefined),
+  );
+  const [answerInput, setAnswerInput] = useState(restored?.answerInput);
+  const [variantInput, setVariantInput] = useState(restored?.variantInput);
+  const [readingInput, setReadingInput] = useState(restored?.readingInput);
   const [packInput, setPackInput] = useState(false);
   // A chip being edited, before it is committed (v0.16.9): the preview shows it already.
   const [chipEdit, setChipEdit] = useState<{ key: string; value: string }>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [candidates, setCandidates] = useState<Word[]>([]);
+  const [candidates, setCandidates] = useState<{ typed: Word; found: Word[] }>();
+  // The sentence need a preview led to, named beside Add sentence until it is used (v0.17.0).
+  const [cueSentence, setCueSentence] = useState(false);
   const [exercise, setExercise] = useState<PreviewId>(initialExercise ?? 'introduction');
   // The field being edited and a preview shown only while it is edited (v0.16.8).
   const [editing, setEditing] = useState<EditFocus>();
@@ -129,7 +159,18 @@ export function WordEditor({
   const anchor = useRef<HTMLDivElement>(null);
   const readingRef = useRef<HTMLInputElement>(null);
   const [confirm, confirmation] = useConfirm();
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial) || !!Object.keys(changes).length;
+  // Unsaved changes, with text not added yet and a chip being edited (v0.17.0, 35A).
+  const chipChanged =
+    !!chipEdit &&
+    chipEdit.value.trim() !==
+      (draft.senses.find((sense) => sense.key === chipEdit.key)?.meaning ?? chipEdit.key);
+  const pending =
+    [meaningInput, answerInput, variantInput, readingInput].some((text) => text?.trim()) ||
+    chipChanged;
+  const dirty =
+    JSON.stringify(draft) !== JSON.stringify(initial) || !!Object.keys(changes).length || pending;
+  // A focused view's own changes, lost if it is cancelled.
+  const viewDirty = !!snapshot && (JSON.stringify(draft) !== JSON.stringify(snapshot) || pending);
   const update = (next: WordDraft, field?: EditedField) => {
     setDraft(next);
     setError('');
@@ -141,6 +182,40 @@ export function WordEditor({
     () => liveDraft(draft, { meaningInput, answerInput, variantInput, readingInput, chipEdit }),
     [draft, meaningInput, answerInput, variantInput, readingInput, chipEdit],
   );
+  const journal = JSON.stringify({
+    wordId,
+    draft: chipChanged ? live : draft,
+    changes,
+    // The live draft already holds what is typed in the lists.
+    ...(chipChanged
+      ? {}
+      : Object.fromEntries(
+          Object.entries({ meaningInput, answerInput, variantInput, readingInput }).filter(
+            ([, text]) => text?.trim(),
+          ),
+        )),
+  } satisfies WordJournal);
+  // A draft kept from another version of the word stays until the learner decides.
+  const outdated = !!saved && !restored;
+  useEffect(() => {
+    if (outdated) return;
+    if (dirty) writeEditorDraft(journalKey, journalBase, JSON.parse(journal));
+    else clearEditorDraft(journalKey);
+  }, [dirty, journal, outdated, journalKey]);
+  function resetTo(value: WordJournal | undefined) {
+    setDraft(value?.draft ?? initial);
+    setChanges(value?.changes ?? {});
+    setMeaningInput(
+      value?.meaningInput ?? (adding && !value?.draft.senses.length ? '' : undefined),
+    );
+    setAnswerInput(value?.answerInput);
+    setVariantInput(value?.variantInput);
+    setReadingInput(value?.readingInput);
+    setChipEdit(undefined);
+    setSaved(undefined);
+    setError('');
+  }
+  const forget = () => clearEditorDraft(journalKey);
   const preview = useMemo(() => {
     try {
       return wordFromDraft(draft, original, { id: wordId });
@@ -173,10 +248,6 @@ export function WordEditor({
     ],
     [examples, changes],
   );
-  const entries = useMemo(
-    () => (livePreview ? wordPreviews(livePreview, words, library) : []),
-    [livePreview, words, library],
-  );
   const feedbackExample = livePreview
     ? library.find((example) => example.vocabularyIds.includes(livePreview.id))
     : undefined;
@@ -202,12 +273,20 @@ export function WordEditor({
               ? 'Add word'
               : 'Edit word',
     // Spellings and readings show in exercises; the note shows After answering while edited.
-    preview: view === 'word' || view === 'spellings',
+    preview: !candidates && (view === 'word' || view === 'spellings'),
     wide: view === 'notes' && noteEditing,
-    back: focused ? cancelFocused : undefined,
+    back: focused ? leaveFocused : candidates ? () => setCandidates(undefined) : undefined,
     dirty,
+    discard: forget,
     active: !sentenceView,
   });
+  // Every exercise is generated from the draft only while the preview is open.
+  const entries = useMemo(
+    () => (chrome.previewOpen && livePreview ? wordPreviews(livePreview, words, library) : []),
+    [chrome.previewOpen, livePreview, words, library],
+  );
+  // A reading to accept for a new word (32A); never filled in by itself.
+  const readingOffer = useReadingSuggestion(draft.japanese, adding && !draft.reading.trim());
 
   const highlight = ((): EditTarget | undefined => {
     if (!editing) return undefined;
@@ -238,7 +317,7 @@ export function WordEditor({
           : item('answer', edited || editing.key);
       case 'word-note':
       case 'hide-note':
-        return live.notes.trim() && !live.notesHidden ? { field: 'word-note' } : undefined;
+        return live.notes.trim() ? { field: 'word-note' } : undefined;
       default:
         return undefined;
     }
@@ -279,12 +358,17 @@ export function WordEditor({
    * Lead from a preview to what an exercise needs (v0.16.9): Add sentence, or the sentence's own
    * Fill in the blank or + Add multiple choice, opened with the draft kept and a way back.
    */
-  function guide(need: PreviewNeed, sentence?: string) {
+  function guide(need: PreviewNeed, sentence?: string, wanted: PreviewId = exercise) {
     const narrow = window.matchMedia('(max-width: 880px)').matches;
-    if (sentence) return open({ sentence, cue: need });
+    if (sentence) return open({ sentence, cue: need, exercise: wanted });
     if (narrow && chrome.previewOpen) chrome.setPreviewOpen(false);
+    setCueSentence(true);
     window.setTimeout(
-      () => pulse(anchor.current?.querySelector('.add-sentence')),
+      () => {
+        const add = anchor.current?.querySelector<HTMLElement>('.add-sentence');
+        add?.focus({ preventScroll: true });
+        pulse(add);
+      },
       narrow ? 250 : 0,
     );
   }
@@ -298,6 +382,11 @@ export function WordEditor({
     }, 250);
   }
   const hiddenNote = live.notes.trim() && live.notesHidden ? findHideNote : undefined;
+  // Written with Hide note checked: the note shows here at once, never in practice (v0.17.0).
+  const draftNote =
+    noteEditing && hiddenNote
+      ? { field: 'word-note' as const, text: live.notes.trim() }
+      : undefined;
   const previewPanel = chrome.previewOpen && (
     <QuestionPreview
       entries={entries}
@@ -307,13 +396,17 @@ export function WordEditor({
       highlight={highlight}
       hiddenNote={hiddenNote}
       onMissing={showEdited}
-      onGuide={guide}
-      sentenceText={(sentenceId) => library.find((example) => example.id === sentenceId)?.japanese}
+      editingField={editing?.field}
+      onGuide={(need, sentence) => guide(need, sentence)}
+      sentenceOf={(sentenceId) => library.find((example) => example.id === sentenceId)}
       onSelect={(value) => {
         chosen.current = true;
         setTemporary(undefined);
         setExercise(value);
-        if (entries.find((entry) => entry.id === value)?.needs === 'sentence') guide('sentence');
+        // One place to go: straight there. Several sentences are listed in the preview.
+        const entry = entries.find((item) => item.id === value);
+        if (entry?.needs && (entry.sentences?.length ?? 0) < 2)
+          guide(entry.needs, entry.sentences?.[0], value);
       }}
       onAcceptAnswer={(answer) => update(addAnswers(draft, [answer]), 'answers')}
       onReturn={() => chrome.setPreviewOpen(false)}
@@ -340,7 +433,18 @@ export function WordEditor({
       if (content) restoreScroll(content, scroll.current);
     });
   }
+  /** Leave a focused view, asking before changes made in it are lost (v0.17.0). */
+  function leaveFocused() {
+    if (!viewDirty) return cancelFocused();
+    void confirm({
+      title: 'Discard changes?',
+      message: 'Your changes on this screen are not kept.',
+      confirmLabel: 'Discard changes',
+      destructive: true,
+    }).then((discard) => discard && cancelFocused());
+  }
   function cancelFocused() {
+    setChipEdit(undefined);
     if (snapshot) setDraft(snapshot);
     setVariantInput(undefined);
     setReadingInput(undefined);
@@ -396,7 +500,8 @@ export function WordEditor({
     return next;
   }
 
-  function persist(another = false, existing?: Word) {
+  function persist(another = false, choice?: DuplicateChoice, separate = false) {
+    const existing = choice?.existing;
     const next = commitPending();
     if (!next) return;
     let value: Word;
@@ -414,10 +519,10 @@ export function WordEditor({
       if (busy) return;
       setBusy(true);
       try {
-        if (adding && !existing && !candidates.length) {
+        if (adding && !existing && !separate) {
           const found = await captureCandidates(value);
           if (found.length) {
-            setCandidates(found);
+            setCandidates({ typed: value, found });
             return;
           }
         }
@@ -431,7 +536,15 @@ export function WordEditor({
           }
           let result = value;
           if (adding)
-            result = (await saveCapture(value, next.packIds, next.newPack, existing?.id)).word;
+            result = (
+              await saveCapture(
+                value,
+                next.packIds,
+                next.newPack,
+                existing?.id,
+                choice && { compared: choice.existing, merged: choice.merged },
+              )
+            ).word;
           else {
             if (next.newPack.trim()) {
               const found = await db.packs.where('name').equals(next.newPack.trim()).first();
@@ -462,6 +575,8 @@ export function WordEditor({
                 };
           for (const [key, change] of Object.entries(changes)) {
             const before = examples.find((e) => e.id === key);
+            // Only the sentences chosen in the comparison go to an existing entry (52A).
+            if (change && choice && !choice.sentences.includes(change.id)) continue;
             if (change) await db.examples.put(remap(change));
             else if (before) {
               const kept = detachSentence(before, wordId);
@@ -472,13 +587,28 @@ export function WordEditor({
           if (Object.keys(changes).length) await refreshFutureQuestions();
           return result;
         });
+        forget();
         onSaved?.(saved, !!existing);
-        if (adding) notify(existing ? 'Existing entry added to pack.' : 'Word saved.');
+        if (adding) notify(existing ? 'Existing entry updated.' : 'Word saved.');
         if (another && onAnother) onAnother(saved.packIds);
         else onClose();
       } finally {
         setBusy(false);
       }
+    });
+  }
+
+  /** Open the existing entry instead: what was typed for the new one is given up only on confirm. */
+  function editExisting(existing: Word) {
+    void confirm({
+      title: 'Edit the existing entry instead?',
+      message: 'What you typed for the new word is not kept.',
+      confirmLabel: 'Edit existing entry',
+      destructive: true,
+    }).then((ok) => {
+      if (!ok) return;
+      forget();
+      onEditExisting?.(existing);
     });
   }
 
@@ -494,7 +624,7 @@ export function WordEditor({
           target={preview}
           initialPreview={
             typeof view === 'object' && view.cue
-              ? view.cue === 'choices'
+              ? view.exercise === 'sentence-choice' || view.cue === 'choices'
                 ? 'sentence-choice'
                 : 'sentence-completion'
               : undefined
@@ -502,6 +632,7 @@ export function WordEditor({
           initialCue={typeof view === 'object' ? view.cue : undefined}
           nested
           dirty={dirty}
+          onDiscard={forget}
           onCancel={() => back(`${id}-sentence-${sentenceView}`)}
           onDone={(value) => {
             const before = examples.find((e) => e.id === value.id);
@@ -533,7 +664,7 @@ export function WordEditor({
 
   const focusedActions = (
     <>
-      <Button type="button" variant="secondary" onClick={cancelFocused}>
+      <Button type="button" variant="secondary" onClick={leaveFocused}>
         Cancel
       </Button>
       <Button
@@ -680,6 +811,7 @@ export function WordEditor({
               update({ ...draft, readings: draft.readings.filter((v) => v !== key) }, 'reading')
             }
           />
+          {confirmation}
         </EditorFrame>
       </div>
     );
@@ -700,6 +832,7 @@ export function WordEditor({
                 reason={livePreview ? undefined : 'Add the Japanese, its reading and a meaning.'}
                 highlight={highlight}
                 hiddenNote={hiddenNote}
+                draftNote={draftNote}
               />
             )
           }
@@ -729,45 +862,55 @@ export function WordEditor({
               onChange={(event) => update({ ...draft, source: event.target.value })}
             />
           </Field>
+          {confirmation}
         </EditorFrame>
       </div>
     );
 
-  // —— Duplicate check before adding (Add word). ——
-  if (candidates.length)
+  // —— Duplicate check before adding (Add word): compare, then choose (v0.17.0, 52A). ——
+  if (candidates)
     return (
       <div ref={anchor} className="editor-view">
         <EditorFrame
           actions={
-            <Button type="button" variant="secondary" onClick={() => setCandidates([])}>
-              Back to form
-            </Button>
+            <>
+              <Button type="button" variant="secondary" onClick={() => setCandidates(undefined)}>
+                Back to form
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => persist(false, undefined, true)}
+              >
+                Create separate entry
+              </Button>
+            </>
           }
         >
-          <div className="stack" role="status">
-            <p>Matching written form and reading. Choose the intended sense.</p>
-            {candidates.map((w) => (
-              <div key={w.id} className="stack candidate">
-                <p>
-                  {w.japanese} · {w.reading} · {w.meanings.join(' / ')} ·{' '}
-                  {w.archived ? 'Archived' : 'Active'}
-                </p>
-                <div className="inline">
-                  <Button type="button" disabled={busy} onClick={() => persist(false, w)}>
-                    {w.archived ? 'Restore & add to pack' : 'Use existing entry'}
-                  </Button>
-                  {onEditExisting && (
-                    <Button type="button" variant="ghost" onClick={() => onEditExisting(w)}>
-                      Edit existing entry
-                    </Button>
-                  )}
-                </div>
-              </div>
-            ))}
-            <Button type="button" variant="secondary" disabled={busy} onClick={() => persist()}>
-              Create separate entry
-            </Button>
-          </div>
+          <p role="status">
+            {candidates.found.length > 1
+              ? 'These entries have the same written form and reading.'
+              : 'An entry with the same written form and reading exists.'}{' '}
+            Nothing saved in it is removed.
+          </p>
+          {candidates.found.map((existing) => (
+            <DuplicateComparison
+              key={existing.id}
+              existing={existing}
+              typed={candidates.typed}
+              sentences={Object.values(changes).filter((value) => value !== null)}
+              busy={busy}
+              onUse={(choice) => persist(false, choice)}
+              onEditExisting={onEditExisting && (() => editExisting(existing))}
+            />
+          ))}
+          {error && (
+            <p className="error" role="alert">
+              {error}
+            </p>
+          )}
+          {confirmation}
         </EditorFrame>
       </div>
     );
@@ -850,6 +993,17 @@ export function WordEditor({
           </>
         }
       >
+        {saved && (
+          <DraftNotice
+            subject="word"
+            outdated={outdated}
+            onKeep={() => (restored ? setSaved(undefined) : resetTo(saved.value))}
+            onDiscard={() => {
+              forget();
+              resetTo(undefined);
+            }}
+          />
+        )}
         <div className="editor-pair">
           <Field label="Japanese">
             <input
@@ -883,6 +1037,18 @@ export function WordEditor({
             />
           </div>
         </div>
+        {readingOffer && (
+          <p className="reading-suggestion">
+            Suggested reading: <span lang="ja">{readingOffer}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => update({ ...draft, reading: readingOffer }, 'reading')}
+            >
+              Use reading
+            </Button>
+          </p>
+        )}
         <ChipList
           id={`${id}-meanings`}
           edit="meaning"
@@ -955,11 +1121,17 @@ export function WordEditor({
               variant="ghost"
               className="link-button add-sentence"
               disabled={!preview}
-              onClick={() => open({ sentence: `new-${uid()}` })}
+              onClick={() => {
+                setCueSentence(false);
+                open({ sentence: `new-${uid()}` });
+              }}
             >
               <Plus size={16} /> Add sentence
             </Button>
           </div>
+          {cueSentence && !sentences.length && (
+            <p className="edit-cue">Add a sentence to use this word in sentence exercises.</p>
+          )}
           {sentences.map((example) => (
             <div key={example.id} className="sentence-row">
               <button

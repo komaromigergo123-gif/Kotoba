@@ -1,9 +1,25 @@
 import type { ReactNode } from 'react';
 import { mentalRatingLabels } from '../domain/labels';
 import { manuallyAccepted, type Attempt, type Question, type Word } from '../domain/models';
+import { contextualQuestion } from './exerciseMode';
 import { VocabularyFeedback } from './VocabularyFeedback';
 
-function feedbackOutcome(feedback: Attempt, target: Word) {
+/** What feedback shows of an answer: a saved attempt, or a preview's unsaved result (77B). */
+export type Observation = Pick<Attempt, 'result' | 'expected'> &
+  Partial<
+    Pick<
+      Attempt,
+      | 'automaticResult'
+      | 'equivalent'
+      | 'assessment'
+      | 'known'
+      | 'hint'
+      | 'readingAssisted'
+      | 'audioAssisted'
+    >
+  >;
+
+function feedbackOutcome(feedback: Observation, target: Word) {
   if (feedback.equivalent)
     return (
       <>
@@ -41,9 +57,10 @@ export function PracticeFeedback({
   acceptance,
   promptSentence = false,
   promptTranslation = false,
+  readOnly = false,
   children,
 }: {
-  feedback: Attempt;
+  feedback: Observation;
   question: Question;
   word: Word;
   target: Word;
@@ -53,7 +70,9 @@ export function PracticeFeedback({
   /** The retained question already shows the example sentence or its translation. */
   promptSentence?: boolean;
   promptTranslation?: boolean;
-  children: ReactNode;
+  /** An editor preview: no difficulty control. */
+  readOnly?: boolean;
+  children?: ReactNode;
 }) {
   return (
     <div
@@ -66,15 +85,14 @@ export function PracticeFeedback({
           word={word}
           example={question.example}
           otherMeanings={question.otherMeanings}
-          contextual={['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
-            question.exercise,
-          )}
+          contextual={contextualQuestion(question)}
           prompt={question.prompt}
           showSentence={!promptSentence}
           showTranslation={!promptTranslation}
           wordAudio={wordAudio}
           expected={feedback.expected}
           sentenceAudio={sentenceAudio}
+          readOnly={readOnly}
         />
         {acceptance}
       </div>

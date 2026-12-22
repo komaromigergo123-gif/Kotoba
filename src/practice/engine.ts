@@ -14,7 +14,6 @@ import {
 } from '../progression/skills';
 import { packSessionId, touchPackActivity } from '../guided/activity';
 import {
-  currentExamContents,
   packContents,
   packPreparation,
   finalExamConfig,
@@ -62,6 +61,7 @@ import { deferredExam } from './assessmentPolicy';
 import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacyPractice';
 import { exerciseEligible } from './eligibility';
 import { examMistakePlan } from './examMistakes';
+import { outdatesCurrentExam } from './examContent';
 import { examLimit, timingPolicy } from './examTiming';
 import { examSections, planOfficialExam } from './officialExam';
 import { finalizeSectionedExam, sectionedExam } from './examSession';
@@ -1641,28 +1641,7 @@ export async function alternativeOutdatesExam(sessionId: string, alternative: st
   const { word, example } = await alternativeRecords(s, s.feedback, value).catch(
     () => ({}) as Awaited<ReturnType<typeof alternativeRecords>>,
   );
-  if (!word && !example) return false;
-  const [words, examples, sessions] = await Promise.all([
-    db.words.toArray(),
-    db.examples.toArray(),
-    db.sessions.toArray(),
-  ]);
-  const owner = words.find((item) => item.id === (word?.id ?? example?.targetVocabularyId));
-  const nextWords = word ? words.map((item) => (item.id === word.id ? word : item)) : words;
-  const nextExamples = example
-    ? examples.map((item) => (item.id === example.id ? example : item))
-    : examples;
-  return (owner?.packIds ?? []).some((packId) => {
-    const members = (list: Word[]) =>
-      list.filter((item) => !item.archived && item.packIds.includes(packId));
-    return sessions.some(
-      (exam) =>
-        exam.officialExam?.packId === packId &&
-        exam.status !== 'active' &&
-        currentExamContents(exam.officialExam.contents, members(words), examples) &&
-        !currentExamContents(exam.officialExam.contents, members(nextWords), nextExamples),
-    );
-  });
+  return outdatesCurrentExam({ word, example });
 }
 
 export async function acceptManually(sessionId: string, alternative?: string, feedbackId?: string) {

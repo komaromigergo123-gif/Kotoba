@@ -2,6 +2,7 @@ import { BulkTags, ManageTags } from '../vocabulary/TagManagement';
 import { listTags } from '../vocabulary/tags';
 import { tagKey, uniqueTags } from '../domain/tags';
 import { DifficultyButton } from '../components/DifficultyButton';
+import { KanaReview } from '../components/KanaReview';
 import { WordExamples } from '../components/WordExamples';
 import { WordEditorDialog } from '../components/WordEditor';
 import { openQuickCapture } from '../capture/QuickCapture';
@@ -222,6 +223,7 @@ export function VocabularyPage() {
           <Button variant="ghost" onClick={() => setManagingTags(true)}>
             <Tags size={16} /> Manage tags
           </Button>
+          <KanaReview />
           <Button
             variant={archived && !showExcluded ? 'secondary' : 'ghost'}
             aria-pressed={archived && !showExcluded}

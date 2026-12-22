@@ -238,6 +238,14 @@ export const questionSchema = z
     retryOf: z.string().optional(),
     equivalents: strings.optional(),
     otherMeanings: strings.optional(),
+    /**
+     * Tells the word apart from others written alike (v0.17.0): its reading where only the meaning
+     * is asked, or the other words' readings where the reading itself is asked. Optional: a client
+     * without it shows the plain prompt.
+     */
+    disambiguation: z
+      .object({ reading: z.string().optional(), notReadings: strings.optional() })
+      .optional(),
     matchingSupportIds: strings.optional(),
     recallDirection: z.enum(recallDirections).optional(),
   })
@@ -299,7 +307,7 @@ export const attemptSchema = z.object({
   recallDirection: z.enum(recallDirections).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
-export const manuallyAccepted = (a: Attempt) =>
+export const manuallyAccepted = (a: Pick<Attempt, 'result' | 'automaticResult'>) =>
   a.result === 'correct' && a.automaticResult === 'incorrect';
 /**
  * An official exam response saved before final submission (D14, format 15). Responses are drafts:
