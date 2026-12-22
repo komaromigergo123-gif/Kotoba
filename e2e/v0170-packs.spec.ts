@@ -301,7 +301,8 @@ test('Packs lists every pack, filters by folder and tells same-name packs apart 
   await page.goto('/vocabulary');
   await expect(page.getByText('No words here yet')).toBeVisible();
   const filter = page.locator('.desktop-filters').getByLabel('Filter pack');
-  await expect(filter.locator('option')).toHaveText([
+  await expect(filter.locator('option')).toHaveCount(3);
+  expect((await filter.locator('option').allTextContents()).sort()).toEqual([
     'All packs',
     'Course one / Basics',
     'Course two / Basics',

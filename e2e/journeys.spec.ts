@@ -138,7 +138,7 @@ async function complete(page: Page) {
 }
 test('first launch offers optional curated content without fake statistics', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('Choose a pack to start learning.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Add the words you want to learn.', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('%');
   await starter(page);
   await expect(page.locator('.exercise-card')).toHaveCount(0);

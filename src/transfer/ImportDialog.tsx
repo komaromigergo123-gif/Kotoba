@@ -111,10 +111,8 @@ export function ImportDialog({
                 void attempt(() => openSheet(sheet, event.target.value === 'library'))
               }
             >
-              <option value="library">
-                Update your library (keeps IDs and the packs it names)
-              </option>
-              <option value="entries">Add its words to one pack</option>
+              <option value="library">Update your library</option>
+              <option value="entries">Add words to a pack</option>
             </select>
           </Field>
         )}

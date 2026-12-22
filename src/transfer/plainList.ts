@@ -59,16 +59,25 @@ export function readTable(text: string): string[][] {
   if (!lines.length) return [];
   const share = (pattern: RegExp) =>
     lines.filter((line) => pattern.test(line)).length / lines.length;
-  const separators: [string, RegExp][] = [
-    ['\t', /\t/],
-    [' ', /\S\s+[-–—=]\s+\S|[：=]|:\s/u],
-    [';', /;/],
-    [',', /,/],
-  ];
-  const quoted = /^"|[,;]"/m.test(source);
-  const chosen = quoted
-    ? (separators.find(([d, p]) => d !== ' ' && share(p) >= 0.5)?.[0] ?? ',')
-    : separators.find(([, pattern]) => share(pattern) >= 0.5)?.[0];
+  /** How evenly a delimiter splits the lines: the usual column count's share, then its size. */
+  const table = (delimiter: string) => {
+    const rows = Papa.parse<string[]>(source, { delimiter, skipEmptyLines: 'greedy' }).data;
+    const counts = new Map<number, number>();
+    for (const { length } of rows) counts.set(length, (counts.get(length) ?? 0) + 1);
+    const [columns, lines] = [...counts].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0] ?? [1, 0];
+    return { delimiter, rows, columns, share: lines / rows.length };
+  };
+  // A semicolon can also separate meanings inside a comma list, and the other way round.
+  const [best] = [table(','), table(';')]
+    .filter(({ columns }) => columns > 1)
+    .sort((a, b) => b.share - a.share || b.columns - a.columns);
+  const words = /\S\s+[-–—=]\s+\S|[：=]|:\s/u;
+  const chosen =
+    share(/\t/) >= 0.5
+      ? '\t'
+      : !/^"|[,;]"/m.test(source) && share(words) >= 0.5
+        ? ' '
+        : best?.delimiter;
   const cells = !chosen
     ? lines.map((line) => {
         // “食べる to eat”: the Japanese part ends where the English begins.

@@ -41,6 +41,17 @@ describe('reading a table', () => {
       ]);
     },
   );
+  it('tells column separators from separators inside a cell', () => {
+    expect(readTable('食べる, たべる, to eat; to live on\n犬, , dog')).toEqual([
+      ['食べる', 'たべる', 'to eat; to live on'],
+      ['犬', '', 'dog'],
+    ]);
+    expect(readTable('食べる;たべる;to eat, consume\n犬;いぬ;dog')[0]).toEqual([
+      '食べる',
+      'たべる',
+      'to eat, consume',
+    ]);
+  });
   it('keeps quoted cells, a comma inside a meaning and hyphenated English intact', () => {
     expect(readTable('"食べる","to eat, to consume"\n"車","car"')[0]).toEqual([
       '食べる',

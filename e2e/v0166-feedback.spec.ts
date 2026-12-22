@@ -110,8 +110,12 @@ for (const [name, viewport] of layouts)
     await expect(ratings).toHaveText([/^Did not know/, /^Knew it/]);
     await expect(page.getByRole('button', { name: /Partially knew/ })).toHaveCount(0);
     // The two choices keep their keys 1 and 3.
-    await expect(ratings.first().locator('kbd')).toHaveText(name === 'phone' ? /.*/ : '1');
-    await expect(ratings.last().locator('kbd')).toHaveText(name === 'phone' ? /.*/ : '3');
+    // Phones render no shortcut hints (v0.17.0, 74); the keys still work below.
+    if (name === 'phone') await expect(ratings.locator('kbd')).toHaveCount(0);
+    else {
+      await expect(ratings.first().locator('kbd')).toHaveText('1');
+      await expect(ratings.last().locator('kbd')).toHaveText('3');
+    }
     await page.keyboard.press('2');
     await page.waitForTimeout(300);
     await expect(ratings).toHaveCount(2);
