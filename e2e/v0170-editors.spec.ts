@@ -248,6 +248,46 @@ test('35A nested edits: Cancel asks, Escape asks, Done keeps them; phones close 
   expect((await storedWord(page, 'w-save')).source).toBe('');
 });
 
+test('35A 47A a tab outdated by an update refuses to save and its draft survives the reload', async ({
+  page,
+}) => {
+  await page.setViewportSize(desktop);
+  await seed(page);
+  const editor = await openEditWord(page, '救う');
+  await editor.getByRole('button', { name: /^Notes, tags & source/ }).click();
+  await editor.getByRole('textbox', { name: /^Note/ }).fill('Heroes do this.');
+  await editor.getByRole('checkbox', { name: 'Hide note' }).uncheck();
+  await editor.getByRole('button', { name: 'Done', exact: true }).click();
+  // Another tab opens the library with a later version of Kotoba.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const probe = indexedDB.open('kotoba');
+        probe.onsuccess = () => {
+          const { version } = probe.result;
+          probe.result.close();
+          const upgrade = indexedDB.open('kotoba', version + 10);
+          upgrade.onsuccess = () => {
+            upgrade.result.close();
+            resolve();
+          };
+          upgrade.onerror = () => reject(upgrade.error);
+        };
+      }),
+  );
+  await expect(page.locator('.outdated-tab')).toBeVisible();
+  await editor.getByRole('button', { name: 'Save changes', exact: true }).click();
+  // Refused: the editor keeps the draft, and the stored word is as it was.
+  await expect(editor.getByRole('button', { name: 'Save changes', exact: true })).toBeVisible();
+  expect((await storedWord(page, 'w-save')).notes).not.toBe('Heroes do this.');
+  await page.reload();
+  const reopened = await openEditWord(page, '救う');
+  await expect(reopened.getByText('Your unsaved changes were restored.')).toBeVisible();
+  await reopened.getByRole('button', { name: /^Notes, tags & source/ }).click();
+  await expect(reopened.getByRole('textbox', { name: /^Note/ })).toHaveValue('Heroes do this.');
+  await expect(reopened.getByRole('checkbox', { name: 'Hide note' })).not.toBeChecked();
+});
+
 test('35A a reload keeps an unsaved word, sentence and new word; Save and discard forget them', async ({
   page,
 }) => {

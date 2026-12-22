@@ -81,15 +81,31 @@ export async function undoImport() {
     const used =
       (createdWords.length &&
         (await db.attempts.where('vocabularyId').anyOf(createdWords).count())) ||
-      (await db.sessions
-        .where('status')
-        .equals('active')
-        .filter((s) => s.questions.some((q) => q.targets.some((word) => created.has(word.id))))
-        .count()) ||
+      // Any saved session, ended ones included: its questions may name the word without an answer.
+      (createdWords.length &&
+        (await db.sessions
+          .filter((s) =>
+            s.questions.some((q) =>
+              [...q.targets, ...q.choices, ...(q.example?.vocabularyIds ?? [])].some((ref) =>
+                created.has(typeof ref === 'string' ? ref : ref.id),
+              ),
+            ),
+          )
+          .count())) ||
       (createdPacks.length && (await db.packLearning.where('packId').anyOf(createdPacks).count()));
     if (used)
       throw new Error(
         'Imported words were already practiced, so the import can’t be undone. Remove words in Vocabulary instead.',
+      );
+    const imported = new Set(saved.examples.map((c) => c.after.id));
+    const later =
+      createdWords.length &&
+      (await db.examples
+        .filter((e) => !imported.has(e.id) && e.vocabularyIds.some((id) => created.has(id)))
+        .count());
+    if (later)
+      throw new Error(
+        'A sentence for an imported word was added after the import, so the import can’t be undone. Remove words in Vocabulary instead.',
       );
     if (createdPacks.length) {
       const others = await db.words
@@ -105,15 +121,21 @@ export async function undoImport() {
     await db.examples.bulkDelete(saved.examples.flatMap((c) => (c.before ? [] : [c.after.id])));
     await db.words.bulkDelete(createdWords);
     await db.packs.bulkDelete(createdPacks);
-    await db.words.bulkPut(saved.words.flatMap((c) => (c.before ? [c.before] : [])));
+    // A pack deleted since the import stays deleted.
+    const packs = new Set(await db.packs.toCollection().primaryKeys());
+    await db.words.bulkPut(
+      saved.words.flatMap(({ before }) =>
+        before ? [{ ...before, packIds: before.packIds.filter((id) => packs.has(id)) }] : [],
+      ),
+    );
     await db.examples.bulkPut(saved.examples.flatMap((c) => (c.before ? [c.before] : [])));
     // Drop only what the import added to a pack's order; later additions stay.
     for (const { before, after } of saved.packs) {
       const live = before && (await db.packs.get(before.id));
       if (!before || !live) continue;
       const kept = new Set(before.wordOrder);
-      const imported = new Set((after.wordOrder ?? []).filter((id) => !kept.has(id)));
-      const wordOrder = (live.wordOrder ?? []).filter((id) => !imported.has(id));
+      const added = new Set((after.wordOrder ?? []).filter((id) => !kept.has(id)));
+      const wordOrder = (live.wordOrder ?? []).filter((id) => !added.has(id));
       await db.packs.update(before.id, {
         wordOrder: wordOrder.length || before.wordOrder ? wordOrder : undefined,
       });

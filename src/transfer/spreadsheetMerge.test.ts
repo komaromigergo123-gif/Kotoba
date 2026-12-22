@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../db/database';
 import { WORD_ANSWERS_ID } from '../domain/meanings';
-import { defaultSettings, type Example, type Word } from '../domain/models';
+import { defaultSettings, type Example, type Session, type Word } from '../domain/models';
 import { excludeFromPack } from '../vocabulary/exclusions';
 import { attempt } from '../test-fixtures';
 import { importSummary, resolveDuplicates } from './duplicates';
@@ -275,6 +275,51 @@ describe('partial errors, cancellation, retry and undo', () => {
     const after = await state();
     await expect(commitImport(partial)).rejects.toThrow(/changed after this preview/);
     expect(await state()).toEqual(after);
+  });
+  it('refuses to undo while a later sentence or an ended session uses an imported word', async () => {
+    await commitImport(omitInvalidRows(await previewRows(rows)));
+    const sea = (await db.words.toArray()).find((w) => w.japanese === '海')!;
+    // A sentence added afterwards leaves the word's own record as it was imported.
+    await db.examples.add({
+      ...sentence,
+      id: 'later',
+      vocabularyIds: [sea.id],
+      meaningId: undefined,
+      targetVocabularyId: sea.id,
+    });
+    await expect(undoImport()).rejects.toThrow(/sentence .* added after the import/);
+    expect(await db.words.get(sea.id)).toBeDefined();
+    await db.examples.delete('later');
+    // A session finished early keeps questions about the word without any answer.
+    const session = {
+      id: 'ended',
+      status: 'abandoned',
+      questions: [{ targets: [sea], choices: [] }],
+    } as unknown as Session;
+    await db.sessions.add(session);
+    await expect(undoImport()).rejects.toThrow(/already practiced/);
+    await db.sessions.clear();
+    await undoImport();
+    expect(await db.words.get(sea.id)).toBeUndefined();
+  });
+  it('undo never puts a word back into a pack deleted since the import', async () => {
+    await db.words.update('eat', { packIds: ['pack', 'gone'] });
+    await db.packs.add({ id: 'gone', name: 'Gone', description: '', starter: false });
+    const row = await db.words.get('eat');
+    await db.deviceState.put({
+      key: 'import-rollback',
+      value: {
+        at: t,
+        label: '1 word',
+        words: [{ before: row, after: { ...row, packIds: ['pack'] } }],
+        examples: [],
+        packs: [],
+      },
+    });
+    await db.words.update('eat', { packIds: ['pack'] });
+    await db.packs.delete('gone');
+    await undoImport();
+    expect((await db.words.get('eat'))!.packIds).toEqual(['pack']);
   });
   it('undoes the last import exactly, and refuses once its content changed or was practiced', async () => {
     const before = await state();
