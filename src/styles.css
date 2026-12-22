@@ -7489,8 +7489,8 @@ mark.practiced {
 }
 .kana-review-list {
   display: grid;
-  gap: 20px;
-  margin: 0;
+  gap: 24px;
+  margin: 20px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -7501,7 +7501,8 @@ mark.practiced {
 .kana-review-list p {
   margin: 0;
 }
-.kana-review-sentence {
+.kana-review-list .kana-review-sentence {
+  color: var(--text);
   font-size: var(--text-lg);
 }
 /* Short windows, such as a phone with its keyboard open: the pinned feedback shrinks and the
@@ -7521,5 +7522,11 @@ mark.practiced {
   }
   .feedback-preview .editor-preview-heading {
     display: none;
+  }
+}
+/* Room for a cue's ring below the pinned feedback. */
+@media (max-width: 880px) {
+  .editor-frame[data-preview='feedback'] .editor-fields {
+    padding-top: 8px;
   }
 }

@@ -20,6 +20,31 @@ export interface ChipItem {
   icon?: ReactNode;
 }
 
+// A press in progress anywhere in the page. Committing an input on blur can close it and move the
+// control being pressed, which then never receives its click (v0.17.0).
+let pressing = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (pressing = true), true);
+  const release = () => setTimeout(() => (pressing = false));
+  window.addEventListener('pointerup', release, true);
+  window.addEventListener('pointercancel', release, true);
+}
+function afterPress(action: () => void) {
+  if (!pressing) return action();
+  const run = () => setTimeout(action);
+  const options = { once: true, capture: true };
+  const stop = new AbortController();
+  for (const type of ['pointerup', 'pointercancel'])
+    window.addEventListener(
+      type,
+      () => {
+        stop.abort();
+        run();
+      },
+      { ...options, signal: stop.signal },
+    );
+}
+
 export function ChipList({
   label,
   items,
@@ -119,6 +144,17 @@ export function ChipList({
     setEditing(undefined);
     return true;
   };
+  // Run after a press, with what the list holds by then: the press may already have used, cleared
+  // or closed the input (Save, Cancel, a removed chip), and a refocused input stays open.
+  const leaveInput = useRef(() => {});
+  leaveInput.current = () => {
+    if (pending !== undefined && input.current && document.activeElement !== input.current)
+      commit(true);
+  };
+  const leaveEdit = useRef(() => {});
+  leaveEdit.current = () => {
+    if (editing && editInput.current && document.activeElement !== editInput.current) commitEdit();
+  };
   const enter = (event: KeyboardEvent, action: () => void, cancel: () => void) => {
     if (event.nativeEvent.isComposing || composing.current || event.keyCode === 229) return;
     if (event.key === 'Enter') {
@@ -180,7 +216,7 @@ export function ChipList({
                   }
                   onBlur={(event) => {
                     if (!event.currentTarget.parentElement?.contains(event.relatedTarget as Node))
-                      commitEdit();
+                      afterPress(() => leaveEdit.current());
                   }}
                 />
                 {editExtra?.(item.key, commitEdit)}
@@ -268,7 +304,7 @@ export function ChipList({
                 }
                 onBlur={(event) => {
                   if (!event.currentTarget.parentElement?.contains(event.relatedTarget as Node))
-                    commit(true);
+                    afterPress(() => leaveInput.current());
                 }}
               />
               <Button type="button" variant="secondary" onClick={() => commit()}>

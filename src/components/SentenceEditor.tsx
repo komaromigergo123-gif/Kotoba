@@ -579,6 +579,10 @@ export function SentenceEditor({
   }
   function done() {
     if (!commitPending()) return;
+    if (chipChanged && chipEdit?.value.trim() && !pendingLive) {
+      setError(`Finish editing “${chipEdit.key.slice(chipEdit.key.indexOf(':') + 1)}”.`);
+      return;
+    }
     if (picking && picked) {
       setError('Use the selected blank or cancel the selection first.');
       return;

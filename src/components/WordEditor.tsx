@@ -476,9 +476,21 @@ export function WordEditor({
     });
   }
 
+  /** The draft with the chip still being edited; undefined when its text is refused. */
+  function commitChip(): WordDraft | undefined {
+    if (!chipEdit || !chipChanged || !chipEdit.value.trim()) return draft;
+    const next = liveDraft(draft, { chipEdit });
+    if (next !== draft) return next;
+    const label = draft.senses.find((sense) => sense.key === chipEdit.key)?.meaning ?? chipEdit.key;
+    setError(answerProblem(draft, chipEdit.value.trim(), label) ?? `Finish editing “${label}”.`);
+    return undefined;
+  }
+
   /** Commit text left in an add field; false when it cannot be added (its message shows). */
   function commitPending(): WordDraft | undefined {
-    let next = draft;
+    const edited = commitChip();
+    if (!edited) return undefined;
+    let next = edited;
     for (const [text, add, close] of [
       [meaningInput, addMeanings, setMeaningInput],
       [answerInput, addAnswers, setAnswerInput],
@@ -670,6 +682,9 @@ export function WordEditor({
       <Button
         type="button"
         onClick={() => {
+          const edited = commitChip();
+          if (!edited) return;
+          setDraft(edited);
           for (const [text, field, set] of [
             [variantInput, 'variants', setVariantInput],
             [readingInput, 'readings', setReadingInput],

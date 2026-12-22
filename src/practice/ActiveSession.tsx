@@ -453,6 +453,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         !mentalRevealed &&
         readingTarget &&
         !readingVisible &&
+        !q.disambiguation?.reading &&
         canShowReading(q, s.config)
           ? () => void showReading()
           : undefined,
@@ -534,6 +535,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       : q.exercise === 'en-ja-type' && !!q.equivalents?.length);
   const readingControl = !feedback &&
     !mentalRevealed &&
+    // A word told apart by its reading already shows it (v0.17.0, 29A).
+    !q.disambiguation?.reading &&
     canShowReading(q, s.config) &&
     readingTarget && (
       <div className="reading-control">

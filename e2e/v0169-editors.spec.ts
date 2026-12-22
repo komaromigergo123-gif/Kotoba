@@ -285,7 +285,8 @@ test('§2 §3 the 試練 note: hidden on first use, shown exactly when unhidden,
   await expect(panel).not.toContainText('hardship');
   await expect(panel).not.toContainText('tribulation');
   // Hidden: no note block in the simulated answer, a quiet cue outside it.
-  await expect(panel.locator('.learning-note')).toHaveCount(0);
+  // While it is written the note shows at once, marked as this editor's only (v0.17.0).
+  await expect(panel.locator('.draft-note')).toHaveText(NOTE);
   const cue = panel.locator('.note-hidden-cue');
   await expect(cue).toHaveText('Note hidden in practice');
   await expect(panel.locator('.feedback .note-hidden-cue')).toHaveCount(0);
@@ -295,7 +296,8 @@ test('§2 §3 the 試練 note: hidden on first use, shown exactly when unhidden,
   await expect(editor.locator('.hide-note')).toHaveClass(/cue-pulse/);
   // Unchecked: the exact text, highlighted, updating while typing.
   await hide.uncheck();
-  await expect(panel.locator('.learning-note')).toHaveText(NOTE);
+  await expect(panel.locator('.learning-note:not(.draft-note)')).toHaveText(NOTE);
+  await expect(panel.locator('.draft-note')).toHaveCount(0);
   await expect(cue).toHaveCount(0);
   await note.focus();
   await expect.poll(() => highlighted(page)).toEqual([NOTE]);
@@ -311,8 +313,9 @@ test('§2 §3 the 試練 note: hidden on first use, shown exactly when unhidden,
   // Leaving the note restores the closed preview.
   await editor.getByLabel('English translation').focus();
   await expect(editor.locator('.editor-preview')).toHaveCount(0);
-  // Cancel stores nothing.
+  // Cancel asks, then stores nothing.
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDialog(page, 'Discard changes');
   await expect(editor).toHaveCount(0);
   expect(await stored(page, 'ex-shiren')).toEqual(trial);
   // Reopen, show it, save: the text is unchanged and the choice is stored.
@@ -355,9 +358,10 @@ test('§3 the word note under Notes, tags & source: its own Hide note and a live
   const panel = editor.locator('.feedback-preview .preview-panel');
   await expect(panel).toBeVisible();
   await note.fill('Used for hardships that test character.');
-  await expect(panel.locator('.learning-word-note')).toHaveCount(0);
+  await expect(panel.locator('.draft-note')).toHaveText('Used for hardships that test character.');
   await expect(panel.locator('.note-hidden-cue')).toBeVisible();
   await hide.uncheck();
+  await expect(panel.locator('.draft-note')).toHaveCount(0);
   await expect(panel.locator('.learning-word-note')).toHaveText(
     'Used for hardships that test character.',
   );
@@ -407,14 +411,15 @@ test('§2 §4 a renamed meaning and pending edits show in the preview before the
   await expect(input).toBeFocused();
   await both(page, 'pending-meaning-desktop');
   await input.press('Escape');
-  await expect(preview.locator('.preview-summary')).not.toContainText('challenge');
+  // Accepted answers are listed only while answers are edited (v0.17.0).
+  await expect(preview.locator('.preview-summary')).toHaveCount(0);
   // A chip edited but not committed: the preview follows it; Escape restores it.
   await editor.getByRole('button', { name: 'Edit trial', exact: true }).click();
   const edit = editor.getByRole('textbox', { name: 'Edit trial', exact: true });
   await edit.fill('trial run');
   await expect(preview.locator('.preview-summary')).toContainText('trial run');
   await edit.press('Escape');
-  await expect(preview.locator('.preview-summary')).not.toContainText('trial run');
+  await expect(preview.locator('.preview-summary')).toHaveCount(0);
   // Renamed and committed: After answering follows it.
   await editor.getByRole('button', { name: 'Edit trial', exact: true }).click();
   await edit.fill('trial (hardship)');
@@ -433,6 +438,7 @@ test('§2 §4 a renamed meaning and pending edits show in the preview before the
   );
   await expect(editor.locator('.preview-summary')).toContainText('試煉');
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDialog(page, 'Discard changes');
   await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
   await expect(editor.getByLabel('Japanese', { exact: true })).toBeVisible();
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -450,6 +456,7 @@ test('§2 §4 a renamed meaning and pending edits show in the preview before the
   );
   await expect(sentence.locator('.preview-summary')).toContainText('シレン');
   await sentence.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDialog(page, 'Discard changes');
   await expect(sentence).toHaveCount(0);
   expect(await stored(page, 'ex-shiren')).toEqual(trial);
 });
@@ -468,24 +475,26 @@ test('§5 Edit word: Sentence choice without wrong choices leads to the sentence
   );
   await select.selectOption('sentence-choice');
   const guide = editor.locator('.preview-guide');
-  await expect(guide).toContainText('Add a wrong choice to one of the word’s sentences');
+  await expect(guide).toContainText('Choose a sentence to add a wrong choice to.');
   await expect(editor.getByText('Not available')).toHaveCount(0);
   // Several sentences: each named.
   const buttons = guide.getByRole('button');
-  await expect(buttons).toHaveText(['駅で友達を待っている。', SENTENCE]);
+  await expect(buttons).toHaveText([
+    /駅で友達を待っている。.*I am waiting for a friend at the station\./,
+    /ここでしばらく待っていてくれ。.*Wait here for a while\./,
+  ]);
   await both(page, 'word-choice-guide-desktop');
   await buttons.filter({ hasText: SENTENCE }).click();
   await expect(page.getByRole('dialog', { name: 'Edit sentence' })).toBeVisible();
   await expect(editor.getByLabel('Japanese sentence')).toHaveValue(SENTENCE);
-  const add = editor.locator('.add-choices');
+  const add = editor.locator('[data-edit="choice"] .chip-input');
   await expect(add).toHaveClass(/cue-pulse/);
-  await expect(add).toBeInViewport();
+  await expect(add).toBeInViewport({ ratio: 1 });
   await expect(editor.locator('.editor-preview').getByLabel('Exercise')).toHaveValue(
     'sentence-choice',
   );
   await both(page, 'word-choice-sentence-desktop');
   // A pending wrong choice works before Enter; removing the final one guides again.
-  await add.click();
   const wrong = editor.getByRole('textbox', { name: 'Wrong choice', exact: true });
   await wrong.pressSequentially('すぐ');
   await expect(editor.locator('.preview-panel .answer-card')).toHaveCount(2);
@@ -501,8 +510,10 @@ test('§5 Edit word: Sentence choice without wrong choices leads to the sentence
   await expect(select).toHaveValue('sentence-choice');
   expect(await stored(page, 'ex-wait')).toEqual(wait);
   // Done with a choice: the word preview works at once, before saving.
-  await editor.locator('.preview-guide').getByRole('button', { name: SENTENCE }).click();
-  await editor.locator('.add-choices').click();
+  await editor
+    .locator('.preview-guide')
+    .getByRole('button', { name: `Edit sentence ${SENTENCE}` })
+    .click();
   await addChip(editor, 'wrong choice', 'すぐ');
   await editor.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(select).toHaveValue('sentence-choice');
@@ -523,10 +534,11 @@ test('§5 the other needs: Add sentence, Fill in the blank and the blank picker'
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   const select = editor.locator('.editor-preview').getByLabel('Exercise');
   await select.selectOption('sentence-completion');
-  await expect(editor.locator('.preview-guide')).toContainText(
-    'Turn on Fill in the blank in the word’s sentence.',
+  // One sentence: straight to it (v0.17.0), with the missing blank first.
+  await expect(page.getByRole('dialog', { name: 'Edit sentence' })).toBeVisible();
+  await expect(editor.locator('.edit-cue')).toHaveText(
+    'Turn on Fill in the blank to use this sentence in exercises.',
   );
-  await editor.locator('.preview-guide').getByRole('button').click();
   await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toHaveClass(/cue-pulse/);
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
   // No sentence: Add sentence pulses.
@@ -546,6 +558,7 @@ test('§5 the other needs: Add sentence, Fill in the blank and the blank picker'
   await editor.getByLabel('English translation').fill('Wait here.');
   await editor.getByLabel('Japanese sentence').fill('ここで待っててくれ。');
   await editor.getByRole('switch', { name: 'Fill in the blank' }).click();
+  // The only exact place of the word would be preselected; 待って is inflected, so it is chosen.
   await expect(editor.locator('.blank-picker')).toBeVisible();
   // Every entry names the blank picker, also Example; none is “unavailable”.
   for (const id of ['example', 'sentence-completion']) {
@@ -573,13 +586,14 @@ test('§5 Edit sentence: the cue on selection, reopening with the same selection
     'Sentence choice',
   );
   await select.selectOption('sentence-choice');
-  const add = editor.locator('.add-choices');
+  const add = editor.locator('[data-edit="choice"] .chip-input');
   await expect(add).toHaveClass(/cue-pulse/);
   await expect(add).not.toHaveClass(/cue-pulse/, { timeout: 3000 });
-  // Closing and reopening the preview with the same selection cues again.
+  // Closing and reopening the preview with the same selection cues again. The empty field closed
+  // when it lost focus, so the button that opens it is cued.
   await toggle.click();
   await toggle.click();
-  await expect(add).toHaveClass(/cue-pulse/);
+  await expect(editor.locator('.add-choices')).toHaveClass(/cue-pulse/);
   // Phones: the preview's own action leads back to the control.
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(editor.locator('.preview-guide')).toBeVisible();
@@ -606,7 +620,7 @@ test('§5 phones: the word-level missing-choice flow keeps a clear way back', as
     await both(page, `word-choice-guide-${width}`);
     await editor.locator('.preview-guide').getByRole('button').first().click();
     await expect(page.getByRole('dialog', { name: 'Edit sentence' })).toBeVisible();
-    const add = editor.locator('.add-choices');
+    const add = editor.locator('[data-edit="choice"] .chip-input');
     await expect(add).toBeInViewport();
     await expect(add).toHaveClass(/cue-pulse/);
     await noTouchingControls(editor);
@@ -639,6 +653,7 @@ test('§4 phones: editing the note pins After answering above it without moving 
     await expect(feedback.locator('.learning-note')).toHaveText(NOTE);
     await both(page, `note-pinned-${width}`);
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await confirmDialog(page, 'Discard changes');
     await expect(editor).toHaveCount(0);
   }
   // Reduced motion: a cue is a static outline.
@@ -647,7 +662,7 @@ test('§4 phones: editing the note pins After answering above it without moving 
   const editor = await openDirectSentence(page, '待つ');
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   await editor.locator('.editor-preview').getByLabel('Exercise').selectOption('sentence-choice');
-  const add = editor.locator('.add-choices');
+  const add = editor.locator('[data-edit="choice"] .chip-input');
   await expect(add).toHaveClass(/cue-pulse/);
   expect(await add.evaluate((node) => getComputedStyle(node).animationName)).toBe('none');
 });

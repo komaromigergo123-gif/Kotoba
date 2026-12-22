@@ -60,7 +60,7 @@ test('legacy hint usage survives upgrade without hint UI and manual acceptance r
         }),
     ),
   ).toBe(true);
-  await page.getByRole('button', { name: 'Accept manually', exact: true }).click();
+  await page.getByRole('button', { name: 'Accept once', exact: true }).click();
   await expect(page.getByText('Accepted manually with assistance', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   const accuracy = page.locator('.results-metrics > div').filter({ hasText: 'Accuracy' });

@@ -223,7 +223,7 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://*.supabase.co/**', (r) => r.abort());
 });
 
-test('Edit word: two flat lists, untouched save, the 救う table and Also accept in the preview', async ({
+test('Edit word: two flat lists, untouched save, the 救う table and Always accept in the preview', async ({
   page,
 }) => {
   const audio: string[] = [];
@@ -305,7 +305,7 @@ test('Edit word: two flat lists, untouched save, the 救う table and Also accep
     await theme(page, value);
     await page.screenshot({ path: `${shots}/word-preview-desktop-${value}.png` });
   }
-  await preview.getByRole('button', { name: 'Also accept “save someone”' }).click();
+  await preview.getByRole('button', { name: 'Always accept “save someone”' }).click();
   await expect(chips(editor, 'Other accepted answers')).toContainText(['save someone']);
   await preview.getByLabel('Your answer').fill('save someone');
   await preview.getByRole('button', { name: 'Check answer' }).click();
@@ -408,8 +408,9 @@ test('focused views: Packs & practice, Other spellings & readings, Notes, tags &
   await packs.click();
   await expect(page.getByRole('dialog', { name: 'Packs & practice' })).toBeVisible();
   await editor.getByLabel('Pack 04').check();
-  // Cancel returns to the word without the change.
+  // Cancel returns to the word without the change, after asking (v0.17.0).
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await confirmDialog(page, 'Discard changes');
   await expect(page.getByRole('dialog', { name: 'Edit word' })).toBeVisible();
   await expect(packs).toHaveText(/Pack 03$/);
   await expect(packs).toBeFocused();
@@ -554,10 +555,12 @@ test('new sentence: example only, then a conjugated and a repeated blank; delete
   await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toBeDisabled();
   await editor.getByLabel('Japanese sentence').fill('人を救う仕事。');
   await editor.getByLabel('English translation').fill('Work that saves people.');
-  await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toHaveAttribute(
-    'aria-checked',
-    'false',
-  );
+  // The only exact place of the word is preselected for review (v0.17.0); off is an example only.
+  const practice = editor.getByRole('switch', { name: 'Fill in the blank' });
+  await expect(practice).toHaveAttribute('aria-checked', 'true');
+  await expect(editor.locator('.sentence-backdrop mark')).toHaveText('救う');
+  await practice.click();
+  await expect(practice).toHaveAttribute('aria-checked', 'false');
   await editor.getByRole('button', { name: 'Done', exact: true }).click();
   // A repeated word: the picker chooses the occurrence; it never moves silently.
   await editor.getByRole('button', { name: 'Add sentence', exact: true }).click();
@@ -579,8 +582,11 @@ test('new sentence: example only, then a conjugated and a repeated blank; delete
   await select(sentence, 1, 3);
   await editor.getByRole('button', { name: 'Hide selection', exact: true }).click();
   await expect(editor.locator('.sentence-backdrop mark')).toHaveText('救った');
-  await expect(editor.getByText('Add the kana spelling to accept it when typing.')).toBeVisible();
-  await addChip(editor, 'accepted answer', 'すくった');
+  // The kana of the inflected blank is suggested, stored only on confirmation (v0.17.0).
+  await expect(editor.getByLabel('Kana spelling of 救った')).toHaveValue('すくった');
+  await expect(chips(editor, 'Accepted when typing')).toHaveText(['救った']);
+  await editor.getByRole('button', { name: 'Accept this too', exact: true }).click();
+  await expect(chips(editor, 'Accepted when typing')).toHaveText(['救った', 'すくった']);
   // Editing inside the blank removes it with a clear message.
   await sentence.fill('彼は子供を救いた。');
   await expect(editor.getByRole('status')).toHaveText(
@@ -770,6 +776,7 @@ test('phones and narrow windows: one view at a time, preview takeover and return
       await page.screenshot({ path: `${shots}/sentence-${width}-${value}.png` });
     }
     await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await confirmDialog(page, 'Discard changes');
     await editor.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(editor).toHaveCount(0);
     expect(await example(page, single.id)).toEqual(single);
