@@ -7413,6 +7413,13 @@ mark.practiced {
 .sync-differences input {
   margin-top: 3px;
 }
+.sync-differences strong,
+.outdated-tab strong {
+  color: var(--text);
+}
+.restore-review {
+  margin-top: 12px;
+}
 .restore-review table {
   width: 100%;
   border-collapse: collapse;
@@ -7421,7 +7428,11 @@ mark.practiced {
 .restore-review td {
   padding: 6px 8px;
   border-bottom: 1px solid var(--border);
+  background: none;
   text-align: end;
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: var(--text-md);
   font-variant-numeric: tabular-nums;
 }
 .restore-review th[scope='row'] {

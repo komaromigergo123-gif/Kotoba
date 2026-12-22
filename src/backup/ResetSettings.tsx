@@ -75,7 +75,7 @@ export function ResetSettings() {
             <small>Signs out and removes the library here. Your account keeps it.</small>
           </span>
           <Button
-            variant="ghost"
+            variant="secondary"
             onClick={() =>
               void run(async () => {
                 if (sync.owner)

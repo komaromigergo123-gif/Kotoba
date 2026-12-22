@@ -168,9 +168,9 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
           <section className="saved-group" aria-labelledby="saved-rollback">
             <h3 id="saved-rollback">Before the last restore</h3>
             <p className="muted">
-              Your library as it was {formatWhen(rollback.savedAt)}:{' '}
-              {rollback.snapshot.words.length} words, {rollback.snapshot.attempts.length} answers ·{' '}
-              {megabytes(rollback.bytes)}. The next restore replaces this copy.
+              Saved {formatWhen(rollback.savedAt)}: {rollback.snapshot.words.length} words,{' '}
+              {rollback.snapshot.attempts.length} answers · {megabytes(rollback.bytes)}. The next
+              restore replaces this copy.
             </p>
             <div className="settings-actions">
               <Button

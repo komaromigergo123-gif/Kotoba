@@ -204,6 +204,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                   {((state.phase === 'failed' && state.attention) || state.phase === 'conflict') &&
                     !paused &&
                     !unconnected &&
+                    !state.message.startsWith('Conflicting ') &&
                     state.message && <p className="muted">{state.message}</p>}
                 </div>
               ) : (
