@@ -180,6 +180,7 @@ it('bulk overwrites restore archived entries and preserve IDs, creation dates, h
     overwrite: 1,
     skip: 0,
     invalid: 0,
+    omitted: 0,
     unresolved: 0,
   });
   await commitImport(preview);

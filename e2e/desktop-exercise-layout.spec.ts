@@ -74,7 +74,8 @@ function expectLiftAsNeeded(before: Geometry, after: Geometry) {
   const lift = before.promptTop - after.promptTop;
   expect(lift).toBeGreaterThanOrEqual(0);
   if (lift === 0) return;
-  expect(after.below + lift).toBeLessThan(1);
+  // Without the lift the end would sit `lift` lower: past the bottom, or the lift was needless.
+  expect(after.below - lift).toBeLessThan(1);
   if (after.below < -1) expect(after.offset).toBe(0);
   else expect(after.below).toBeLessThanOrEqual(1);
 }

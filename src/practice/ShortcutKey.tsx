@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 import { useApp } from '../app/context';
+import { PHONE_DEVICE, useMedia } from '../app/useMedia';
 import { exerciseShortcutLabel } from './shortcutPolicy';
 
 /** False where exercise shortcuts do not apply, such as an editor's question preview. */
@@ -17,7 +18,8 @@ export function ShortcutKey({
   submitActive?: boolean;
 }) {
   const { settings } = useApp();
-  const hints = useContext(ShortcutHints);
+  const phone = useMedia(PHONE_DEVICE);
+  const hints = useContext(ShortcutHints) && !phone;
   const label =
     hints &&
     active &&

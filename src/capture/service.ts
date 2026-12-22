@@ -8,6 +8,15 @@ export async function captureCandidates(word: Word) {
   ]);
   return preview.rows[0].candidates;
 }
+/** The one pack with this name, if any; a name several packs share is never guessed. */
+export async function findPackByName(name: string) {
+  const found = await db.packs.where('name').equals(name.trim()).toArray();
+  if (found.length > 1)
+    throw new Error(
+      `Several packs are named “${name.trim()}”. Choose one in Packs & practice, or enter another name.`,
+    );
+  return found.at(0);
+}
 /**
  * Save a new word, or add an existing entry, to the chosen packs (several since v0.16.7) and an
  * optional new pack, which is created (or found by name) and becomes the remembered default.
@@ -24,7 +33,7 @@ export async function saveCapture(
     const chosen = (Array.isArray(destination) ? destination : [destination]).filter(Boolean);
     let created: string | undefined;
     if (newPackName.trim()) {
-      const found = await db.packs.where('name').equals(newPackName.trim()).first();
+      const found = await findPackByName(newPackName);
       created = found?.id ?? uid();
       if (!found)
         await db.packs.add({

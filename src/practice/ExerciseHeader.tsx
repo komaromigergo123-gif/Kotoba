@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
+import { VoiceVolume } from '../pronunciation/VoiceVolume';
 import { FooterTargets } from './ExerciseFooter';
 
 export type ExerciseDetails = {
@@ -31,6 +32,7 @@ export function ExerciseHeader({
   history,
   finishLabel = 'Finish session',
   finishDisabled = false,
+  voice = true,
   onExit,
   onFinish,
 }: {
@@ -44,6 +46,8 @@ export function ExerciseHeader({
   finishLabel?: string;
   /** Finishing is unavailable while leaving still is (a covered exam). */
   finishDisabled?: boolean;
+  /** Voice audio volume; left out where nothing is spoken (exams). */
+  voice?: boolean;
   onExit: () => void;
   onFinish: () => void;
 }) {
@@ -51,9 +55,17 @@ export function ExerciseHeader({
   return (
     <>
       <header className="exercise-header">
-        <IconButton aria-label="Save & exit" tooltip="Save & exit" disabled={busy} onClick={onExit}>
-          <X size={21} />
-        </IconButton>
+        <div className="exercise-header-start">
+          <IconButton
+            aria-label="Save & exit"
+            tooltip="Save & exit"
+            disabled={busy}
+            onClick={onExit}
+          >
+            <X size={21} />
+          </IconButton>
+          {voice && <VoiceVolume />}
+        </div>
         <div className="exercise-header-title">
           <h1>{activity}</h1>
           {summary && (

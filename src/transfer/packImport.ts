@@ -1,9 +1,13 @@
+import { recordPackUnlocks } from '../guided/progression';
+import { readExclusions } from '../vocabulary/exclusionRows';
 import { uniqueTags } from '../domain/tags';
+import { recordRollback } from './rollback';
 import { db } from '../db/database';
 import {
   meaningAnswers,
   WORD_ANSWERS_ID,
   meaningsOf,
+  wordAnswers,
   translationKey,
   translationReviewKey,
 } from '../domain/meanings';
@@ -16,8 +20,8 @@ import {
   type Example,
   type Word,
 } from '../domain/models';
-import { readImport } from './files';
-import { MAX_IMPORT_BYTES, importTooLarge } from './limits';
+import { readImport, type Preview } from './files';
+import { MAX_IMPORT_BYTES, checkImportEntries, importTooLarge } from './limits';
 import {
   combinePackEntries,
   packEntrySchema,
@@ -41,6 +45,8 @@ export interface ImportRow {
   targetId?: string;
   excluded?: boolean;
   withinFile?: boolean;
+  /** A separate entry with the same written form and reading, kept separate (decision 51). */
+  distinct?: boolean;
   /** Explicit existing sense index (in word.meanings order) for an ambiguous imported sense. */
   senseMap?: Record<number, number>;
 }
@@ -49,6 +55,10 @@ export interface PackPreview {
   description: string;
   rows: ImportRow[];
   library: Word[];
+  /** An existing pack to add to, or no pack at all; a new pack by default (v0.17.0). */
+  destination?: { packId: string } | 'library';
+  /** The file states that its same-form entries were authored separately (pack version 2). */
+  separateEntries?: boolean;
   /** Library sentences, used to show which authored content each action adds. */
   examples: Example[];
 }
@@ -65,7 +75,13 @@ const signature = (word: Word) =>
   ]);
 
 export function reviewPack(
-  source: { name: string; description?: string; vocabulary: unknown[] },
+  source: {
+    name: string;
+    description?: string;
+    vocabulary: unknown[];
+    version?: number;
+    separateEntries?: boolean;
+  },
   library: Word[],
   examples: Example[] = [],
 ): PackPreview {
@@ -75,11 +91,15 @@ export function reviewPack(
     if (matches) matches.push(word);
     else byForm.set(form(word), [word]);
   }
-  const seen = new Set<string>();
+  const separateEntries = source.separateEntries ?? source.version === 2;
+  const seen = new Map<string, Set<string>>();
   const seenTranslations = new Map<string, Set<string>>();
+  // Library entries an earlier row of this file already stands for.
+  const claimed = new Set<string>();
   return {
     name: source.name,
     description: source.description ?? '',
+    separateEntries,
     library,
     examples,
     rows: source.vocabulary.map((raw): ImportRow => {
@@ -126,26 +146,72 @@ export function reviewPack(
           word.archived ||
           formAnswers(word).some((answer) => comparable.has(translationReviewKey(answer))),
       );
-      const seenIdentity = seen.has(key);
+      const earlierSenses = seen.get(key);
       const earlierForm = seenTranslations.get(form(entry)) ?? new Set<string>();
-      const earlierOverlap = [...entryAnswers].some((answer) =>
-        earlierForm.has(translationReviewKey(answer)),
-      );
-      seen.add(key);
-      for (const answer of entryAnswers) earlierForm.add(translationReviewKey(answer));
+      const overlap = (answers: Set<string> | undefined) =>
+        !!answers && [...entryAnswers].some((answer) => answers.has(translationReviewKey(answer)));
+      // Entries sharing the form and reading are separate senses when the file says so or when
+      // their meanings differ; only a repeated meaning needs combining.
+      const distinct = !!earlierSenses && (separateEntries || !overlap(earlierSenses));
+      const withinFile = !!earlierSenses && !distinct;
+      const earlierOverlap = !earlierSenses && overlap(earlierForm);
+      const senses = earlierSenses ?? new Set<string>();
+      for (const answer of entryAnswers) {
+        senses.add(translationReviewKey(answer));
+        earlierForm.add(translationReviewKey(answer));
+      }
+      seen.set(key, senses);
       seenTranslations.set(form(entry), earlierForm);
-      if (seenIdentity || earlierOverlap)
+      if (withinFile || earlierOverlap)
         return {
           ...row,
           entry,
           candidates,
           status: 'review',
-          withinFile: seenIdentity,
-          note: seenIdentity
-            ? 'Same form and reading earlier in this file. Combine it there or exclude this row.'
+          withinFile,
+          note: withinFile
+            ? 'Same word, reading and meaning earlier in this file. Combine it there or leave out this entry.'
             : 'Same written form and similar English with a different reading earlier in this file.',
         };
-      if (!candidates.length) return { ...row, entry, candidates, status: 'new', action: 'create' };
+      if (!candidates.length)
+        return { ...row, entry, candidates, distinct, status: 'new', action: 'create' };
+      const same = candidates.filter((word) => !word.archived && packIdentity(word) === key);
+      // The entry whose senses hold every imported meaning, preferring the same set of meanings.
+      const covering = same.filter((word) =>
+        entry.meanings.every((sense) => senseMatches(word, sense).length === 1),
+      );
+      const meaningSet = (values: string[]) => JSON.stringify(values.map(translationKey).sort());
+      const stated = meaningSet(entry.meanings.map((sense) => sense.meaning));
+      const exact = covering.filter((word) => meaningSet(word.meanings) === stated);
+      const best = exact.length === 1 ? exact[0] : covering.length === 1 ? covering[0] : undefined;
+      const anyActive = candidates.length === 1 || same.length === candidates.length;
+      if (best && anyActive && !claimed.has(best.id)) {
+        claimed.add(best.id);
+        return {
+          ...row,
+          entry,
+          candidates,
+          distinct,
+          targetId: best.id,
+          status: 'existing',
+          action: 'link',
+        };
+      }
+      const known = new Set(same.flatMap(formAnswers).map(translationReviewKey));
+      if (
+        (distinct || same.some((word) => claimed.has(word.id))) &&
+        same.length === candidates.length &&
+        ![...entryAnswers].some((answer) => known.has(translationReviewKey(answer)))
+      )
+        return {
+          ...row,
+          entry,
+          candidates,
+          distinct: true,
+          status: 'new',
+          action: 'create',
+          note: 'Kept as a separate entry, as in the file.',
+        };
       const target = candidates.length === 1 ? candidates[0] : undefined;
       if (!target || target.archived || packIdentity(target) !== key)
         return {
@@ -175,6 +241,8 @@ export function reviewPack(
         entry,
         candidates,
         targetId: target.id,
+        // An exact match is linked by default (decision 50); it changes no existing content.
+        action: !ambiguous && matched.length === imported.length ? 'link' : 'skip',
         status: ambiguous
           ? 'review'
           : matched.length === imported.length
@@ -189,6 +257,33 @@ export function reviewPack(
             : undefined,
       };
     }),
+  };
+}
+
+/** The preview's outcome in the learner's terms, shown before confirming. */
+export function packSummary(preview: PackPreview) {
+  const active = preview.rows.filter((row) => !row.excluded && row.status !== 'invalid');
+  const linked = active.filter((row) => row.action === 'link' || row.action === 'add-and-link');
+  return {
+    created: active.filter((row) => row.action === 'create').length,
+    linked: linked.length,
+    exact: linked.filter((row) => row.status === 'existing').length,
+    updated: active.filter((row) => row.action === 'add').length,
+    // Rows that wait for a decision are left out until one is made.
+    undecided: active.filter((row) => row.action === 'skip' && row.status !== 'existing').length,
+    skipped: active.filter((row) => row.action === 'skip' && row.status === 'existing').length,
+    invalid: preview.rows.filter((row) => row.status === 'invalid' && !row.excluded).length,
+    excluded: preview.rows.filter((row) => row.excluded).length,
+    separate: active.filter((row) => row.distinct && row.action === 'create').length,
+    sentences: active
+      .filter((row) => row.action === 'create' && row.entry)
+      .reduce(
+        (sum, { entry }) =>
+          sum +
+          (entry!.examples?.length ?? 0) +
+          entry!.meanings.reduce((n, sense) => n + (sense.examples?.length ?? 0), 0),
+        0,
+      ),
   };
 }
 
@@ -214,6 +309,13 @@ export function previewPackJSON(json: string, library: Word[], examples: Example
 
 const readLibrary = () => Promise.all([db.words.toArray(), db.examples.toArray()]);
 
+/** Entries read from an ordinary list, reviewed against the current library. */
+export async function previewEntries(name: string, vocabulary: unknown[]) {
+  checkImportEntries(vocabulary.length);
+  const [library, examples] = await readLibrary();
+  return reviewPack({ name, vocabulary }, library, examples);
+}
+
 /** Pasted pack JSON: size and entry limits apply before the library is read. */
 export async function previewPackText(json: string) {
   const source = readPackJSON(json);
@@ -224,7 +326,11 @@ export async function previewPackText(json: string) {
 export async function previewPackFile(file: File) {
   if (file.size > MAX_IMPORT_BYTES) throw importTooLarge();
   if (file.name.toLowerCase().endsWith('.json')) return previewPackText(await file.text());
-  const workbook = await readImport(file);
+  return packFromSpreadsheet(await readImport(file), file.name.replace(/\.[^.]+$/, ''));
+}
+
+/** A Kotoba spreadsheet as pack content: its rows become entries without their library IDs. */
+export async function packFromSpreadsheet(workbook: Preview, name: string) {
   if (workbook.errors.length) throw new Error(workbook.errors.join(' '));
   const [library, examples] = await readLibrary();
   const byWordId = new Map<string, Example[]>();
@@ -239,7 +345,7 @@ export async function previewPackFile(file: File) {
       ? toPackEntry(row.word, byWordId.get(row.word.id) ?? [])
       : { spreadsheetRow: row.row, error: row.error },
   );
-  return reviewPack({ name: file.name.replace(/\.[^.]+$/, ''), vocabulary }, library, examples);
+  return reviewPack({ name, vocabulary }, library, examples);
 }
 
 export function canAddMeaning(
@@ -313,13 +419,20 @@ function stable(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A note never makes a sentence different: a shared pack may leave out a hidden one. */
+const withoutNote = (example: PackExample): PackExample => ({
+  ...example,
+  explanation: undefined,
+  explanationHidden: undefined,
+});
+
 /** Substantive authored content of a sentence for one word, including its sense, target and blanks. */
 function exampleKey(example: Example, word: Word) {
   const sense = example.meaningId
     ? (meaningsOf(word).find((item) => item.id === example.meaningId)?.meaning ?? example.meaningId)
     : null;
   return stable({
-    ...toPackExample(example, example.targetVocabularyId === word.id),
+    ...withoutNote(toPackExample(example, example.targetVocabularyId === word.id)),
     sense: sense === null ? null : translationKey(sense),
   });
 }
@@ -331,7 +444,7 @@ export interface MergePlan {
   ambiguous: number[];
   /** Imported sentences belonging to meanings this action does not add. */
   omitted: number;
-  added: { examples: number; answers: number; meanings: number; tags: number };
+  added: { examples: number; answers: number; meanings: number; tags: number; notes: number };
 }
 
 /**
@@ -350,7 +463,7 @@ export function planExisting(
     ...d,
     acceptedAnswers: [...d.acceptedAnswers],
   }));
-  const added = { examples: 0, answers: 0, meanings: 0, tags: 0 };
+  const added = { examples: 0, answers: 0, meanings: 0, tags: 0, notes: 0 };
   const examples: Example[] = [];
   const ambiguous: number[] = [];
   let omitted = 0;
@@ -369,7 +482,7 @@ export function planExisting(
     const meaningId = senseIndex === undefined ? undefined : 'pending';
     const candidate = importExample(item, original.id, meaningId);
     const key = stable({
-      ...toPackExample(candidate, candidate.targetVocabularyId === original.id),
+      ...withoutNote(toPackExample(candidate, candidate.targetVocabularyId === original.id)),
       sense: senseIndex === undefined ? null : translationKey(meanings[senseIndex]),
     });
     if (keys.has(key)) return;
@@ -404,7 +517,8 @@ export function planExisting(
       continue;
     }
     const existing = meaningsOf(current())[chosen];
-    const known = new Set(answerKeys(existing));
+    // Answers accepted for the whole word are not added to a meaning again.
+    const known = new Set([...answerKeys(existing), ...wordAnswers(original).map(translationKey)]);
     const missing = [sense.meaning, ...(sense.acceptedAnswers ?? [])].filter((answer) => {
       const key = translationKey(answer);
       if (known.has(key)) return false;
@@ -421,7 +535,11 @@ export function planExisting(
   for (const item of entry.examples ?? []) offer(item);
   const tags = entry.tags?.length ? uniqueTags([...original.tags, ...entry.tags]) : original.tags;
   added.tags = tags.length - original.tags.length;
+  // An existing note is the learner's and stays; an empty one takes the pack's.
+  const notes = !original.notes.trim() && entry.notes ? entry.notes : undefined;
+  if (notes) added.notes = 1;
   const changed =
+    notes ||
     added.answers ||
     added.meanings ||
     added.tags ||
@@ -433,6 +551,7 @@ export function planExisting(
           meanings,
           meaningDetails: details,
           tags,
+          ...(notes ? { notes, notesHidden: entry.notesHidden } : {}),
           updatedAt: now(),
         })
       : original,
@@ -472,6 +591,7 @@ export function describeAction(row: ImportRow, preview: Pick<PackPreview, 'libra
     plan.added.answers && `${plan.added.answers} accepted answers`,
     plan.added.examples && `${plan.added.examples} sentences`,
     plan.added.tags && `${plan.added.tags} tags`,
+    plan.added.notes && 'a note',
   ].filter(Boolean);
   return {
     plan,
@@ -513,131 +633,151 @@ export async function importPack(preview: PackPreview, folderId?: string) {
 
 export async function importPackWithReceipt(preview: PackPreview, folderId?: string) {
   const name = preview.name.trim();
-  if (!name) throw new Error('Enter a pack name.');
+  if (!name && !preview.destination) throw new Error('Enter a pack name.');
   if (preview.rows.some((row) => row.status === 'invalid' && !row.excluded))
     throw new Error('Correct or exclude invalid rows first.');
-  const key = await receiptKey(preview, name, folderId);
-  return db.transaction(
-    'rw',
-    [db.packs, db.words, db.examples, db.folders, db.metadata],
-    async () => {
-      if (folderId && !(await db.folders.get(folderId)))
-        throw new Error('This folder was removed. Choose another destination.');
-      const active = preview.rows;
-      const entries = active.map((row) => row.raw);
-      const library = await db.words.toArray();
-      const rechecked = reviewPack({ name, vocabulary: entries }, library).rows;
-      const stable = new Map(library.map((word) => [word.id, word]));
-      // An exact repeat of a still-valid earlier import into the same destination reuses its pack.
-      const stored = await db.metadata.get(key);
-      const receipt = stored ? (JSON.parse(stored.value) as Receipt) : undefined;
-      const pack = receipt && (await db.packs.get(receipt.packId));
-      if (
-        receipt &&
-        pack &&
-        (pack.folderId ?? null) === (folderId ?? null) &&
-        pack.name === name &&
-        receipt.words.length === active.length &&
-        receipt.words.every((id) => !id || stable.get(id)?.packIds.includes(pack.id)) &&
-        active.every((row, i) => {
-          if (row.excluded || row.action === 'skip') return true;
-          return (
-            row.action === 'link' &&
-            !!row.entry &&
-            row.targetId === receipt.words[i] &&
-            stable.has(row.targetId)
-          );
-        })
-      ) {
-        const live = await db.examples.toArray();
-        const unchanged = active.every((row, i) => {
-          if (row.excluded || row.action === 'skip' || !row.entry) return true;
-          const word = stable.get(receipt.words[i]!)!;
-          const plan = planExisting(
-            word,
-            packEntrySchema.parse(entries[i]),
-            examplesFor(live, word.id),
-            { add: false, senseMap: row.senseMap },
-          );
-          return plan.word === word && !plan.examples.length && !plan.ambiguous.length;
-        });
-        if (unchanged) return { packId: pack.id, reused: true };
-      }
-      const liveExamples = await db.examples.toArray();
-      const packId = uid();
-      const changed = new Map<string, Word>();
-      const examples: Example[] = [];
-      const order = new Set<string>();
-      const resolved: (string | null)[] = active.map(() => null);
-      for (const [i, row] of active.entries()) {
-        if (row.action === 'skip' || row.excluded) continue;
-        const entry = packEntrySchema.parse(entries[i]);
-        const live = rechecked[i];
-        if (
-          live.status !== row.status ||
-          live.withinFile ||
-          JSON.stringify(live.candidates.map(signature).sort()) !==
-            JSON.stringify(row.candidates.map(signature).sort())
-        )
-          throw new Error('The library or import selection changed. Review the pack again.');
-        if (row.action === 'create') {
-          if (row.status !== 'new' && row.status !== 'review')
-            throw new Error('Existing entries can be linked or given an additional meaning.');
-          const id = uid();
-          const timestamp = now();
-          const { meanings, examples: general, ...writtenForm } = entry;
-          const word = addMeanings(
-            {
-              ...wordSchema.parse({
-                ...writtenForm,
-                id,
-                meanings: [meanings[0].meaning],
-                createdAt: timestamp,
-                updatedAt: timestamp,
-                packIds: [packId],
-              }),
-              meanings: [],
-            },
-            meanings,
-            examples,
-          );
-          changed.set(id, word);
-          order.add(id);
-          resolved[i] = id;
-          for (const example of general ?? []) examples.push(importExample(example, id));
-          continue;
-        }
-        const original = row.targetId && stable.get(row.targetId);
-        if (!original || !row.candidates.some((word) => word.id === original.id))
-          throw new Error('Choose an existing entry.');
-        const word = changed.get(original.id) ?? original;
-        const adding = row.action === 'add' || row.action === 'add-and-link';
-        if (adding && !canAddMeaning(row, word))
-          throw new Error(
-            'Choose an entry with the same written form and reading and a new meaning.',
-          );
+  const destination = preview.destination;
+  const key = destination ? undefined : await receiptKey(preview, name, folderId);
+  return db.transaction('rw', db.tables, async () => {
+    const existing =
+      typeof destination === 'object' ? await db.packs.get(destination.packId) : undefined;
+    if (typeof destination === 'object' && !existing)
+      throw new Error('This pack was removed. Choose another destination.');
+    if (!destination && folderId && !(await db.folders.get(folderId)))
+      throw new Error('This folder was removed. Choose another destination.');
+    const active = preview.rows;
+    const entries = active.map((row) => row.raw);
+    const library = await db.words.toArray();
+    const rechecked = reviewPack(
+      { name, vocabulary: entries, separateEntries: preview.separateEntries },
+      library,
+    ).rows;
+    const stable = new Map(library.map((word) => [word.id, word]));
+    // An exact repeat of a still-valid earlier import into the same destination reuses its pack.
+    const stored = key ? await db.metadata.get(key) : undefined;
+    const receipt = stored ? (JSON.parse(stored.value) as Receipt) : undefined;
+    const pack = receipt && (await db.packs.get(receipt.packId));
+    if (
+      receipt &&
+      pack &&
+      (pack.folderId ?? null) === (folderId ?? null) &&
+      pack.name === name &&
+      receipt.words.length === active.length &&
+      receipt.words.every((id) => !id || stable.get(id)?.packIds.includes(pack.id)) &&
+      active.every((row, i) => {
+        if (row.excluded || row.action === 'skip') return true;
+        return (
+          row.action === 'link' &&
+          !!row.entry &&
+          row.targetId === receipt.words[i] &&
+          stable.has(row.targetId)
+        );
+      })
+    ) {
+      const live = await db.examples.toArray();
+      const unchanged = active.every((row, i) => {
+        if (row.excluded || row.action === 'skip' || !row.entry) return true;
+        const word = stable.get(receipt.words[i]!)!;
         const plan = planExisting(
           word,
-          entry,
-          [
-            ...examplesFor(liveExamples, word.id),
-            ...examples.filter((e) => e.vocabularyIds.includes(word.id)),
-          ],
-          { add: adding, senseMap: row.senseMap },
+          packEntrySchema.parse(entries[i]),
+          examplesFor(live, word.id),
+          { add: false, senseMap: row.senseMap },
         );
-        if (plan.ambiguous.length)
-          throw new Error(
-            `Choose the existing meaning for each ambiguous imported meaning (entry ${i + 1}).`,
-          );
-        examples.push(...plan.examples);
-        let next = plan.word;
-        if (row.action === 'link' || row.action === 'add-and-link') {
-          next = { ...next, packIds: [...new Set([...next.packIds, packId])] };
-          order.add(next.id);
-          resolved[i] = next.id;
-        }
-        changed.set(next.id, next);
+        return plan.word === word && !plan.examples.length && !plan.ambiguous.length;
+      });
+      if (unchanged) return { packId: pack.id, reused: true };
+    }
+    const liveExamples = await db.examples.toArray();
+    const packId = existing?.id ?? (destination === 'library' ? undefined : uid());
+    const memberOf = packId ? [packId] : [];
+    const excluded = new Set(
+      (await readExclusions(db.metadata))
+        .filter((row) => row.packId === packId)
+        .map((row) => row.wordId),
+    );
+    if (existing) await recordPackUnlocks([existing.id]);
+    const changed = new Map<string, Word>();
+    const examples: Example[] = [];
+    const order = new Set<string>();
+    const resolved: (string | null)[] = active.map(() => null);
+    for (const [i, row] of active.entries()) {
+      if (row.action === 'skip' || row.excluded) continue;
+      const entry = packEntrySchema.parse(entries[i]);
+      const live = rechecked[i];
+      if (
+        live.status !== row.status ||
+        live.withinFile ||
+        JSON.stringify(live.candidates.map(signature).sort()) !==
+          JSON.stringify(row.candidates.map(signature).sort())
+      )
+        throw new Error('The library or import selection changed. Review the pack again.');
+      if (row.action === 'create') {
+        if (row.status !== 'new' && row.status !== 'review')
+          throw new Error('Existing entries can be linked or given an additional meaning.');
+        const id = uid();
+        const timestamp = now();
+        const { meanings, examples: general, ...writtenForm } = entry;
+        const word = addMeanings(
+          {
+            ...wordSchema.parse({
+              ...writtenForm,
+              id,
+              meanings: [meanings[0].meaning],
+              createdAt: timestamp,
+              updatedAt: timestamp,
+              packIds: memberOf,
+            }),
+            meanings: [],
+          },
+          meanings,
+          examples,
+        );
+        changed.set(id, word);
+        order.add(id);
+        resolved[i] = id;
+        for (const example of general ?? []) examples.push(importExample(example, id));
+        continue;
       }
+      const original = row.targetId && stable.get(row.targetId);
+      if (!original || !row.candidates.some((word) => word.id === original.id))
+        throw new Error('Choose an existing entry.');
+      const word = changed.get(original.id) ?? original;
+      const adding = row.action === 'add' || row.action === 'add-and-link';
+      if (adding && !canAddMeaning(row, word))
+        throw new Error(
+          'Choose an entry with the same written form and reading and a new meaning.',
+        );
+      const plan = planExisting(
+        word,
+        entry,
+        [
+          ...examplesFor(liveExamples, word.id),
+          ...examples.filter((e) => e.vocabularyIds.includes(word.id)),
+        ],
+        { add: adding, senseMap: row.senseMap },
+      );
+      if (plan.ambiguous.length)
+        throw new Error(
+          `Choose the existing meaning for each ambiguous imported meaning (entry ${i + 1}).`,
+        );
+      examples.push(...plan.examples);
+      let next = plan.word;
+      if (row.action === 'link' || row.action === 'add-and-link') {
+        // A word excluded from the destination stays excluded; only its content is updated.
+        if (!excluded.has(next.id)) {
+          next = { ...next, packIds: [...new Set([...next.packIds, ...memberOf])] };
+          order.add(next.id);
+        }
+        resolved[i] = next.id;
+      }
+      changed.set(next.id, next);
+    }
+    if (existing)
+      await db.packs.update(existing.id, {
+        wordOrder: [...new Set([...(existing.wordOrder ?? []), ...order])],
+      });
+    else if (packId)
       await db.packs.add({
         id: packId,
         name,
@@ -646,18 +786,32 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
         starter: false,
         wordOrder: [...order],
       });
-      await db.words.bulkPut([...changed.values()]);
-      await db.examples.bulkAdd(examples);
+    await db.words.bulkPut([...changed.values()]);
+    await db.examples.bulkAdd(examples);
+    if (existing) await recordPackUnlocks([existing.id]);
+    if (key)
       await db.metadata.put({
         key,
         value: JSON.stringify({
-          packId,
+          packId: packId!,
           folderId: folderId ?? null,
           name,
           words: resolved,
         } satisfies Receipt),
       });
-      return { packId, reused: false };
-    },
-  );
+    await recordRollback(
+      existing || !packId
+        ? `${changed.size} ${changed.size === 1 ? 'word' : 'words'}${existing ? ` into ${existing.name}` : ''}`
+        : name,
+      { words: library, examples: [], packs: existing ? [existing] : [] },
+      {
+        words: changed.keys(),
+        examples: examples.map((example) => example.id),
+        packs: memberOf,
+      },
+      key,
+    );
+    // No pack is created or changed for a library-only destination.
+    return { packId: packId ?? '', reused: false };
+  });
 }

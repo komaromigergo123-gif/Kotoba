@@ -79,12 +79,12 @@ export async function openSettings(page: Page, name: string) {
   }
 }
 
-/** Packs → Import pack → Kotoba starter content (moved from Data & backups in v0.16.6). */
+/** Packs → Import → Kotoba starter content (moved from Data & backups in v0.16.6). */
 export async function addStarterContent(page: Page, which: 'starter' | 'context') {
   await page.goto('/packs');
-  await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page
-    .getByRole('dialog', { name: 'Import pack' })
+    .getByRole('dialog', { name: 'Import' })
     .getByRole('button', {
       name:
         which === 'starter'
@@ -92,6 +92,13 @@ export async function addStarterContent(page: Page, which: 'starter' | 'context'
           : 'Add contextual example sentences · 3 sentences',
     })
     .click();
+}
+
+/** Phones keep Statistics and Settings behind More in the one-row navigation (v0.17.0). */
+export async function openMore(page: Page, name: 'Statistics' | 'Settings') {
+  await page.locator('.sidebar').getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('dialog', { name: 'More' }).getByRole('link', { name }).click();
+  await baseExpect(page.getByRole('dialog', { name: 'More' })).toHaveCount(0);
 }
 
 /** Practice → Quick practice → Start practice (Home's shortcut row was removed in v0.16.3). */

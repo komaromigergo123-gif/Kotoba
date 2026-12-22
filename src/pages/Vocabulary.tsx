@@ -18,11 +18,13 @@ import {
   Pencil,
   Trash2,
   SlidersHorizontal,
+  Ellipsis,
+  Layers3,
   Tags,
   RotateCcw,
 } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
-import { IconButton, Button, Dialog, Empty } from '../components/ui';
+import { IconButton, Button, Dialog, Empty, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { meaningsOf, wordAnswers } from '../domain/meanings';
 import { now, type Word } from '../domain/models';
@@ -30,7 +32,10 @@ import { familiarities, familiarityLabels } from '../domain/labels';
 import { db, deleteWord, deleteWords, archiveWords } from '../db/database';
 import { effectiveDifficulty, wordMetrics, percent, outcomeLabel } from '../analytics/metrics';
 import { WordStatus, wordStatus, wordStatuses } from '../progression/WordStatus';
-import { PackImportDialog } from '../transfer/PackImportDialog';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { packLabels } from '../domain/packLabels';
+import { hiddenNotes } from '../domain/notes';
+import { ImportDialog } from '../transfer/ImportDialog';
 import { exportExclusionList } from '../transfer/packFormat';
 import { exportVocabulary } from '../transfer/files';
 import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
@@ -44,7 +49,7 @@ import { recordPackUnlocks } from '../guided/progression';
 import { restoreToPack } from '../vocabulary/exclusions';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
 export function VocabularyPage() {
-  const { words, packs, exclusions, settings, run, notify } = useApp();
+  const { words, packs, examples, exclusions, settings, run, notify } = useApp();
   const { attemptsByWord, metrics: savedMetrics } = useAttemptHistory();
   const { busy: launching, conflictDialog, switchActivity } = usePackLaunch();
   const [confirm, confirmation] = useConfirm();
@@ -77,7 +82,24 @@ export function VocabularyPage() {
   const alternateReadings = detail?.readings.filter((reading) => reading !== detail.japanese) ?? [];
   const [selected, setSelected] = useState<string[]>([]);
   const selectedLabel = `${selected.length} selected ${selected.length === 1 ? 'word' : 'words'}`;
-  const [bulkPack, setBulkPack] = useState('');
+  const [assigning, setAssigning] = useState(false);
+  const [bulkMore, setBulkMore] = useState(false);
+  const [spreadsheetNotes, setSpreadsheetNotes] = useState(true);
+  const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
+  const labels = packLabels(packs, folders);
+  const bulkItem = (label: string, action: () => void, destructive = false) => (
+    <Button
+      key={label}
+      variant="ghost"
+      className={destructive ? 'pack-danger' : undefined}
+      onClick={() => {
+        setBulkMore(false);
+        action();
+      }}
+    >
+      {label}
+    </Button>
+  );
   const tags = useMemo(
     () => listTags(words, settings.vocabularyTags),
     [words, settings.vocabularyTags],
@@ -142,17 +164,22 @@ export function VocabularyPage() {
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / 50) - 1));
   const visible = filtered.slice(currentPage * 50, (currentPage + 1) * 50);
   const filteredIds = useMemo(() => new Set(filtered.map((w) => w.id)), [filtered]);
-  const selectedActive = useMemo(() => {
+  const selectedWords = useMemo(() => {
     const ids = new Set(selected);
-    return words.filter((w) => ids.has(w.id) && !w.archived);
+    return words.filter((w) => ids.has(w.id));
   }, [words, selected]);
+  const selectedActive = useMemo(() => selectedWords.filter((w) => !w.archived), [selectedWords]);
+  const hiddenNoteCount = useMemo(
+    () => (exporting ? hiddenNotes(words, examples) : 0),
+    [exporting, words, examples],
+  );
   const filters = (
     <div className="filters library-filters">
       <select aria-label="Filter pack" value={pack} onChange={(e) => setPack(e.target.value)}>
         <option value="">All packs</option>
         {packs.map((p) => (
           <option key={p.id} value={p.id}>
-            {p.name}
+            {labels.get(p.id)}
           </option>
         ))}
       </select>
@@ -192,7 +219,7 @@ export function VocabularyPage() {
         <div>
           <h1>Vocabulary</h1>
         </div>
-        <Button onClick={() => openQuickCapture(pack || '')}>
+        <Button onClick={() => openQuickCapture(pack || undefined)}>
           <Plus size={17} />
           Add word
         </Button>
@@ -279,123 +306,99 @@ export function VocabularyPage() {
             {selected.length} selected · {selected.filter((id) => !filteredIds.has(id)).length}{' '}
             outside current filter
           </span>
+          {/* The usual steps; everything else is grouped by what the selection allows (76). */}
+          {selectedActive.length > 0 && (
+            <Button
+              disabled={launching}
+              onClick={() =>
+                switchActivity('practice', async () =>
+                  sessionHref(
+                    await startSession({
+                      ...settings.config,
+                      wordIds: selectedActive.map((w) => w.id),
+                      packIds: [],
+                      selection: 'random',
+                      count: selectedActive.length,
+                      unlimited: false,
+                    }),
+                  ),
+                )
+              }
+            >
+              Practice selected
+            </Button>
+          )}
+          {packs.length > 0 && (
+            <Button variant="secondary" onClick={() => setAssigning(true)}>
+              <Layers3 size={16} /> Add to pack
+            </Button>
+          )}
           <Button variant="secondary" onClick={() => setBulkTags(true)}>
             <Tags size={16} /> Edit tags
           </Button>
-          <Button
-            disabled={!selectedActive.length || launching}
-            onClick={() =>
-              switchActivity('practice', async () =>
-                sessionHref(
-                  await startSession({
-                    ...settings.config,
-                    wordIds: selectedActive.map((w) => w.id),
-                    packIds: [],
-                    selection: 'random',
-                    count: selectedActive.length,
-                    unlimited: false,
-                  }),
-                ),
-              )
+          <Dialog
+            open={bulkMore}
+            onOpenChange={setBulkMore}
+            title="More actions"
+            className="pack-action-dialog"
+            trigger={
+              <Button variant="secondary">
+                <Ellipsis size={16} aria-hidden="true" /> More actions
+              </Button>
             }
           >
-            Practice selected
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={!selectedActive.length}
-            onClick={() => setFamiliarizing(selectedActive)}
-          >
-            Familiarize selected
-          </Button>
-          <Button variant="ghost" onClick={() => run(() => setFamiliarity(selected, undefined))}>
-            Clear selected familiarity
-          </Button>
-          <select
-            aria-label="Bulk pack"
-            value={bulkPack}
-            onChange={(e) => setBulkPack(e.target.value)}
-          >
-            <option value="">Assign to pack…</option>
-            {packs.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <Button
-            disabled={!bulkPack}
-            onClick={() =>
-              run(async () => {
-                await db.transaction('rw', db.tables, async () => {
-                  if (!(await db.packs.get(bulkPack)))
-                    throw new Error('This pack no longer exists.');
-                  await recordPackUnlocks([bulkPack]);
-                  await db.words
-                    .where('id')
-                    .anyOf(selected)
-                    .modify((word) => {
-                      if (!word.packIds.includes(bulkPack)) {
-                        word.packIds = [...word.packIds, bulkPack];
-                        word.updatedAt = now();
-                      }
+            <div className="pack-menu">
+              <p className="muted pack-menu-name">{selectedLabel}</p>
+              <div role="group" aria-label="More actions for the selection">
+                {selectedActive.length > 0 &&
+                  bulkItem('Familiarize selected', () => setFamiliarizing(selectedActive))}
+                {selectedWords.some((w) => w.familiarity) &&
+                  bulkItem('Clear selected familiarity', () =>
+                    run(() => setFamiliarity(selected, undefined)),
+                  )}
+                {selectedActive.length > 0 &&
+                  bulkItem('Archive selected', () => {
+                    void confirm({
+                      title: `Archive ${selectedLabel}?`,
+                      confirmLabel: 'Archive',
+                      action: () =>
+                        run(async () => {
+                          await archiveWords(selected);
+                          setSelected([]);
+                        }),
                     });
-                  await recordPackUnlocks([bulkPack]);
-                });
-                setSelected([]);
-                notify('Pack assigned.');
-              })
-            }
-          >
-            Assign
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              void confirm({
-                title: `Archive ${selectedLabel}?`,
-                confirmLabel: 'Archive',
-                action: () =>
-                  run(async () => {
-                    await archiveWords(selected);
-                    setSelected([]);
-                  }),
-              })
-            }
-          >
-            Archive selected
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              run(async () => {
-                await archiveWords(selected, false);
-                setSelected([]);
-                notify('Selected vocabulary restored.');
-              })
-            }
-          >
-            Restore selected
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() =>
-              void confirm({
-                title: `Permanently delete ${selectedLabel}?`,
-                message: deletionConsequences,
-                confirmLabel: 'Permanently delete',
-                destructive: true,
-                action: () =>
-                  run(async () => {
-                    await deleteWords(selected);
-                    setSelected([]);
-                    notify('Selected vocabulary permanently deleted. Historical results retained.');
-                  }),
-              })
-            }
-          >
-            Permanently delete selected
-          </Button>
+                  })}
+                {selectedWords.some((w) => w.archived) &&
+                  bulkItem('Restore selected', () => {
+                    void run(async () => {
+                      await archiveWords(selected, false);
+                      setSelected([]);
+                      notify('Selected vocabulary restored.');
+                    });
+                  })}
+                {bulkItem(
+                  'Permanently delete selected',
+                  () => {
+                    void confirm({
+                      title: `Permanently delete ${selectedLabel}?`,
+                      message: deletionConsequences,
+                      confirmLabel: 'Permanently delete',
+                      destructive: true,
+                      action: () =>
+                        run(async () => {
+                          await deleteWords(selected);
+                          setSelected([]);
+                          notify(
+                            'Selected vocabulary permanently deleted. Historical results retained.',
+                          );
+                        }),
+                    });
+                  },
+                  true,
+                )}
+              </div>
+            </div>
+          </Dialog>
           <Button variant="ghost" onClick={() => setSelected([])}>
             Clear
           </Button>
@@ -570,8 +573,32 @@ export function VocabularyPage() {
             </table>
           </div>
         ) : (
-          <Empty title="No words here yet">
-            <p>Add a word, import a spreadsheet, or adjust your filters.</p>
+          <Empty
+            title={
+              !words.length
+                ? 'No words here yet'
+                : search.trim()
+                  ? 'No matching words'
+                  : 'No words with these filters'
+            }
+          >
+            {words.length ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSearch('');
+                  setPack('');
+                  setTag('');
+                  setStatus('');
+                  setArchived(false);
+                  setExcludedView(false);
+                }}
+              >
+                Show all words
+              </Button>
+            ) : (
+              <p>Add a word or import a word list.</p>
+            )}
           </Empty>
         )}
       </div>
@@ -699,20 +726,42 @@ export function VocabularyPage() {
         )}
       </Dialog>
       <Dialog open={exporting} onOpenChange={setExporting} title="Export vocabulary">
-        <p className="muted">Your words, sentences and tags as a spreadsheet.</p>
-        <div className="inline">
-          {(['xlsx', 'csv'] as const).map((format) => (
+        <div className="stack export-formats">
+          {hiddenNoteCount > 0 && (
+            <label className="check-line">
+              <input
+                type="checkbox"
+                checked={spreadsheetNotes}
+                onChange={(event) => setSpreadsheetNotes(event.target.checked)}
+              />
+              Include hidden notes ({hiddenNoteCount}), marked as hidden
+            </label>
+          )}
+          {(
+            [
+              ['xlsx', 'Excel (XLSX)', 'Words and example sentences'],
+              ['csv', 'CSV', 'Words only, without example sentences'],
+            ] as const
+          ).map(([format, label, detail]) => (
             <Button
               key={format}
               variant="secondary"
+              className="export-format"
               onClick={() =>
                 void run(async () => {
-                  await exportVocabulary(format);
+                  const warning = await exportVocabulary(format, false, {
+                    hiddenNotes: spreadsheetNotes,
+                  });
                   setExporting(false);
+                  if (warning) notify(warning, 'warning');
                 })
               }
             >
-              <Download size={16} /> {format.toUpperCase()}
+              <Download size={16} aria-hidden="true" />
+              <span>
+                {label}
+                <small>{detail}</small>
+              </span>
             </Button>
           ))}
         </div>
@@ -752,9 +801,56 @@ export function VocabularyPage() {
           <Button onClick={() => setShowFilters(false)}>Done</Button>
         </div>
       </Dialog>
+      <Dialog open={assigning} onOpenChange={setAssigning} title="Add to pack">
+        {assigning && (
+          <form
+            className="stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const target = String(new FormData(event.currentTarget).get('pack'));
+              void run(async () => {
+                await db.transaction('rw', db.tables, async () => {
+                  if (!(await db.packs.get(target))) throw new Error('This pack no longer exists.');
+                  await recordPackUnlocks([target]);
+                  await db.words
+                    .where('id')
+                    .anyOf(selected)
+                    .modify((word) => {
+                      if (!word.packIds.includes(target)) {
+                        word.packIds = [...word.packIds, target];
+                        word.updatedAt = now();
+                      }
+                    });
+                  await recordPackUnlocks([target]);
+                });
+                setAssigning(false);
+                setSelected([]);
+                notify(`${selectedLabel} added to ${labels.get(target)}.`);
+              });
+            }}
+          >
+            <Field label={`Add ${selectedLabel} to`}>
+              <select name="pack" defaultValue={pack || packs[0]?.id}>
+                {packs.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {labels.get(p.id)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Button type="submit">Add to pack</Button>
+          </form>
+        )}
+      </Dialog>
       {managingTags && <ManageTags open onClose={() => setManagingTags(false)} />}
       {bulkTags && <BulkTags ids={selected} onClose={() => setBulkTags(false)} />}
-      {importing && <PackImportDialog workbook onClose={() => setImporting(false)} />}
+      {importing && (
+        <ImportDialog
+          updateLibrary
+          defaultPackId={pack || undefined}
+          onClose={() => setImporting(false)}
+        />
+      )}
       {familiarizing && (
         <Familiarization words={familiarizing} onClose={() => setFamiliarizing(null)} />
       )}

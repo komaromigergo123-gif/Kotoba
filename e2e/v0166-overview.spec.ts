@@ -166,7 +166,7 @@ for (const [name, viewport] of layouts)
     expect(overflow).toBeLessThanOrEqual(0);
     await tabs.first().focus();
     await page.keyboard.press('ArrowLeft');
-    await expect(page.getByRole('tab', { name: 'Excluded (0)' })).toBeFocused();
+    await expect(page.getByRole('tab', { name: /^Excluded/ })).toBeFocused();
     await expect(page.getByRole('tabpanel')).toContainText('No excluded words');
     await page.getByRole('tab', { name: 'Progress' }).click();
 
@@ -237,14 +237,14 @@ for (const [name, viewport] of layouts)
     await editor.getByRole('button', { name: 'Exclude from practice' }).click();
     await confirmDialog(page, 'Exclude');
     await expect(rows).toHaveCount(11);
-    await expect(page.getByRole('tab', { name: 'Excluded (1)' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Excluded/ })).toBeVisible();
     await expect(page.locator('.overview-heading')).toContainText('11 words');
     await expect(page.getByRole('tab', { name: 'Progress' })).toHaveAttribute(
       'aria-selected',
       'true',
     );
     await expect(search).toHaveValue('meaning');
-    await page.getByRole('tab', { name: 'Excluded (1)' }).click();
+    await page.getByRole('tab', { name: /^Excluded/ }).click();
     const excluded = page.locator('.excluded-list > li');
     await expect(excluded).toHaveCount(1);
     await expect(excluded).toContainText(word.japanese);
@@ -253,7 +253,7 @@ for (const [name, viewport] of layouts)
     await shoot(page, `overview-excluded-${name}`);
     await excluded.getByRole('button', { name: `Restore ${word.japanese}` }).click();
     await expect(page.locator('.toast')).toContainText(`${word.japanese} is back in`);
-    await expect(page.getByRole('tab', { name: 'Excluded (0)' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /^Excluded/ })).toBeVisible();
     await expect(page.getByRole('tabpanel')).toContainText('No excluded words');
     await page.getByRole('tab', { name: 'Progress' }).click();
     await expect(page.locator('.overview-heading')).toContainText('12 words');

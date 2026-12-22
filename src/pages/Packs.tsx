@@ -1,20 +1,23 @@
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
 import { recentPacks } from '../guided/activity';
-import { PackImportDialog } from '../transfer/PackImportDialog';
+import { ImportDialog } from '../transfer/ImportDialog';
 import { deleteFolder, saveFolder } from '../db/folders';
 import { usePackManagement } from './PackManagement';
-import { useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Plus, Pencil, Trash2, FolderPlus, Folder, ChevronRight } from 'lucide-react';
+import { ChevronRight, FolderPlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { db } from '../db/database';
 import type { PackFolder } from '../domain/models';
 import { usePackLaunch } from '../guided/PackLaunch';
-import { folderHref, folderSummaries, rememberPacks, unfiledName } from './packFolders';
+import { folderHref, folderSummaries, unfiledName } from './packFolders';
+
+/** Cards shown at once; more on request, so a large collection opens quickly. */
+const PAGE = 24;
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, sessions, run } = useApp();
@@ -22,173 +25,168 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
-  const { attempts } = useAttemptHistory(insideFolder && !packId);
-  const { pathname } = useLocation();
+  const { attempts } = useAttemptHistory(!packId);
   const [params, setParams] = useSearchParams();
   const folderRows = useLiveQuery(() => db.folders.toArray(), []);
   const folders = useMemo(() => folderRows ?? [], [folderRows]);
-  const [search, setSearch] = useState({ pathname, value: '' });
+  // Search covers every folder, so it survives switching the folder filter (decision 56).
+  const [search, setSearch] = useState('');
+  const [shown, setShown] = useState(PAGE);
   const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
   const folder = folders.find((item) => item.id === folderId);
-  const title = folder?.name ?? unfiledName;
   const directPack = packs.find((pack) => pack.id === packId);
-  const overview = !packId && !insideFolder;
   const timeByPack = useLiveQuery(async () => {
     const totals = new Map<string, number>();
-    if (!overview) {
-      await db.studyTime
-        .where('packId')
-        .above('')
-        .each(({ packId, durationMs }) => {
-          if (packId) addStudyTime(totals, packId, durationMs);
-        });
-    }
+    await db.studyTime
+      .where('packId')
+      .above('')
+      .each(({ packId, durationMs }) => {
+        if (packId) addStudyTime(totals, packId, durationMs);
+      });
     return totals;
-  }, [overview]);
-  const query = (search.pathname === pathname ? search.value : '').trim().toLocaleLowerCase();
-  const searchField = (label: string) => (
-    <input
-      type="search"
-      aria-label={label}
-      placeholder={label + '…'}
-      value={search.pathname === pathname ? search.value : ''}
-      onChange={(event) => setSearch({ pathname, value: event.target.value })}
-    />
-  );
+  }, []);
+  const query = search.trim().toLocaleLowerCase();
   const importing = params.has('import');
   const directFolder = folders.find((item) => item.id === directPack?.folderId);
   const management = usePackManagement({ defaultFolderId: folder?.id });
-  const summaries = useMemo(
-    () => (overview ? folderSummaries(folders, packs, words) : undefined),
-    [overview, folders, packs, words],
-  );
-  useEffect(() => {
-    setSearch({ pathname, value: '' });
-  }, [pathname]);
-  useEffect(() => {
-    if (overview) rememberPacks('/packs');
-    else if (folderRows && (directPack || insideFolder))
-      rememberPacks(
-        insideFolder && folderId && !folder
-          ? '/packs'
-          : folderHref(directPack ? directFolder?.id : folder?.id),
-      );
-  }, [overview, folderRows, directPack, insideFolder, folderId, folder, directFolder]);
+  const summaries = useMemo(() => folderSummaries(folders, packs, words), [folders, packs, words]);
+  const folderOf = (pack: { folderId?: string }) =>
+    folders.find((item) => item.id === pack.folderId);
   if (!folderRows) return <p>Opening packs…</p>;
   if (insideFolder && folderId && !folder) return <Navigate to="/packs" replace />;
-  const visiblePacks = packId
+  const listed = packId
     ? directPack
       ? [directPack]
       : []
-    : insideFolder
-      ? recentPacks(packs, sessions, attempts).filter(
-          (pack) =>
-            (folder
-              ? pack.folderId === folder.id
-              : !folders.some((item) => item.id === pack.folderId)) &&
-            pack.name.toLocaleLowerCase().includes(query),
-        )
-      : [];
-  const visibleFolders = overview
-    ? [...folders]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .concat({ id: '', name: unfiledName })
-        .filter((item) => item.name.toLocaleLowerCase().includes(query))
-    : [];
+    : recentPacks(packs, sessions, attempts).filter((pack) =>
+        query
+          ? [pack.name, pack.description, folderOf(pack)?.name ?? ''].some((text) =>
+              text.toLocaleLowerCase().includes(query),
+            )
+          : !insideFolder || folderOf(pack)?.id === folder?.id,
+      );
+  const visiblePacks = listed.slice(0, shown);
+  const filters = [
+    { name: 'All packs', href: '/packs', count: packs.length, current: !insideFolder },
+    ...[...folders]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((item) => ({
+        name: item.name,
+        href: folderHref(item.id),
+        count: summaries.get(item.id)?.packs ?? 0,
+        current: insideFolder && folder?.id === item.id,
+      })),
+    {
+      name: unfiledName,
+      href: folderHref(),
+      count: summaries.get(undefined)?.packs ?? 0,
+      current: insideFolder && !folder,
+    },
+  ];
+  const scope = summaries.get(folder?.id);
   return (
     <>
-      {!overview && (
+      {packId && (
         <nav className="folder-breadcrumb" aria-label="Breadcrumb">
           <Link to="/packs">Packs</Link>
           <ChevronRight size={14} aria-hidden="true" />
-          {packId && directPack ? (
+          {directPack ? (
             <Link to={folderHref(directFolder?.id)}>{directFolder?.name ?? unfiledName}</Link>
           ) : (
-            <span aria-current="page">{insideFolder ? title : 'Pack unavailable'}</span>
+            <span aria-current="page">Pack unavailable</span>
           )}
         </nav>
       )}
       {!directPack && (
         <div className="page-heading heading-actions packs-heading">
-          <h1>{overview ? 'Packs' : insideFolder ? title : 'Pack unavailable'}</h1>
-          {/* New pack and Import pack are also offered at the top level (PA-15). */}
-          {(overview || insideFolder) && (
+          <h1>{packId ? 'Pack unavailable' : 'Packs'}</h1>
+          {!packId && (
             <div className="pack-primary-actions">
               <Button onClick={management.openNew}>
                 <Plus size={17} /> New pack
               </Button>
               <Button variant="secondary" onClick={() => setParams({ import: 'pack' })}>
-                Import pack
+                <Upload size={16} /> Import
               </Button>
-              {overview && (
-                <Button variant="secondary" onClick={() => setFolderEditor('new')}>
-                  <FolderPlus size={16} /> New folder
-                </Button>
-              )}
+              <Button variant="secondary" onClick={() => setFolderEditor('new')}>
+                <FolderPlus size={16} /> New folder
+              </Button>
             </div>
           )}
         </div>
       )}
-      {overview && (
+      {!packId && (packs.length > 0 || folders.length > 0) && (
         <>
-          <div className="packs-search">{searchField('Search folders')}</div>
-          {visibleFolders.length ? (
-            <div className="folder-grid">
-              {visibleFolders.map((item) => {
-                const { packs: total, words } = summaries!.get(item.id || undefined)!;
-                return (
-                  <section className="folder-card" key={item.id}>
-                    <div className="folder-card-top">
-                      <span className="pack-card-icon">
-                        <Folder size={27} aria-hidden="true" />
-                      </span>
-                      {item.id && (
-                        <div className="row-actions">
-                          <IconButton
-                            tooltip="Rename folder"
-                            aria-label={`Rename folder ${item.name}`}
-                            onClick={() => setFolderEditor(item)}
-                          >
-                            <Pencil size={16} />
-                          </IconButton>
-                          <IconButton
-                            tooltip="Delete folder"
-                            aria-label={`Delete folder ${item.name}`}
-                            onClick={() =>
-                              void confirm({
-                                title: `Delete folder “${item.name}”?`,
-                                message: 'Its packs will move to Unfiled packs.',
-                                confirmLabel: 'Delete folder',
-                                destructive: true,
-                                action: () => run(() => deleteFolder(item.id)),
-                              })
-                            }
-                          >
-                            <Trash2 size={16} />
-                          </IconButton>
-                        </div>
-                      )}
-                    </div>
-                    <h2>
-                      <Link to={folderHref(item.id)}>{item.name}</Link>
-                    </h2>
-                    <p className="muted">
-                      {total} {total === 1 ? 'pack' : 'packs'} · {words.size}{' '}
-                      {words.size === 1 ? 'word' : 'words'}
-                    </p>
-                    <div className="folder-open" aria-hidden="true">
-                      Open folder <ChevronRight size={16} />
-                    </div>
-                  </section>
-                );
-              })}
+          <div className="packs-search">
+            <input
+              type="search"
+              aria-label="Search packs"
+              placeholder="Search all packs…"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setShown(PAGE);
+              }}
+            />
+          </div>
+          {folders.length > 0 && (
+            <nav
+              className="folder-filters"
+              aria-label="Folders"
+              data-searching={!!query || undefined}
+            >
+              {filters.map((item) => (
+                <Link
+                  key={item.href}
+                  to={item.href}
+                  aria-current={item.current ? 'page' : undefined}
+                  onClick={() => {
+                    setSearch('');
+                    setShown(PAGE);
+                  }}
+                >
+                  {item.name} <span aria-hidden="true">{item.count}</span>
+                </Link>
+              ))}
+            </nav>
+          )}
+          {(query || insideFolder) && (
+            <div className="folder-summary">
+              <p className="muted" role="status">
+                {query
+                  ? `${listed.length} ${listed.length === 1 ? 'pack' : 'packs'} in all folders`
+                  : `${scope?.packs ?? 0} ${scope?.packs === 1 ? 'pack' : 'packs'} · ${scope?.words.size ?? 0} ${scope?.words.size === 1 ? 'word' : 'words'}`}
+              </p>
+              {!query && folder && (
+                <div className="row-actions">
+                  <IconButton
+                    tooltip="Rename folder"
+                    aria-label={`Rename folder ${folder.name}`}
+                    onClick={() => setFolderEditor(folder)}
+                  >
+                    <Pencil size={16} />
+                  </IconButton>
+                  <IconButton
+                    tooltip="Delete folder"
+                    aria-label={`Delete folder ${folder.name}`}
+                    onClick={() =>
+                      void confirm({
+                        title: `Delete folder “${folder.name}”?`,
+                        message: 'Its packs will move to Unfiled packs.',
+                        confirmLabel: 'Delete folder',
+                        destructive: true,
+                        action: () => run(() => deleteFolder(folder.id)),
+                      })
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </IconButton>
+                </div>
+              )}
             </div>
-          ) : (
-            <Empty title="No matching folders" />
           )}
         </>
       )}
-      {insideFolder && <div className="packs-search">{searchField('Search packs')}</div>}
       {visiblePacks.length ? (
         <div className={packId ? 'packs-grid single-pack' : 'packs-grid'}>
           {visiblePacks.map((pack) => (
@@ -199,14 +197,34 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               studyTime={timeByPack?.get(pack.id)}
               busy={busy}
               standalone={!!packId}
+              folderName={!packId && (query || !insideFolder) ? folderOf(pack)?.name : undefined}
               switchActivity={switchActivity}
               continueLearning={(next, active) => launchPack(pack.id, next, active)}
               actions={management.actions(pack)}
             />
           ))}
         </div>
-      ) : overview ? null : (
-        <Empty title={query ? 'No matching packs' : 'No packs in this folder'} />
+      ) : packId ? null : packs.length ? (
+        <Empty title={query ? 'No matching packs' : 'No packs in this folder'}>
+          {query && (
+            <Button variant="secondary" onClick={() => setSearch('')}>
+              Clear search
+            </Button>
+          )}
+        </Empty>
+      ) : (
+        <Empty title="No packs yet">
+          <p>Create a pack and add your words, or import a pack or word list.</p>
+        </Empty>
+      )}
+      {listed.length > visiblePacks.length && (
+        <Button
+          variant="secondary"
+          className="packs-more"
+          onClick={() => setShown((count) => count + PAGE)}
+        >
+          Show {Math.min(PAGE, listed.length - visiblePacks.length)} more packs
+        </Button>
       )}
       {conflictDialog}
       {management.dialogs}
@@ -239,8 +257,9 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
         )}
       </Dialog>
       {importing && (
-        <PackImportDialog
+        <ImportDialog
           defaultFolderId={folder?.id}
+          defaultPackId={directPack?.id}
           onClose={() => setParams({}, { replace: true })}
         />
       )}

@@ -71,9 +71,10 @@ test('U07: Settings categories keep whole-word labels on phones and a single rai
   const nav = page.getByRole('navigation', { name: 'Settings sections' });
   // v0.16.6: below the desktop rail, Settings opens on a list of category rows.
   const rows = nav.getByRole('link');
-  await expect(rows).toHaveCount(7);
   for (const width of [360, 390, 412, 600, 768]) {
     await page.setViewportSize({ width, height: 800 });
+    // Phones leave Keyboard out (v0.17.0, 74).
+    await expect(rows).toHaveCount(width <= 600 ? 6 : 7);
     for (const button of await rows.all()) {
       expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       const label = button.locator('span');

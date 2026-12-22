@@ -408,6 +408,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
         details={pack && { packName: pack.name }}
         busy={saving || expired}
         finishLabel="Submit exam"
+        voice={false}
         finishDisabled={concealed}
         // Behind the cover the exam is already saved and paused.
         onExit={concealed ? () => navigate(`/packs/${packId}`) : leave}

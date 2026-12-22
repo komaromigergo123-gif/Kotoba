@@ -204,7 +204,7 @@ test('first use offers the starter collection and phones stack Continue learning
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(hero(page)).toHaveAttribute('data-activity', 'first');
-  await expect(hero(page)).toContainText('Choose a pack to start learning.');
+  await expect(hero(page)).toContainText('Add the words you want to learn.');
   await hero(page).getByRole('button', { name: 'Add starter collection' }).click();
   await expect(hero(page).getByRole('button', { name: 'Start learning' })).toBeVisible();
   const [panel, today] = await Promise.all([

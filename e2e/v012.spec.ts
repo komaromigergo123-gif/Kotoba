@@ -1,4 +1,4 @@
-import { test, confirmDialog, expect, type Page, type TestInfo } from './fixtures';
+import { test, confirmDialog, expect, openMore, type Page, type TestInfo } from './fixtures';
 import { guidedFixture } from '../src/guided/fixture';
 import { guidedPreferencesSchema, type PackLearning } from '../src/guided/models';
 import { localDay } from '../src/study/ledger';
@@ -147,10 +147,12 @@ for (const mobile of [false, true]) {
       await page.getByRole('button', { name: 'Add tags', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page.locator('.tag-chip').getByText('復習', { exact: true })).toBeVisible();
-      await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+      if (mobile) await openMore(page, 'Statistics');
+      else await page.getByRole('link', { name: 'Statistics', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Accuracy by exercise' })).toBeVisible();
       await shot(page, info, 'statistics');
-      await page.getByRole('link', { name: 'Settings', exact: true }).click();
+      if (mobile) await openMore(page, 'Settings');
+      else await page.getByRole('link', { name: 'Settings', exact: true }).click();
       // v0.16.6: phones and tablets open Settings on its category list.
       if (mobile)
         await page

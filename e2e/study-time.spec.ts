@@ -426,14 +426,16 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
   });
   await page.setViewportSize({ width: 1440, height: 980 });
   await page.goto('/packs');
-  const folder = page.locator('.folder-card').filter({ hasText: folders[0].name });
-  await expect(folder).toContainText('5 packs · 7 words');
-  expect((await folder.boundingBox())!.width).toBeGreaterThan(500);
+  // v0.17.0 (56): Packs lists every pack; a folder is a filter with its own counts.
+  const folder = page
+    .getByRole('navigation', { name: 'Folders' })
+    .getByRole('link', { name: folders[0].name, exact: true });
   await page.screenshot({
     animations: 'disabled',
     path: info.outputPath('study-folders-desktop.png'),
   });
-  await folder.getByRole('link').click();
+  await folder.click();
+  await expect(page.locator('.folder-summary')).toContainText('5 packs · 7 words');
   const folderUrl = page.url();
   const card = (i: number) =>
     page

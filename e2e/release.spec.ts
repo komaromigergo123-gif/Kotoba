@@ -2,6 +2,7 @@ import {
   test,
   confirmDialog,
   expect,
+  openMore,
   chromium,
   mockAudio,
   type Page,
@@ -220,7 +221,8 @@ for (const width of [360, 390, 412, 430])
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
     await expect(page.getByRole('navigation')).toBeVisible();
-    await expect(page.getByRole('navigation').getByRole('link')).toHaveCount(6);
+    // One row since v0.17.0: Statistics and Settings are behind More.
+    await expect(page.locator('.sidebar nav > :is(a, button)')).toHaveCount(5);
     await page.getByRole('link', { name: 'Resume practice', exact: true }).click();
     await page.reload();
     await noOverflow(page);
@@ -234,7 +236,7 @@ for (const width of [360, 390, 412, 430])
     await noOverflow(page);
     await page.setViewportSize({ width, height: 844 });
     await page.getByRole('button', { name: 'Save & exit', exact: true }).click();
-    await page.getByRole('link', { name: 'Statistics', exact: true }).click();
+    await openMore(page, 'Statistics');
     // The v0.12.0 statistics redesign replaced the "manually marked · counted once" summary
     // with per-word labels; the manually marked word must still appear exactly once.
     // v0.16.0: the list opens on demand from the count.

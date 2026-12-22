@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useNavigate } from 'react-router-dom';
 import { Ellipsis } from 'lucide-react';
 import { useApp } from '../app/context';
 import { openQuickCapture } from '../capture/QuickCapture';
@@ -10,7 +11,7 @@ import { db, deletePack } from '../db/database';
 import { movePack } from '../db/folders';
 import { packSchema, uid, type Pack } from '../domain/models';
 import { PackSettings } from '../guided/PackSettings';
-import { exportPack } from '../transfer/packFormat';
+import { exportPack, packExportSummary, type PackExportOptions } from '../transfer/packFormat';
 import { unfiledName } from './packFolders';
 
 export type PackActions = {
@@ -31,6 +32,11 @@ export function usePackManagement({
   afterDelete,
 }: { defaultFolderId?: string; afterDelete?: () => void } = {}) {
   const { packs, run, notify } = useApp();
+  const navigate = useNavigate();
+  const [exporting, setExporting] = useState<{
+    pack: Pack;
+    summary: Awaited<ReturnType<typeof packExportSummary>>;
+  }>();
   const [confirm, confirmation] = useConfirm();
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const [moving, setMoving] = useState<string>();
@@ -42,14 +48,21 @@ export function usePackManagement({
     () => (preferences ? db.packLearning.get(preferences) : undefined),
     [preferences],
   );
+  const download = async (pack: Pack, options?: PackExportOptions) => {
+    const warning = await exportPack(pack, options);
+    if (warning) notify(warning, 'warning');
+  };
   const actions = (pack: Pack): PackActions => ({
     add: () => openQuickCapture(pack.id),
     move: () => setMoving(pack.id),
     edit: () => setEdit(pack),
     download: () =>
       void run(async () => {
-        const warning = await exportPack(pack);
-        if (warning) notify(warning, 'warning');
+        const summary = await packExportSummary(pack.id);
+        // Only a choice opens a window: hidden notes or inactive words the file leaves out.
+        if (summary.hiddenNotes || summary.archived || summary.excluded)
+          setExporting({ pack, summary });
+        else await download(pack);
       }),
     preferences: () => setPreferences(pack.id),
     remove: () =>
@@ -118,6 +131,8 @@ export function usePackManagement({
                   await movePack(id, String(f.get('folder') || '') || undefined);
                 });
                 setEdit(null);
+                // A new pack opens on its page with Add word and Import (decision 57).
+                if (edit === 'new') navigate(`/packs/${id}`);
               });
             }}
           >
@@ -135,11 +150,22 @@ export function usePackManagement({
                 <FolderOptions folders={folders} />
               </select>
             </Field>
-            <p className="muted">
-              Assign words from Vocabulary using the bulk pack action or the word editor.
-            </p>
             <Button type="submit">Save pack</Button>
           </form>
+        )}
+      </Dialog>
+      <Dialog open={!!exporting} onOpenChange={() => setExporting(undefined)} title="Export pack">
+        {exporting && (
+          <ExportOptions
+            name={exporting.pack.name}
+            summary={exporting.summary}
+            onExport={(options) =>
+              void run(async () => {
+                await download(exporting.pack, options);
+                setExporting(undefined);
+              })
+            }
+          />
         )}
       </Dialog>
       <Dialog
@@ -162,6 +188,69 @@ export function usePackManagement({
     </>
   );
   return { actions, dialogs, openNew: () => setEdit('new'), openPreferences: setPreferences };
+}
+
+const count = (value: number, one: string, many = `${one}s`) =>
+  `${value} ${value === 1 ? one : many}`;
+
+/** What a shared pack holds: visible notes and active words, more only by choice (53, 54). */
+function ExportOptions({
+  name,
+  summary,
+  onExport,
+}: {
+  name: string;
+  summary: Awaited<ReturnType<typeof packExportSummary>>;
+  onExport: (options: PackExportOptions) => void;
+}) {
+  const [hiddenNotes, setHiddenNotes] = useState(false);
+  const [inactive, setInactive] = useState(false);
+  const inactiveParts = [
+    summary.archived && `${summary.archived} archived`,
+    summary.excluded && `${summary.excluded} excluded`,
+  ].filter(Boolean);
+  return (
+    <div className="stack">
+      <p>
+        {name} · {count(summary.words, 'word')} · {count(summary.sentences, 'sentence')}
+      </p>
+      {summary.hiddenNotes > 0 && (
+        <div className="export-option">
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={hiddenNotes}
+              onChange={(event) => setHiddenNotes(event.target.checked)}
+            />
+            Include hidden notes ({summary.hiddenNotes})
+          </label>
+          <p className="muted">
+            {hiddenNotes
+              ? 'Anyone who opens the file can read them. They stay hidden after import.'
+              : 'Notes you marked as hidden are left out.'}
+          </p>
+        </div>
+      )}
+      {inactiveParts.length > 0 && (
+        <div className="export-option">
+          <label className="check-line">
+            <input
+              type="checkbox"
+              checked={inactive}
+              onChange={(event) => setInactive(event.target.checked)}
+            />
+            Include inactive words ({inactiveParts.join(', ')})
+          </label>
+          <p className="muted">
+            {inactive
+              ? 'They are imported as active words.'
+              : 'Archived and excluded words are left out.'}
+          </p>
+        </div>
+      )}
+      <Button onClick={() => onExport({ hiddenNotes, inactive })}>Export pack</Button>
+    </div>
+  );
 }
 
 /** The Manage pack menu: management only; learning lives on the card and in Overview. */

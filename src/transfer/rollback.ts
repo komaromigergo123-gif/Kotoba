@@ -1,0 +1,125 @@
+import { db } from '../db/database';
+import { now, type Example, type Pack, type Word } from '../domain/models';
+import { sameRecord } from '../domain/sameRecord';
+
+/**
+ * Undo for the last import (v0.17.0, decision 48). Each import stores, in the same transaction,
+ * the records it created or replaced. The row is device state: never backed up or synchronized,
+ * and removed with the account's other local data.
+ */
+const KEY = 'import-rollback';
+type Change<T> = { before: T | null; after: T };
+export interface ImportRollback {
+  at: string;
+  label: string;
+  words: Change<Word>[];
+  examples: Change<Example>[];
+  packs: Change<Pack>[];
+  /** Import receipt written with a pack, removed with it. */
+  receipt?: string;
+}
+
+/** Call inside the import's transaction with the state before its first write. */
+export async function recordRollback(
+  label: string,
+  before: { words: Word[]; examples: Example[]; packs: Pack[] },
+  touched: { words: Iterable<string>; examples: Iterable<string>; packs: Iterable<string> },
+  receipt?: string,
+) {
+  const pair = async <T extends { id: string }>(
+    saved: T[],
+    ids: Iterable<string>,
+    read: (ids: string[]) => Promise<(T | undefined)[]>,
+  ) => {
+    const old = new Map(saved.map((row) => [row.id, row]));
+    const rows = await read([...new Set(ids)]);
+    return rows.flatMap((after) =>
+      after && !sameRecord(old.get(after.id), after)
+        ? [{ before: old.get(after.id) ?? null, after }]
+        : [],
+    );
+  };
+  const value: ImportRollback = {
+    at: now(),
+    label,
+    words: await pair(before.words, touched.words, (ids) => db.words.bulkGet(ids)),
+    examples: await pair(before.examples, touched.examples, (ids) => db.examples.bulkGet(ids)),
+    packs: await pair(before.packs, touched.packs, (ids) => db.packs.bulkGet(ids)),
+    receipt,
+  };
+  if (value.words.length || value.examples.length || value.packs.length)
+    await db.deviceState.put({ key: KEY, value });
+}
+
+export const readRollback = async () =>
+  (await db.deviceState.get(KEY))?.value as ImportRollback | undefined;
+
+/**
+ * Restores the library to its state before the last import, all or nothing. Refused when an
+ * imported record changed since, or a created word already has practice history.
+ */
+export async function undoImport() {
+  await db.transaction('rw', db.tables, async () => {
+    const saved = await readRollback();
+    if (!saved) throw new Error('There is no import to undo.');
+    const check = async <T extends { id: string }>(
+      changes: Change<T>[],
+      read: (ids: string[]) => Promise<(T | undefined)[]>,
+    ) => {
+      const live = await read(changes.map(({ after }) => after.id));
+      if (changes.some(({ after }, i) => !sameRecord(after, live[i])))
+        throw new Error(
+          'The imported content changed after the import, so it was left as it is. Nothing was undone.',
+        );
+    };
+    await check(saved.words, (ids) => db.words.bulkGet(ids));
+    await check(saved.examples, (ids) => db.examples.bulkGet(ids));
+    // A pack's activity date and word order can move on without affecting the undo.
+    const createdWords = saved.words.flatMap((c) => (c.before ? [] : [c.after.id]));
+    const createdPacks = saved.packs.flatMap((c) => (c.before ? [] : [c.after.id]));
+    const created = new Set(createdWords);
+    const used =
+      (createdWords.length &&
+        (await db.attempts.where('vocabularyId').anyOf(createdWords).count())) ||
+      (await db.sessions
+        .where('status')
+        .equals('active')
+        .filter((s) => s.questions.some((q) => q.targets.some((word) => created.has(word.id))))
+        .count()) ||
+      (createdPacks.length && (await db.packLearning.where('packId').anyOf(createdPacks).count()));
+    if (used)
+      throw new Error(
+        'Imported words were already practiced, so the import can’t be undone. Remove words in Vocabulary instead.',
+      );
+    if (createdPacks.length) {
+      const others = await db.words
+        .where('packIds')
+        .anyOf(createdPacks)
+        .filter((word) => !saved.words.some((c) => c.after.id === word.id))
+        .count();
+      if (others)
+        throw new Error(
+          'Other words were added to the imported pack, so the import can’t be undone.',
+        );
+    }
+    await db.examples.bulkDelete(saved.examples.flatMap((c) => (c.before ? [] : [c.after.id])));
+    await db.words.bulkDelete(createdWords);
+    await db.packs.bulkDelete(createdPacks);
+    await db.words.bulkPut(saved.words.flatMap((c) => (c.before ? [c.before] : [])));
+    await db.examples.bulkPut(saved.examples.flatMap((c) => (c.before ? [c.before] : [])));
+    // Drop only what the import added to a pack's order; later additions stay.
+    for (const { before, after } of saved.packs) {
+      const live = before && (await db.packs.get(before.id));
+      if (!before || !live) continue;
+      const kept = new Set(before.wordOrder);
+      const imported = new Set((after.wordOrder ?? []).filter((id) => !kept.has(id)));
+      const wordOrder = (live.wordOrder ?? []).filter((id) => !imported.has(id));
+      await db.packs.update(before.id, {
+        wordOrder: wordOrder.length || before.wordOrder ? wordOrder : undefined,
+      });
+    }
+    if (saved.receipt) await db.metadata.delete(saved.receipt);
+    await db.undoCheckpoints.clear();
+    await db.deviceState.delete(KEY);
+  });
+}

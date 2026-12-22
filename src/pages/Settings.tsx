@@ -4,8 +4,8 @@ import { AppSettings } from '../pwa/AppSettings';
 import { BackupSettings } from '../backup/BackupSettings';
 import { useShortcutLabel } from '../practice/shortcuts';
 import { PronunciationSettings } from '../pronunciation/PronunciationSettings';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen,
   ChevronLeft,
@@ -19,6 +19,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useApp } from '../app/context';
+import { PHONE_DEVICE, useMedia } from '../app/useMedia';
 import { Button, Field } from '../components/ui';
 import { db } from '../db/database';
 import { SavedBackups, downloadCurrentBackup } from '../backup/SavedBackups';
@@ -51,7 +52,7 @@ const readingDisplayHints: Record<ReadingDisplay, string> = {
   introductions: 'Readings are shown when a word is introduced; otherwise on request.',
   always: 'Readings are shown wherever they do not give away the answer.',
 };
-const sections = [
+const allSections = [
   ['appearance', 'Appearance', Palette],
   ['learning', 'Study preferences', BookOpen],
   ['audio', 'Audio', Volume2],
@@ -62,16 +63,6 @@ const sections = [
 ] as const;
 /** Below the desktop sidebar's width, Settings is a category list with one page each (v0.16.6). */
 export const SETTINGS_LIST = '(max-width: 999px)';
-function useMedia(query: string) {
-  return useSyncExternalStore(
-    (change) => {
-      const media = matchMedia(query);
-      media.addEventListener('change', change);
-      return () => media.removeEventListener('change', change);
-    },
-    () => matchMedia(query).matches,
-  );
-}
 /** The category last opened from the list, so returning to the list focuses it again. */
 let lastOpened: string | undefined;
 export function SettingsPage() {
@@ -79,6 +70,9 @@ export function SettingsPage() {
   const furiganaMode = useFuriganaMode();
   // Keyboard shortcuts are mentioned only where a keyboard is likely (PA-11).
   const coarsePointer = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  // Phones have no Keyboard settings, in either orientation (decision 74).
+  const phone = useMedia(PHONE_DEVICE);
+  const sections = allSections.filter(([id]) => !phone || id !== 'keyboard');
   const requested = sections.find(([id]) => id === params.get('section'));
   const section = requested?.[0] ?? 'appearance';
   const listLayout = useMedia(SETTINGS_LIST);
@@ -107,6 +101,7 @@ export function SettingsPage() {
     window.scrollTo(0, 0);
     if (fromList) pageHeading.current?.focus();
   }, [listLayout, requested?.[0]]);
+  if (phone && params.get('section') === 'keyboard') return <Navigate to="/settings" replace />;
   if (listLayout && !requested)
     return (
       <>
@@ -242,7 +237,10 @@ export function SettingsPage() {
                         settings.config.readingDisplay ?? settings.readingDisplay ?? 'introductions'
                       ]
                     }
-                    {!coarsePointer && key('reading') && ` ${key('reading')} shows a reading.`}
+                    {!coarsePointer &&
+                      !phone &&
+                      key('reading') &&
+                      ` ${key('reading')} shows a reading.`}
                   </p>
                   <Field label="Sentence readings (furigana) · this device">
                     <select

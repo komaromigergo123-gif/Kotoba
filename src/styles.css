@@ -11,7 +11,7 @@
   --border: #2c2a35;
   --action-border: #6b657d;
   --accent: #a18af5;
-  --accent-fill: #8970df;
+  --accent-fill: #7c62d6;
   --accent-dim: #292239;
   --green: #83d6b2;
   --red: #f299a5;
@@ -33,7 +33,7 @@
   --touch-min: 44px;
   --on-accent: #fff;
   --accent-border: #a18af577;
-  --accent-fill-hover: #9b80eb;
+  --accent-fill-hover: #7057c7;
   --accent-line: #715a91;
   --danger-fill: #8c344c;
   --danger-fill-border: #b34b68;
@@ -64,6 +64,7 @@
   --action-border: #8d839e;
   --accent: #6850bd;
   --accent-fill: #7057c7;
+  --accent-fill-hover: #5f48b0;
   --accent-dim: #eee8fb;
   --green: #247855;
   --red: #ad334d;
@@ -301,7 +302,7 @@ hr {
   color: var(--on-accent);
   border-color: var(--accent-border);
 }
-.btn-primary:hover:not(:disabled) {
+.btn-primary:is(:hover, :active):not(:disabled) {
   background: var(--accent-fill-hover);
 }
 .btn-secondary {
@@ -577,9 +578,6 @@ tbody tr:hover {
   border-radius: var(--radius-md);
   margin-bottom: 17px;
   font-size: var(--text-sm);
-}
-.bulk select {
-  width: 190px;
 }
 .dialog-overlay {
   position: fixed;
@@ -1869,7 +1867,7 @@ details > summary {
 }
 @media (max-width: 600px) {
   :root {
-    --mobile-nav-height: calc(112px + env(safe-area-inset-bottom, 0px));
+    --mobile-nav-height: calc(56px + env(safe-area-inset-bottom, 0px));
     --mobile-content-bottom: calc(var(--mobile-nav-height) + 24px);
   }
   .sidebar {
@@ -1886,11 +1884,20 @@ details > summary {
   }
   .sidebar nav {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    /* One row: four destinations and More (v0.17.0). */
+    grid-template-columns: repeat(5, auto);
     gap: 0;
     margin: 0;
   }
-  .sidebar nav a {
+  .sidebar nav > :is(a, button) {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font-weight: 500;
     flex-direction: column;
     gap: 3px;
     min-height: 56px;
@@ -1900,12 +1907,13 @@ details > summary {
     line-height: 1.3;
     border-radius: 0;
     text-align: center;
+    white-space: nowrap;
   }
-  .sidebar nav a svg {
-    width: 19px;
-    height: 19px;
+  .sidebar nav > :is(a, button) svg {
+    width: 21px;
+    height: 21px;
   }
-  .sidebar nav a.active {
+  .sidebar nav > :is(a, button).active {
     background: none;
     color: var(--accent);
   }
@@ -1971,9 +1979,6 @@ progress {
   margin-top: 20px;
 }
 @media (max-width: 600px) {
-  .sidebar nav {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .immersive-learning {
     --mobile-content-bottom: max(20px, env(safe-area-inset-bottom, 0px));
   }
@@ -2523,7 +2528,6 @@ progress::-moz-progress-bar {
 .packs-heading .btn {
   min-height: 46px;
 }
-.folder-grid,
 .packs-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2532,7 +2536,6 @@ progress::-moz-progress-bar {
 .packs-grid.single-pack {
   grid-template-columns: minmax(0, 46rem);
 }
-.folder-card,
 .pack-card {
   position: relative;
   min-width: 0;
@@ -2544,16 +2547,6 @@ progress::-moz-progress-bar {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
 }
-.folder-card:has(h2 a:is(:hover, :focus-visible)) {
-  background: var(--panel-hover);
-  border-color: var(--accent);
-}
-.folder-card:has(h2 a:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-.folder-card-top,
-.folder-open,
 .pack-title-row,
 .pack-stage-heading {
   display: flex;
@@ -2561,49 +2554,16 @@ progress::-moz-progress-bar {
   align-items: center;
   gap: 8px;
 }
-.pack-card-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  flex: none;
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
-  color: var(--accent);
-}
-.folder-card .row-actions button {
-  position: relative;
-  z-index: 1;
-}
-:is(.folder-card, .pack-card) :is(h1, h2) {
+.pack-card :is(h1, h2) {
   margin: 0;
   font-size: clamp(1.3rem, 1.75vw, 1.65rem);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
-.folder-card h2 a {
-  color: var(--text);
-  text-decoration: none;
-}
-.folder-card h2 a::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-:is(.folder-card, .pack-card) p {
+.pack-card p {
   margin: 5px 0 0;
   font-size: var(--text-base);
   line-height: 1.4;
-}
-.folder-open {
-  margin-top: auto;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  color: var(--accent);
-  font-size: var(--text-md);
-  font-weight: 650;
 }
 .pack-more {
   color: var(--muted);
@@ -2748,11 +2708,9 @@ progress::-moz-progress-bar {
   color: var(--muted);
 }
 @media (max-width: 840px) {
-  .folder-grid,
   .packs-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .folder-card,
   .pack-card {
     gap: 13px;
   }
@@ -3907,9 +3865,6 @@ progress::-moz-progress-bar {
   align-items: center;
   background: var(--bg);
 }
-.exercise-header > .icon-button {
-  justify-self: start;
-}
 .exercise-header-end {
   display: flex;
   align-items: center;
@@ -4324,9 +4279,9 @@ progress::-moz-progress-bar {
   .main:has(.practice-active) {
     --exercise-top-inset: env(safe-area-inset-top, 0px);
     --exercise-bottom-inset: max(16px, calc(env(safe-area-inset-bottom, 0px) + 8px));
-    /* The study indicator (4px margin and 44px), a 12px gap (v0.14.10) and Voice audio beneath
-       it (44px, v0.14.8). Phones up to 600px show neither and reserve nothing (below). */
-    --study-topbar-height: 104px;
+    /* The study indicator: 4px margin and 44px. Phones up to 600px show none and reserve
+       nothing (below). Voice audio is in the exercise header (v0.17.0). */
+    --study-topbar-height: 48px;
     padding-block: var(--exercise-top-inset) var(--exercise-bottom-inset);
   }
   .practice-active {
@@ -4348,15 +4303,13 @@ progress::-moz-progress-bar {
   .exercise-header-details {
     display: none;
   }
-  /* Voice audio's 44px comes out of this space, so the prompt keeps its place where it fits.
-     Feedback that would not fit lifts the question by `--stage-lift` (ExerciseStage, v0.14.11). */
+  /* Feedback that would not fit lifts the question by `--stage-lift` (ExerciseStage, v0.14.11). */
   .practice-active .question-area {
-    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 192px), 60px) - var(--stage-lift, 0px)));
+    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 136px), 104px) - var(--stage-lift, 0px)));
   }
-  /* Voice audio's 44px (v0.14.8) comes from this space, slightly shorter cards and row gaps, so
-     revealed feedback, Undo and Finish session still fit as before. */
+  /* Slightly shorter cards and row gaps keep revealed feedback, Undo and Finish session in view. */
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 151px), 14px) - var(--stage-lift, 0px)));
+    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 95px), 58px) - var(--stage-lift, 0px)));
   }
   .practice-active .matching-board > div {
     gap: 6px;
@@ -4369,8 +4322,7 @@ progress::-moz-progress-bar {
     --feedback-gap: 14px;
   }
 }
-/* Phones show neither the study indicator nor Voice audio (v0.14.10), so active learning reserves
-   no top bar and the question area returns to its spacing without one (v0.14.6). */
+/* Phones show no study indicator (v0.14.10), so active learning reserves no top bar. */
 @media (max-width: 600px) {
   .main:has(.practice-active) {
     --study-topbar-height: 0px;
@@ -5118,12 +5070,16 @@ progress::-moz-progress-bar {
 .study-indicator[data-state='empty'] .study-indicator-time {
   color: var(--muted);
 }
-/* Voice audio volume beneath the indicator (v0.14.8), 12px apart (v0.14.10): a slim track inside
-   a taller hit area. */
-.study-topbar-controls {
-  display: inline-grid;
-  justify-items: stretch;
-  row-gap: 12px;
+/* Voice audio volume in the exercise header (v0.17.0, D21): a slim track inside a taller hit
+   area, beside Save & exit so the title stays centered. Phones use Settings → Audio. */
+.exercise-header-start {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.exercise-header .voice-volume {
+  width: 112px;
 }
 .voice-volume {
   --hit: 20px;
@@ -5280,7 +5236,8 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 /* Phones show neither the indicator nor Voice audio and keep no space for them (v0.14.10). */
 @media (max-width: 600px) {
-  .study-topbar {
+  .study-topbar,
+  .exercise-header .voice-volume {
     display: none;
   }
 }
@@ -5303,9 +5260,8 @@ input.range-slider:focus-visible::-moz-range-thumb {
   color: var(--warning, var(--red));
 }
 /* Fit the five-pair board and Reveal answer at 720p without moving the board on click, with
-   slightly shorter cards beneath Voice audio (v0.14.8). */
+   slightly shorter cards (v0.14.8). */
 @media (min-width: 1000px) and (max-height: 780px) {
-  /* The 12px between the indicator and Voice audio (v0.14.10) comes from these two spaces. */
   .main:has(.question-area[data-renderer='matching']) > .study-topbar {
     margin-bottom: 2px;
   }
@@ -7790,5 +7746,260 @@ mark.practiced {
 @media (max-width: 880px) {
   .editor-frame[data-preview='feedback'] .editor-fields {
     padding-top: 8px;
+  }
+}
+
+/* v0.17.0 packs: folder filters, the one Import window, exports, More and empty states. */
+.folder-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.folder-filters > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 7px 14px;
+  border: 1px solid var(--action-border);
+  border-radius: var(--radius-pill);
+  color: var(--text);
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.folder-filters > a > span {
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.folder-filters > a:hover {
+  background: var(--panel-hover);
+}
+/* A search covers every folder, so no filter reads as applied meanwhile. */
+.folder-filters:not([data-searching]) > a[aria-current] {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.folder-filters:not([data-searching]) > a[aria-current] > span {
+  color: inherit;
+}
+.folder-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: var(--touch-min);
+  margin-bottom: 10px;
+}
+.packs-more {
+  display: flex;
+  margin: 22px auto 0;
+}
+.import-dialog .upload-zone {
+  margin: 0;
+  text-align: center;
+}
+.upload-zone input {
+  width: 100%;
+  max-width: 19rem;
+}
+.upload-zone small {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.import-last {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.import-last small {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.import-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.import-columns > li {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.import-columns .field {
+  margin: 0;
+}
+.import-samples {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+}
+.import-outcome {
+  padding: 12px 16px;
+  border-radius: var(--radius-md);
+  background: var(--input);
+}
+.import-outcome ul {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+.import-outcome .btn {
+  min-height: 32px;
+  padding: 3px 10px;
+}
+.import-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.import-reading .field {
+  flex: 1 1 12rem;
+  margin: 0;
+}
+.import-clear {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.import-clear .check-line {
+  margin: 0;
+}
+.import-clear legend {
+  padding-inline: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.import-changes {
+  display: grid;
+  gap: 2px;
+  margin-top: 4px;
+}
+.export-option p {
+  margin-top: 4px;
+  font-size: var(--text-sm);
+}
+.export-formats {
+  margin-block: 4px 20px;
+}
+.export-format {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+}
+.export-format small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: var(--text-sm);
+}
+.hero-start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.hero-start > .btn {
+  flex: 1 1 9rem;
+}
+.heading-count {
+  margin-inline-start: 6px;
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  .folder-filters > a {
+    min-height: var(--touch-min);
+  }
+  /* Four short tabs share the width; the section names its count (decision 70). */
+  .overview-tabs {
+    gap: 0;
+    overflow: visible;
+  }
+  .overview-tabs > button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 4px;
+    font-size: var(--text-md);
+  }
+  .tab-count {
+    display: none;
+  }
+  .import-outcome .btn {
+    min-height: var(--touch-min);
+  }
+  /* More opens directly above the navigation, within thumb reach. */
+  .dialog-content.more-menu {
+    top: auto;
+    bottom: calc(var(--mobile-nav-height) + 8px);
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - var(--mobile-nav-height) - 24px);
+  }
+}
+.more-links {
+  display: grid;
+  gap: 4px;
+}
+.more-links > a {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+.more-links > a:hover {
+  background: var(--panel-hover);
+}
+.more-links > a.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+/* Phones in landscape: every destination fits the short sidebar with its 44px target. */
+@media (min-width: 601px) and (max-height: 480px) {
+  .sidebar {
+    padding-block: 8px;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sidebar .brand {
+    flex: none;
+  }
+  .sidebar .brand-mark {
+    width: 34px;
+    height: 34px;
+    font-size: 20px;
+  }
+  .sidebar nav {
+    margin-top: 6px;
+    gap: 2px;
+  }
+  .sidebar nav a {
+    min-height: var(--touch-min);
+    padding-block: 6px;
   }
 }

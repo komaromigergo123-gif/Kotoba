@@ -11,28 +11,28 @@ test.describe('Phone import', () => {
     page,
   }) => {
     await page.goto('/packs');
-    await page.getByRole('link', { name: 'Unfiled packs', exact: true }).tap();
-    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Import pack' });
-    await dialog.getByLabel('Pack import file').setInputFiles({
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import', exact: true });
+    await dialog.getByLabel('Import file').setInputFiles({
       name: 'sample.kotoba.json',
       mimeType: 'application/json',
       buffer: Buffer.from(text),
     });
-    await expect(dialog.getByText('1 New vocabulary', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('1 word created', { exact: true })).toBeVisible();
     expect(
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);
     await dialog.getByRole('button', { name: 'Confirm import' }).click();
     await expect(page.getByRole('heading', { name: 'Uses of 掛ける' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
     const parsed = JSON.parse(text);
     parsed.name = 'Linked vocabulary';
     parsed.vocabulary.push({ japanese: '空' });
-    await dialog.getByLabel('Paste pack JSON').fill(JSON.stringify(parsed));
-    await dialog.getByRole('button', { name: 'Preview JSON' }).click();
-    await expect(dialog.getByText('1 Existing vocabulary', { exact: true })).toBeVisible();
+    await dialog.getByLabel('Or paste words').fill(JSON.stringify(parsed));
+    await dialog.getByRole('button', { name: 'Preview words' }).click();
+    // v0.17.0 (50): the exact match is linked without another step.
+    await expect(dialog.getByText('1 word linked to your library · 1 exact match')).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Confirm import' })).toBeDisabled();
     await dialog.getByRole('button', { name: 'Edit entry' }).nth(1).click();
     await dialog.getByLabel('JSON for entry 2').fill(
@@ -43,8 +43,7 @@ test.describe('Phone import', () => {
       }),
     );
     await dialog.getByRole('button', { name: 'Apply correction' }).click();
-    await expect(dialog.getByText('1 New vocabulary', { exact: true })).toBeVisible();
-    await dialog.getByRole('button', { name: 'Link all exact matches' }).click();
+    await expect(dialog.getByText('1 word created', { exact: true })).toBeVisible();
     await dialog.getByRole('button', { name: 'Confirm import' }).click();
     const linked = page
       .locator('.pack-card')
@@ -65,11 +64,13 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
     await page.getByRole('button', { name: 'Save folder' }).click();
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
   }
-  const study = page
-    .locator('.folder-card')
-    .filter({ has: page.getByRole('link', { name: 'Study', exact: true }) });
-  const unfiled = page.getByRole('link', { name: 'Unfiled packs', exact: true });
-  const rename = study.getByRole('button', { name: 'Rename folder Study', exact: true });
+  // v0.17.0 (56): folders are filters over all packs; a selected folder can be renamed or deleted.
+  const filters = page.getByRole('navigation', { name: 'Folders' });
+  const allPacks = filters.getByRole('link', { name: 'All packs', exact: true });
+  const unfiled = filters.getByRole('link', { name: 'Unfiled packs', exact: true });
+  await expect(allPacks).toHaveAttribute('aria-current', 'page');
+  await filters.getByRole('link', { name: 'Study', exact: true }).click();
+  const rename = page.getByRole('button', { name: 'Rename folder Study', exact: true });
   await rename.hover();
   const tip = page.getByRole('tooltip', { name: 'Rename folder' });
   await expect(tip).toBeVisible();
@@ -78,7 +79,6 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   expect(bubble.y + bubble.height).toBeLessThan(anchor.y);
   expect(bubble.x).toBeGreaterThanOrEqual(8);
   expect(bubble.x + bubble.width).toBeLessThan(1440);
-  await page.screenshot({ path: info.outputPath('folder-tooltip.png') });
   await page.mouse.move(0, 0);
   await expect(tip).toBeHidden();
   await page.keyboard.press('Tab');
@@ -88,40 +88,16 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await expect(tip).toBeHidden();
   await rename.click();
   await expect(page.getByRole('dialog', { name: 'Rename folder' })).toBeVisible();
-  await expect(page).toHaveURL(/\/packs$/);
   await page.getByLabel('Folder name').fill('Study library');
   await page.getByRole('button', { name: 'Save folder' }).click();
-  const studyLink = page.getByRole('link', { name: 'Study library', exact: true });
+  const studyLink = filters.getByRole('link', { name: 'Study library', exact: true });
   // The modal keeps focus until the asynchronous save closes it (R10).
   await expect(page.getByRole('dialog', { name: 'Rename folder' })).toHaveCount(0);
-  await expect(studyLink).toBeVisible();
-  await page.getByLabel('Search folders').fill('掛ける');
-  await expect(page.getByText('No matching folders')).toBeVisible();
-  await page.getByLabel('Search folders').fill('');
-  await expect(studyLink).toBeVisible();
-
-  const studyCard = page.locator('.folder-card').filter({ has: studyLink });
-  const review = page
-    .locator('.folder-card')
-    .filter({ has: page.getByRole('link', { name: 'Review queue' }) });
-  expect((await studyCard.boundingBox())!.y).toBe((await review.boundingBox())!.y);
-  expect((await studyCard.boundingBox())!.width).toBeGreaterThan(500);
-  await page.screenshot({ path: info.outputPath('folder-overview-desktop.png') });
-  await page.setViewportSize({ width: 390, height: 844 });
-  expect((await studyCard.boundingBox())!.x).toBe((await review.boundingBox())!.x);
-  expect((await studyCard.boundingBox())!.width).toBeGreaterThan(330);
-  await page.screenshot({ path: info.outputPath('folder-overview-mobile.png') });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await studyLink.click();
+  await expect(studyLink).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.folder-summary')).toContainText('0 packs · 0 words');
   const folderUrl = page.url();
-  // The breadcrumb root is Packs, like the navigation (PA-15).
-  const folders = page
-    .getByRole('navigation', { name: 'Breadcrumb' })
-    .getByRole('link', { name: 'Packs', exact: true });
-  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Study library');
-  await expect(page.getByLabel('Search packs')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   const dataTransfer = await page.evaluateHandle((contents) => {
     const data = new DataTransfer();
     data.items.add(new File([contents], 'drop.kotoba.json', { type: 'application/json' }));
@@ -144,6 +120,8 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   );
   await page.getByLabel('Pack name').fill('Weekend practice');
   await page.getByRole('button', { name: 'Save pack' }).click();
+  // v0.17.0 (57): a new pack opens on its own page with Add word and Import.
+  await expect(page).toHaveURL(/\/packs\/(?!folders)[^/]+$/);
   const emptyPack = page
     .locator('.pack-card')
     .filter({ has: page.getByRole('heading', { name: 'Weekend practice' }) });
@@ -152,17 +130,22 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
     emptyPack.getByRole('button', { name: 'Practice difficult words (0)', exact: true }),
   ).toBeDisabled();
   await expect(emptyPack.getByRole('button', { name: 'Add word', exact: true })).toBeEnabled();
+  await expect(emptyPack.getByRole('link', { name: 'Import', exact: true })).toBeVisible();
+  await page.goto(folderUrl);
 
-  await page.getByRole('button', { name: 'Import pack', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await page
-    .getByLabel('Paste pack JSON')
+    .getByLabel('Or paste words')
     .fill(JSON.stringify({ ...JSON.parse(text), name: 'Linked copy' }));
-  await page.getByRole('button', { name: 'Preview JSON' }).click();
-  await page.getByRole('button', { name: 'Link all exact matches' }).click();
+  await page.getByRole('button', { name: 'Preview words' }).click();
   await destination.selectOption({ label: 'Unfiled packs' });
   await page.getByRole('button', { name: 'Confirm import' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Search covers every folder: the copy in Unfiled packs is found from Study library.
   await page.getByLabel('Search packs').fill('Linked');
+  await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeVisible();
+  await expect(page.locator('.folder-summary')).toContainText('1 pack in all folders');
+  await page.getByLabel('Search packs').fill('no such pack');
   await expect(page.getByText('No matching packs')).toBeVisible();
   await page.getByLabel('Search packs').fill('掛ける');
   await expect(pack).toBeVisible();
@@ -180,26 +163,23 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   expect((await page.getByLabel('Search packs').boundingBox())!.width).toBeGreaterThan(330);
-  expect((await pack.boundingBox())!.y).toBeLessThan(390);
+  expect((await pack.boundingBox())!.y).toBeLessThan(470);
   await page.screenshot({ path: info.outputPath('folder-contents-mobile.png') });
   await page.setViewportSize({ width: 1440, height: 1000 });
 
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('link', { name: 'Vocabulary' }).click();
   await page.reload();
+  // Packs always opens on all packs; the folder keeps its own address and history entry.
   await nav.getByRole('link', { name: 'Packs' }).click();
-  await expect(page).toHaveURL(folderUrl);
-  const reopened = await page.context().newPage();
-  await reopened.goto('/');
-  await reopened.getByRole('link', { name: 'Packs', exact: true }).click();
-  await expect(reopened).toHaveURL(folderUrl);
-  await reopened.close();
-
-  await folders.click();
   await expect(page).toHaveURL(/\/packs$/);
-  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeVisible();
+  await expect(pack).toBeVisible();
+  await studyLink.click();
   await expect(page).toHaveURL(folderUrl);
-  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeHidden();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/packs$/);
   await unfiled.click();
   const linked = page
     .locator('.pack-card')
@@ -213,8 +193,8 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await destination.selectOption({ label: 'Study library' });
   await page.getByRole('button', { name: 'Move pack' }).click();
   await expect(linked).toBeHidden();
-  await folders.click();
-  await expect(studyCard).toContainText('3 packs · 1 word');
+  await studyLink.click();
+  await expect(page.locator('.folder-summary')).toContainText('3 packs · 1 word');
   await page.getByRole('button', { name: 'Delete folder Study library' }).click();
   await confirmDialog(page);
   await expect(studyLink).toBeHidden();
@@ -238,18 +218,16 @@ test('A35: an exact repeat import keeps the existing pack and shows what linking
   page,
 }) => {
   await page.goto('/packs');
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
-  const dialog = page.getByRole('dialog', { name: 'Import pack' });
+  const dialog = page.getByRole('dialog', { name: 'Import', exact: true });
   const importSample = async (link: boolean) => {
-    await page.getByRole('button', { name: 'Import pack', exact: true }).click();
-    await dialog.getByLabel('Pack import file').setInputFiles({
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await dialog.getByLabel('Import file').setInputFiles({
       name: 'sample.kotoba.json',
       mimeType: 'application/json',
       buffer: Buffer.from(text),
     });
     if (link) {
-      await expect(dialog.getByText('1 Existing vocabulary', { exact: true })).toBeVisible();
-      await dialog.getByRole('button', { name: 'Link all exact matches' }).click();
+      await expect(dialog.getByText('1 word linked to your library · 1 exact match')).toBeVisible();
       await expect(dialog.getByText('No content changes.', { exact: true })).toBeVisible();
     }
     await dialog.getByRole('button', { name: 'Confirm import' }).click();

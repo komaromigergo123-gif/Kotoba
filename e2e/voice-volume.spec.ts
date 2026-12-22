@@ -2,24 +2,33 @@ import { test, addStarter, customPractice, confirmDialog, expect, type Page } fr
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { StudyTime } from '../src/study/ledger';
 
-// v0.14.8: a device-local Voice audio volume directly beneath the daily study indicator on every
-// page that shows the indicator. It only sets the playback level. v0.14.10: 12px below the
-// indicator; phones (up to 600px) show neither, and Settings → Audio holds the same level.
+// v0.14.8: a device-local Voice audio volume that only sets the playback level. v0.17.0 (72): it
+// sits in the exercise header on desktops and tablets, beside Save & exit, and in Settings →
+// Audio; ordinary pages, results, exams and phones show no slider of their own.
 
-const indicator = (page: Page) => page.locator('.study-indicator');
 const slider = (page: Page) => page.getByRole('slider', { name: 'Voice audio', exact: true });
 const setting = (page: Page) => page.getByRole('slider', { name: /^Voice audio volume/ });
 
-/** The slider sits 12px under the indicator, aligned with it and about as wide. */
-async function expectBeneathIndicator(page: Page) {
+/** The slider sits in the exercise header between Save & exit and the centered title. */
+async function expectInHeader(page: Page) {
+  await expect(page.locator('.exercise-header')).toBeVisible();
+  await expect(slider(page)).toHaveCount(1);
   await expect(slider(page)).toBeVisible();
-  const own = (await indicator(page).boundingBox())!;
+  const header = (await page.locator('.exercise-header').boundingBox())!;
+  const exit = (await page.getByRole('button', { name: 'Save & exit' }).boundingBox())!;
   const block = (await page.locator('.voice-volume').boundingBox())!;
-  const label = (await page.locator('.voice-volume label').boundingBox())!;
-  expect(Math.abs(block.y - (own.y + own.height) - 12)).toBeLessThan(2);
-  expect(Math.abs(block.x - own.x)).toBeLessThan(1);
-  expect(Math.abs(block.width - own.width)).toBeLessThan(1);
-  expect(label.y).toBeLessThan((await slider(page).boundingBox())!.y + 30);
+  const title = (await page.locator('.exercise-header h1').boundingBox())!;
+  expect(block.x).toBeGreaterThanOrEqual(exit.x + exit.width);
+  expect(block.x + block.width).toBeLessThanOrEqual(title.x + 1);
+  expect(block.y).toBeGreaterThanOrEqual(header.y - 1);
+  expect(block.y + block.height).toBeLessThanOrEqual(header.y + header.height + 1);
+  expect(Math.abs(title.x + title.width / 2 - (header.x + header.width / 2))).toBeLessThan(12);
+}
+
+async function startTyping(page: Page, count = 2) {
+  const setup = await customPractice(page, ['Type the meaning'], { count });
+  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
+  await expect(page.locator('.practice-active')).toBeVisible();
 }
 
 const ordinaryRoutes = [
@@ -31,35 +40,25 @@ const ordinaryRoutes = [
   ['/settings', 'Settings'],
 ] as const;
 
-test('sits beneath the study indicator on every ordinary desktop and tablet page', async ({
-  page,
-}) => {
+test('ordinary pages and phones show no slider beside the study indicator', async ({ page }) => {
   await addStarter(page);
   for (const viewport of [
     { width: 1440, height: 1000 },
     { width: 820, height: 1180 },
+    { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
     for (const [route, heading] of ordinaryRoutes) {
       await page.goto(route);
       await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-      await expect(slider(page)).toHaveCount(1);
-      await expectBeneathIndicator(page);
-      await expect(page.locator('.voice-volume label')).toHaveText('Voice audio');
-      await expect(slider(page)).toHaveValue('100');
-      await expect(slider(page)).toHaveAttribute('aria-valuetext', '100%');
+      await expect(slider(page)).toHaveCount(0);
     }
   }
-  // Phones show no slider in the top bar (v0.14.10).
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [route, heading] of ordinaryRoutes) {
-    await page.goto(route);
-    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
-    await expect(slider(page)).toBeHidden();
-  }
+  await startTyping(page);
+  await expect(slider(page)).toBeHidden();
 });
 
-test('Settings → Audio holds the same level as the top bar, both ways (v0.14.10)', async ({
+test('Settings → Audio holds the same level as the practice header, both ways', async ({
   page,
 }) => {
   await addStarter(page);
@@ -78,11 +77,16 @@ test('Settings → Audio holds the same level as the top bar, both ways (v0.14.1
     );
     expect(await page.evaluate(() => localStorage.getItem('kotoba.voiceVolume'))).toBe('30');
     if (viewport.width > 600) {
-      // The top bar follows Settings, and Settings follows the top bar.
-      await expect(slider(page)).toHaveValue('30');
-      await slider(page).fill('80');
+      // The practice header follows Settings, and Settings follows the practice header.
+      const practice = await page.context().newPage();
+      await startTyping(practice);
+      await expect(slider(practice)).toHaveValue('30');
+      await slider(practice).fill('80');
       await expect(setting(page)).toHaveValue('80');
-    } else await expect(slider(page)).toBeHidden();
+      await practice.getByRole('button', { name: 'Finish session' }).click();
+      await confirmDialog(practice);
+      await practice.close();
+    }
     await page.reload();
     await expect(setting(page)).toHaveValue(viewport.width > 600 ? '80' : '30');
     await setting(page).focus();
@@ -93,7 +97,7 @@ test('Settings → Audio holds the same level as the top bar, both ways (v0.14.1
   expect(await rows<Record<string, unknown>>(page, 'settings')).toEqual(settingsBefore);
 });
 
-test('stays beneath the indicator in introductions, practice, feedback and results', async ({
+test('sits in the header of introductions, practice and feedback, not in results', async ({
   page,
 }) => {
   await addStarter(page);
@@ -104,24 +108,22 @@ test('stays beneath the indicator in introductions, practice, feedback and resul
     .getByRole('button', { name: 'Start learning', exact: true })
     .click();
   await expect(page.locator('.practice-active')).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expectInHeader(page);
   await page.getByRole('button', { name: 'Save & exit' }).click();
 
   const setup = await customPractice(page, ['Japanese → English'], { count: 1 });
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   await expect(page.locator('.practice-active')).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expectInHeader(page);
   await page.getByRole('button', { name: /^Reveal answer/ }).click();
   await expect(page.locator('.feedback')).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expectInHeader(page);
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expect(slider(page)).toHaveCount(0);
 });
 
-test('official exams keep their audio restrictions and countdown while the volume changes', async ({
-  page,
-}) => {
+test('official exams play nothing and show no volume', async ({ page }) => {
   const played: string[] = [];
   await page.exposeFunction('reportPlayback', (what: string) => played.push(what));
   await page.addInitScript(() => {
@@ -134,19 +136,14 @@ test('official exams keep their audio restrictions and countdown while the volum
   });
   await seedPack(page, examReadyFixture(8));
   await page.goto('/packs/synthetic-pack/exam');
-  await expectBeneathIndicator(page);
+  await expect(slider(page)).toHaveCount(0);
   await page.getByRole('button', { name: 'Begin exam' }).click();
   await expect(page.locator('.exam-session')).toBeVisible();
-  // Begin opens the first question directly beneath the indicator.
+  // Begin opens the first question directly.
   await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expect(slider(page)).toHaveCount(0);
   const clock = page.getByLabel('Time remaining');
   const before = await clock.textContent();
-  await slider(page).focus();
-  await page.keyboard.press('Home');
-  await expect(slider(page)).toHaveValue('0');
-  await page.keyboard.press('End');
-  await expect(slider(page)).toHaveValue('100');
   await page.getByLabel('Your answer').first().focus();
   await page.keyboard.press('Alt+P');
   await page.keyboard.press('Alt+Shift+P');
@@ -157,17 +154,16 @@ test('official exams keep their audio restrictions and countdown while the volum
   await page.getByRole('button', { name: 'Submit exam', exact: true }).first().click();
   await confirmDialog(page);
   await expect(page.locator('.exam-results, .session-results').first()).toBeVisible();
-  await expectBeneathIndicator(page);
+  await expect(slider(page)).toHaveCount(0);
   expect(played).toEqual([]);
 });
 
 test('persists on this device only, across navigation and reloads', async ({ page }) => {
   await addStarter(page);
   const settingsBefore = await rows<Record<string, unknown>>(page, 'settings');
+  await startTyping(page);
   await slider(page).fill('35');
   await expect(slider(page)).toHaveAttribute('aria-valuetext', '35%');
-  await page.goto('/statistics');
-  await expect(slider(page)).toHaveValue('35');
   await page.reload();
   await expect(slider(page)).toHaveValue('35');
   expect(await page.evaluate(() => localStorage.getItem('kotoba.voiceVolume'))).toBe('35');
@@ -176,21 +172,22 @@ test('persists on this device only, across navigation and reloads', async ({ pag
   // A new page in the same profile (an app restart) reads it; zero is kept, not reset.
   await slider(page).fill('0');
   const other = await page.context().newPage();
-  await other.goto('/');
-  await expect(slider(other)).toHaveValue('0');
+  await other.goto('/settings?section=audio');
+  await expect(setting(other)).toHaveValue('0');
   // Another open tab follows the change.
   await slider(page).fill('70');
-  await expect(slider(other)).toHaveValue('70');
+  await expect(setting(other)).toHaveValue('70');
   await other.close();
 });
 
 test('changing the volume records no study time', async ({ page }) => {
   await page.clock.install();
   await addStarter(page);
+  await page.goto('/settings?section=audio');
   const before = await rows<StudyTime>(page, 'studyTime');
-  await slider(page).fill('20');
+  await setting(page).fill('20');
   await page.clock.fastForward('05:00');
-  await slider(page).focus();
+  await setting(page).focus();
   await page.keyboard.press('ArrowRight');
   await page.clock.fastForward('05:00');
   expect(await rows<StudyTime>(page, 'studyTime')).toEqual(before);
@@ -200,9 +197,9 @@ test('works from the keyboard and mouse without taking over exercise shortcuts',
   page,
 }) => {
   await addStarter(page);
-  // Keyboard: Tab reaches it after the indicator; arrows, Home and End change it by 5%.
-  await page.goto('/');
-  await indicator(page).focus();
+  await startTyping(page);
+  // Keyboard: Tab reaches it after Save & exit; arrows, Home and End change it by 5%.
+  await page.getByRole('button', { name: 'Save & exit' }).focus();
   await page.keyboard.press('Tab');
   await expect(slider(page)).toBeFocused();
   await page.keyboard.press('ArrowLeft');
@@ -214,10 +211,8 @@ test('works from the keyboard and mouse without taking over exercise shortcuts',
   await page.keyboard.press('End');
   await expect(slider(page)).toHaveValue('100');
 
-  const setup = await customPractice(page, ['Type the meaning'], { count: 2 });
-  await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   const answer = page.getByLabel('Your answer');
-  await expect(answer).toBeFocused();
+  await answer.focus();
   await answer.pressSequentially('synthetic');
   // Keys on the focused slider adjust it and trigger no exercise action.
   await slider(page).focus();
@@ -250,6 +245,7 @@ test.describe('touch', () => {
 
   test('a tap sets the level on a full-size touch target', async ({ page }) => {
     await addStarter(page);
+    await startTyping(page);
     const box = (await slider(page).boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(44);
     await slider(page).tap({ position: { x: box.width * 0.25, y: box.height / 2 } });

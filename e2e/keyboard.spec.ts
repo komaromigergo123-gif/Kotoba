@@ -430,7 +430,6 @@ test('guided introduction and ratings keep the Japanese prompt anchored', async 
   await page.goto('/');
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).click();
   await page.getByRole('link', { name: 'Packs', exact: true }).click();
-  await page.getByRole('link', { name: 'Unfiled packs', exact: true }).click();
   await page.getByRole('button', { name: 'Start learning', exact: true }).first().click();
   const question = page.locator('.discovery-question .question-prompt');
   await expect(question).toBeVisible();

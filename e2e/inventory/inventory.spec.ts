@@ -177,6 +177,8 @@ for (const device of Object.keys(devices) as Device[])
         await page.getByLabel('Search vocabulary').fill('zzzz-no-match');
         await rec.audit(page, 'vocabulary-no-match');
         for (const section of sections) {
+          // Phones have no Keyboard settings (v0.17.0).
+          if (section === 'keyboard' && device !== 'desktop') continue;
           await page.goto(`/settings?section=${section}`);
           await settled(page);
           await page.getByText('Checking for updates…').waitFor({ state: 'detached' });
@@ -268,17 +270,17 @@ for (const device of Object.keys(devices) as Device[])
         await dialog(page, rec, 'manage-tags', button('Manage tags'));
         await page.locator('.vocab-select input').first().check();
         await dialog(page, rec, 'bulk-tags', button('Edit tags'));
-        await dialog(
-          page,
-          rec,
-          'confirm-archive-selected',
-          button(/^Archive \d+ selected|^Archive selected/),
-        );
+        // v0.17.0 (76): the less common bulk actions are grouped under More actions.
+        await dialog(page, rec, 'bulk-add-to-pack', button('Add to pack'));
+        await dialog(page, rec, 'bulk-more', button('More actions'));
+        await button('More actions').click();
+        await dialog(page, rec, 'confirm-archive-selected', button(/^Archive selected/));
+        await button('More actions').click();
         await dialog(page, rec, 'confirm-delete-selected', button(/^Permanently delete selected/));
         await page.goto('/packs/folders');
         await page.locator('.pack-card').first().waitFor();
         await dialog(page, rec, 'create-pack', button('New pack'));
-        await dialog(page, rec, 'import-pack', button('Import pack'));
+        await dialog(page, rec, 'import-pack', button('Import'));
         await dialog(page, rec, 'pack-actions', page.getByRole('button', { name: /^Manage / }));
         await page.goto('/packs');
         await settled(page);

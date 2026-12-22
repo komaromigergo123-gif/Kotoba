@@ -1,5 +1,5 @@
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
-import { ArrowRight, ChevronRight, Play, RotateCcw } from 'lucide-react';
+import { ArrowRight, ChevronRight, Play, Plus, RotateCcw, Upload } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
@@ -9,6 +9,7 @@ import { startSession } from '../practice/engine';
 import { installStarter } from '../domain/starter';
 import { sessionHref } from '../guided/activity';
 import { usePackLaunch } from '../guided/PackLaunch';
+import { usePackManagement } from './PackManagement';
 import { TodayStatistics } from '../study/TodayStatistics';
 import { homeActivity, type HomeActivity } from '../study/homeActivity';
 import type { Pack } from '../domain/models';
@@ -24,6 +25,7 @@ export function HomePage() {
   const { practiceWords: words, packs, examples, sessions, settings, run, credits } = useApp();
   const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
+  const { openNew, dialogs: packDialogs } = usePackManagement();
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
   const activity = homeActivity({
@@ -213,6 +215,29 @@ export function HomePage() {
           </>
         );
       case 'first':
+        // Nothing to learn yet: make or bring words first; starter content is secondary (68).
+        if (!available.length)
+          return (
+            <>
+              <p className="muted">Add the words you want to learn.</p>
+              <div className="hero-start">
+                <Button onClick={openNew}>
+                  <Plus size={16} aria-hidden="true" /> Create pack
+                </Button>
+                <ButtonLink variant="secondary" to="/packs?import=pack">
+                  <Upload size={16} aria-hidden="true" /> Import
+                </ButtonLink>
+              </div>
+              {packs.length > 0 && (
+                <ButtonLink variant="ghost" to="/packs">
+                  Browse packs <ArrowRight size={17} aria-hidden="true" />
+                </ButtonLink>
+              )}
+              <Button variant="ghost" onClick={() => run(installStarter)}>
+                Add starter collection
+              </Button>
+            </>
+          );
         return (
           <>
             {activity.suggested ? (
@@ -235,11 +260,6 @@ export function HomePage() {
                   Browse packs <ArrowRight size={17} aria-hidden="true" />
                 </ButtonLink>
               </>
-            )}
-            {!available.length && (
-              <Button variant="ghost" onClick={() => run(installStarter)}>
-                Add starter collection
-              </Button>
             )}
           </>
         );
@@ -266,6 +286,7 @@ export function HomePage() {
         />
       </div>
       {conflictDialog}
+      {packDialogs}
     </div>
   );
 }

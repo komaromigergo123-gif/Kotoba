@@ -213,7 +213,9 @@ test('settings: terminology, readings label, audio and keyboard sections', async
   await expect(page.locator('.shortcut-group').first().locator('kbd.keycap').first()).toHaveText(
     'Enter',
   );
-  // Keycaps stay visible on phones, where exercise shortcut labels are hidden.
+  // v0.17.0 (74): phones have no Keyboard settings; a direct link opens the category list.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('kbd.keycap').first()).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+  await expect(page.getByText('Keyboard', { exact: true })).toHaveCount(0);
 });

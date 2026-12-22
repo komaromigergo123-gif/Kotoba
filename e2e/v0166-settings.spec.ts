@@ -74,7 +74,8 @@ test.describe('Settings navigation on phones and tablets', () => {
         'Appearance',
         'Study preferences',
         'Audio',
-        'Keyboard',
+        // Phones have no Keyboard settings (v0.17.0, 74); touch landscape is in v0170-packs.
+        ...(name === 'phone' ? [] : ['Keyboard']),
         'Data & backups',
         'Account',
         'About Kotoba',
@@ -110,7 +111,9 @@ test.describe('Settings navigation on phones and tablets', () => {
       await expect(list).toBeVisible();
       // The bottom navigation stays on phones.
       if (name === 'phone')
-        await expect(page.getByRole('link', { name: 'Settings' }).last()).toBeVisible();
+        await expect(
+          page.locator('.sidebar').getByRole('button', { name: 'More', exact: true }),
+        ).toBeVisible();
     });
 
   test('desktop keeps the sidebar and opens Appearance by default', async ({ page }) => {
@@ -404,12 +407,12 @@ test.describe('Data & backups', () => {
     await expect(auto.getByRole('button', { name: 'Use standard schedule' })).toHaveCount(0);
   });
 
-  test('starter content lives in Import pack, and Reset Kotoba confirms its consequences', async ({
+  test('starter content lives in Import, and Reset Kotoba confirms its consequences', async ({
     page,
   }) => {
     await page.goto('/packs');
-    await page.getByRole('button', { name: 'Import pack' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Import pack' });
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import', exact: true });
     await expect(dialog).toContainText('Kotoba starter content');
     await settle(page);
     await page.screenshot({ path: `${shots}/import-pack-starter.png` });
@@ -417,7 +420,7 @@ test.describe('Data & backups', () => {
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText('Starter collection added.', { exact: false })).toBeVisible();
     const count = (await readTable(page, 'words')).length;
-    await page.getByRole('button', { name: 'Import pack' }).click();
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
     await dialog.getByRole('button', { name: 'Add starter collection · 60 words' }).click();
     expect(await readTable(page, 'words')).toHaveLength(count);
 
@@ -445,7 +448,7 @@ test.describe('Notifications', () => {
     await page.goto('/packs');
     const toast = page.locator('.toast');
     const install = async () => {
-      await page.getByRole('button', { name: 'Import pack' }).click();
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
       await page
         .getByRole('button', { name: 'Add contextual example sentences · 3 sentences' })
         .click();
@@ -468,9 +471,9 @@ test.describe('Notifications', () => {
     await toast.getByRole('button', { name: 'Dismiss notification' }).click();
     await expect(toast).toHaveCount(0);
     // An error stays until dismissed and is announced as an alert.
-    await page.getByRole('button', { name: 'Import pack' }).click();
-    await page.getByLabel('Paste pack JSON').fill('{ not json');
-    await page.getByRole('button', { name: 'Preview JSON' }).click();
+    await page.getByRole('button', { name: 'Import', exact: true }).click();
+    await page.getByLabel('Or paste words').fill('{ not json');
+    await page.getByRole('button', { name: 'Preview words' }).click();
     await page.keyboard.press('Escape');
     await page.goto('/settings?section=data');
     await page.getByLabel('Restore backup file').setInputFiles({

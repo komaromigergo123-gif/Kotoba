@@ -138,7 +138,7 @@ async function complete(page: Page) {
 }
 test('first launch offers optional curated content without fake statistics', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByText('Choose a pack to start learning.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Add the words you want to learn.', { exact: true })).toBeVisible();
   await expect(page.locator('main')).not.toContainText('%');
   await starter(page);
   await expect(page.locator('.exercise-card')).toHaveCount(0);
@@ -163,9 +163,7 @@ test('vocabulary creation, editing, pack assignment, and detail', async ({ page 
 test('XLSX spreadsheet preview and transactional import', async ({ page }) => {
   await page.goto('/vocabulary');
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page
-    .getByLabel('Vocabulary import file')
-    .setInputFiles(path.resolve('examples/vocabulary.xlsx'));
+  await page.getByLabel('Import file').setInputFiles(path.resolve('examples/vocabulary.xlsx'));
   await expect(page.getByText('2 new', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm import', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Edit 水', exact: true })).toBeVisible();
@@ -270,13 +268,13 @@ test('export and reimport keep learning history and full Unicode values', async 
   const downloadPromise = page.waitForEvent('download');
   await page
     .getByRole('dialog', { name: 'Export vocabulary' })
-    .getByRole('button', { name: 'XLSX', exact: true })
+    .getByRole('button', { name: /XLSX/ })
     .click();
   const download = await downloadPromise;
   const filepath = await download.path();
   expect(filepath).toBeTruthy();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
-  await page.getByLabel('Vocabulary import file').setInputFiles({
+  await page.getByLabel('Import file').setInputFiles({
     name: 'reimport.xlsx',
     buffer: await (await import('node:fs/promises')).readFile(filepath!),
     mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
