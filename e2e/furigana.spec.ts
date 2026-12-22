@@ -196,6 +196,9 @@ test('an official exam sentence completion reads the context only', async ({ pag
   await seedPack(page, fixture);
   await page.goto('/packs/synthetic-pack/session?session=official-furigana');
   const prompt = page.locator('.question-area[data-deferred] .question-prompt');
+  // A reopened exam stays covered until Resume (v0.17.0, 24A).
+  await expect(prompt).toBeHidden();
+  await page.getByRole('button', { name: 'Resume exam', exact: true }).click();
   await expect(prompt).toBeVisible();
   expect(await ruby(page, '.question-area[data-deferred] .question-prompt')).toEqual([
     '今日[きょう]',
