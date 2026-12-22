@@ -61,6 +61,8 @@ import { useStudyTime } from '../study/useStudyTime';
 import { prepareSentences } from '../furigana/analyzer';
 import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
+import { FreshnessNotice, useFreshActivity } from './FreshnessNotice';
+import { freshness } from '../sync/service';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -96,7 +98,8 @@ export function ActiveSession(props: SessionProps) {
 function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   useImmersiveLearning();
   const navigate = useNavigate();
-  const { run, settings, packs, words } = useApp();
+  const { run, notify, settings, packs, words } = useApp();
+  useFreshActivity();
   const packId = packSessionId(s);
   const pack = packs.find(({ id }) => id === packId);
   const learning = useLiveQuery(
@@ -213,8 +216,26 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     canShowReading(q, s.config) &&
     (automaticReading(q, s.config) ||
       !!s.readingRevealedKeys?.includes(readingKey(q.id, readingTarget.id)));
+  /**
+   * Waits until this device has the session's latest progress (v0.17.1). False when another device
+   * moved it on: nothing typed or pressed for the old question is saved, and the adopted one shows.
+   */
+  async function current() {
+    if (freshness.snapshot() === 'idle') return true;
+    await freshness.ready();
+    const saved = await db.sessions.get(s.id);
+    if (
+      saved?.status === 'active' &&
+      (saved.revision ?? 0) === (s.revision ?? 0) &&
+      saved.index === s.index &&
+      saved.feedback?.id === s.feedback?.id
+    )
+      return true;
+    notify('This session continued on another device.');
+    return false;
+  }
   async function showReading() {
-    if (readingTarget && !busy) {
+    if (readingTarget && !busy && (await current())) {
       await run(() => revealReading(s.id, q.id, readingTarget.id));
       if (!matchMedia('(pointer: coarse)').matches) input.current?.focus({ preventScroll: true });
     }
@@ -269,13 +290,15 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     input.current?.blur();
     lock.current = true;
     setBusy(true);
+    const durationMs = performance.now() - started.current;
     try {
+      if (!(await current())) return;
       await audio.settled();
       const saved = await run(() =>
         submitAnswer(s.id, id, value, {
           hint: false, // The engine preserves assistance recorded before v0.6.2.
           audioAssisted: audio.wasAssisted(id),
-          durationMs: performance.now() - started.current,
+          durationMs,
           result,
           assessment: selfAssessment,
           known,
@@ -302,7 +325,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     speech.cancel();
     lock.current = true;
     setBusy(true);
-    await run(() => advance(s.id, feedback?.id));
+    if (await current()) await run(() => advance(s.id, feedback?.id));
     setLeft('');
     setBusy(false);
     lock.current = false;
@@ -327,8 +350,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const rateIntroduction = (rating: 0 | 1 | 2) =>
     void submit('', target.id, undefined, undefined, rating === 2);
   const revealMental = () =>
-    void run(() =>
-      db.transaction('rw', db.sessions, async () => {
+    void run(async () => {
+      if (!(await current())) return;
+      await db.transaction('rw', db.sessions, async () => {
         const saved = await db.sessions.get(s.id);
         if (
           saved?.status !== 'active' ||
@@ -340,8 +364,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         await db.sessions.update(s.id, {
           mentalRevealedIds: [...(saved.mentalRevealedIds ?? []), q.id],
         });
-      }),
-    );
+      });
+    });
   /**
    * Confirm saving a rejected answer as an accepted alternative. Meaning recall saves it as one of
    * the word's other accepted answers without adding a meaning (v0.16.7), and warns when the
@@ -368,7 +392,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     lock.current = true;
     setBusy(true);
     try {
-      await run(() => acceptManually(s.id, alternative, feedback.id));
+      if (await current()) await run(() => acceptManually(s.id, alternative, feedback.id));
     } finally {
       setBusy(false);
       lock.current = false;
@@ -526,11 +550,12 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           }),
       // A session finished elsewhere while the dialog was open is left as it is.
       action: () =>
-        run(() =>
-          db.transaction('rw', db.tables, async () => {
+        run(async () => {
+          if (!(await current())) return;
+          await db.transaction('rw', db.tables, async () => {
             if ((await db.sessions.get(s.id))?.status === 'active') await finishSession(s.id);
-          }),
-        ),
+          });
+        }),
     });
   }
   const contextInstructionId = q.exercise === 'context-meaning' ? `context-${q.id}` : undefined;
@@ -579,8 +604,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     !!feedback &&
     !feedback.reveal &&
     q.targets.every(({ id }) => s.resolved.includes(id));
-  // Edit word, Edit sentence and, on wider layouts, Undo form one centered row on an ordinary
-  // feedback or Flashcards reveal screen (v0.16.6, issue #18 §6). On phones Undo stays in the
+  // On wider layouts Undo, Edit word and Edit sentence keep one column each, in this order, before
+  // and after answering (v0.17.1, issue #23 7); the row shows on an ordinary feedback or
+  // Flashcards reveal screen. On phones Undo stays in the
   // action footer (AGENTS.md); exams and protected checks show neither.
   const secondaryRow =
     rules.correct &&
@@ -665,6 +691,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective'}
       />
+      <FreshnessNotice waiting={busy} />
       <ExerciseStage layoutKey={q.id}>
         <section
           className="question-area"
@@ -840,13 +867,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           )}
           {secondaryRow && !feedback && (
             <div className="feedback-secondary">
+              {undoInRow && undoButton}
               <PracticeEditor
                 session={s}
                 wordId={target.id}
                 exampleId={q.example?.id}
                 onOpenChange={setEditing}
               />
-              {undoInRow && undoButton}
             </div>
           )}
           {showAmbiguity && (
@@ -888,13 +915,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
             >
               {secondaryRow && (
                 <div className="feedback-secondary">
+                  {undoInRow && undoButton}
                   <PracticeEditor
                     session={s}
                     wordId={feedback.vocabularyId}
                     exampleId={q.example?.id}
                     onOpenChange={setEditing}
                   />
-                  {undoInRow && undoButton}
                 </div>
               )}
               <FooterSlot>

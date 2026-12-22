@@ -239,7 +239,7 @@ test('§1 one Edit sentence screen: fields, then the note with Hide note; no Aft
     'English translation',
     'Fill in the blank',
     'Accepted when typing',
-    'Add multiple choice',
+    'Customize choices',
     'Note (optional)',
   ]);
   await expect(editor.getByLabel('Hide note')).toBeChecked();

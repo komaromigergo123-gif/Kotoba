@@ -6,8 +6,8 @@ import { recordAudioAssistance } from './assistance';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 import { speech } from './speech';
 import { audioPrefetch, prefetchPlan } from './prefetch';
-import { prefetchQuestions } from './capacity';
-import { usePrefetch } from './usePrefetch';
+import { usePrefetch, usePrefetchQuestions } from './usePrefetch';
+import { freshness } from '../sync/service';
 import { registry } from '../practice/exercises';
 import type { AudioSource } from './neural';
 
@@ -23,8 +23,10 @@ export function useSessionAudio(session: Session, selectedId: string) {
   const preferences = settings.pronunciation ?? defaultPronunciation;
   // Prepare what this and the next questions can speak (v0.17.0), silently. The plan is replaced
   // when its recordings change and stopped when the session view closes.
-  const planned = prefetchPlan(session, preferences, prefetchQuestions());
-  usePrefetch(planned);
+  usePrefetch(
+    prefetchPlan(session, preferences, usePrefetchQuestions()),
+    prefetchPlan(session, preferences, 1).length > 0 && q.id,
+  );
   useEffect(() => () => audioPrefetch.stop(), [session.id]);
   const canPlay = (id: string, kind: AudioKind) => audioEligibility(latest.current, q, id, kind);
   function play(
@@ -43,7 +45,10 @@ export function useSessionAudio(session: Session, selectedId: string) {
       () => {
         if (!audioIsAssistance(latest.current, q, id)) return;
         startedKeys.current.add(`${q.id}:${id}`);
-        pending.current = run(() => recordAudioAssistance(session.id, q.id, id, kind));
+        pending.current = run(async () => {
+          await freshness.ready();
+          await recordAudioAssistance(session.id, q.id, id, kind);
+        });
       },
       onEnd,
       kind === 'word'

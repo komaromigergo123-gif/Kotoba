@@ -19,6 +19,7 @@ import {
   type RowChanges,
   type WordFields,
 } from './rowMerge';
+import { refreshFutureQuestions } from '../practice/editing';
 import { recordRollback } from './rollback';
 import { packLabels, packPath } from '../domain/packLabels';
 import { shownNote, legacyDefinitions } from '../domain/notes';
@@ -846,6 +847,9 @@ export async function commitImport(preview: Preview) {
         packs: [...sourceOrders.keys()],
       },
     );
+    // Unanswered questions of running sessions use the corrected content, as after a direct edit
+    // (v0.17.1); answered and revealed ones, exams and used assistance stay as they are.
+    await refreshFutureQuestions();
   });
 }
 function toRows(words: Word[], packs: Pack[], folders: PackFolder[], hiddenNotes: boolean): Row[] {

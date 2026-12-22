@@ -5,8 +5,7 @@ import { speech } from './speech';
 import { vocabularySpeech } from './policy';
 import { PronunciationButton, usePrimaryAudio } from './Pronunciation';
 import { audioPrefetch, introductionPlan } from './prefetch';
-import { prefetchQuestions } from './capacity';
-import { usePrefetch } from './usePrefetch';
+import { usePrefetch, usePrefetchQuestions } from './usePrefetch';
 
 export function useIntroductionAudio(
   word: Word | undefined,
@@ -24,8 +23,10 @@ export function useIntroductionAudio(
 ) {
   const { settings } = useApp();
   const preferences = settings.pronunciation ?? defaultPronunciation;
+  const questions = usePrefetchQuestions();
   usePrefetch(
-    word && introductionPlan([{ word, example }, ...upcoming], preferences, prefetchQuestions()),
+    word && introductionPlan([{ word, example }, ...upcoming], preferences, questions),
+    word && introductionPlan([{ word }], preferences, 1).length > 0 && word.id,
   );
   const introducing = !!word;
   useEffect(() => (introducing ? () => audioPrefetch.stop() : undefined), [introducing]);

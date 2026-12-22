@@ -1,5 +1,6 @@
 import { db } from '../db/database';
 import { now, type Example, type Pack, type Word } from '../domain/models';
+import { refreshFutureQuestions } from '../practice/editing';
 import { sameRecord } from '../domain/sameRecord';
 
 /**
@@ -87,7 +88,8 @@ export async function undoImport() {
           .filter((s) =>
             s.questions.some((q) =>
               [...q.targets, ...q.choices, ...(q.example?.vocabularyIds ?? [])].some((ref) =>
-                created.has(typeof ref === 'string' ? ref : ref.id),
+                // An automatic sentence choice names its word as `word:<id>`.
+                created.has((typeof ref === 'string' ? ref : ref.id).replace(/^word:/, '')),
               ),
             ),
           )
@@ -141,6 +143,7 @@ export async function undoImport() {
       });
     }
     if (saved.receipt) await db.metadata.delete(saved.receipt);
+    await refreshFutureQuestions();
     await db.undoCheckpoints.clear();
     await db.deviceState.delete(KEY);
   });

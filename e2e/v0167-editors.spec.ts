@@ -486,7 +486,7 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
   await picker.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(editor.locator('.sentence-backdrop mark')).toHaveText('勇者');
   // Multiple choice: the correct choice with a check, up to three wrong choices.
-  await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
+  await editor.getByRole('button', { name: 'Customize choices', exact: true }).click();
   await addChip(editor, 'wrong choice', '王様');
   await addChip(editor, 'wrong choice', '魔王');
   await addChip(editor, 'wrong choice', 'ゆうしゃ');
@@ -514,7 +514,7 @@ test('sentence editor: the 勇者 example, blank picker, accepted answers, choic
   // Removing every wrong choice returns to typing only.
   for (const value of ['王様', '魔王', '村人'])
     await editor.getByRole('button', { name: `Remove ${value}`, exact: true }).click();
-  await expect(editor.getByRole('button', { name: 'Add multiple choice' })).toBeVisible();
+  await expect(editor.getByRole('button', { name: 'Customize choices' })).toBeVisible();
   await addChip(editor, 'accepted answer', 'ユウシャ');
   // The note on the same screen (v0.16.9); a new note starts hidden, unchecked shows it.
   const note = editor.getByLabel('Note (optional)');

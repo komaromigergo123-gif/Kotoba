@@ -44,6 +44,8 @@ import {
 import { ExerciseHeader } from './ExerciseHeader';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
 import { wordTileActions } from './shortcutPolicy';
+import { FreshnessNotice } from './FreshnessNotice';
+import { freshness } from '../sync/service';
 import { ShortcutKey } from './ShortcutKey';
 import { useSettling, useShortcuts } from './shortcuts';
 import { useImmersiveLearning } from './useImmersiveLearning';
@@ -117,6 +119,8 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
   const resumeOnOpen = useRef(paused && opened === 'PUSH');
   function resume() {
     void run(async () => {
+      // Another device may have continued or submitted it; the clock stays stopped meanwhile.
+      await freshness.ready();
       const done = await enqueue(async () => {
         const fresh = await db.sessions.get(s.id);
         // An exam that never saved its pause (untimed, or already resumed) only uncovers.
@@ -431,6 +435,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           <Button data-practice-primary autoFocus onClick={resume}>
             <Play size={16} aria-hidden="true" /> Resume exam
           </Button>
+          <FreshnessNotice waiting />
           <Button variant="ghost" onClick={() => navigate(`/packs/${packId}`)}>
             Return to pack
           </Button>

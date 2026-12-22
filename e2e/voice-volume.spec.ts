@@ -6,7 +6,7 @@ import type { StudyTime } from '../src/study/ledger';
 // sits in the exercise header on desktops and tablets, beside Save & exit, and in Settings →
 // Audio; ordinary pages, results, exams and phones show no slider of their own.
 
-const slider = (page: Page) => page.getByRole('slider', { name: 'Voice audio', exact: true });
+const slider = (page: Page) => page.getByRole('slider', { name: 'Voice volume', exact: true });
 const setting = (page: Page) => page.getByRole('slider', { name: /^Voice audio volume/ });
 
 /** The slider sits in the exercise header between Save & exit and the centered title. */

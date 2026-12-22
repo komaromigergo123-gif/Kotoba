@@ -81,7 +81,7 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   expect(await rows(page, 'packLearning')).toEqual(packBefore);
   await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
   const repeatAction = page.getByRole('button', { name: /^Practice difficult words again/ });
-  await expect(repeatAction).toHaveAccessibleName('Practice difficult words again (4)');
+  await expect(repeatAction).toHaveAccessibleName(/^Practice difficult words again(?! \()/);
   await expect(repeatAction.locator('.pack-action-count')).toHaveText('(4)');
   await expect(repeatAction).toBeEnabled();
   await page.screenshot({ path: info.outputPath('difficult-results.png'), fullPage: true });
@@ -103,7 +103,7 @@ test('difficult practice uses ten questions and repeats from the current pool', 
     .getByRole('button', { name: `Mark ${data.words[6].japanese} as difficult`, exact: true })
     .click();
   await vocabulary.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
-  await expect(repeatAction).toHaveAccessibleName('Practice difficult words again (1)');
+  await expect(repeatAction).toHaveAccessibleName(/^Practice difficult words again(?! \()/);
   await expect(repeatAction).toBeEnabled();
   await vocabulary.close();
   await repeatAction.click();

@@ -4206,6 +4206,37 @@ progress::-moz-progress-bar {
   gap: 10px;
   margin-top: 12px;
 }
+/* Above phones Undo, Edit word and Edit sentence each keep a column, also while Undo is alone
+   before an answer or a word has no sentence, so no action ever changes places (v0.17.1). */
+@media (min-width: 601px) {
+  .introduction-secondary,
+  .feedback-secondary,
+  .practice-active .exercise-actions {
+    display: grid;
+    grid-template-columns: repeat(3, 176px);
+    justify-content: center;
+    justify-items: center;
+    align-items: center;
+    gap: 8px;
+  }
+  .introduction-secondary > .practice-edit,
+  .feedback-secondary > .practice-edit {
+    display: contents;
+  }
+  .introduction-secondary > .btn,
+  .feedback-secondary > .btn,
+  .practice-active .exercise-actions > .btn {
+    grid-area: 1 / 1;
+  }
+  .introduction-secondary > .practice-edit > :nth-child(1),
+  .feedback-secondary > .practice-edit > :nth-child(1) {
+    grid-area: 1 / 2;
+  }
+  .introduction-secondary > .practice-edit > :nth-child(2),
+  .feedback-secondary > .practice-edit > :nth-child(2) {
+    grid-area: 1 / 3;
+  }
+}
 .introduction-secondary:empty,
 .feedback-secondary:empty {
   display: none;
@@ -5071,40 +5102,44 @@ progress::-moz-progress-bar {
 .study-indicator[data-state='empty'] .study-indicator-time {
   color: var(--muted);
 }
-/* Voice audio volume in the exercise header (v0.17.0, D21): a slim track inside a taller hit
-   area, beside Save & exit so the title stays centered. Phones use Settings → Audio. */
-.exercise-header-start {
+/* Voice volume at the top right of an exercise, beside the daily study indicator and outside the
+   centered header (v0.17.1): icon, label, a long track and its percentage in one row. */
+.study-topbar-voice {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin-inline-end: 20px;
+}
+.study-topbar-voice:empty {
+  display: none;
+}
+.voice-volume {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
+  color: var(--muted);
 }
-.exercise-header .voice-volume {
-  width: 112px;
-}
-.voice-volume {
-  --hit: 20px;
-  display: grid;
-  min-width: 0;
-  padding: 0 4px;
-}
-/* The label shares the slider's cell, so the hit area reaches up behind it without extra height. */
-.voice-volume > * {
-  grid-area: 1 / 1;
+.voice-volume > svg {
+  flex: none;
 }
 .voice-volume label {
-  align-self: start;
-  font-size: var(--text-xs);
-  line-height: 14px;
-  color: var(--muted);
-  padding: 0 2px;
-  pointer-events: none;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
 }
 .voice-volume .range-slider {
-  align-self: start;
-  height: var(--hit);
-  /* The track's center sits 7px below the label. */
-  margin: max(0px, calc(21px - var(--hit) / 2)) 0 0;
+  flex: none;
+  width: 136px;
+}
+/* As wide as 100%, so the row never moves while the level changes. */
+.voice-volume-value {
+  min-width: 4ch;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
 }
 /* The shared slider (PA-14): top bar Voice audio, Settings volume and playback speed. The fill
    ends at the thumb's center (--fill is 0–1), and the thumb travels inside the track, so the
@@ -5231,14 +5266,10 @@ input.range-slider:focus-visible::-moz-range-thumb {
   .study-indicator {
     min-height: var(--touch-min);
   }
-  .voice-volume {
-    --hit: var(--touch-min);
-  }
 }
 /* Phones show neither the indicator nor Voice audio and keep no space for them (v0.14.10). */
 @media (max-width: 600px) {
-  .study-topbar,
-  .exercise-header .voice-volume {
+  .study-topbar {
     display: none;
   }
 }
@@ -7185,6 +7216,8 @@ mark.practiced {
 .cue-enter {
   animation: cue-enter 0.22s ease-out;
 }
+/* The ring is drawn inside the control (v0.17.1): a scrolling dialog, its sticky header, the pinned
+   preview or the action bar can never cut a side off, wherever the control stops. */
 .cue-pulse {
   animation: cue-pulse 0.7s ease-in-out 2;
 }
@@ -7197,10 +7230,10 @@ mark.practiced {
 @keyframes cue-pulse {
   0%,
   100% {
-    box-shadow: 0 0 0 0 transparent;
+    box-shadow: inset 0 0 0 0 transparent;
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 45%, transparent);
+    box-shadow: inset 0 0 0 3px var(--accent);
     background-color: var(--accent-dim);
   }
 }
@@ -7216,12 +7249,12 @@ mark.practiced {
   }
   .cue-pulse {
     outline: 2px solid var(--accent);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 :root[data-motion='off'] .cue-pulse {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* Sentence and word notes with Hide note (v0.16.9, owner issue #21). The sentence note sits below
@@ -8046,4 +8079,39 @@ mark.practiced {
   .results-metrics.session-metrics:not(:has(> .session-preparation)) > :nth-child(3):last-child {
     grid-column: 1 / -1;
   }
+}
+/* Restart preview (v0.17.1): named, outlined in the accent and clearly not a save action. */
+.preview-restart.btn {
+  flex: none;
+  gap: 8px;
+  border: 1px solid var(--accent);
+  background: transparent;
+  color: var(--accent);
+}
+.preview-restart.btn:hover {
+  background: var(--accent-dim);
+}
+/* Progress from other devices (v0.17.1). The wait takes no space; only a failure asks something. */
+.freshness-checking {
+  height: 0;
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 28px;
+  text-align: center;
+  animation: fade-in 0.2s 0.4s both;
+}
+.freshness-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel);
+}
+.freshness-notice p {
+  margin: 0;
 }

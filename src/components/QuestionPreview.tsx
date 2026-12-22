@@ -20,7 +20,7 @@ import {
   WordPrompt,
 } from '../practice/ExerciseView';
 import { promptTranslation } from '../practice/exerciseMode';
-import { Button, Field, IconButton } from './ui';
+import { Button, Field } from './ui';
 import { finalizeKana } from './JapaneseInput';
 import { useApp } from '../app/context';
 import type { PreviewEntry, PreviewId, PreviewNeed } from './previews';
@@ -94,14 +94,14 @@ export function QuestionPreview({
       <div className="editor-preview-heading">
         <h3 id={`${id}-title`}>Preview</h3>
         {entry.question && (
-          <IconButton
-            tooltip="Restart preview"
-            aria-label="Restart preview"
+          <Button
+            type="button"
+            variant="secondary"
             className="preview-restart"
             onClick={() => setRound((n) => n + 1)}
           >
-            <RotateCcw size={17} />
-          </IconButton>
+            <RotateCcw size={16} aria-hidden="true" /> Restart preview
+          </Button>
         )}
       </div>
       <Field label="Exercise">

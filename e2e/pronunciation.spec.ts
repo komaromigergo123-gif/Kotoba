@@ -595,7 +595,7 @@ test('voice audio volume applies to cached and fallback word and sentence playba
   const feedback = page.locator('.feedback-incorrect');
   const word = feedback.getByRole('button', { name: 'Pronounce word' });
   const sentence = feedback.getByRole('button', { name: 'Pronounce sentence' });
-  const slider = page.getByRole('slider', { name: 'Voice audio', exact: true });
+  const slider = page.getByRole('slider', { name: 'Voice volume', exact: true });
   // The default keeps the earlier full volume.
   await expect(slider).toHaveValue('100');
   await word.click();

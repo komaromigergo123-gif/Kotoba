@@ -1,6 +1,8 @@
 import { usePackLaunch } from './PackLaunch';
 import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
+import { FreshnessNotice, useFreshActivity } from '../practice/FreshnessNotice';
+import { freshness } from '../sync/service';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useSettling, useShortcuts } from '../practice/shortcuts';
@@ -92,6 +94,7 @@ export function GuidedLearningPage() {
   const active = stage?.active?.guided ? stage.active : undefined;
   const introducing = group?.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId;
   useImmersiveLearning(!!introducing && !active);
+  useFreshActivity();
   useEffect(() => {
     if (introducing && discovery && matchMedia('(max-width: 640px)').matches)
       window.scrollTo({ top: 0, behavior: 'instant' });
@@ -145,6 +148,8 @@ export function GuidedLearningPage() {
     lock.current = true;
     setBusy(true);
     try {
+      // Another device's progress in this group arrives before anything changes here (v0.17.1).
+      await freshness.ready();
       await run(action);
     } finally {
       lock.current = false;
@@ -359,6 +364,7 @@ export function GuidedLearningPage() {
                 completed={introduced}
                 total={current.length}
               />
+              <FreshnessNotice waiting={busy} />
               <ExerciseStage layoutKey={discovery.id}>
                 <section className="question-area discovery-question" key={discovery.id}>
                   <WordPrompt
@@ -379,6 +385,7 @@ export function GuidedLearningPage() {
                   {/* One centered row of secondary actions (v0.16.5); on phones Undo stays in
                       the action footer. */}
                   <div className="introduction-secondary">
+                    {!phone && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
                     {revealed && (
                       <PracticeEditor
                         packId={packId}
@@ -387,7 +394,6 @@ export function GuidedLearningPage() {
                         onOpenChange={setEditing}
                       />
                     )}
-                    {!phone && <UndoButton scope={`guided:${packId}`} disabled={busy || editing} />}
                   </div>
                 </section>
                 <ExerciseActions busy={busy || editing} onFinish={finishEarly}>

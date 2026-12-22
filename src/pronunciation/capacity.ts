@@ -17,15 +17,19 @@ export const PREFETCH_MONTH_SHARE = 0.8;
 export const MAX_CHARACTERS = 500;
 
 /**
- * Characters this device asked for in the current month. Device-local (localStorage), without an
- * account identifier, removed on sign-out; it only steers preparation.
+ * Characters used in the current month: what this device asked for on top of the account's own
+ * total when it was last read, so other devices count too (v0.17.1). Device-local (localStorage),
+ * without an account identifier, removed on sign-out; it only steers preparation.
  */
 export const usageKey = 'kotoba.audioUsage';
-type Usage = { month: string; characters: number };
+/** Requests every tab of this device started within the last minute. */
+export const requestsKey = 'kotoba.audioRequests';
+type Usage = { month: string; characters: number; checkedAt?: number };
 const monthOf = (time: number) => new Date(time).toISOString().slice(0, 7);
 let memory: Usage | undefined;
-export function monthlyUsage(now = Date.now()) {
-  const month = monthOf(now);
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((listener) => listener());
+function readUsage(now: number) {
   let usage = memory;
   try {
     const stored = JSON.parse(localStorage.getItem(usageKey) ?? 'null') as Usage | null;
@@ -34,40 +38,64 @@ export function monthlyUsage(now = Date.now()) {
   } catch {
     // Unreadable or unavailable storage: this page's own count is used.
   }
-  return usage?.month === month ? Math.max(0, usage.characters) : 0;
+  return usage?.month === monthOf(now) ? usage : undefined;
 }
-function write(characters: number, now: number) {
-  memory = { month: monthOf(now), characters };
+export const monthlyUsage = (now = Date.now()) => Math.max(0, readUsage(now)?.characters ?? 0);
+/** When this device last asked for the account's total this month (0: never). */
+export const usageCheckedAt = (now = Date.now()) => readUsage(now)?.checkedAt ?? 0;
+function write(change: Partial<Usage>, now: number) {
+  memory = { month: monthOf(now), characters: 0, ...readUsage(now), ...change };
   try {
     localStorage.setItem(usageKey, JSON.stringify(memory));
   } catch {
     // The count still applies until the page closes.
   }
+  changed();
 }
 export function clearUsage() {
   memory = undefined;
+  requests = [];
   try {
     localStorage.removeItem(usageKey);
+    localStorage.removeItem(requestsKey);
   } catch {
     // Nothing was stored.
   }
+  changed();
 }
-/** The account's own total, when the learner checks it in Settings (other devices included). */
+/** One tab asks for the account's total; the others see that it was asked. */
+export const noteUsageCheck = (now = Date.now()) => write({ checkedAt: now }, now);
+/**
+ * The account's own total for this month, all its devices included. The server's number replaces
+ * the estimate, also a lower one: requests that never arrived there did not use anything.
+ */
 export const noteAccountUsage = (characters: number, now = Date.now()) =>
-  write(Math.max(monthlyUsage(now), characters), now);
+  write({ characters, checkedAt: now }, now);
 
 let requests: number[] = [];
 export function noteRequest(characters: number, now = Date.now()) {
-  requests.push(now);
-  write(monthlyUsage(now) + characters, now);
+  requests = [...recentRequests(now), now];
+  try {
+    localStorage.setItem(requestsKey, JSON.stringify(requests));
+  } catch {
+    // This tab still counts its own.
+  }
+  write({ characters: monthlyUsage(now) + characters }, now);
 }
-/** Requests of any kind this tab started within the last minute, oldest first. */
+/** Requests of any kind this device started within the last minute, oldest first. */
 export function recentRequests(now = Date.now()) {
-  requests = requests.filter((time) => time > now - 60_000 && time <= now);
+  let stored: number[] = [];
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(requestsKey) ?? '[]');
+    if (Array.isArray(value)) stored = value.filter((time) => typeof time === 'number');
+  } catch {
+    // This tab's own requests are used.
+  }
+  const recent = (time: number) => time > now - 60_000 && time <= now;
+  requests = (stored.length >= requests.filter(recent).length ? stored : requests).filter(recent);
   return requests;
 }
 export function resetCapacityForTests() {
-  requests = [];
   clearUsage();
 }
 
@@ -89,4 +117,35 @@ export function prefetchQuestions(now = Date.now()) {
   if (share >= 1) return 0;
   if (/2g$/.test(connection()?.effectiveType ?? '')) return 2;
   return share >= 0.5 ? 3 : 5;
+}
+
+/** Calls back when `prefetchQuestions` may have changed, also at the next month (UTC). */
+export function subscribeCapacity(listener: () => void) {
+  listeners.add(listener);
+  const line = connection();
+  const stored = (event: StorageEvent) => {
+    if (event.key === usageKey || event.key === null) listener();
+  };
+  line?.addEventListener?.('change', listener);
+  window.addEventListener('storage', stored);
+  let timer: ReturnType<typeof setTimeout>;
+  const month = () => {
+    const now = new Date();
+    const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
+    // Timers are limited to about 24 days; a longer wait looks again on the way.
+    timer = setTimeout(
+      () => {
+        listener();
+        month();
+      },
+      Math.min(next - now.getTime() + 1000, 86_400_000),
+    );
+  };
+  month();
+  return () => {
+    listeners.delete(listener);
+    line?.removeEventListener?.('change', listener);
+    window.removeEventListener('storage', stored);
+    clearTimeout(timer);
+  };
 }

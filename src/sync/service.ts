@@ -9,6 +9,7 @@ import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { RetryableSyncError, retryDelay } from './errors';
 import { RecoveryCapacityError } from './recovery';
 import type { Choices } from './merge';
+import { createFreshness } from './freshness';
 
 let status = {
   phase: 'disconnected',
@@ -62,6 +63,24 @@ type SyncConfirmation = {
   choices?: Choices;
 };
 let running: Promise<void> | undefined;
+/** When the last synchronization that completed had started. */
+let completedFrom = -Infinity;
+const checks = createFreshness(async () => {
+  if (!navigator.onLine) return 'released';
+  // A device without a bound library has no other device's progress to wait for.
+  if (!(await readSyncState())?.owner) return 'released';
+  const from = Date.now();
+  // One already running may have read the account before this check was needed.
+  for (let i = 0; i < 2 && completedFrom < from; i++) await syncNow();
+  if (completedFrom >= from) return 'fresh';
+  return navigator.onLine && status.phase === 'failed' && status.retryable
+    ? 'unreachable'
+    : 'released';
+});
+/** A build without a synchronization service never waits for anything. */
+export const freshness: typeof checks = cloud
+  ? checks
+  : { ...checks, returned: () => {}, active: () => {}, retry: () => {} };
 /** One owner-scoped automatic retry schedule (A38); confirmation actions never retry. */
 let retry: { owner: string; attempt: number; timer?: ReturnType<typeof setTimeout> } | undefined;
 function clearRetry() {
@@ -94,6 +113,7 @@ export async function syncNow(
   // Background checks must not erase an unresolved explicit-action failure.
   if (action === 'sync' && status.phase === 'failed' && !status.retryable) return;
   let owner: string | undefined;
+  const from = Date.now();
   running = (async () => {
     try {
       if (!navigator.onLine) {
@@ -176,6 +196,8 @@ export async function syncNow(
           });
           return;
         }
+        completedFrom = from;
+        freshness.confirmed(from);
         const pending = await hasPendingChanges(state);
         update({
           phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
@@ -252,13 +274,24 @@ export function startSync() {
     clearTimeout(timer);
     timer = setTimeout(() => void syncNow(), 2500);
   });
-  window.addEventListener('online', () => void syncNow());
+  window.addEventListener('online', () => {
+    freshness.returned();
+    void syncNow();
+  });
   window.addEventListener('offline', () => {
     if (status.phase !== 'failed') update({ phase: 'offline' });
   });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) void syncNow();
+    if (document.hidden) return;
+    freshness.returned();
+    void syncNow();
   });
+  // A window in view all along, and a page restored by Back, come back without that event.
+  const returned = () => {
+    if (!document.hidden) freshness.returned();
+  };
+  window.addEventListener('focus', returned);
+  window.addEventListener('pageshow', returned);
   cloud.auth.onAuthStateChange((event) => {
     if (event === 'SIGNED_OUT') {
       clearRetry();
@@ -278,5 +311,6 @@ export function startSync() {
   setInterval(() => {
     if (!document.hidden) void syncNow();
   }, 30000);
+  freshness.returned();
   void syncNow();
 }

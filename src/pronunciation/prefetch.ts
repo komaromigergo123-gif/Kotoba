@@ -20,6 +20,7 @@ import {
   resetNeuralRequests,
   type AudioSource,
 } from './neural';
+import { usageCheck } from './accountUsage';
 import { cloud } from '../sync/client';
 import { vocabularySpeech } from './policy';
 
@@ -184,6 +185,9 @@ export class AudioPrefetcher {
     if (capacity) return capacity;
     const account = await this.account();
     if (!account || neuralRejected(account)) return IDLE_RECHECK_MS;
+    // The account's other devices may have used the month's share (v0.17.1).
+    await usageCheck();
+    if (!this.allowed()) return IDLE_RECHECK_MS;
     return Math.max(0, neuralThrottledUntil(account) - Date.now());
   }
   private async run() {

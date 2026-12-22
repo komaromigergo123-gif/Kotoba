@@ -46,7 +46,7 @@ export function ExerciseHeader({
   finishLabel?: string;
   /** Finishing is unavailable while leaving still is (a covered exam). */
   finishDisabled?: boolean;
-  /** Voice audio volume; left out where nothing is spoken (exams). */
+  /** Voice volume, at the top right; left out where nothing is spoken (exams). */
   voice?: boolean;
   onExit: () => void;
   onFinish: () => void;
@@ -54,6 +54,7 @@ export function ExerciseHeader({
   const summary = details && detailsText(activity, details);
   return (
     <>
+      {voice && <VoiceVolume />}
       <header className="exercise-header">
         <div className="exercise-header-start">
           <IconButton
@@ -64,7 +65,6 @@ export function ExerciseHeader({
           >
             <X size={21} />
           </IconButton>
-          {voice && <VoiceVolume />}
         </div>
         <div className="exercise-header-title">
           <h1>{activity}</h1>

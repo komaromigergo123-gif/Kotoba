@@ -8,6 +8,7 @@ import { Button } from '../components/ui';
 import { useShortcuts } from './shortcuts';
 import { undoAnswer, canUndo } from './undo';
 import { speech } from '../pronunciation/speech';
+import { freshness } from '../sync/service';
 
 export function UndoButton({
   scope,
@@ -37,6 +38,7 @@ export function UndoButton({
     setConsumed(current);
     void run(async () => {
       speech.cancel();
+      await freshness.ready();
       const undone = await undoAnswer(scope);
       if (!undone) notify('Undo unavailable because the session or vocabulary changed.', 'warning');
       return undone;

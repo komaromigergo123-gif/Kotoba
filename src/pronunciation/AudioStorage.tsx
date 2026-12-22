@@ -1,19 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { z } from 'zod';
+import type { z } from 'zod';
 import { audioCache } from './neural';
+import { usageSchema } from './accountUsage';
 import { noteAccountUsage } from './capacity';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
 import { cloud } from '../sync/client';
 
-const usageSchema = z.object({
-  month: z.string(),
-  characters: z.number().int().nonnegative(),
-  calls: z.number().int().nonnegative(),
-  allowance: z.number().int().nonnegative(),
-});
 export function AudioStorage() {
   const { run } = useApp();
   const [confirm, confirmation] = useConfirm();

@@ -1,6 +1,7 @@
 import { recordPackUnlocks } from '../guided/progression';
 import { readExclusions } from '../vocabulary/exclusionRows';
 import { uniqueTags } from '../domain/tags';
+import { refreshFutureQuestions } from '../practice/editing';
 import { recordRollback } from './rollback';
 import { db } from '../db/database';
 import {
@@ -811,6 +812,7 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
       },
       key,
     );
+    await refreshFutureQuestions();
     // No pack is created or changed for a library-only destination.
     return { packId: packId ?? '', reused: false };
   });

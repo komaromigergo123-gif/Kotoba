@@ -1,6 +1,7 @@
 import { useEffect, useId, useState, type ReactElement } from 'react';
 import { Check, Clock } from 'lucide-react';
 import { useApp } from '../app/context';
+import { VOICE_VOLUME_SLOT } from '../pronunciation/VoiceVolume';
 import { Button, Dialog } from '../components/ui';
 import { db } from '../db/database';
 import type { DailyGoal } from '../domain/models';
@@ -161,7 +162,7 @@ export function DailyGoalDialog({
 /**
  * Today's study time and the optional daily goal, in the shell's top bar (v0.14.6). The
  * bar is desktop and tablet only (v0.14.10): on phones Home and Statistics carry today's time.
- * Voice audio is in the exercise header and Settings → Audio (v0.17.0, decision 72).
+ * Voice volume appears beside it in exercises and in Settings → Audio (v0.17.1).
  */
 export function DailyStudyIndicator() {
   const { settings } = useApp();
@@ -172,6 +173,8 @@ export function DailyStudyIndicator() {
   const { state } = dailyProgress(time, goal);
   return (
     <div className="study-topbar">
+      {/* An exercise with audio puts its volume here (`VoiceVolume`, v0.17.1). */}
+      <div id={VOICE_VOLUME_SLOT} className="study-topbar-voice" />
       <div className="study-topbar-controls">
         <DailyGoalDialog
           ms={time}

@@ -88,7 +88,7 @@ test('sentence editor previews authored questions, saves and practices contextua
   await expect(editor.getByRole('switch', { name: 'Fill in the blank' })).toBeChecked();
   await expect(chips(editor, 'Accepted when typing').first()).toHaveText('水');
   await addChip(editor, 'accepted answer', 'みず');
-  await editor.getByRole('button', { name: 'Add multiple choice', exact: true }).click();
+  await editor.getByRole('button', { name: 'Customize choices', exact: true }).click();
   await addChip(editor, 'wrong choice', '本');
   await addChip(editor, 'wrong choice', '犬');
   // One live preview with an exercise dropdown (v0.16.7).
