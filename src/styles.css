@@ -7477,8 +7477,7 @@ mark.practiced {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
-
-
+}
 /* ---- v0.17.0 practice ---- */
 /* The newest group's real percentage against the 40% unlock marker (21A). */
 .threshold-progress {
