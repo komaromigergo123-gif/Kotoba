@@ -10,9 +10,28 @@ vi.mock('../sync/client', () => ({
   cloudConfig: { url: 'https://kotoba-test.supabase.co', key: 'synthetic-local-test-key' },
 }));
 
-const { audioCache, neuralAudio, recordingKey, resetNeuralRequests } = await import('./neural');
-const { AudioPrefetcher, prefetchPlan, PREFETCH_PER_MINUTE, PREFETCH_QUESTIONS } =
+const {
+  audioCache,
+  neuralAudio,
+  neuralRejected,
+  neuralSession,
+  neuralThrottledUntil,
+  recordingKey,
+  resetNeuralRequests,
+} = await import('./neural');
+const { AudioPrefetcher, introductionPlan, prefetchPlan, PREFETCH_QUESTIONS } =
   await import('./prefetch');
+const {
+  MONTHLY_CHARACTERS,
+  monthlyUsage,
+  noteAccountUsage,
+  PREFETCH_CURRENT_PER_MINUTE,
+  PREFETCH_PER_MINUTE,
+  PREFETCH_TOTAL_PER_MINUTE,
+  prefetchQuestions,
+  recentRequests,
+  resetCapacityForTests,
+} = await import('./capacity');
 
 /** A delayed neural transport: each request resolves after `delay` ms with `status`. */
 let delay = 120;
@@ -81,6 +100,7 @@ const cached = (text: string, japanese: string) =>
 beforeEach(async () => {
   for (const prefetcher of prefetchers.splice(0)) prefetcher.stop();
   resetNeuralRequests();
+  resetCapacityForTests();
   await idle(5);
   delay = 120;
   status = 200;
@@ -120,13 +140,20 @@ describe('prefetch plan', () => {
     ]);
   });
 
-  it('follows the automatic audio settings and never prepares protected or local audio', () => {
-    expect(prefetchPlan(session(), { ...prefs, autoSentence: false }).length).toBe(5);
-    expect(prefetchPlan(session(), { ...prefs, autoWord: false }).length).toBe(2);
-    expect(prefetchPlan(session(), { ...prefs, autoWord: false, autoSentence: false })).toEqual([]);
+  it('prepares manual word and sentence audio with autoplay off, never disabled, local or protected audio (59A)', () => {
+    const all = prefetchPlan(session(), prefs);
+    // Autoplay decides what plays, never what is prepared.
+    for (const change of [
+      { autoSentence: false },
+      { autoWord: false },
+      { autoWord: false, autoSentence: false },
+    ])
+      expect(prefetchPlan(session(), { ...prefs, ...change })).toEqual(all);
+    expect(prefetchPlan(session(), defaultPronunciation)).toEqual(all);
+    // Only what is on screen counts as current.
+    expect(all.map((item) => item.current)).toEqual([true, ...Array(6).fill(false)]);
     expect(prefetchPlan(session(), { ...prefs, enabled: false })).toEqual([]);
     expect(prefetchPlan(session(), { ...prefs, provider: 'local' })).toEqual([]);
-    expect(prefetchPlan(session(), defaultPronunciation)).toEqual([]);
     for (const config of [
       { mode: 'exam', feedbackMode: 'deferred' },
       { mode: 'exam', feedbackMode: 'immediate' },
@@ -135,7 +162,66 @@ describe('prefetch plan', () => {
     ])
       expect(prefetchPlan(session(8, { config } as Partial<Session>), prefs)).toEqual([]);
     expect(prefetchPlan(session(8, { status: 'completed' }), prefs)).toEqual([]);
-    expect(prefetchPlan(session(8, {}, 'matching'), prefs)).toEqual([]);
+  });
+
+  it('prepares every word of the visible matching board, never a later board (60A)', () => {
+    const board = session(2, {}, 'matching');
+    board.questions[0].targets = [0, 1, 2, 3, 4].map(word) as never;
+    board.questions[1].targets = [5, 6].map(word) as never;
+    const plan = prefetchPlan(board, prefs);
+    expect(plan.map((item) => item.text)).toEqual(['ご0', 'ご1', 'ご2', 'ご3', 'ご4']);
+    expect(plan.every((item) => item.current)).toBe(true);
+    // A question after the board is prepared as usual.
+    board.questions[1] = session(2).questions[1];
+    expect(prefetchPlan(board, prefs).map((item) => item.text)).toContain('例文1です。');
+  });
+
+  it('prepares an introduction and the next words of its group (60A)', () => {
+    const entries = [0, 1, 2].map((i) => ({
+      word: word(i) as never,
+      example: i === 1 ? { japanese: '例文1です。' } : undefined,
+    }));
+    const plan = introductionPlan(entries, defaultPronunciation);
+    expect(plan.map((item) => item.text)).toEqual(['ご0', 'ご1', '例文1です。', 'ご2']);
+    expect(plan.map((item) => !!item.current)).toEqual([true, false, false, false]);
+    expect(introductionPlan(entries, { ...prefs, enabled: false })).toEqual([]);
+  });
+
+  it('never requests a text the service refuses for its length', () => {
+    const long = session(1);
+    long.questions[0].example = { id: 'e', japanese: 'あ'.repeat(501) } as never;
+    expect(prefetchPlan(long, prefs).map((item) => item.text)).toEqual(['ご0']);
+  });
+
+  it('looks less far ahead as the monthly share is used and stops before taps run out (62A)', () => {
+    expect(prefetchQuestions()).toBe(PREFETCH_QUESTIONS);
+    noteAccountUsage(MONTHLY_CHARACTERS * 0.4);
+    expect(prefetchQuestions()).toBe(3);
+    noteAccountUsage(MONTHLY_CHARACTERS * 0.8);
+    expect(prefetchQuestions()).toBe(0);
+    // A new month starts over.
+    expect(monthlyUsage(Date.now() + 40 * 86_400_000)).toBe(0);
+    expect(prefetchPlan(session(), prefs, 3).map((item) => item.text)).toEqual([
+      'ご0',
+      'ご1',
+      '例文1です。',
+      'ご2',
+    ]);
+  });
+
+  it('respects data saving and slow connections where the browser reports them (61A)', () => {
+    const connect = (connection?: object) =>
+      Object.defineProperty(navigator, 'connection', { value: connection, configurable: true });
+    try {
+      connect({ saveData: false, effectiveType: '4g', type: 'cellular' });
+      expect(prefetchQuestions()).toBe(PREFETCH_QUESTIONS);
+      connect({ effectiveType: '2g' });
+      expect(prefetchQuestions()).toBe(2);
+      connect({ saveData: true });
+      expect(prefetchQuestions()).toBe(0);
+    } finally {
+      connect(undefined);
+    }
   });
 });
 
@@ -251,8 +337,8 @@ describe('audio prefetcher', () => {
     expect(voices).toEqual([voice, 'ja-JP-KeitaNeural', 'ja-JP-KeitaNeural', 'ja-JP-KeitaNeural']);
   });
 
-  for (const refusal of [429, 401, 403])
-    it(`makes no further optional request after HTTP ${refusal}`, async () => {
+  for (const refusal of [401, 403])
+    it(`makes no further optional request after HTTP ${refusal} until a new session`, async () => {
       delay = 1;
       status = refusal;
       const prefetcher = track(new AudioPrefetcher());
@@ -263,13 +349,111 @@ describe('audio prefetcher', () => {
       prefetcher.schedule(prefetchPlan(session(8, { index: 2 }), prefs));
       await idle(50);
       expect(requests).toHaveLength(1);
-      // Another account is not affected by the refusal.
+      expect(neuralRejected('synthetic-account')).toBe(true);
+      expect(neuralThrottledUntil('synthetic-account')).toBe(0);
+      // The same session is not asked again; a new one continues the waiting queue.
       status = 200;
+      neuralSession({ access_token: 'synthetic-token', user: { id: 'synthetic-account' } });
+      prefetcher.wake();
+      await idle(50);
+      expect(requests).toHaveLength(1);
+      neuralSession({ access_token: 'renewed', user: { id: 'synthetic-account' } });
+      prefetcher.wake();
+      await until(() => requests.length >= 2);
+      expect(requests[1]).toBe('ご2');
+      // Another account is not affected by the refusal.
+      status = refusal;
+      prefetcher.schedule(prefetchPlan(session(8, { index: 7 }), prefs));
+      await until(() => neuralRejected('synthetic-account'));
+      status = 200;
+      const before = requests.length;
       auth.session = { access_token: 'other', user: { id: 'other-account' } };
       prefetcher.schedule(prefetchPlan(session(1), prefs));
-      await until(() => requests.length === 2);
-      expect(requests).toHaveLength(2);
+      await until(() => requests.length > before);
+      expect(requests.length).toBeGreaterThan(before);
     });
+
+  it('treats 429 as temporary: waits, then continues without navigation, and backs off when repeated', async () => {
+    delay = 1;
+    status = 429;
+    const clock = vi.spyOn(Date, 'now');
+    const start = Date.parse('2026-05-05T10:00:30Z');
+    clock.mockReturnValue(start);
+    const prefetcher = track(new AudioPrefetcher());
+    prefetcher.schedule(prefetchPlan(session(2), prefs));
+    await until(() => requests.length === 1);
+    await idle(40);
+    prefetcher.wake();
+    await idle(40);
+    expect(requests).toHaveLength(1);
+    expect(neuralRejected('synthetic-account')).toBe(false);
+    // The server counts calendar minutes, so the first pause ends just after the next one.
+    expect(neuralThrottledUntil('synthetic-account')).toBe(Date.parse('2026-05-05T10:01:01Z'));
+    // Still refused: a longer pause.
+    clock.mockReturnValue(start + 40_000);
+    prefetcher.wake();
+    await until(() => requests.length === 2);
+    await idle(20);
+    expect(neuralThrottledUntil('synthetic-account')).toBe(start + 40_000 + 5 * 60_000);
+    // A tap is never held back; its success ends the pause and the queue continues by itself.
+    status = 200;
+    const report = vi.fn();
+    expect(
+      await neuralAudio('手動', voice, new AbortController().signal, undefined, report),
+    ).toBeDefined();
+    expect(report).toHaveBeenCalledWith('Azure', '');
+    prefetcher.wake();
+    await until(() => requests.length === 6);
+    expect(requests).toEqual(['ご0', 'ご0', '手動', 'ご0', 'ご1', '例文1です。']);
+    clock.mockRestore();
+  });
+
+  it('names a temporary limit and a rejected sign-in differently', async () => {
+    delay = 1;
+    const reasons: string[] = [];
+    for (status of [429, 429, 401])
+      await neuralAudio('語', voice, new AbortController().signal, undefined, (_, reason) =>
+        reasons.push(reason),
+      );
+    expect(reasons).toEqual([
+      'Neural voice is busy. Try again in a minute.',
+      'Neural voice limit reached. Kotoba tries again later; saved recordings still play.',
+      'Neural authorization was rejected. Sign in again to create new recordings.',
+    ]);
+  });
+
+  it('continues by itself when the connection returns', async () => {
+    delay = 1;
+    let online = false;
+    const prefetcher = track(new AudioPrefetcher(undefined, undefined, undefined, () => online));
+    prefetcher.schedule(prefetchPlan(session(2), prefs));
+    await idle(30);
+    expect(requests).toEqual([]);
+    online = true;
+    prefetcher.wake();
+    await until(() => requests.length === 3);
+    expect(requests).toEqual(['ご0', 'ご1', '例文1です。']);
+  });
+
+  it('retries a failing service once per recording after a pause and skips an invalid text', async () => {
+    delay = 1;
+    status = 503;
+    const prefetcher = track(new AudioPrefetcher());
+    prefetcher.schedule(prefetchPlan(session(2), prefs));
+    await until(() => requests.length === 1);
+    await idle(40);
+    expect(requests).toEqual(['ご0']);
+    prefetcher.wake();
+    await until(() => requests.length === 2);
+    await idle(10);
+    prefetcher.wake();
+    await until(() => requests.length === 3);
+    expect(requests).toEqual(['ご0', 'ご0', 'ご1']);
+    status = 400;
+    prefetcher.wake();
+    await until(() => requests.length === 5);
+    expect(requests.slice(3)).toEqual(['ご1', '例文1です。']);
+  });
 
   it('requests nothing offline or signed out', async () => {
     const prefetcher = track(new AudioPrefetcher());
@@ -283,21 +467,52 @@ describe('audio prefetcher', () => {
     expect(requests).toEqual([]);
   });
 
-  it('paces optional requests below the per-minute server limit', async () => {
+  it('paces preparation, lets the current question use what lookahead leaves, and resumes (62A)', async () => {
     delay = 1;
-    let now = 0;
+    let now = Date.now();
     const prefetcher = track(new AudioPrefetcher(undefined, undefined, () => now));
-    prefetcher.schedule(prefetchPlan(session(20), prefs));
-    await until(() => requests.length === 7);
-    for (let index = 5; index < 20; index++)
-      prefetcher.schedule(prefetchPlan(session(20, { index }), prefs));
+    // Ten recordings: the lookahead stops at its share of the minute.
+    const plan = prefetchPlan(session(20, { index: 1 }), prefs);
+    const more = prefetchPlan(session(20, { index: 6 }), prefs).filter((item) => !item.current);
+    prefetcher.schedule([...plan, ...more]);
     await until(() => requests.length >= PREFETCH_PER_MINUTE);
     await idle(50);
     expect(requests).toHaveLength(PREFETCH_PER_MINUTE);
-    expect(PREFETCH_PER_MINUTE).toBeLessThan(20);
-    now = 61_000;
-    prefetcher.schedule(prefetchPlan(session(20, { index: 12 }), prefs));
-    await until(() => requests.length > PREFETCH_PER_MINUTE);
-    expect(requests.length).toBeGreaterThan(PREFETCH_PER_MINUTE);
+    // Moving on, what is on screen is still prepared, up to its own limit.
+    for (let index = 7; index < 20; index++) {
+      prefetcher.schedule(prefetchPlan(session(20, { index }), prefs));
+      await idle(15);
+    }
+    expect(requests).toHaveLength(PREFETCH_CURRENT_PER_MINUTE);
+    // Taps keep their reserve below the server's 20 requests per minute.
+    expect(PREFETCH_CURRENT_PER_MINUTE).toBeLessThan(PREFETCH_TOTAL_PER_MINUTE);
+    expect(PREFETCH_TOTAL_PER_MINUTE).toBeLessThan(20);
+    // The waiting queue continues once the minute has passed, without another navigation.
+    now += 61_000;
+    prefetcher.wake();
+    await until(() => requests.length > PREFETCH_CURRENT_PER_MINUTE);
+    expect(requests.length).toBeGreaterThan(PREFETCH_CURRENT_PER_MINUTE);
+  });
+
+  it('counts taps against the same minute, so preparation yields to them (62A)', async () => {
+    delay = 1;
+    for (let i = 0; i < PREFETCH_TOTAL_PER_MINUTE; i++)
+      await neuralAudio(`手動${i}`, voice, new AbortController().signal);
+    expect(recentRequests()).toHaveLength(PREFETCH_TOTAL_PER_MINUTE);
+    const prefetcher = track(new AudioPrefetcher());
+    prefetcher.schedule(prefetchPlan(session(1), prefs));
+    await idle(50);
+    expect(requests).toHaveLength(PREFETCH_TOTAL_PER_MINUTE);
+    // The next tap still goes out at once.
+    expect(await neuralAudio('次', voice, new AbortController().signal)).toBeDefined();
+    expect(requests.at(-1)).toBe('次');
+  });
+
+  it('keeps no usage after sign-out (account isolation)', async () => {
+    delay = 1;
+    await neuralAudio('数える', voice, new AbortController().signal);
+    expect(monthlyUsage()).toBe(3);
+    resetNeuralRequests();
+    expect(monthlyUsage()).toBe(0);
   });
 });

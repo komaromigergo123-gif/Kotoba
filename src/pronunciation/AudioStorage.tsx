@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { z } from 'zod';
 import { audioCache } from './neural';
+import { noteAccountUsage } from './capacity';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
@@ -96,7 +97,9 @@ export function AudioStorage() {
                   throw new Error(
                     'Usage unavailable. Deploy migration 202611290002_learning_v060.sql if not yet installed.',
                   );
-                setUsage(usageSchema.parse(data));
+                const checked = usageSchema.parse(data);
+                setUsage(checked);
+                noteAccountUsage(checked.characters);
               } catch (e) {
                 setError(e instanceof Error ? e.message : 'Usage unavailable.');
               }

@@ -41,6 +41,8 @@ import { registry } from '../practice/exercises';
 import { recordPackUnlocks } from '../guided/progression';
 import { restoreToPack } from '../vocabulary/exclusions';
 const deletionConsequences = `This removes the library entries and their pack memberships. Sentences targeting these words, or left without any vocabulary, will be removed; other sentence links will be detached. All recorded attempts and historical session/question snapshots (including vocabulary text) will be retained in history, statistics and full backups. Affected active sessions will end with their saved progress intact. This cannot be undone; export a full backup first if needed.`;
+// One collator for every comparison: the same order as localeCompare(…, 'ja'), many times faster.
+const japaneseOrder = new Intl.Collator('ja');
 export function VocabularyPage() {
   const { words, packs, exclusions, settings, run, notify } = useApp();
   const { attemptsByWord, metrics: savedMetrics } = useAttemptHistory();
@@ -105,14 +107,14 @@ export function VocabularyPage() {
           return sort === 'english'
             ? a.meanings[0].localeCompare(b.meanings[0])
             : sort === 'reading'
-              ? a.reading.localeCompare(b.reading, 'ja')
+              ? japaneseOrder.compare(a.reading, b.reading)
               : sort === 'accuracy'
                 ? (ma.accuracy ?? -1) - (mb.accuracy ?? -1)
                 : sort === 'attempts'
                   ? mb.count - ma.count
                   : sort === 'last'
                     ? (mb.last ?? '').localeCompare(ma.last ?? '')
-                    : a.japanese.localeCompare(b.japanese, 'ja');
+                    : japaneseOrder.compare(a.japanese, b.japanese);
         }),
     [
       words,

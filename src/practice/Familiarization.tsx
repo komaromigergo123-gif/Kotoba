@@ -19,7 +19,10 @@ export function Familiarization({ words, onClose }: { words: Word[]; onClose: ()
   const lock = useRef(false);
   const word = words[index];
   useStudyTime(word ? { exercise: 'introduction' } : undefined);
-  const audio = useIntroductionAudio(word, revealed, { showShortcut: false });
+  const audio = useIntroductionAudio(word, revealed, {
+    showShortcut: false,
+    upcoming: words.slice(index + 1, index + 5).map((next) => ({ word: next })),
+  });
   async function mark(familiarity: Word['familiarity']) {
     if (!word || !revealed || lock.current) return;
     lock.current = true;

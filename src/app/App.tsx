@@ -4,6 +4,7 @@ import { SyncAttention } from '../sync/SyncSettings';
 import { useAutomaticBackups } from '../backup/BackupSettings';
 import { usePersistentStorageRequest } from '../backup/persistence';
 import { speech } from '../pronunciation/speech';
+import { useReadingPreparation } from '../furigana/prepare';
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { Home, Gamepad2, BookOpen, Layers3, ChartNoAxesCombined, Settings } from 'lucide-react';
@@ -60,6 +61,7 @@ export default function App() {
   const updateAvailable = updateStatus === 'available' || updateStatus === 'reload';
   const sidebar = useRef<HTMLElement>(null);
   useAutomaticBackups();
+  useReadingPreparation();
   usePersistentStorageRequest(ready, words.length > 0);
   useEffect(() => {
     const element = sidebar.current;

@@ -132,7 +132,13 @@ export function GuidedLearningPage() {
       ? discovery
       : undefined,
     revealed,
-    { example: discoveryExample },
+    {
+      example: discoveryExample,
+      upcoming: pending.slice(1, 5).map((word) => ({
+        word,
+        example: examples.find((e) => e.vocabularyIds.includes(word.id)),
+      })),
+    },
   );
   async function work(action: () => Promise<unknown>) {
     if (lock.current) return;

@@ -165,34 +165,28 @@ export function wordNeed(
   return undefined;
 }
 
-/** Generated from the whole library, so only when shown; eligible ones always have a question. */
-const libraryExercises: ExerciseId[] = ['matching', 'ja-en-choice', 'en-ja-choice'];
-
 /**
  * An entry whose question is generated when it is first read (v0.17.0). The editors build the
- * list on every keystroke; with the preview closed nothing reads it, and an open preview reads the
- * one shown question instead of all of them.
+ * list on every keystroke; with the preview closed nothing reads it, and an open preview generates
+ * the one shown question instead of all of them.
  */
 function lazyEntry(
-  entry: Pick<PreviewEntry, 'id' | 'label'>,
-  reason: () => string | undefined,
-  question: () => PreviewEntry,
+  entry: { id: ExerciseId; label: string },
+  ineligible: () => string | undefined,
+  generated: () => PreviewEntry,
 ): PreviewEntry {
-  let generated: PreviewEntry | undefined;
   let checked: { reason?: string } | undefined;
-  const result = () => (generated ??= question());
-  const unavailable = () => (checked ??= { reason: reason() }).reason;
+  let result: PreviewEntry | undefined;
+  const unavailable = () => (checked ??= { reason: ineligible() }).reason;
+  const outcome = () => (result ??= generated());
   return {
     ...entry,
     get question() {
-      return unavailable() ? undefined : result().question;
+      return unavailable() ? undefined : outcome().question;
     },
     get reason() {
-      return (
-        unavailable() ??
-        // These always have a question once eligible, so the list need not generate them.
-        (libraryExercises.includes(entry.id as ExerciseId) ? undefined : result().reason)
-      );
+      // Only Sentence choice can still fail once eligible: its wrong choices may all be correct.
+      return unavailable() ?? (entry.id === 'sentence-choice' ? outcome().reason : result?.reason);
     },
   };
 }
