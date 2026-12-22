@@ -77,3 +77,20 @@ it('enforces the 10,000 entry limit with bounded metadata eviction at representa
   expect(await cache.stats()).toMatchObject({ count: MAX_RECORDS, bytes: MAX_RECORDS + 2 });
   await cache.delete();
 });
+it('recognizes a kept recording without reading it and never one whose audio is gone (v0.17.0)', async () => {
+  const cache = new AudioCache('synthetic-cache-has');
+  await cache.saveAudio('kept', new Blob(['audio']));
+  await cache.saveAudio('gone', new Blob(['audio']));
+  await cache.recordings.delete('gone');
+  const read = vi.spyOn(cache.recordings, 'get');
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(99);
+  expect(await cache.hasAudio('kept')).toBe(true);
+  expect(await cache.hasAudio('gone')).toBe(false);
+  expect(await cache.hasAudio('never')).toBe(false);
+  expect(read).not.toHaveBeenCalled();
+  // Preparing a recording keeps it from being the next one evicted.
+  expect((await cache.entries.get('kept'))?.used).toBe(99);
+  clock.mockRestore();
+  read.mockRestore();
+  await cache.delete();
+});

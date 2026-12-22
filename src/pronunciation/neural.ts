@@ -47,9 +47,16 @@ export class AudioCache extends Dexie {
       }
     });
   }
-  /** Whether a recording is kept, marking it as used, without reading its audio (v0.17.0). */
+  /**
+   * Whether a recording is kept, marking it as used, without reading its audio (v0.17.0). The
+   * recording itself decides: earlier sign-outs removed recordings but kept their entries.
+   */
   async hasAudio(key: string) {
-    return (await this.entries.update(key, { used: Date.now() })) > 0;
+    return this.transaction('rw', [this.recordings, this.entries], async () => {
+      if (!(await this.recordings.where('key').equals(key).count())) return false;
+      await this.entries.update(key, { used: Date.now() });
+      return true;
+    });
   }
   private async evict(state: CacheState, minimum = 0) {
     let removed = 0;
