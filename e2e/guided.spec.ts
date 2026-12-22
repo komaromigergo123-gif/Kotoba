@@ -9,6 +9,7 @@ import {
   test,
   wordsPerGroup,
   type Page,
+  testOrigin,
 } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import {
@@ -388,7 +389,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
     ...launchOptions,
     channel,
     headless: true,
-    baseURL: 'http://127.0.0.1:4173',
+    baseURL: testOrigin,
   });
   try {
     await mockAudio(context);
@@ -411,7 +412,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
       ...launchOptions,
       channel,
       headless: true,
-      baseURL: 'http://127.0.0.1:4173',
+      baseURL: testOrigin,
     });
     await mockAudio(context);
     page = await context.newPage();
@@ -443,7 +444,7 @@ test('browser restart retains introduction and saved corrective feedback in an i
       ...launchOptions,
       channel,
       headless: true,
-      baseURL: 'http://127.0.0.1:4173',
+      baseURL: testOrigin,
     });
     await mockAudio(context);
     page = await context.newPage();

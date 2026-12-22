@@ -42,21 +42,24 @@ async function practiceOnce(page: Page) {
   const check = page.getByRole('button', { name: /^Check answer/ });
   await expect(reveal.or(check).first()).toBeVisible();
   const active = (await readTable<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
-  if (await reveal.count()) {
-    await reveal.click();
-    await page.getByRole('button', { name: /^Continue/ }).click();
-  } else {
-    // Flashcards: Check answer reveals, then a rating answers.
-    await check.click();
-    await page.getByRole('button', { name: /^Did not know/ }).click();
+  const index = async () =>
+    (await readTable<Session>(page, 'sessions')).find((s) => s.id === active.id)!.index;
+  // The first exercise varies: a matching board reveals one pair at a time (R18).
+  for (let pair = 0; pair < 5; pair++) {
+    if (await reveal.count()) {
+      await reveal.click();
+      await page.getByRole('button', { name: /^Continue/ }).click();
+    } else {
+      // Flashcards: Check answer reveals, then a rating answers.
+      await check.click();
+      await page.getByRole('button', { name: /^Did not know/ }).click();
+    }
+    if (active.questions[active.index].exercise !== 'matching') break;
+    await expect(reveal.or(page.getByRole('button', { name: /^Continue/ })).first()).toBeVisible();
+    if ((await index()) > active.index) break;
   }
   // The answer is saved before the card is opened again.
-  await expect
-    .poll(
-      async () =>
-        (await readTable<Session>(page, 'sessions')).find((s) => s.id === active.id)!.index,
-    )
-    .toBeGreaterThan(active.index);
+  await expect.poll(index).toBeGreaterThan(active.index);
   return active;
 }
 

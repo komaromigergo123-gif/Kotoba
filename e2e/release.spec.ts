@@ -1,4 +1,12 @@
-import { test, confirmDialog, expect, chromium, mockAudio, type Page } from './fixtures';
+import {
+  test,
+  confirmDialog,
+  expect,
+  chromium,
+  mockAudio,
+  type Page,
+  testOrigin,
+} from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import { registry, seeded } from '../src/practice/exercises';
 import { defaultConfig, exerciseIds, type ExerciseId, type Session } from '../src/domain/models';
@@ -330,11 +338,11 @@ test('installed standalone practice exits to normal navigation at target widths'
     await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
     const cdp = await context.browser()!.newBrowserCDPSession();
     await cdp.send('PWA.install', {
-      manifestId: 'http://127.0.0.1:4173/',
-      installUrlOrBundleUrl: 'http://127.0.0.1:4173/',
+      manifestId: `${testOrigin}/`,
+      installUrlOrBundleUrl: `${testOrigin}/`,
     });
     const newPage = context.waitForEvent('page');
-    await cdp.send('PWA.launch', { manifestId: 'http://127.0.0.1:4173/' });
+    await cdp.send('PWA.launch', { manifestId: `${testOrigin}/` });
     const app = await newPage;
     for (const width of [360, 390, 412, 430]) {
       await app.setViewportSize({ width, height: 844 });

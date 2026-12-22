@@ -19,6 +19,8 @@ import {
 import { exercises as exerciseList } from '../src/practice/exercises';
 import { generateQuestions } from '../src/practice/engine';
 import { assessmentPreset } from '../src/practice/assessmentPolicy';
+/** The tested build's origin: KOTOBA_TEST_PORT lets suites run side by side. */
+export const testOrigin = `http://127.0.0.1:${process.env.KOTOBA_TEST_PORT || 4173}`;
 export async function mockAudio(context: BrowserContext) {
   await context.route('**/functions/v1/japanese-audio', (route) =>
     route.fulfill({ status: 503, body: 'Mocked audio unavailable' }),
