@@ -396,7 +396,10 @@ function mergeRows<T>(
   const merged: T[] = [];
   for (const id of new Set([...lm.keys(), ...rm.keys()])) {
     const [b, l, r] = [bm.get(id), lm.get(id), rm.get(id)];
-    const row = same(l, r) || same(r, b) ? l : same(l, b) ? r : both(b, l, r, id);
+    // Each version is serialized once: libraries hold tens of thousands of rows.
+    const [cl, cr] = [canonicalOf(l), canonicalOf(r)];
+    const cb = cl === cr ? undefined : canonicalOf(b);
+    const row = cl === cr || cr === cb ? l : cl === cb ? r : both(b, l, r, id);
     if (row !== undefined) merged.push(row);
   }
   return merged;
