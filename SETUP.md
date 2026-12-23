@@ -162,6 +162,10 @@ v0.16.4 needs no migration and keeps format 16. A pack's **Questions per session
 
 v0.17.0 needs no migration and keeps format 16 and the Dexie version. Update every device in place, reload or close other Kotoba tabs, then choose Sync now on each. A v0.16.9 device keeps synchronizing, with two limits: it shows the earlier whole-version conflict when both devices changed, and it still reads and writes the account's theme and shortcuts, which v0.17.0 devices ignore. A tab still open on v0.16.9 cannot be made read-only; that protection starts with v0.17.0 tabs. Pack files with word notes, Hide note choices or separate same-form entries use pack version 2, which v0.16.9 refuses without changing anything.
 
+### Updating to v0.17.1
+
+v0.17.1 needs no migration and keeps format 16, the Dexie version and the synchronization protocol. Update every device in place and reload or close other Kotoba tabs. Until then a v0.17.0 device keeps synchronizing, with three limits: it does not check for another device's progress before saving an answer, it does not offer automatic sentence choices (a saved question with them still works there), and it drops the activity name and starting difficult count of sessions it rewrites. Shortcuts stay on each device. If Quick practice still shows 12 questions, that count was saved with other choices: Practice → Preferences → 10 → Save as Quick default.
+
 ### Held server work (never applied by a release)
 
 `supabase/pending` is outside `supabase/migrations`, so `supabase db push` never applies it. Neither part is needed by v0.17.0 and neither has run on a hosted project.

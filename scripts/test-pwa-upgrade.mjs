@@ -741,10 +741,7 @@ try {
     await page.goto(url + '#/practice');
     await expect(page.locator('.learning-hero')).toContainText('Type the meaning');
     await expect(page.locator('.learning-hero')).toContainText('10 questions');
-    await page.goto(url + '#/settings?section=keyboard');
-    await expect(
-      page.locator('.shortcut-row').filter({ hasText: 'Character tile 10' }),
-    ).toContainText('old position');
+    // Phones hide Keyboard settings; e2e/v0171.spec.ts covers how the old key is shown.
     assert.deepEqual((await snapshot(page)).settings[0].shortcuts, { tile10: ['Backquote'] });
     await checkpoint('Saved Quick practice and an old position key are kept');
   }

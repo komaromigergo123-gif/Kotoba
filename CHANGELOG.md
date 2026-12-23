@@ -2,6 +2,32 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.1 — Practice and Home polish, automatic sentence choices, keyboard layout and sync fixes
+
+**Practice**
+
+- **Multiple choice for every sentence.** A sentence with a blank no longer needs wrong choices: Kotoba offers clearly different words of your vocabulary. **Customize choices** still lets you write your own, and existing ones are kept. Nothing you already prepared or unlocked changes.
+- **Home names what you were doing.** Difficult words, Quick practice and Custom practice are the title, with the vocabulary beneath.
+- Quick practice starts with **10 questions** instead of 12. If yours still shows 12, it was saved with your other choices: Preferences → 10 → Save as Quick default.
+- Results show **Difficult words** as their own card with the change since the session began. Counts on buttons are as readable as their labels.
+- **Undo**, **Edit word** and **Edit sentence** keep their places before and after answering.
+- **Voice volume** moved to the top right, with a longer slider and its percentage.
+
+**Keyboard**
+
+- Shortcuts use the key your keyboard types, not its position: 0 on a Hungarian keyboard is 0. Keys saved by position keep working and are marked in Settings.
+
+**Editors**
+
+- **Restart preview** is a named button.
+- The purple cue around Hide note and other controls is no longer cut off.
+
+**Your saved work**
+
+- **Continuing on another device.** Coming back to an open practice first fetches what you did elsewhere, so an old question never takes an answer. If your account cannot be reached you choose whether to try again or continue.
+- Importing corrected words updates the unanswered questions of a running session.
+- Audio preparation counts what your other devices used and reacts at once when data saving or the connection changes.
+
 ## v0.17.0 — Audit fixes across practice, editors, sync, imports, audio, performance and phone navigation (published 2026-12-22, `afbd3e3`, Pages run 51056757094)
 
 **Your saved work**
