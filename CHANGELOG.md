@@ -25,7 +25,7 @@ Published application changes, newest first. Commit details contain the original
 **Your saved work**
 
 - **Continuing on another device.** Coming back to an open practice first fetches what you did elsewhere, so an old question never takes an answer. If your account cannot be reached you choose whether to try again or continue.
-- Importing corrected words updates the unanswered questions of a running session.
+- Importing corrected words from a spreadsheet updates the unanswered questions of a running session.
 - Audio preparation counts what your other devices used and reacts at once when data saving or the connection changes.
 
 ## v0.17.0 — Audit fixes across practice, editors, sync, imports, audio, performance and phone navigation (published 2026-12-22, `afbd3e3`, Pages run 51056757094)

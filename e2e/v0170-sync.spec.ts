@@ -225,7 +225,10 @@ test('Reset everywhere is separate from removing this device and needs its own w
     const dialog = phone.getByRole('dialog', { name: 'Remove Kotoba’s data from this device?' });
     await expect(dialog).toContainText('stay in your account');
     await shoot(phone, 'remove-device-phone');
+    // Removing the library reloads the page on purpose: read it once the new page has loaded.
+    const reloaded = phone.waitForEvent('load');
     await confirmDialog(phone, 'Remove from this device');
+    await reloaded;
     await expect.poll(async () => (await readTable(phone, 'words')).length).toBe(0);
     expect(cloud.remote!.snapshot.words).toHaveLength(3);
     expect(cloud.remote!.snapshot.words.find((w) => w.id === 'w1')!.notes).toBe('Not uploaded');
