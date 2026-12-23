@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.1 — Practice and Home polish, automatic sentence choices, keyboard layout and sync fixes
+## v0.17.1 — Practice and Home polish, automatic sentence choices, keyboard layout and sync fixes (published 2026-12-23, `8d78543`, Pages run 51209595807)
 
 **Practice**
 
