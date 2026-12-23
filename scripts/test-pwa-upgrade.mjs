@@ -177,7 +177,7 @@ async function snapshot(page) {
  * Opens the page that names the installed version. Since v0.16.6 a phone shows Settings as a list
  * whose categories open as pages; earlier releases had an Application button (none before v0.9.1).
  */
-const listSettings = (release) => release === 'candidate' || release === '0.16.9';
+const listSettings = (release) => ['candidate', '0.17.0', '0.16.9'].includes(release);
 async function openAbout(page, release) {
   if (listSettings(release)) {
     await page.goto(url + '#/settings?section=app');
@@ -718,6 +718,8 @@ try {
     await expect(page.locator('.feedback-incorrect')).toBeVisible();
     assert.deepEqual((await snapshot(page)).attempts, before.attempts);
     await page.getByRole('button', { name: /^Continue/ }).click();
+    // The synthetic account cannot be reached: v0.17.1 asks once, then goes on here.
+    await page.getByRole('button', { name: 'Continue on this device', exact: true }).click();
     await page.getByRole('textbox', { name: 'Your answer', exact: true }).fill('second answer');
     await page.getByRole('button', { name: /Check answer/ }).click();
     await expect.poll(async () => (await snapshot(page)).attempts.length).toBe(2);

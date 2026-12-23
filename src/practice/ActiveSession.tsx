@@ -691,7 +691,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective'}
       />
-      <FreshnessNotice waiting={busy} />
+      <FreshnessNotice />
       <ExerciseStage layoutKey={q.id}>
         <section
           className="question-area"

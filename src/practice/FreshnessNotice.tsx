@@ -16,11 +16,13 @@ export function useFreshActivity() {
 }
 
 /**
- * Nothing while the check is quick and unnoticed; a short line while an action waits for it; and
- * a choice when the account cannot be reached.
+ * Nothing until an action has to wait for the check; then a short line, and a choice when the
+ * account cannot be reached. Reading a question never shows either.
  */
-export function FreshnessNotice({ waiting }: { waiting: boolean }) {
+export function FreshnessNotice() {
   const phase = useSyncExternalStore(freshness.subscribe, freshness.snapshot, freshness.snapshot);
+  const holding = useSyncExternalStore(freshness.subscribe, freshness.holding, freshness.holding);
+  if (!holding) return null;
   if (phase === 'unreachable')
     return (
       <div className="freshness-notice" role="status">
@@ -35,7 +37,7 @@ export function FreshnessNotice({ waiting }: { waiting: boolean }) {
         </div>
       </div>
     );
-  return waiting && phase === 'checking' ? (
+  return phase === 'checking' ? (
     <p className="freshness-checking muted" role="status">
       Checking for progress from your other devices…
     </p>

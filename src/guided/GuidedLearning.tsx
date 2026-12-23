@@ -364,7 +364,7 @@ export function GuidedLearningPage() {
                 completed={introduced}
                 total={current.length}
               />
-              <FreshnessNotice waiting={busy} />
+              <FreshnessNotice />
               <ExerciseStage layoutKey={discovery.id}>
                 <section className="question-area discovery-question" key={discovery.id}>
                   <WordPrompt

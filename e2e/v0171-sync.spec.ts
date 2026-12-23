@@ -198,9 +198,12 @@ test('an unreachable account asks once, then study goes on; two real histories s
     await open(phone);
     cloud.down = true;
     await comeBack(pc);
+    const notice = pc.locator('.freshness-notice');
+    // Reading the question shows nothing, however long the account is away.
+    await pc.waitForTimeout(1000);
+    await expect(notice).toHaveCount(0);
     await pc.locator('[data-practice-answer]').fill('meaning 3');
     await pc.keyboard.press('Enter');
-    const notice = pc.locator('.freshness-notice');
     await expect(notice).toBeVisible();
     await pc.screenshot({ path: `${shots}/fresh-unreachable.png` });
     expect(await saved(pc)).toHaveLength(0);

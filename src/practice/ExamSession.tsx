@@ -435,7 +435,7 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           <Button data-practice-primary autoFocus onClick={resume}>
             <Play size={16} aria-hidden="true" /> Resume exam
           </Button>
-          <FreshnessNotice waiting />
+          <FreshnessNotice />
           <Button variant="ghost" onClick={() => navigate(`/packs/${packId}`)}>
             Return to pack
           </Button>

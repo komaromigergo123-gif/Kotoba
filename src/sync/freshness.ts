@@ -38,15 +38,13 @@ export function createFreshness(
   let waiting: (() => void)[] = [];
   const listeners = new Set<() => void>();
   const set = (next: FreshnessPhase) => {
+    const resolved = next === 'idle' ? waiting : [];
+    if (next === 'idle') waiting = [];
     if (phase !== next) {
       phase = next;
       listeners.forEach((listener) => listener());
     }
-    if (next === 'idle') {
-      const resolved = waiting;
-      waiting = [];
-      resolved.forEach((resolve) => resolve());
-    }
+    resolved.forEach((resolve) => resolve());
   };
   const unreachable = () => set(accepted ? 'idle' : 'unreachable');
   function show() {
@@ -80,6 +78,8 @@ export function createFreshness(
   }
   return {
     snapshot: () => phase,
+    /** Whether something the learner did is held back now; nothing is shown before that. */
+    holding: () => waiting.length > 0,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -106,6 +106,9 @@ export function createFreshness(
     ready: () =>
       phase === 'idle'
         ? Promise.resolve()
-        : new Promise<void>((resolve) => void waiting.push(resolve)),
+        : new Promise<void>((resolve) => {
+            waiting = [...waiting, resolve];
+            listeners.forEach((listener) => listener());
+          }),
   };
 }

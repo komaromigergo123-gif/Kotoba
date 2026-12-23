@@ -21,13 +21,17 @@ describe('progress from other devices before saving (issue #23, 10)', () => {
     const { check, freshness, saved, answer, finish } = setup();
     freshness.returned();
     freshness.returned();
+    // Only a waiting action shows anything.
+    expect(freshness.holding()).toBe(false);
     answer();
+    expect(freshness.holding()).toBe(true);
     await vi.advanceTimersByTimeAsync(500);
     expect(check).toHaveBeenCalledOnce();
     expect(freshness.snapshot()).toBe('checking');
     expect(saved).not.toHaveBeenCalled();
     await finish('fresh');
     expect(saved).toHaveBeenCalledOnce();
+    expect(freshness.holding()).toBe(false);
     expect(freshness.snapshot()).toBe('idle');
     // A moment later nothing is asked again; after a while it is.
     freshness.returned();
