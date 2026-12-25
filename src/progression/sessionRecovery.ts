@@ -4,6 +4,7 @@ import {
   manualRecoveryStreak,
   wordMetrics,
 } from '../analytics/metrics';
+import { dismissedBy, type Dismissals } from './dismissals';
 import { skillLabels, type Attempt, type Skill, type Word } from '../domain/models';
 
 /** One difficulty reason's change during a session (v0.16.0, owner issue #11). */
@@ -37,6 +38,7 @@ export function sessionRecoveryChanges(
   sessionId: string,
   words: Word[],
   attemptsByWord: Map<string, Attempt[]>,
+  dismissals?: Dismissals,
 ): RecoveryChange[] {
   const changes: RecoveryChange[] = [];
   for (const word of words) {
@@ -48,11 +50,19 @@ export function sessionRecoveryChanges(
     const end = times[times.length - 1];
     const before = wordMetrics(
       all.filter((attempt) => attempt.sessionId !== sessionId && attempt.timestamp < start),
+      dismissedBy(dismissals?.get(word.id), start),
     );
-    const after = wordMetrics(all.filter((attempt) => attempt.timestamp <= end));
+    // A reason dismissed after the session was still there when it ended; one dismissed during it
+    // did not recover (D49).
+    const dismissed = dismissedBy(dismissals?.get(word.id), end);
+    const after = wordMetrics(
+      all.filter((attempt) => attempt.timestamp <= end),
+      dismissed,
+    );
     if (!effectiveDifficulty(word, before)) continue;
     const steps: RecoveryStep[] = [];
     for (const [skill, streak] of Object.entries(before.recoveryStreaks) as [Skill, number][]) {
+      if ((dismissed?.get(skill) ?? '') > start) continue;
       const next = after.weakSkills[skill] ? (after.recoveryStreaks[skill] ?? 0) : undefined;
       const step = classify(skill, skillLabels[skill], streak, next);
       if (step) steps.push(step);

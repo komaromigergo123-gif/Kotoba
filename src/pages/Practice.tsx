@@ -72,6 +72,7 @@ export function PracticePage() {
     run,
     notify,
     credits,
+    dismissals,
   } = useApp();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -233,6 +234,7 @@ export function PracticePage() {
       session.id,
       words.filter((word) => answered.has(word.id)),
       attemptsByWord,
+      dismissals,
     );
     const back = pack
       ? `/packs/${pack.id}`
@@ -414,11 +416,10 @@ export function PracticePage() {
     </div>
   );
 }
-/** Fewer difficult words is progress; without a count from the start nothing is claimed. */
+/** Fewer difficult words is progress. No change, or no count from the start, adds nothing. */
 function DifficultChange({ before, now }: { before?: number; now: number }) {
-  if (before === undefined) return null;
-  const change = now - before;
-  if (!change) return <small>No change since the start</small>;
+  const change = before === undefined ? 0 : now - before;
+  if (!change) return null;
   const Icon = change < 0 ? ArrowDown : ArrowUp;
   return (
     <small className={`difficult-change ${change < 0 ? 'result-correct' : 'result-increase'}`}>

@@ -723,7 +723,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         position={position}
         completed={completed}
         total={s.config.unlimited ? undefined : planned}
-        retry={q.phase === 'corrective'}
+        retry={q.phase === 'corrective' ? q.id : undefined}
         retries={retries}
       />
       <ExerciseStage layoutKey={q.id}>

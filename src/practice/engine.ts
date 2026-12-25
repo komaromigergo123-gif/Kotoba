@@ -58,6 +58,7 @@ import {
   wordMetrics,
   rate,
   difficulty,
+  RECALL_VARIANT,
   effectiveDifficulty,
 } from '../analytics/metrics';
 import { deferredExam } from './assessmentPolicy';
@@ -76,6 +77,9 @@ import {
   vocabularyWeight,
   practicesDifficulty,
   recoveryExercises,
+  asksDifficulty,
+  missedMeanings,
+  missedSentences,
 } from './policy';
 import {
   contextualExercise,
@@ -111,6 +115,7 @@ import {
   readUndoGuard,
 } from './undo';
 import { readCredits } from '../progression/credit';
+import { readDismissals, type Dismissals } from '../progression/dismissals';
 import { activeExclusions, practiceLibrary, readExclusions } from '../vocabulary/exclusionRows';
 
 /**
@@ -130,13 +135,14 @@ export function selectPool(
   attempts: Attempt[],
   config: Config,
   savedMetrics?: ReturnType<typeof metricsByWord>,
+  dismissals?: Dismissals,
 ) {
   const metrics =
     config.selection === 'weak' ||
     config.selection === 'familiar' ||
     config.selection === 'unfamiliar' ||
     config.weakSkill
-      ? (savedMetrics ?? metricsByWord(attempts))
+      ? (savedMetrics ?? metricsByWord(attempts, dismissals))
       : new Map<string, ReturnType<typeof wordMetrics>>();
   const practiced =
     config.selection === 'unpracticed'
@@ -186,6 +192,8 @@ export interface GenerationEvidence {
   prioritizeTargetOrder?: boolean;
   /** Words with familiarity credit (D39); preparation treats their credited exercises as done. */
   credits?: ReadonlySet<string>;
+  /** Difficulty reasons the learner dismissed (D49). */
+  dismissals?: Dismissals;
   /** A finished pack's review (7A): scored questions each word had in the session so far. */
   reviewed?: ReadonlyMap<string, number>;
   /** Exercises each word already had in the session; another one is preferred. */
@@ -271,7 +279,7 @@ export function generateQuestions(
   const packEligible = packPractice ? packExerciseEligibility(packWords) : undefined;
   const requirementEligible =
     evidence.requirementWords && packExerciseEligibility(evidence.requirementWords);
-  const metrics = metricsByWord(evidence.attempts ?? []);
+  const metrics = metricsByWord(evidence.attempts ?? [], evidence.dismissals);
   const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
   const requested = [...new Set(permittedExercises(config))].filter(
     (id) =>
@@ -296,6 +304,11 @@ export function generateQuestions(
         if (evidence.targetExercises && !evidence.targetExercises.get(word.id)?.has(id))
           return false;
         if (id === 'reading' && !registry.reading.eligible(word, packWords)) return false;
+        if (id === 'context-meaning')
+          return (
+            !!config.isolated &&
+            missedSentences(word, wordExamples, metrics.get(word.id)).length > 0
+          );
         if (!packEligible)
           return exerciseEligible(
             id,
@@ -489,6 +502,14 @@ export function generateQuestions(
       );
     return !matchingComplete.get(word.id);
   };
+  const plannedRecalls = new Map<string, number>();
+  const nextRecall = (word: Word, state?: ReturnType<typeof wordMetrics>) => {
+    const missed = missedMeanings(word, state);
+    if (!missed.length) return undefined;
+    const planned = plannedRecalls.get(word.id) ?? 0;
+    plannedRecalls.set(word.id, planned + 1);
+    return missed[planned % missed.length];
+  };
   while (total < count) {
     if (!queue.length) {
       const available = usable.filter((word) => eligible.get(word.id)!.length);
@@ -524,14 +545,22 @@ export function generateQuestions(
           ? fallback
           : ids[0]
       : adaptive || config.isolated
-        ? chooseAdaptive(w, ids, config, groups.get(w.id) ?? [], rng, recent)
+        ? chooseAdaptive(w, ids, config, groups.get(w.id) ?? [], rng, recent, metrics.get(w.id))
         : ids[Math.floor(rng() * ids.length)];
     if (adaptive && questions.at(-1)?.targets[0].id === w.id && questions.at(-1)?.exercise === id) {
       const alternatives = ids.filter(
         (candidate) => candidate !== id && candidate !== 'introduction',
       );
       if (alternatives.length)
-        id = chooseAdaptive(w, alternatives, config, groups.get(w.id) ?? [], rng, recent);
+        id = chooseAdaptive(
+          w,
+          alternatives,
+          config,
+          groups.get(w.id) ?? [],
+          rng,
+          recent,
+          metrics.get(w.id),
+        );
     }
     // The chosen exercise is generated as it is: no hidden conversion to self-assessed Mental
     // recall (AUD-01). Mental recall appears only when it is selected or planned explicitly.
@@ -588,16 +617,21 @@ export function generateQuestions(
       nextContextExamples(
         exercise,
         w,
-        wordExamples,
+        exercise === 'context-meaning'
+          ? missedSentences(w, wordExamples, metrics.get(w.id))
+          : wordExamples,
         groups.get(w.id) ?? [],
         plannedContexts,
         matchingScope,
       );
+    // Word building that recovers a missed Japanese recall asks for the meaning missed there (D49).
+    const recalled =
+      config.isolated && id === 'word-building' ? nextRecall(w, metrics.get(w.id)) : undefined;
     let q =
       id === 'matching'
         ? makeMatching()
         : registry[id].generate(
-            w,
+            recalled ? { ...w, meanings: [recalled] } : w,
             wordsFor(id),
             rng,
             questionConfig,
@@ -606,6 +640,7 @@ export function generateQuestions(
             answerPool,
             examples,
           );
+    if (recalled) q.targets = [structuredClone(w)];
     if (
       (config.mode === 'exam' || config.mode === 'assessment') &&
       id === 'word-building' &&
@@ -837,11 +872,12 @@ async function planSession(
       furigana: false,
       readingDisplay: 'hidden',
     };
-  const [words, attempts, examples, credits] = await Promise.all([
+  const [words, attempts, examples, credits, dismissals] = await Promise.all([
     libraryWords(),
     db.attempts.toArray(),
     db.examples.toArray(),
     readCredits(db.metadata),
+    readDismissals(db.metadata),
   ]);
   if (officialExam) {
     const members = words.filter((w) => !w.archived && w.packIds.includes(officialExam.packId));
@@ -865,7 +901,7 @@ async function planSession(
   }
   const introduced = await sessionIntroductions(config, words);
   const { fullPack, packWords, candidates } = sessionCandidates(words, config, introduced);
-  const pool = selectPool(candidates, attempts, config);
+  const pool = selectPool(candidates, attempts, config, undefined, dismissals);
   const generationScope =
     packWords ??
     (targetExercises ? selectPool(words, [], { ...config, wordIds: undefined }) : undefined);
@@ -882,6 +918,7 @@ async function planSession(
   const questions = generateQuestions(pool, config, seed, latest?.vocabularyId, {
     attempts,
     credits,
+    dismissals,
     officialExam: !!officialExam,
     targetExercises,
     prioritizeTargetOrder:
@@ -895,13 +932,19 @@ async function planSession(
     requirementWords: introduced ? fullPack : undefined,
     answerWords: answerWords(words, introduced, packWords),
   });
-  return { config, questions, library: { words, attempts, examples, credits } };
+  return { config, questions, library: { words, attempts, examples, credits, dismissals } };
 }
 
 /** The difficult words the session's own scope holds as it starts, as its results count them. */
 async function difficultAtStart(
   session: Session,
-  { words, attempts, examples, credits }: Awaited<ReturnType<typeof planSession>>['library'],
+  {
+    words,
+    attempts,
+    examples,
+    credits,
+    dismissals,
+  }: Awaited<ReturnType<typeof planSession>>['library'],
 ) {
   const { config } = session;
   if (config.mode && config.mode !== 'practice') return undefined;
@@ -935,6 +978,8 @@ async function difficultAtStart(
     packId
       ? packDifficultConfig(config, packId)
       : difficultPracticeConfig(config, config.packIds, config.wordIds),
+    undefined,
+    dismissals,
   ).length;
 }
 
@@ -958,11 +1003,19 @@ export function previewOfficialExam(
 }
 
 /** Whether the planned questions can recover something or only practice the words. */
-function recoveryMode(questions: Question[], attempts: Attempt[]): Session['recovery'] {
+function recoveryMode(
+  questions: Question[],
+  attempts: Attempt[],
+  dismissals: Dismissals,
+): Session['recovery'] {
   const grouped = groupAttempts(attempts);
   return questions.some((question) =>
     scoredTargets(question).some((word) =>
-      practicesDifficulty(word, question.exercise, wordMetrics(grouped.get(word.id) ?? [])),
+      practicesDifficulty(
+        word,
+        question.exercise,
+        wordMetrics(grouped.get(word.id) ?? [], dismissals.get(word.id)),
+      ),
     ),
   )
     ? 'targeted'
@@ -1005,7 +1058,8 @@ async function createSession(
   session.difficultAtStart = await Dexie.Promise.resolve(difficultAtStart(session, library));
   if (!activity) delete session.activity;
   if (session.difficultAtStart === undefined) delete session.difficultAtStart;
-  if (config.isolated) session.recovery = recoveryMode(questions, library.attempts);
+  if (config.isolated)
+    session.recovery = recoveryMode(questions, library.attempts, library.dismissals);
   await db.transaction('rw', [db.sessions, db.settings, db.undoCheckpoints, db.packs], async () => {
     if (
       await db.sessions
@@ -1047,6 +1101,21 @@ async function createSession(
     await db.sessions.add(session);
   });
   return session;
+}
+/**
+ * Whether this first Word building answer of difficult-word practice stands for a missed Japanese
+ * recall of the same meaning (D49). Recorded with the answer, never derived from older answers.
+ */
+async function recoversRecall(s: Session, q: Question, target: Word) {
+  if (!isolatedSessionId(s.id) || q.exercise !== 'word-building') return false;
+  const [word, history, dismissals] = await Promise.all([
+    db.words.get(target.id),
+    db.attempts.where('vocabularyId').equals(target.id).toArray(),
+    readDismissals(db.metadata),
+  ]);
+  return missedMeanings(word ?? target, wordMetrics(history, dismissals.get(target.id))).some(
+    (meaning) => english(meaning) === english(q.prompt),
+  );
 }
 export async function submitAnswer(
   sessionId: string,
@@ -1125,7 +1194,9 @@ export async function submitAnswer(
           ? q.recallDirection
             ? `mental-${q.recallDirection}`
             : 'mental-meaning-reading'
-          : q.exercise,
+          : !corrective && (await recoversRecall(s, q, target))
+            ? RECALL_VARIANT
+            : q.exercise,
       recallDirection: q.exercise === 'mental' ? (q.recallDirection ?? 'meaning') : undefined,
       skill: q.skill,
       prompt: q.exercise === 'matching' ? target.japanese : q.prompt,
@@ -1263,7 +1334,7 @@ export async function submitAnswer(
       additionAvailable &&
       q.exercise !== 'introduction' &&
       q.exercise !== 'en-ja-type' &&
-      q.exercise !== 'context-meaning' &&
+      (isolated || q.exercise !== 'context-meaning') &&
       needsRetry &&
       (s.config.maxRetries ?? 0) > 0
     ) {
@@ -1586,16 +1657,23 @@ export async function advanceSaved(s: Session) {
     return;
   }
   if (s.config.unlimited) {
-    const [words, attempts, examples, credits] = await Promise.all([
+    const [words, attempts, examples, credits, dismissals] = await Promise.all([
       libraryWords(),
       db.attempts.toArray(),
       db.examples.toArray(),
       readCredits(db.metadata),
+      readDismissals(db.metadata),
     ]);
     const fullPack = scopedMembers(words, s.config) ?? [];
     const introduced = await sessionIntroductions(s.config, words);
     const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
-    const pool = selectPool(introduced ? packWords : words, attempts, s.config);
+    const pool = selectPool(
+      introduced ? packWords : words,
+      attempts,
+      s.config,
+      undefined,
+      dismissals,
+    );
     if (!pool.length) {
       await finishSession(s.id);
       return;
@@ -1625,6 +1703,7 @@ export async function advanceSaved(s: Session) {
         {
           attempts,
           credits,
+          dismissals,
           examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
           savedPackWordIds,
           ...(rotation ? sessionCoverage(s.questions) : { covered: [...covered] }),
@@ -1669,14 +1748,22 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
   const pending = questions.slice(s.index + 1);
   if (!pending.length) return { questions, recovery };
   const ids = [...new Set(pending.flatMap((question) => scoredTargets(question).map((w) => w.id)))];
-  const [targets, history] = await Promise.all([
+  const [targets, history, dismissals] = await Promise.all([
     db.words.bulkGet(ids),
     db.attempts.where('vocabularyId').anyOf(ids).toArray(),
+    readDismissals(db.metadata),
   ]);
   const grouped = groupAttempts(history);
   const current = new Map(
     targets.flatMap((word) =>
-      word ? [[word.id, { word, metrics: wordMetrics(grouped.get(word.id) ?? []) }] as const] : [],
+      word
+        ? [
+            [
+              word.id,
+              { word, metrics: wordMetrics(grouped.get(word.id) ?? [], dismissals.get(word.id)) },
+            ] as const,
+          ]
+        : [],
     ),
   );
   const filtered = async (
@@ -1703,7 +1790,8 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
     const refill = freed ? await difficultRefill(s, freed, last, recoveryOnly) : [];
     return [...questions.slice(0, s.index + 1), ...kept, ...refill];
   };
-  const permitted = permittedExercises(s.config);
+  // An older client may have dropped the request flag; the session ID keeps it (D10).
+  const permitted = permittedExercises({ ...s.config, isolated: true });
   if (
     recovery === 'targeted' ||
     [...current.values()].some(({ word, metrics }) =>
@@ -1712,9 +1800,10 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
   ) {
     const next = await filtered(
       ({ word, metrics }, question) =>
-        question.phase === 'corrective'
+        asksDifficulty(word, question, metrics) &&
+        (question.phase === 'corrective'
           ? practicesDifficulty(word, question.exercise, metrics)
-          : recoveryExercises(word, permitted, metrics).includes(question.exercise),
+          : recoveryExercises(word, permitted, metrics).includes(question.exercise)),
       true,
     );
     if (recovery === 'targeted' || next.length > s.index + 1)
@@ -1726,16 +1815,23 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
   };
 }
 async function difficultRefill(s: Session, count: number, last: Question, recoveryOnly: boolean) {
-  const [words, attempts, examples, credits] = await Promise.all([
+  const [words, attempts, examples, credits, dismissals] = await Promise.all([
     libraryWords(),
     db.attempts.toArray(),
     db.examples.toArray(),
     readCredits(db.metadata),
+    readDismissals(db.metadata),
   ]);
   const fullPack = scopedMembers(words, s.config) ?? [];
   const introduced = await sessionIntroductions(s.config, words);
   const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
-  const pool = selectPool(introduced ? packWords : words, attempts, s.config);
+  const pool = selectPool(
+    introduced ? packWords : words,
+    attempts,
+    s.config,
+    undefined,
+    dismissals,
+  );
   if (!pool.length) return [];
   try {
     return generateQuestions(
@@ -1747,6 +1843,7 @@ async function difficultRefill(s: Session, count: number, last: Question, recove
         recoveryOnly,
         attempts,
         credits,
+        dismissals,
         examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
         packWords: introduced ? packWords : undefined,
         matchingScope: introduced

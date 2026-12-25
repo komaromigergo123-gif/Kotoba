@@ -14,6 +14,7 @@ import { difficultPracticeConfig } from '../practice/quickPractice';
 
 import { weightedPreparation } from './weights';
 import { noCredits } from './credit';
+import type { Dismissals } from './dismissals';
 import { packExercises, preparationSkills, packExerciseEligibility } from './skills';
 import { registry } from '../practice/exercises';
 
@@ -131,6 +132,7 @@ export function preparationConfig(
   credits: ReadonlySet<string> = noCredits,
   /** The pack's Learning focus: group practice follows it, exam preparation is mixed (10A). */
   focus: Config['objective'] = 'balanced',
+  dismissals?: Dismissals,
 ): Config {
   const grouped = groupAttempts(attempts);
   const allowed = new Set(scope?.allowed.map((word) => word.id));
@@ -151,7 +153,12 @@ export function preparationConfig(
   );
   const difficult = new Set(
     entries
-      .filter(({ word }) => effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? [])))
+      .filter(({ word }) =>
+        effectiveDifficulty(
+          word,
+          wordMetrics(grouped.get(word.id) ?? [], dismissals?.get(word.id)),
+        ),
+      )
       .map(({ word }) => word.id),
   );
   const missed = missedExercises(grouped);

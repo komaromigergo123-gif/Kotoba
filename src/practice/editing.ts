@@ -5,6 +5,8 @@ import { db } from '../db/database';
 import { canBuild } from '../domain/characters';
 import { sameRecord } from '../domain/sameRecord';
 import {
+  english,
+  isolatedSessionId,
   japanese,
   now,
   plannedCount,
@@ -16,6 +18,7 @@ import {
 import { distractors, registry, replacementExercise, seeded } from './exercises';
 import { sentenceOptions } from './sentenceChoices';
 import { protectedAnswers } from './readings';
+import { contextKey } from './contextRotation';
 import { permittedExercises } from './policy';
 import { advanceSaved, exerciseEligible, libraryWords } from './engine';
 import { eligibleTileWords } from './wordBuilding';
@@ -203,10 +206,20 @@ export async function refreshFutureQuestions() {
 
       /** The word's question with an exercise it can use now, or none. */
       const generate = (q: Question, i: number, target: Word): Question | undefined => {
-        const authored = available.filter((e) => e.vocabularyIds.includes(target.id));
+        const authored = available.filter(
+          (e) =>
+            e.vocabularyIds.includes(target.id) &&
+            // A meaning in its sentence is only asked again in a sentence of the same sense (D49).
+            (q.exercise !== 'context-meaning' ||
+              !isolatedSessionId(s.id) ||
+              (!!q.example && contextKey(e) === contextKey(q.example))),
+        );
         const own = authored.filter((e) => e.id === q.example?.id);
+        const isolated = isolatedSessionId(s.id) || undefined;
         const config = {
           ...s.config,
+          // An older client may have dropped the flag; the session ID keeps it (D10).
+          isolated,
           mentalDirection: q.recallDirection ?? s.config.mentalDirection,
         };
         const current = replacementExercise(q.exercise);
@@ -232,9 +245,14 @@ export async function refreshFutureQuestions() {
         if (!id) return undefined;
         // The sentence and the sense that were planned stay while they still exist.
         const sentences = own.length && eligible(id, own) ? own : authored;
+        // Word building keeps the meaning it was planned for, also when it is not the first (D49).
+        const meaning =
+          isolated && id === 'word-building' && q.exercise === id
+            ? target.meanings.find((item) => english(item) === english(q.prompt))
+            : undefined;
         const create = (seed: number) =>
           registry[id].generate(
-            target,
+            meaning ? { ...target, meanings: [meaning] } : target,
             id === 'word-building' ? tileWords : id === 'sentence-choice' ? choices.words : pool,
             seeded(seed),
             config,
@@ -248,6 +266,7 @@ export async function refreshFutureQuestions() {
           const other = create(s.seed + i + n * 7919);
           if (other.prompt === q.prompt) fresh = other;
         }
+        if (meaning) fresh.targets = [structuredClone(target)];
         fresh.example ??= structuredClone(own[0] ?? authored[0]);
         const next = refreshedQuestion(q, fresh, target, poolById, choices);
         // An untouched question stays the very same record.

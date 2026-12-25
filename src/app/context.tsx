@@ -34,6 +34,8 @@ import {
   type Exclusion,
 } from '../vocabulary/exclusionRows';
 import { noCredits, readCredits } from '../progression/credit';
+import { noDismissals, readDismissals, type Dismissals } from '../progression/dismissals';
+import { wordMetrics } from '../analytics/metrics';
 interface Data {
   words: Word[];
   /** Pack exclusions in effect (D38). */
@@ -42,6 +44,8 @@ interface Data {
   practiceWords: Word[];
   /** Words with introduction familiarity credit (D39). */
   credits: ReadonlySet<string>;
+  /** Difficulty reasons the learner dismissed (D49); already applied to every metric. */
+  dismissals: Dismissals;
   packs: Pack[];
   examples: Example[];
   sessions: Session[];
@@ -63,8 +67,23 @@ const noticeNames = { success: 'Success', warning: 'Warning', error: 'Error' };
 const Context = createContext<Data | null>(null);
 
 function historyStore() {
+  let recorded: AttemptHistory | undefined;
+  let dismissals: Dismissals | undefined;
   let history: AttemptHistory | undefined;
   const listeners = new Set<() => void>();
+  /** Only the few words with a dismissed reason are measured again. */
+  function apply() {
+    if (!recorded || !dismissals) return;
+    const { attemptsByWord } = recorded;
+    const changed = [...dismissals].flatMap(([id, skills]) => {
+      const attempts = attemptsByWord.get(id);
+      return attempts ? [[id, wordMetrics(attempts, skills)] as const] : [];
+    });
+    history = changed.length
+      ? { ...recorded, metrics: new Map([...recorded.metrics, ...changed]) }
+      : recorded;
+    for (const listener of listeners) listener();
+  }
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -72,8 +91,12 @@ function historyStore() {
     },
     get: () => history,
     publish(next: AttemptHistory) {
-      history = next;
-      for (const listener of listeners) listener();
+      recorded = next;
+      apply();
+    },
+    dismiss(next: Dismissals) {
+      dismissals = next;
+      apply();
     },
   };
 }
@@ -117,6 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
   const exclusionRows = useLiveQuery(() => readExclusions(db.metadata), []);
   const credits = useLiveQuery(() => readCredits(db.metadata), []);
+  const dismissals = useLiveQuery(() => readDismissals(db.metadata), []);
   const exclusions = useMemo(
     () =>
       activeExclusions(exclusionRows ?? [], words ?? [], new Set((packs ?? []).map((p) => p.id))),
@@ -128,6 +152,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     () => observeAttemptHistory(db, history.publish, (error) => setHistoryError({ error })),
     [history],
   );
+  useEffect(() => {
+    if (dismissals) history.dismiss(dismissals);
+  }, [history, dismissals]);
   const historyReady = useSyncExternalStore(history.subscribe, () => !!history.get());
   const [notice, setNotice] = useState<Notice>();
   // Each notice has its own identity, so a repeated message restarts its timer and an earlier
@@ -152,6 +179,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       exclusions,
       practiceWords: practiceLibrary(words ?? [], exclusions),
       credits: credits ?? noCredits,
+      dismissals: dismissals ?? noDismissals,
       packs: packs ?? [],
       examples: examples ?? [],
       sessions: sessions ?? [],
@@ -174,6 +202,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       exclusions,
       exclusionRows,
       credits,
+      dismissals,
       packs,
       examples,
       sessions,

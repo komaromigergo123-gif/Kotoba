@@ -161,8 +161,8 @@ export function ExerciseProgress({
   position: number;
   total?: number;
   completed: number;
-  /** The current question repeats a missed answer. */
-  retry?: boolean;
+  /** The ID of the current question when it repeats a missed answer. */
+  retry?: string;
   /** Repeats added to the planned questions so far. */
   retries?: number;
 }) {
@@ -170,12 +170,16 @@ export function ExerciseProgress({
   return (
     <div className="exercise-progress">
       <div className="exercise-progress-label">
-        <h2>{label}</h2>
-        {retry && (
-          <span className="retry-badge">
-            <RotateCcw size={14} aria-hidden="true" /> Retry
-          </span>
-        )}
+        <div className="exercise-progress-name">
+          <h2>{label}</h2>
+          {/* A status, never a control (v0.17.3). One element per question, so its brief emphasis
+              plays once and not again while the learner answers. */}
+          {retry && (
+            <span key={retry} className="retry-status">
+              <RotateCcw size={16} aria-hidden="true" /> Retry question
+            </span>
+          )}
+        </div>
         {bounded && retries > 0 && (
           <span className="exercise-retries">
             <span>includes </span>

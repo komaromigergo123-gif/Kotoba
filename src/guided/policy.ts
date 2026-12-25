@@ -13,6 +13,7 @@ import { dimension, groupAttempts, effectiveDifficulty, wordMetrics } from '../a
 import { chooseAdaptive } from '../practice/policy';
 import { skillProgress } from '../progression/skills';
 import { noCredits } from '../progression/credit';
+import type { Dismissals } from '../progression/dismissals';
 import { generateQuestions } from '../practice/engine';
 import { registry, seeded } from '../practice/exercises';
 import type { GuidedPreferences, PackLearning } from './models';
@@ -107,6 +108,7 @@ export function planGuidedQuestions(
   credits: ReadonlySet<string> = noCredits,
   /** The word introduced last: practice opens with another word when there is one (v0.17.0). */
   introducedLast?: string,
+  dismissals?: Dismissals,
 ) {
   const history = groupAttempts(attempts);
   const rng = seeded(seed);
@@ -179,7 +181,9 @@ export function planGuidedQuestions(
           const successes = new Set(
             evidence.filter(independent).map((a) => `${a.sessionId}:${dimension(a)}`),
           ).size;
-          const weight = (effectiveDifficulty(w, wordMetrics(evidence)) ? 3 : 1) / (1 + successes);
+          const weight =
+            (effectiveDifficulty(w, wordMetrics(evidence, dismissals?.get(w.id))) ? 3 : 1) /
+            (1 + successes);
           return {
             w,
             count: reviewCounts.get(w.id) ?? 0,

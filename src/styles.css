@@ -2868,6 +2868,18 @@ progress::-moz-progress-bar {
   font-size: var(--text-xs);
   color: var(--muted);
 }
+/* Card titles are read first and values stay the largest (v0.17.3), at every width. */
+.metrics-grid.results-metrics > div > span {
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: 1.35;
+}
+@media (max-width: 600px) {
+  .metrics-grid.results-metrics > div > span {
+    font-size: var(--text-base);
+  }
+}
 .results-metrics > div > small.result-correct {
   color: var(--green);
 }
@@ -4004,21 +4016,37 @@ progress::-moz-progress-bar {
   margin-bottom: 5px;
   font-size: var(--text-sm);
 }
-/* A repeated question says so beside its exercise; the count names the repeats it includes. */
-.retry-badge {
+/* A repeated question says so beside its exercise as plain text (v0.17.3); the count names the
+   repeats it includes. Name and status wrap together before they meet the count. */
+.exercise-progress-name {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.retry-status {
   display: inline-flex;
-  flex: none;
   align-items: center;
-  gap: 5px;
-  align-self: center;
-  padding: 1px 9px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-pill);
-  background: var(--amber-dim);
+  gap: 6px;
   color: var(--amber);
+  font-size: var(--text-base);
   font-weight: 650;
-  line-height: 1.4;
-  white-space: nowrap;
+  animation: retry-appear 0.9s ease-out;
+}
+.retry-status svg {
+  flex: none;
+}
+@keyframes retry-appear {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
 }
 .exercise-retries {
   margin-inline-start: auto;
@@ -5415,6 +5443,11 @@ input.range-slider:focus-visible::-moz-range-thumb {
   justify-content: space-between;
   align-items: center;
   gap: 4px 12px;
+}
+.difficulty-dismiss.btn {
+  min-height: var(--touch-min);
+  margin-inline-start: auto;
+  color: var(--accent);
 }
 .difficult-streak {
   display: inline-flex;
@@ -8185,4 +8218,39 @@ mark.practiced {
 }
 .preview-restart.btn:hover {
   background: var(--accent-dim);
+}
+/* Results cards of one row share their title, value and note lines (v0.17.3), so a title or value
+   that wraps, also with enlarged text, never moves its own card's value away from the others. */
+@supports (grid-template-rows: subgrid) {
+  .metrics-grid.results-metrics {
+    --card-gap: 17px;
+    row-gap: 0;
+    margin-bottom: calc(-1 * var(--card-gap));
+  }
+  .metrics-grid.results-metrics > div,
+  .results-metrics.session-metrics:has(> :nth-child(4):last-child) > .session-preparation {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    row-gap: 3px;
+    margin-bottom: var(--card-gap);
+  }
+  .metrics-grid.results-metrics > div > strong {
+    align-self: start;
+    align-items: start;
+    margin: 0;
+  }
+  @media (max-width: 850px) {
+    .metrics-grid.results-metrics {
+      --card-gap: 10px;
+    }
+  }
+  @media (max-width: 600px) {
+    .metrics-grid.results-metrics {
+      --card-gap: 6px;
+    }
+    .results-metrics.session-metrics > .session-preparation {
+      grid-row: 4 / span 3;
+    }
+  }
 }

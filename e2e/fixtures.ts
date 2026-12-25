@@ -396,10 +396,15 @@ export async function archiveOthers(page: Page, keep: string) {
   );
 }
 
-/** WCAG contrast of an element's text on its own background. */
+/** WCAG contrast of an element's text on the surface behind it: its own background or the nearest. */
 export const badgeContrast = (badge: Locator) =>
   badge.evaluate((node) => {
-    const { color, backgroundColor } = getComputedStyle(node);
+    const { color } = getComputedStyle(node);
+    let surface: Element | null = node;
+    const filled = (element: Element) =>
+      !/^rgba\(.*, 0\)$|^transparent$/.test(getComputedStyle(element).backgroundColor);
+    while (surface && !filled(surface)) surface = surface.parentElement;
+    const { backgroundColor } = getComputedStyle(surface ?? document.body);
     const luminance = (value: string) => {
       const [r, g, b] = value
         .match(/[\d.]+/g)!

@@ -1,4 +1,5 @@
 import { readCredits } from '../progression/credit';
+import { readDismissals } from '../progression/dismissals';
 import { db } from '../db/database';
 import { defaultSettings, type Config, type ExamState, type Word } from '../domain/models';
 import { startSession } from '../practice/engine';
@@ -25,8 +26,8 @@ export const examEntranceHref = (packId: string) => `/packs/${packId}/exam`;
 
 export function continuePack(packId: string, resume = true) {
   return db.transaction('rw', db.tables, async () => {
-    const [pack, words, saved, sessions, attempts, examples, settings, credits] = await Promise.all(
-      [
+    const [pack, words, saved, sessions, attempts, examples, settings, credits, dismissals] =
+      await Promise.all([
         db.packs.get(packId),
         db.words.where('packIds').equals(packId).toArray(),
         db.packLearning.get(packId),
@@ -35,8 +36,8 @@ export function continuePack(packId: string, resume = true) {
         db.examples.toArray(),
         db.settings.get('user'),
         readCredits(db.metadata),
-      ],
-    );
+        readDismissals(db.metadata),
+      ]);
     if (!pack) throw new Error('This pack no longer exists.');
     const members = orderedMembers(words, packId, pack.wordOrder);
     const hasRecallCheck =
@@ -86,6 +87,7 @@ export function continuePack(packId: string, resume = true) {
             readinessQuestionCount(saved?.preferences),
             credits,
             saved?.preferences.objective,
+            dismissals,
           );
     if (scope && !hasRecallCheck) await syncLearning(packId);
     return sessionHref(

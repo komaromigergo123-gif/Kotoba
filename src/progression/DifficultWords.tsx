@@ -8,36 +8,52 @@ import {
   type wordMetrics,
 } from '../analytics/metrics';
 import { useApp } from '../app/context';
-import { ActionDialog } from '../components/ui';
+import { ActionDialog, Button } from '../components/ui';
 import { registry } from '../practice/exercises';
-import { skillLabels, type Config, type Pack, type Skill, type Word } from '../domain/models';
+import { retiredObstacle } from '../practice/policy';
+import { useConfirm } from '../components/ConfirmDialog';
+import { db } from '../db/database';
+import {
+  now,
+  skillLabels,
+  type Config,
+  type Example,
+  type Pack,
+  type Skill,
+  type Word,
+} from '../domain/models';
 import { selectPool, sessionCandidates } from '../practice/engine';
 import { globalDifficultConfig } from '../practice/quickPractice';
 import type { Attempt } from '../domain/models';
+import { dismissalKey } from './dismissals';
 import type { RecoveryChange } from './sessionRecovery';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 
 type Metrics = ReturnType<typeof wordMetrics>;
 
-/** Skills only retired exercises tested: earlier answers made them weak and none can clear them. */
-const retiredSkills: ReadonlySet<Skill> = new Set([
-  'production',
-  'understanding',
-  'recall',
-  'context',
-]);
+export interface DifficultyReason {
+  label: string;
+  streak?: number;
+  /** Why nothing can clear it now. */
+  note?: string;
+  manual?: boolean;
+  /** Set when no exercise can clear the skill any more, so it may be dismissed (D49). */
+  dismissible?: Skill;
+}
 
-/** Why a word is difficult and how far each reason is from clearing (v0.15.3, read-only). */
-export function difficultyReasons(word: Word, metrics?: Metrics, sentence = true) {
-  const reasons: { label: string; streak?: number; note?: string; manual?: boolean }[] =
-    Object.entries(metrics?.recoveryStreaks ?? {}).map(([skill, streak]) =>
-      retiredSkills.has(skill as Skill)
-        ? { label: skillLabels[skill as Skill], note: 'No current exercise practices this' }
-        : skill === 'contextual' && !sentence
-          ? { label: skillLabels[skill], note: 'Needs a sentence with a blank' }
-          : { label: skillLabels[skill as Skill], streak },
-    );
+/** Why a word is difficult and how far each reason is from clearing (v0.15.3). */
+export function difficultyReasons(word: Word, metrics?: Metrics, examples: Example[] = []) {
+  const reasons = (Object.entries(metrics?.recoveryStreaks ?? {}) as [Skill, number][]).map(
+    ([skill, streak]): DifficultyReason => {
+      const label = skillLabels[skill];
+      const obstacle = retiredObstacle(word, skill, examples, metrics);
+      if (obstacle) return { label, note: obstacle, dismissible: skill };
+      return skill === 'contextual' && !registry['sentence-completion'].eligible(word, [], examples)
+        ? { label, note: 'Needs a sentence with a blank' }
+        : { label, streak };
+    },
+  );
   if (manualDifficulty(word, metrics)) {
     const streak = manualRecoveryStreak(word, metrics);
     reasons.push(
@@ -81,22 +97,49 @@ export function RecoveryMeter({
 }
 
 export function DifficultyReasons({ word, metrics }: { word: Word; metrics?: Metrics }) {
-  const { examples } = useApp();
-  const sentence =
-    !metrics?.weakSkills.contextual || registry['sentence-completion'].eligible(word, [], examples);
+  const { examples, run, notify } = useApp();
+  const [confirm, confirmation] = useConfirm();
+  // The one reason goes; the answers behind it, other reasons and marks stay (D49).
+  const dismiss = (skill: Skill, label: string) =>
+    void confirm({
+      title: `Dismiss “${label}” for ${word.japanese}?`,
+      message:
+        'No exercise can clear this reason now. Dismissing it is not counted as learned. Your answers, other difficult skills and marks stay.',
+      confirmLabel: 'Dismiss',
+      action: () =>
+        run(async () => {
+          await db.metadata.put({ key: dismissalKey(word.id, skill), value: now() });
+          notify('Difficulty reason dismissed.');
+        }),
+    });
   return (
-    <ul className="difficult-reasons">
-      {difficultyReasons(word, metrics, sentence).map(({ label, streak, note, manual }) => (
-        <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
-          <span className="difficulty-kind">{label}</span>
-          {streak === undefined ? (
-            <span className="muted">{note}</span>
-          ) : (
-            <RecoveryMeter streak={streak} />
-          )}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="difficult-reasons">
+        {difficultyReasons(word, metrics, examples).map(
+          ({ label, streak, note, manual, dismissible }) => (
+            <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
+              <span className="difficulty-kind">{label}</span>
+              {streak === undefined ? (
+                <span className="muted">{note}</span>
+              ) : (
+                <RecoveryMeter streak={streak} />
+              )}
+              {dismissible && (
+                <Button
+                  variant="ghost"
+                  className="difficulty-dismiss"
+                  aria-label={`Dismiss ${label} for ${word.japanese}`}
+                  onClick={() => dismiss(dismissible, label)}
+                >
+                  Dismiss
+                </Button>
+              )}
+            </li>
+          ),
+        )}
+      </ul>
+      {confirmation}
+    </>
   );
 }
 
@@ -211,18 +254,27 @@ export function libraryDifficultPool(
  */
 export function RecoveryChanges({ changes }: { changes: RecoveryChange[] }) {
   if (!changes.length) return null;
-  const skills = changes.flatMap(({ steps }) => steps).filter((s) => s.status === 'recovered');
+  const recovered = changes.flatMap(({ steps }) => steps.filter((s) => s.status === 'recovered'));
+  // A cleared mark is the learner's own flag, not a skill (v0.17.3).
+  const marks = recovered.filter(({ reason }) => reason === 'manual').length;
+  const skills = recovered.length - marks;
   const words = changes.filter(({ cleared }) => cleared).length;
   const kept = changes.some(
-    ({ cleared, steps }) => !cleared && steps.some((step) => step.status === 'recovered'),
+    ({ cleared, steps }) =>
+      !cleared && steps.some((step) => step.status === 'recovered' && step.reason !== 'manual'),
   );
   return (
     <section className="stack recovery-changes" aria-labelledby="recovery-changes-title">
       <h2 id="recovery-changes-title">Difficulty changes</h2>
-      {skills.length > 0 && (
+      {recovered.length > 0 && (
         <p className="recovery-summary">
           <strong>
-            {skills.length} {skills.length === 1 ? 'skill' : 'skills'} recovered
+            {[
+              skills && `${skills} ${skills === 1 ? 'skill' : 'skills'} recovered`,
+              marks && `${marks} difficult ${marks === 1 ? 'mark' : 'marks'} cleared`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           </strong>{' '}
           · {words} {words === 1 ? 'word' : 'words'} no longer difficult
         </p>

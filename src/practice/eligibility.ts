@@ -9,7 +9,8 @@ export function exerciseEligible(
   examples: Example[],
 ) {
   return (
-    id !== 'context-meaning' &&
+    // Only difficult-word practice asks it, for the words that need it (`missedSentences`, D49).
+    (id !== 'context-meaning' || !!config.isolated) &&
     !(
       config.mode === 'exam' &&
       config.feedbackMode === 'deferred' &&

@@ -1,4 +1,16 @@
-import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
+import {
+  english,
+  type Attempt,
+  type Config,
+  type Example,
+  type ExerciseId,
+  type Objective,
+  type Question,
+  type Skill,
+  type Word,
+} from '../domain/models';
+import { contextualAnswers, meaningsOf } from '../domain/meanings';
+import { contextKey } from './contextRotation';
 import {
   canCoverRecognition,
   clearsManualMark,
@@ -54,14 +66,15 @@ export const OBJECTIVE_POLICY: Record<Objective, Record<Skill, number>> = {
 /**
  * The exercises a session may generate. The learner's selection is authoritative (AUD-01, owner
  * Option A): adaptive practice chooses among the selected exercises and only adds the vocabulary
- * introduction it gives a brand-new word, never another exercise in their place.
+ * introduction it gives a brand-new word, never another exercise in their place. Difficult-word
+ * practice that types meanings may also ask one in its sentence, only for a word that missed it
+ * there (`missedSentences`, D49).
  */
 export function permittedExercises(config: Config): ExerciseId[] {
   config = currentExercises(config);
-  const ids: ExerciseId[] =
-    adaptiveIntroduction(config) && !config.exercises.includes('introduction')
-      ? [...config.exercises, 'introduction']
-      : config.exercises;
+  const ids = [...config.exercises];
+  if (adaptiveIntroduction(config) && !ids.includes('introduction')) ids.push('introduction');
+  if (config.isolated && ids.includes('ja-en-type')) ids.push('context-meaning');
   return config.weakSkill
     ? ids.filter((id) =>
         // Mental recall asks for meaning and reading; its skill is recorded as meaning (AUD-06).
@@ -126,6 +139,7 @@ export function chooseAdaptive(
   attempts: Attempt[],
   random?: Random,
   recentExercises: ExerciseId[] = [],
+  m = wordMetrics(attempts),
 ): ExerciseId {
   if (
     !attempts.length &&
@@ -141,7 +155,6 @@ export function chooseAdaptive(
   const restricted = ids.filter((id) => skillOf(id) === config.weakSkill);
   if (restricted.length) ids = restricted;
   if (!ids.length) return 'introduction';
-  const m = wordMetrics(attempts);
   const policy = OBJECTIVE_POLICY[config.objective ?? 'balanced'];
   const ordered = attempts
     .filter(usefulObservation)
@@ -185,8 +198,73 @@ export function chooseAdaptive(
 }
 type RecoveryMetrics = Pick<
   ReturnType<typeof wordMetrics>,
-  'weakSkills' | 'recoveryStartedAt' | 'recallSuccesses' | 'recognitionFailures'
+  | 'weakSkills'
+  | 'recoveryStartedAt'
+  | 'recallSuccesses'
+  | 'recognitionFailures'
+  | 'productionFailures'
+  | 'productionSuccesses'
+  | 'understandingFailures'
 >;
+/**
+ * The word's meanings whose Japanese was missed in the retired typing exercise or an earlier
+ * Mental recall (v0.17.3, D49), the least recovered first. Building the word from the same English
+ * is their way out; a meaning that is no longer on the word has none.
+ */
+export function missedMeanings(word: Word, metrics?: RecoveryMetrics) {
+  if (!metrics?.weakSkills.production) return [];
+  const missed = new Set(metrics.productionFailures.map((a) => english(a.prompt)));
+  const answered = (meaning: string) =>
+    metrics.productionSuccesses.filter((a) => english(a.prompt) === english(meaning)).length;
+  return word.meanings
+    .filter((meaning) => missed.has(english(meaning)))
+    .sort((a, b) => answered(a) - answered(b));
+}
+/**
+ * The word's sentences that show a meaning missed in a sentence (D49): linked to the same sense
+ * or, when that link is not recorded or gone, accepting the same English. The meaning on its own
+ * proves nothing about the sentence, so without one the skill has no way out.
+ */
+export function missedSentences(word: Word, examples: Example[], metrics?: RecoveryMetrics) {
+  if (!metrics?.weakSkills.understanding) return [];
+  const senses = new Set(meaningsOf(word).map(({ id }) => id));
+  return examples.filter((example) => {
+    if (!registry['context-meaning'].eligible(word, [], [example])) return false;
+    const answers = new Set(contextualAnswers(word, example).map(english));
+    return metrics.understandingFailures.some(
+      (failure) =>
+        failure.contextKey === contextKey(example) ||
+        (!(example.meaningId && failure.contextKey && senses.has(failure.contextKey)) &&
+          failure.expected.some((meaning) => answers.has(english(meaning)))),
+    );
+  });
+}
+/**
+ * Why nothing can clear a skill that only retired exercises tested, or undefined when its
+ * recovery question can be asked. Only these reasons can be dismissed (D49).
+ */
+export function retiredObstacle(
+  word: Word,
+  skill: Skill,
+  examples: Example[],
+  metrics?: RecoveryMetrics,
+) {
+  switch (skill) {
+    case 'production':
+      return missedMeanings(word, metrics).length
+        ? undefined
+        : 'The meaning you missed is no longer on this word';
+    case 'understanding':
+      return missedSentences(word, examples, metrics).length
+        ? undefined
+        : 'No sentence shows the meaning you missed';
+    case 'recall':
+    case 'context':
+      return 'Only a removed exercise tested this';
+    default:
+      return undefined;
+  }
+}
 /**
  * The skill a correct answer in this exercise is checked evidence of. A Flashcard rating is the
  * learner's own judgement and an introduction is study: neither ever advances a recovery streak.
@@ -200,9 +278,12 @@ export function practicesDifficulty(word: Word, id: ExerciseId, metrics?: Recove
   if (!skill) return false;
   return (
     !!metrics?.weakSkills[skill] ||
+    (id === 'word-building' && missedMeanings(word, metrics).length > 0) ||
     canCoverRecognition(id, word, metrics?.recognitionFailures ?? []) ||
     (manualDifficulty(word, metrics) &&
       !!word.difficultyRecovery?.enabled &&
+      // Asked only for its own weakness, never to clear a mark.
+      id !== 'context-meaning' &&
       clearsManualMark(skill))
   );
 }
@@ -217,7 +298,11 @@ export function practicesDifficulty(word: Word, id: ExerciseId, metrics?: Recove
 export function recoveryExercises(word: Word, ids: ExerciseId[], metrics?: RecoveryMetrics) {
   const weak = ids.filter((id) => {
     const skill = checkedSkill(id);
-    return !!skill && !!metrics?.weakSkills[skill];
+    return (
+      !!skill &&
+      (!!metrics?.weakSkills[skill] ||
+        (id === 'word-building' && missedMeanings(word, metrics).length > 0))
+    );
   });
   // A setup without recognition exercises can still recover recognition by harder answers.
   if (metrics?.weakSkills.recognition && !ids.some((id) => checkedSkill(id) === 'recognition'))
@@ -236,6 +321,13 @@ export function recoveryExercises(word: Word, ids: ExerciseId[], metrics?: Recov
   const best = [...manual].sort((a, b) => streak(b) - streak(a))[0];
   return best ? [...weak, best] : weak;
 }
+/** A planned question still asks something recoverable: Word building may recover one meaning only. */
+export const asksDifficulty = (word: Word, q: Question, metrics: RecoveryMetrics) =>
+  q.exercise !== 'word-building' ||
+  metrics.weakSkills.construction ||
+  !metrics.weakSkills.production ||
+  canCoverRecognition(q.exercise, word, metrics.recognitionFailures) ||
+  missedMeanings(word, metrics).some((meaning) => english(meaning) === english(q.prompt));
 /**
  * Words missed in the last ordinary session that asked them, with the exercise missed last
  * (v0.17.0, owner decision 6A). Pack practice asks them first and prefers another exercise. A

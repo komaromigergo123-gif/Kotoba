@@ -242,7 +242,7 @@ for (const [name, viewport] of [
     await page.goto('/statistics');
     await page.getByRole('button', { name: /^View list/ }).click();
     const dog = page.locator('.difficult-list > li').filter({ hasText: '犬' });
-    await expect(dog).toContainText('No current exercise practices this');
+    await expect(dog).toContainText('The meaning you missed is no longer on this word');
     await both(page, `list-${name}`);
     // Home follows the finished practice and leads back to it.
     await page.goto('/');
@@ -279,8 +279,8 @@ for (const [name, viewport] of [
       const s = (await active(page))!;
       const q = s.questions[s.index];
       if (q.phase === 'corrective') {
-        const badge = page.locator('.retry-badge');
-        await expect(badge).toHaveText('Retry');
+        const badge = page.locator('.retry-status');
+        await expect(badge).toHaveText('Retry question');
         expect(await badgeContrast(badge)).toBeGreaterThanOrEqual(4.5);
         await expect(page.locator('.exercise-retries')).toContainText('1 retry');
         await expect(page.locator('.exercise-count')).toHaveText(/ \/ 11$/);
@@ -289,7 +289,7 @@ for (const [name, viewport] of [
         retried = true;
         break;
       }
-      await expect(page.locator('.retry-badge')).toHaveCount(0);
+      await expect(page.locator('.retry-status')).toHaveCount(0);
       const miss: boolean = !missed && q.targets[0].id === 'shake';
       missed ||= miss;
       await answer(page, !miss);

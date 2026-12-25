@@ -12,6 +12,11 @@ import {
 } from '../guided/service';
 import { finishSession, startSession, submitAnswer, advance } from '../practice/engine';
 import { undoAnswer } from '../practice/undo';
+import { registry, seeded } from '../practice/exercises';
+import { globalDifficultConfig } from '../practice/quickPractice';
+import { dismissalKey, readDismissals } from '../progression/dismissals';
+import { wordMetrics } from '../analytics/metrics';
+import { attempt } from '../test-fixtures';
 import { freshGeneration, generationOf } from '../study/generation';
 import { excludeFromPack, restoreToPack } from '../vocabulary/exclusions';
 import { readExclusions } from '../vocabulary/exclusionRows';
@@ -620,4 +625,92 @@ describe('random offline work on both devices', () => {
       for (const id of made)
         if (!undone.has(id) && !dropped.has(id)) expect(kept, `answer ${id}`).toContain(id);
     });
+});
+
+// Issue #25 (D49): recovery of a retired skill and its dismissal combine like any other answer.
+describe('retired difficult skills on two devices', () => {
+  const [word] = words;
+  const missed = [0, 1].map((n) =>
+    attempt(n, {
+      id: `missed-${n}`,
+      sessionId: 'missed',
+      questionId: `missed-q${n}`,
+      vocabularyId: word.id,
+      exercise: 'en-ja-type',
+      variant: 'en-ja-type',
+      skill: 'production',
+      prompt: word.meanings[0],
+      expected: [word.japanese],
+      phase: 'initial',
+      result: 'incorrect',
+    }),
+  );
+  const state = async () =>
+    wordMetrics(
+      await db.attempts.where('vocabularyId').equals(word.id).toArray(),
+      (await readDismissals(db.metadata)).get(word.id),
+    );
+  beforeEach(async () => {
+    const question = {
+      ...registry['ja-en-type'].generate(word, words, seeded(1), defaultConfig, 1),
+      phase: 'initial' as const,
+    };
+    await db.sessions.put({
+      id: 'missed',
+      config: defaultConfig,
+      seed: 1,
+      startedAt: missed[0].timestamp,
+      endedAt: missed[1].timestamp,
+      status: 'completed',
+      questions: missed.map((a) => ({ ...question, id: a.questionId })),
+      index: 1,
+      resolved: [word.id],
+      hintedQuestionIds: [],
+      planned: 2,
+    });
+    await db.attempts.bulkPut(missed);
+    await engine().sync();
+    await on('B');
+    await engine().sync();
+    await on('A');
+  });
+  const recall = async (count: number) => {
+    const s = await startSession({ ...globalDifficultConfig(defaultConfig), packIds: [] });
+    for (let i = 0; i < count; i++) {
+      const saved = (await db.sessions.get(s.id))!;
+      const q = saved.questions[saved.index];
+      expect(q.exercise).toBe('word-building');
+      await submitAnswer(s.id, word.id, q.expected[0], { hint: false, durationMs: 1 });
+      await advance(s.id);
+    }
+    await finishSession(s.id);
+  };
+
+  it('answers from both devices make one streak and the reason does not come back', async () => {
+    await recall(2);
+    await on('B');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await recall(1);
+    await settled();
+    expect((await state()).weak).toBe(false);
+    await on('B');
+    expect((await state()).weak).toBe(false);
+    expect(await db.attempts.bulkGet(['missed-0', 'missed-1'])).toEqual(missed);
+  });
+
+  it('a dismissal reaches the other device, and two of them keep the later time', async () => {
+    const key = dismissalKey(word.id, 'production');
+    await db.metadata.put({ key, value: '2026-01-01T00:00:00.000Z' });
+    await on('B');
+    expect((await state()).weak).toBe(true);
+    await db.metadata.put({ key, value: '2026-02-01T00:00:00.000Z' });
+    await answer(2);
+    await settled();
+    expect((await db.metadata.get(key))!.value).toBe('2026-02-01T00:00:00.000Z');
+    expect((await state()).weakSkills.production).toBe(false);
+    // The word is deleted on one device: nothing of it is left behind.
+    await deleteWord(word.id);
+    await settled();
+    expect(await db.metadata.get(key)).toBeUndefined();
+  });
 });

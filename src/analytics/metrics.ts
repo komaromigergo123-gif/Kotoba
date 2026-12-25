@@ -12,6 +12,7 @@ import { eligibleIndependent, manuallyAccepted, ownSessionView } from '../domain
 import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
 import { mentalRatingLabels } from '../domain/labels';
+import type { Dismissals, WordDismissals } from '../progression/dismissals';
 type DifficultyState = Pick<
   ReturnType<typeof wordMetrics>,
   'weak' | 'recoveryStartedAt' | 'recallSuccesses'
@@ -117,43 +118,94 @@ function recoversRecognition(
 }
 
 /**
+ * Marks a Word building answer that difficult-word practice asked as a recovery of Recalling the
+ * Japanese (v0.17.3, D49), in `Attempt.variant`, which every client version, backup and
+ * synchronization keeps verbatim. Only these answers are read that way: building a word in any
+ * other practice, or before v0.17.3, stays evidence of construction alone.
+ */
+export const RECALL_VARIANT = 'word-building-recall';
+
+/** The answer was asked for the same meaning as a recorded Japanese recall failure. */
+const recallsMissedMeaning = (answer: Attempt, failures: Attempt[]) =>
+  answer.exercise === 'word-building' &&
+  answer.variant === RECALL_VARIANT &&
+  failures.some((failure) => english(failure.prompt) === english(answer.prompt));
+
+/**
  * Automatic difficulty per skill. Its evidence is every initial observation, including
  * difficult-word practice (v0.15.3): those answers can mark and recover a skill like any other
  * initial answer, while corrective retries, support and introductions never count.
+ *
+ * A dismissed reason (D49) is set aside as it stood at that moment; answers after it count anew.
  */
-function difficultyState(sorted: Attempt[]) {
-  const skills = new Map<
-    Skill,
-    { recent: boolean[]; successes: string[]; weak: boolean; failures: Attempt[] }
-  >();
+function difficultyState(sorted: Attempt[], dismissals?: WordDismissals) {
+  type State = {
+    recent: boolean[];
+    /** The current run of successes, including those of another exercise that covers the skill. */
+    successes: Attempt[];
+    /** The same run in the skill's own exercises: the only one that can clear a manual mark. */
+    own: string[];
+    weak: boolean;
+    failures: Attempt[];
+  };
+  const skills = new Map<Skill, State>();
   let recoveryStartedAt: string | undefined;
+  const dismissed = new Map(dismissals);
+  const dismiss = (before?: string) => {
+    for (const [skill, at] of dismissed) {
+      if (before !== undefined && at >= before) continue;
+      dismissed.delete(skill);
+      const state = skills.get(skill);
+      if (state)
+        skills.set(skill, { ...state, recent: [], successes: [], weak: false, failures: [] });
+    }
+  };
   for (const attempt of sorted) {
+    if (dismissed.size) dismiss(attempt.timestamp);
     const skill = dimension(attempt);
+    const production = skills.get('production');
+    const recalls = !!production?.weak && recallsMissedMeaning(attempt, production.failures);
     if (independent(attempt)) {
       observe(skill, false, attempt);
       const recognition = skills.get('recognition');
       if (recognition?.weak && recoversRecognition(attempt, recognition.failures))
         observe('recognition', false, attempt);
+      if (recalls) observe('production', false, attempt, true);
     } else if (difficulty(attempt)) {
       observe(skill, true, attempt);
+      if (recalls) observe('production', true, attempt);
       if (skill !== 'recognition' && skillDifficulty(attempt, 'recognition'))
         observe('recognition', true, attempt);
     }
   }
-  function observe(skill: Skill, failed: boolean, attempt: Attempt) {
-    const state = skills.get(skill) ?? { recent: [], successes: [], weak: false, failures: [] };
+  dismiss();
+  function observe(skill: Skill, failed: boolean, attempt: Attempt, covered = false) {
+    const state = skills.get(skill) ?? {
+      recent: [],
+      successes: [],
+      own: [],
+      weak: false,
+      failures: [],
+    };
     state.recent = [...state.recent.slice(1 - DIFFICULTY_WINDOW), failed];
     if (failed) {
       state.successes = [];
+      state.own = [];
       state.failures = [...state.failures.slice(1 - DIFFICULTY_WINDOW), attempt];
-    } else state.successes.push(attempt.timestamp);
+    } else {
+      state.successes.push(attempt);
+      if (!covered) state.own.push(attempt.timestamp);
+    }
+    if (state.own.length >= DIFFICULTY_RECOVERY) {
+      const start = state.own.shift()!;
+      if (clearsManualMark(skill) && (!recoveryStartedAt || start > recoveryStartedAt))
+        recoveryStartedAt = start;
+    }
     if (state.successes.length >= DIFFICULTY_RECOVERY) {
       state.weak = false;
       state.recent = [];
       state.failures = [];
-      const start = state.successes.shift()!;
-      if (clearsManualMark(skill) && (!recoveryStartedAt || start > recoveryStartedAt))
-        recoveryStartedAt = start;
+      state.successes.shift();
     } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
     skills.set(skill, state);
   }
@@ -169,7 +221,7 @@ function difficultyState(sorted: Attempt[]) {
   // Current streaks of the skills whose recovery can clear a recoverable manual mark.
   const recallSuccesses = [...skills]
     .filter(([skill]) => clearsManualMark(skill))
-    .map(([skill, state]): [Skill, string[]] => [skill, state.successes]);
+    .map(([skill, state]): [Skill, string[]] => [skill, state.own]);
   return {
     weak: Object.values(weakSkills).some(Boolean),
     recoveryStartedAt,
@@ -177,6 +229,10 @@ function difficultyState(sorted: Attempt[]) {
     recoveryStreaks,
     recallSuccesses,
     recognitionFailures: weakSkills.recognition ? skills.get('recognition')!.failures : [],
+    // What the exercises that no longer run in ordinary practice missed (D49).
+    productionFailures: weakSkills.production ? skills.get('production')!.failures : [],
+    productionSuccesses: weakSkills.production ? skills.get('production')!.successes : [],
+    understandingFailures: weakSkills.understanding ? skills.get('understanding')!.failures : [],
   };
 }
 const evidenceSkills = [...dimensions, 'recall', 'context'] as const;
@@ -219,8 +275,13 @@ export function groupAttempts(
   }
   return groups;
 }
-export function metricsByWord(attempts: Attempt[]) {
-  return new Map([...groupAttempts(attempts)].map(([id, group]) => [id, wordMetrics(group)]));
+export function metricsByWord(attempts: Attempt[], dismissals?: Dismissals) {
+  return new Map(
+    [...groupAttempts(attempts)].map(([id, group]) => [
+      id,
+      wordMetrics(group, dismissals?.get(id)),
+    ]),
+  );
 }
 export function rate(attempts: Attempt[]) {
   const checked = objectiveEvidence(attempts);
@@ -391,7 +452,7 @@ function checkedRate(attempts: Attempt[]) {
     ? attempts.filter((a) => a.result === 'correct').length / attempts.length
     : null;
 }
-export function wordMetrics(attempts: Attempt[]) {
+export function wordMetrics(attempts: Attempt[], dismissals?: WordDismissals) {
   const practiced = attempts
     .filter((a) => !a.preparationSupport)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
@@ -473,7 +534,7 @@ export function wordMetrics(attempts: Attempt[]) {
     count: practiced.length,
     bySkill,
     errors,
-    ...difficultyState(difficultyEvidence),
+    ...difficultyState(difficultyEvidence, dismissals),
     difficultyRate,
     self,
     recallSessions,

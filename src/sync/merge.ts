@@ -11,6 +11,7 @@ import { familiarityLabels } from '../domain/labels';
 import { WORD_ANSWERS_ID, wordAnswers, wordAnswersDetail } from '../domain/meanings';
 import { retainGroupUnlocks, type LearningGroup, type PackLearning } from '../guided/models';
 import { CREDIT_PREFIX } from '../progression/credit';
+import { DISMISSAL_PREFIX } from '../progression/dismissals';
 import { generationOf } from '../study/generation';
 import { mergeStudyTime } from '../study/ledger';
 import { EXCLUSION_PREFIX } from '../vocabulary/exclusionRows';
@@ -472,7 +473,9 @@ function undeletePack(base: Library, side: Library, id: string): Library {
   };
 }
 function pairOf(key: string, only?: string) {
-  const prefix = (only ? [only] : [EXCLUSION_PREFIX, CREDIT_PREFIX]).find((p) => key.startsWith(p));
+  const prefix = (only ? [only] : [EXCLUSION_PREFIX, CREDIT_PREFIX, DISMISSAL_PREFIX]).find((p) =>
+    key.startsWith(p),
+  );
   if (!prefix) return undefined;
   try {
     const parsed: unknown = JSON.parse(key.slice(prefix.length));
@@ -781,8 +784,8 @@ function repair(b: Library, endedAt: string): Library {
     metadata: b.metadata.filter((row) => {
       const exclusion = pairOf(row.key, EXCLUSION_PREFIX);
       if (exclusion) return packs.has(exclusion[0]) && words.has(exclusion[1]);
-      const credit = pairOf(row.key, CREDIT_PREFIX);
-      return !credit || words.has(credit[0]);
+      const owned = pairOf(row.key, CREDIT_PREFIX) ?? pairOf(row.key, DISMISSAL_PREFIX);
+      return !owned || words.has(owned[0]);
     }),
   };
 }
@@ -912,6 +915,8 @@ function merge(base: Library, l: Library, r: Library, choices: Choices): MergeRe
   );
   const metadata = mergeRows(base.metadata, local.metadata, remote.metadata, (b, lr, rr) => {
     const key = (lr ?? rr)!.key;
+    // A reason dismissed on both devices is set aside as of the later time (D49).
+    if (lr && rr && pairOf(key, DISMISSAL_PREFIX)) return lr.value > rr.value ? lr : rr;
     // These rows are markers whose value is the time they were made; the earliest one stands.
     if (lr && rr && (key === 'created' || pairOf(key))) return lr.value < rr.value ? lr : rr;
     if (key.startsWith('pack-import:')) return lr ?? rr;

@@ -10,6 +10,7 @@ import { packSessionId, touchPackActivity } from './activity';
 import { isActiveRecallCheck, reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
 import { creditKey, readCredits } from '../progression/credit';
+import { readDismissals } from '../progression/dismissals';
 import { readUndoGuard, sealLearning } from '../practice/undo';
 import {
   now,
@@ -356,6 +357,7 @@ async function sync(
       Object.entries(group.introduced)
         .filter(([, entry]) => entry.source === 'discovered')
         .at(-1)?.[0],
+      await readDismissals(db.metadata),
     );
     if (questions.length) {
       const session = makeSession(learning, group, questions, config, 'practice');
