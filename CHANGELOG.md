@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.2 — Difficult-word practice that recovers, clearer results and quieter synchronization
+## v0.17.2 — Difficult-word practice that recovers, clearer results and quieter synchronization (published 2026-12-25, `2fdb0a6`, Pages run 51860967140)
 
 **Difficult words**
 
