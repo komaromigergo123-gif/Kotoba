@@ -742,7 +742,8 @@ try {
   if (v0170) {
     // v0.17.1 reads the saved Quick practice as it was and keeps an old position key working.
     const session = (await snapshot(page)).sessions.find((s) => !s.guided);
-    assert.equal(session.difficultAtStart, undefined);
+    // v0.17.0 recorded no starting count; what v0.17.1 recorded is kept.
+    assert.equal(session.difficultAtStart, v0171 ? 0 : undefined);
     await page.goto(url + '#/practice');
     await expect(page.locator('.learning-hero')).toContainText('Type the meaning');
     await expect(page.locator('.learning-hero')).toContainText('10 questions');
