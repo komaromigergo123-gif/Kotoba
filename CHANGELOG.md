@@ -2,6 +2,21 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.3 — Retry as a status, clearer results cards and a way out of old difficult skills (not released yet)
+
+**Difficult words**
+
+- **Old difficulties can be cleared.** **Recalling the Japanese** and **Understanding sentences** came from exercises that no longer exist, so words stayed difficult forever. Difficult words now asks for them: build the Japanese word from the meaning you missed, or type the highlighted word's meaning in its sentence. Three correct answers in a row clear them, as for every skill. Earlier answers are not counted again.
+- When nothing can clear such a reason, for example because no sentence shows the meaning, the list says exactly why and offers **Dismiss** for that reason only. It is not counted as learned, and your answers, other skills and marks stay.
+
+**Practice and results**
+
+- A repeated question says **Retry question** in plain amber text beside the exercise name. It no longer looks like a button.
+- Results cards have larger, clearer titles. When the number of difficult words did not change, the card shows only the number.
+- A cleared difficult mark is no longer counted as a recovered skill.
+
+**Compatibility:** no migration, and format 16 is unchanged. Update every device: an older one still shows cleared or dismissed old reasons as difficult.
+
 ## v0.17.2 — Difficult-word practice that recovers, clearer results and quieter synchronization (published 2026-12-25, `2fdb0a6`, Pages run 51860967140)
 
 **Difficult words**

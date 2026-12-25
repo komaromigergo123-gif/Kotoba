@@ -170,6 +170,10 @@ v0.17.1 needs no migration and keeps format 16, the Dexie version and the synchr
 
 v0.17.2 needs no migration and keeps format 16, the Dexie version and the synchronization protocol. Update every device in place and reload or close other Kotoba tabs. A v0.17.1 device keeps synchronizing; it still plans difficult-word practice the earlier way and drops the optional `recovery` field of sessions it rewrites, which v0.17.2 restores at the next question. A difficult-word practice in progress is kept: its answered questions stay, and pending questions that could not recover anything are replaced at the next one.
 
+### Updating to v0.17.3
+
+v0.17.3 needs no migration and keeps format 16, the Dexie version and the synchronization protocol. Update every device in place and reload or close other Kotoba tabs. A v0.17.2 device keeps every new record, with these limits until it is updated: it still lists Recalling the Japanese and dismissed reasons as difficult, records Word building without the recovery mark (such answers count as building only), drops pending sentence questions of a difficult-word practice at its next question, and asks which version to keep if the same reason was dismissed separately on both devices.
+
 ### Held server work (never applied by a release)
 
 `supabase/pending` is outside `supabase/migrations`, so `supabase db push` never applies it. Neither part is needed by v0.17.0 and neither has run on a hosted project.
