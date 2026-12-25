@@ -196,7 +196,8 @@ test('difficult-word practice advances and resets recovery live until the word c
   const list = overview.getByRole('tabpanel');
   await expect(overview.getByRole('tab', { name: 'Difficult (1)' })).toBeVisible();
   await expect(list).toContainText('Recalling the reading');
-  await expect(list).toContainText('0/3');
+  const streakShown = (n: number) => list.getByRole('img', { name: `${n} of 3 correct in a row` });
+  await expect(streakShown(0)).toBeVisible();
   await page.goto('/packs/synthetic-pack');
   const before = await rows<{ packId: string }>(page, 'packLearning');
   await card(page).getByRole('button', { name: 'Practice difficult words (1)' }).click();
@@ -221,7 +222,7 @@ test('difficult-word practice advances and resets recovery live until the word c
     const last = attempts.filter((a) => a.sessionId === session.id).at(-1)!;
     if (last.phase === 'initial') streak = action === 'reveal' ? 0 : streak + 1;
     if (step === 2) expect(streak).toBe(0);
-    if (streak < 3) await expect(list).toContainText(`${streak}/3`);
+    if (streak < 3) await expect(streakShown(streak)).toBeVisible();
     if (step === 1)
       await overview.screenshot({
         path: info.outputPath('difficult-words-streak.png'),
@@ -259,7 +260,11 @@ test('difficult session results keep the same scope without the list (v0.16.5)',
   await expect(list.locator('.difficult-list > li')).toHaveCount(5);
   await expect(list).toContainText('Stays until you remove the mark');
   // A recoverable mark shows its streak; a persistent one never invents one.
-  await expect(list.locator('.difficult-list > li').filter({ hasText: '0/3' })).toHaveCount(1);
+  await expect(
+    list
+      .locator('.difficult-list > li')
+      .filter({ has: page.getByRole('img', { name: '0 of 3 correct in a row' }) }),
+  ).toHaveCount(1);
   // Practice starts from the pack card (v0.16.0, PD-06).
   await page.goto('/packs/synthetic-pack');
   await card(page).getByRole('button', { name: 'Practice difficult words (5)' }).click();

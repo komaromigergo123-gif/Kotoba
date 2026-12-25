@@ -166,6 +166,10 @@ v0.17.0 needs no migration and keeps format 16 and the Dexie version. Update eve
 
 v0.17.1 needs no migration and keeps format 16, the Dexie version and the synchronization protocol. Update every device in place and reload or close other Kotoba tabs. Until then a v0.17.0 device keeps synchronizing, with three limits: it does not check for another device's progress before saving an answer, it does not offer automatic sentence choices (a saved question with them still works there), and it drops the activity name and starting difficult count of sessions it rewrites. Shortcuts stay on each device. If Quick practice still shows 12 questions, that count was saved with other choices: Practice → Preferences → 10 → Save as Quick default.
 
+### Updating to v0.17.2
+
+v0.17.2 needs no migration and keeps format 16, the Dexie version and the synchronization protocol. Update every device in place and reload or close other Kotoba tabs. A v0.17.1 device keeps synchronizing; it still plans difficult-word practice the earlier way and drops the optional `recovery` field of sessions it rewrites, which v0.17.2 restores at the next question. A difficult-word practice in progress is kept: its answered questions stay, and pending questions that could not recover anything are replaced at the next one.
+
 ### Held server work (never applied by a release)
 
 `supabase/pending` is outside `supabase/migrations`, so `supabase db push` never applies it. Neither part is needed by v0.17.0 and neither has run on a hosted project.

@@ -4,7 +4,8 @@ import type { StudyTime } from '../src/study/ledger';
 
 // v0.14.8: a device-local Voice audio volume that only sets the playback level. v0.17.1: it sits at
 // the top right of exercises on desktops and tablets, beside the study indicator, and in Settings →
-// Audio; ordinary pages, results, exams and phones show no slider of their own.
+// Audio; ordinary pages, results and exams show no slider of their own. On phones an exercise has a
+// Voice volume button in its header that opens the same slider (issue #24).
 
 const slider = (page: Page) => page.getByRole('slider', { name: 'Voice volume', exact: true });
 const setting = (page: Page) => page.getByRole('slider', { name: /^Voice audio volume/ });
@@ -54,7 +55,21 @@ test('ordinary pages and phones show no slider beside the study indicator', asyn
     }
   }
   await startTyping(page);
-  await expect(slider(page)).toBeHidden();
+  await expect(slider(page)).toHaveCount(0);
+  // The phone header's button: found by name, 44 px, and the question stays as it was.
+  const answer = page.locator('[data-practice-answer]');
+  await answer.fill('half an ans');
+  const open = page.getByRole('button', { name: 'Voice volume', exact: true });
+  const box = (await open.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Voice volume' });
+  await slider(page).fill('40');
+  await expect(dialog).toContainText('40%');
+  expect(await page.evaluate(() => localStorage.getItem('kotoba.voiceVolume'))).toBe('40');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(answer).toHaveValue('half an ans');
 });
 
 test('Settings → Audio holds the same level as the practice header, both ways', async ({

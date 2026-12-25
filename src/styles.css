@@ -2662,12 +2662,30 @@ progress::-moz-progress-bar {
   margin-inline-end: -4px;
   white-space: nowrap;
 }
-/* The label's own color and weight on every button, enabled or disabled (v0.17.1). */
-.pack-action-count {
+/* The number of difficult words, readable at a glance on every surface that offers them. */
+.difficult-count {
+  display: inline-block;
   flex: none;
-  color: inherit;
-  font-weight: inherit;
+  min-width: 1.75em;
+  padding: 0.1em 0.5em;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  background: var(--amber-dim);
+  color: var(--amber);
+  font-size: max(var(--text-sm), 0.85em);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-align: center;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+:is(strong, h2) > .difficult-count {
+  margin-inline-start: 6px;
+}
+.difficult-count[data-empty] {
+  background: transparent;
+  color: var(--muted);
 }
 .pack-card-actions .btn svg {
   flex: none;
@@ -3881,15 +3899,13 @@ progress::-moz-progress-bar {
   font-size: var(--text-lg);
   font-weight: 650;
 }
-/* Pack and group context: one quiet line that adds no height beside the 44px controls. */
+/* Pack and group context, never cut off: long names continue on a balanced second line. */
 .exercise-header-details {
   margin: 0;
-  overflow: hidden;
   color: var(--muted);
   font-size: var(--text-xs);
   line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 .exercise-header .icon-button {
   display: grid;
@@ -3987,6 +4003,38 @@ progress::-moz-progress-bar {
   gap: 8px;
   margin-bottom: 5px;
   font-size: var(--text-sm);
+}
+/* A repeated question says so beside its exercise; the count names the repeats it includes. */
+.retry-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  align-self: center;
+  padding: 1px 9px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+  background: var(--amber-dim);
+  color: var(--amber);
+  font-weight: 650;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.exercise-retries {
+  margin-inline-start: auto;
+  color: var(--muted);
+  text-align: end;
+}
+@media (max-width: 600px) {
+  .exercise-retries {
+    white-space: nowrap;
+  }
+  .exercise-retries > span {
+    display: none;
+  }
+}
+.exercise-retries + .exercise-count {
+  margin-inline-start: 0;
 }
 .exercise-progress-label h2 {
   margin: 0;
@@ -5136,6 +5184,15 @@ progress::-moz-progress-bar {
   flex: none;
   width: 136px;
 }
+/* On phones the same row fills its dialog, opened from the exercise header. */
+.voice-volume-dialog .voice-volume .range-slider {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.voice-volume-dialog .voice-volume label {
+  position: absolute;
+  clip-path: inset(50%);
+}
 /* As wide as 100%, so the row never moves while the level changes. */
 .voice-volume-value {
   min-width: 5ch;
@@ -5365,6 +5422,9 @@ input.range-slider:focus-visible::-moz-range-thumb {
   gap: 8px;
 }
 .difficult-streak b {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -5382,6 +5442,14 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .recovery-meter > span[data-filled] {
   background: var(--accent);
   border-color: var(--accent);
+}
+.recovery-meter[data-tone='progress'] > span[data-filled] {
+  background: var(--green);
+  border-color: var(--green);
+}
+.recovery-meter[data-tone='reset'] > span:not([data-filled]) {
+  background: transparent;
+  border-color: var(--red);
 }
 @media (max-width: 600px) {
   .difficult-list > li {
@@ -5591,6 +5659,30 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .recovery-outcome[data-cleared] {
   color: var(--green);
   font-weight: 600;
+}
+/* The skill, what happened to it below, and its meter in one column on the right. */
+.recovery-changes .difficult-reasons > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.recovery-changes .difficult-streak {
+  display: contents;
+}
+.recovery-changes .difficult-streak > b {
+  grid-row: 2;
+  grid-column: 1;
+  padding-inline-start: 16px;
+}
+.recovery-changes .recovery-meter {
+  grid-row: 1;
+  grid-column: 2;
+}
+.recovery-summary,
+.recovery-explanation {
+  margin: 0;
+}
+.recovery-summary > strong {
+  color: var(--green);
 }
 .recovery-changes .difficult-list > li > div:first-child {
   display: grid;
@@ -8093,28 +8185,4 @@ mark.practiced {
 }
 .preview-restart.btn:hover {
   background: var(--accent-dim);
-}
-/* Progress from other devices (v0.17.1). The wait takes no space; only a failure asks something. */
-.freshness-checking {
-  height: 28px;
-  margin: 0 0 -28px;
-  font-size: var(--text-sm);
-  line-height: 28px;
-  text-align: center;
-  animation: fade-in 0.2s 0.4s both;
-}
-.freshness-notice {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin-top: 12px;
-  padding: 10px 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-.freshness-notice p {
-  margin: 0;
 }

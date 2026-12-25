@@ -9,7 +9,7 @@ import type { PackLearning } from '../guided/models';
 import { orderedMembers } from '../guided/policy';
 import { examEntranceHref } from '../guided/continuePack';
 import { startSession } from '../practice/engine';
-import { packDifficultPool } from '../progression/DifficultWords';
+import { DifficultCount, packDifficultPool } from '../progression/DifficultWords';
 import { sessionHref } from '../guided/activity';
 import type { SwitchTarget } from '../guided/PackLaunch';
 import { examSummary, PassedExam } from '../progression/PackProgress';
@@ -226,9 +226,7 @@ export function PackCard({
             }
           >
             <span>Practice difficult words</span>
-            <span className="pack-action-count" aria-hidden="true">
-              ({difficultCount})
-            </span>
+            <DifficultCount count={difficultCount} />
           </Button>
           <ButtonLink variant="ghost" to={`/packs/${pack.id}/overview`}>
             Overview <ChevronRight size={15} aria-hidden="true" />

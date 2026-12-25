@@ -23,7 +23,14 @@ import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { finalizeKana } from '../components/JapaneseInput';
 import { db } from '../db/database';
-import { plannedCount, scoredTargets, type Session, type Attempt } from '../domain/models';
+import {
+  isolatedSessionId,
+  plannedCount,
+  scoredTargets,
+  type Attempt,
+  type Pack,
+  type Session,
+} from '../domain/models';
 import { registry } from './exercises';
 import {
   submitAnswer,
@@ -61,7 +68,7 @@ import { useStudyTime } from '../study/useStudyTime';
 import { prepareSentences } from '../furigana/analyzer';
 import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
-import { FreshnessNotice, useFreshActivity } from './FreshnessNotice';
+import { useFreshActivity } from './useFreshActivity';
 import { freshness } from '../sync/service';
 type SessionProps = {
   session: Session;
@@ -71,6 +78,26 @@ type SessionProps = {
     onFinish: () => void;
   };
 };
+/** Where a difficult-word practice draws from, with the count it started with. */
+function difficultScopeName(s: Session, pack: string | undefined, packs: Pack[]) {
+  const names = packs.filter(({ id }) => s.config.packIds.includes(id)).map(({ name }) => name);
+  const scope =
+    pack ??
+    (!s.config.packIds.length
+      ? 'All vocabulary'
+      : names.length === 1
+        ? names[0]
+        : `${s.config.packIds.length} packs`);
+  const count = s.difficultAtStart;
+  return [
+    scope,
+    count !== undefined && `${count} difficult ${count === 1 ? 'word' : 'words'} at the start`,
+    s.recovery === 'practice' && 'practice only',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export function ActiveSession(props: SessionProps) {
   const { run } = useApp();
   const { session } = props;
@@ -117,8 +144,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const groupMembers = preparationGroup
     ? members.filter(({ id }) => preparationGroup.wordIds.includes(id))
     : [];
-  const details =
+  const isolated = isolatedSessionId(s.id);
+  const details: ExerciseDetails | undefined =
     groupActivity?.details ??
+    // Difficult words draw on a scope, not on a group: its introduction counts say nothing here.
+    (isolated ? { packName: difficultScopeName(s, pack?.name, packs) } : undefined) ??
     (pack && {
       packName: pack.name,
       coverage: learning && {
@@ -200,6 +230,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // Matching support never counts as a planned question (A18); derive it from the saved
   // questions so sessions saved with an older planned total display consistently.
   const planned = plannedCount(s.questions);
+  // Repeats of missed answers lengthen the session beyond the count that was chosen.
+  const retries = plannedCount(s.questions.filter((item) => item.phase === 'corrective'));
   const completedBeforeQuestion = plannedCount(s.questions.slice(0, s.index));
   const scored = scoredTargets(q);
   const completedInQuestion = scored.filter(({ id }) => s.resolved.includes(id)).length;
@@ -221,7 +253,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
    * moved it on: nothing typed or pressed for the old question is saved, and the adopted one shows.
    */
   async function current() {
-    if (freshness.snapshot() === 'idle') return true;
+    if (!freshness.holding()) return true;
     await freshness.ready();
     const saved = await db.sessions.get(s.id);
     if (
@@ -660,9 +692,11 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
               ? s.officialExam
                 ? 'Final exam'
                 : 'Practice exam'
-              : s.config.preparation && !s.config.preparationGroupId
-                ? 'Exam preparation'
-                : 'Practice'
+              : isolated
+                ? 'Difficult words'
+                : s.config.preparation && !s.config.preparationGroupId
+                  ? 'Exam preparation'
+                  : 'Practice'
         }
         details={details}
         step={initialGroup ? 'practice' : undefined}
@@ -690,8 +724,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         completed={completed}
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective'}
+        retries={retries}
       />
-      <FreshnessNotice />
       <ExerciseStage layoutKey={q.id}>
         <section
           className="question-area"

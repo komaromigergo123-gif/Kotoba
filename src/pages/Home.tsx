@@ -1,3 +1,4 @@
+import { DifficultCount } from '../progression/DifficultWords';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { ArrowRight, ChevronRight, Play, Plus, RotateCcw, Upload } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -172,8 +173,7 @@ export function HomePage() {
                 >
                   <RotateCcw size={16} aria-hidden="true" />
                   <span>
-                    Practice difficult words{' '}
-                    <span className="pack-action-count">({practice.count})</span>
+                    Practice difficult words <DifficultCount count={practice.count} />
                   </span>
                 </Button>
               ) : (

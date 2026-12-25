@@ -764,10 +764,7 @@ for (const [name, viewport] of [
     await library(page, { words: words.map((w, i) => ({ ...w, manuallyDifficult: i < 3 })) });
     await page.goto('/practice');
     const start = page.getByRole('button', { name: 'Difficult words (3)' });
-    const count = start.locator('.pack-action-count');
-    expect(await count.evaluate((n) => getComputedStyle(n).color)).toBe(
-      await start.locator('strong').evaluate((n) => getComputedStyle(n).color),
-    );
+    await expect(start.locator('.difficult-count')).toHaveText('3');
     await start.click();
     await page.locator('.practice-active').waitFor();
     const [active] = await readTable<Session>(page, 'sessions');

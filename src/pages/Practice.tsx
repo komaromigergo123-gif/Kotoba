@@ -39,7 +39,11 @@ import {
   type Attempt,
 } from '../domain/models';
 import { WordProgress } from '../progression/WordProgress';
-import { RecoveryChanges, libraryDifficultPool } from '../progression/DifficultWords';
+import {
+  DifficultCount,
+  RecoveryChanges,
+  libraryDifficultPool,
+} from '../progression/DifficultWords';
 import { sessionRecoveryChanges } from '../progression/sessionRecovery';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { registry } from '../practice/exercises';
@@ -360,9 +364,7 @@ export function PracticePage() {
                     <span className="activity-row-text">
                       <strong>
                         {setupTitles[id]}
-                        {id === 'difficult' && (
-                          <span className="pack-action-count"> ({difficultCount})</span>
-                        )}
+                        {id === 'difficult' && <DifficultCount count={difficultCount} />}
                       </strong>
                       <span id={`activity-${id}-description`}>{description}</span>
                     </span>
@@ -523,6 +525,12 @@ function Results({
       {isolated && (
         <p className="muted results-note">
           Difficult-word practice does not change exam readiness or group unlocks
+        </p>
+      )}
+      {isolated && session.recovery === 'practice' && (
+        <p className="muted results-note">
+          Practice only: correct answers cannot clear these words. A mark without automatic removal
+          stays until you remove it; other skills need an exercise that tests them
         </p>
       )}
       {recovery}

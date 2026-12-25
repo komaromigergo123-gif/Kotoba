@@ -395,3 +395,19 @@ export async function archiveOthers(page: Page, keep: string) {
     keep,
   );
 }
+
+/** WCAG contrast of an element's text on its own background. */
+export const badgeContrast = (badge: Locator) =>
+  badge.evaluate((node) => {
+    const { color, backgroundColor } = getComputedStyle(node);
+    const luminance = (value: string) => {
+      const [r, g, b] = value
+        .match(/[\d.]+/g)!
+        .slice(0, 3)
+        .map((n) => Number(n) / 255)
+        .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const [low, high] = [luminance(color), luminance(backgroundColor)].sort((a, b) => a - b);
+    return (high + 0.05) / (low + 0.05);
+  });

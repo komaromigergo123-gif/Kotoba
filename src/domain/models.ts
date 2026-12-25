@@ -406,6 +406,12 @@ export const sessionSchema = z.object({
    * show. Absent on earlier sessions, whose results show no change.
    */
   difficultAtStart: z.number().int().nonnegative().optional(),
+  /**
+   * What a difficult-word practice does (issue #24): `targeted` asks only what can advance a
+   * recovery; `practice` had nothing that can recover and only repeats the words. Absent on
+   * earlier sessions, which become targeted at their next question when something can recover.
+   */
+  recovery: z.enum(['targeted', 'practice']).optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 export const pronunciationSchema = z.object({

@@ -21,6 +21,8 @@ export type RecoveryChange = {
   steps: RecoveryStep[];
   /** True when the word is no longer difficult at all; otherwise only some reasons cleared. */
   cleared: boolean;
+  /** What still makes the word difficult after the session. */
+  remaining: string[];
 };
 
 /**
@@ -64,7 +66,16 @@ export function sessionRecoveryChanges(
         if (step) steps.push(step);
       }
     }
-    if (steps.length) changes.push({ word, steps, cleared: !effectiveDifficulty(word, after) });
+    if (steps.length)
+      changes.push({
+        word,
+        steps,
+        cleared: !effectiveDifficulty(word, after),
+        remaining: [
+          ...(Object.keys(after.recoveryStreaks) as Skill[]).map((skill) => skillLabels[skill]),
+          ...(manualDifficulty(word, after) ? ['Marked difficult'] : []),
+        ],
+      });
   }
   return changes;
 }

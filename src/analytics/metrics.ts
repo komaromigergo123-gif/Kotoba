@@ -5,6 +5,7 @@ import {
   dimensions,
   english,
   type Attempt,
+  type ExerciseId,
   type Skill,
 } from '../domain/models';
 import { eligibleIndependent, manuallyAccepted, ownSessionView } from '../domain/models';
@@ -35,18 +36,28 @@ export function manualRecoveryStreak(
   word: Word,
   metrics?: Pick<DifficultyState, 'recoveryStartedAt' | 'recallSuccesses'>,
 ) {
+  const streaks = manualRecoveryStreaks(word, metrics);
+  return streaks && Math.min(DIFFICULTY_RECOVERY - 1, Math.max(0, ...streaks.values()));
+}
+
+/** The same progress for each skill that can clear the mark. */
+export function manualRecoveryStreaks(
+  word: Word,
+  metrics?: Pick<DifficultyState, 'recoveryStartedAt' | 'recallSuccesses'>,
+) {
   const recovery = word.difficultyRecovery;
   if (!manualDifficulty(word, metrics) || !recovery?.enabled) return undefined;
-  return Math.min(
-    DIFFICULTY_RECOVERY - 1,
-    Math.max(
-      0,
-      ...(metrics?.recallSuccesses ?? []).map(
-        (times) => times.filter((time) => time > recovery.markedAt).length,
-      ),
-    ),
+  return new Map(
+    (metrics?.recallSuccesses ?? []).map(([skill, times]) => [
+      skill,
+      times.filter((time) => time > recovery.markedAt).length,
+    ]),
   );
 }
+
+/** Recognition and word building never clear a manual mark. */
+export const clearsManualMark = (skill: Skill) =>
+  skill !== 'recognition' && skill !== 'construction';
 
 export const effectiveDifficulty = (word: Word, metrics?: DifficultyState) =>
   manualDifficulty(word, metrics) || metrics?.weak === true;
@@ -56,6 +67,18 @@ export const DIFFICULTY_RECOVERY = 3;
 export const DIFFICULTY_WINDOW = 5;
 
 /**
+ * Whether a correct answer in this harder exercise would cover the word's recognition failures by
+ * the rule below, for a setup that leaves every recognition exercise out (issue #24). A word
+ * with several meanings can be asked for another one in Word building, so it makes no promise.
+ */
+export function canCoverRecognition(id: ExerciseId, word: Word, failures: Attempt[]) {
+  if (!failures.length || (id !== 'ja-en-type' && id !== 'word-building')) return false;
+  if (id === 'word-building' && word.meanings.length > 1) return false;
+  const meaning = word.meanings[0];
+  return recoversRecognition({ exercise: id, answer: meaning, prompt: meaning }, failures);
+}
+
+/**
  * Whether a harder checked answer also shows what every recorded recognition failure tested
  * (v0.17.0, owner decision 12A): typing the meaning covers choosing or matching it, producing the
  * word from the same English covers choosing it, and typing a sentence's blank covers choosing it
@@ -63,7 +86,10 @@ export const DIFFICULTY_WINDOW = 5;
  * prompt or another sentence never counts. It only advances the recovery of a word already weak
  * in recognition; every other skill and manual marks keep their own evidence.
  */
-function recoversRecognition(answer: Attempt, failures: Attempt[]) {
+function recoversRecognition(
+  answer: Pick<Attempt, 'exercise' | 'answer' | 'prompt' | 'contextKey'>,
+  failures: Attempt[],
+) {
   return failures.every((failure) => {
     switch (answer.exercise) {
       case 'ja-en-type':
@@ -126,11 +152,7 @@ function difficultyState(sorted: Attempt[]) {
       state.recent = [];
       state.failures = [];
       const start = state.successes.shift()!;
-      if (
-        skill !== 'recognition' &&
-        skill !== 'construction' &&
-        (!recoveryStartedAt || start > recoveryStartedAt)
-      )
+      if (clearsManualMark(skill) && (!recoveryStartedAt || start > recoveryStartedAt))
         recoveryStartedAt = start;
     } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
     skills.set(skill, state);
@@ -146,14 +168,15 @@ function difficultyState(sorted: Attempt[]) {
   ) as Partial<Record<Skill, number>>;
   // Current streaks of the skills whose recovery can clear a recoverable manual mark.
   const recallSuccesses = [...skills]
-    .filter(([skill]) => skill !== 'recognition' && skill !== 'construction')
-    .map(([, state]) => state.successes);
+    .filter(([skill]) => clearsManualMark(skill))
+    .map(([skill, state]): [Skill, string[]] => [skill, state.successes]);
   return {
     weak: Object.values(weakSkills).some(Boolean),
     recoveryStartedAt,
     weakSkills,
     recoveryStreaks,
     recallSuccesses,
+    recognitionFailures: weakSkills.recognition ? skills.get('recognition')!.failures : [],
   };
 }
 const evidenceSkills = [...dimensions, 'recall', 'context'] as const;

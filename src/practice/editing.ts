@@ -221,7 +221,14 @@ export async function refreshFutureQuestions() {
         const id =
           q.exercise !== 'matching' && eligible(current)
             ? current
-            : permittedExercises(config).find((id) => id !== 'matching' && eligible(id));
+            : permittedExercises(config).find(
+                (id) =>
+                  id !== 'matching' &&
+                  // A recovery question is only replaced by one that tests the same skill.
+                  (s.recovery !== 'targeted' ||
+                    (id !== 'mental' && registry[id].skill === registry[current].skill)) &&
+                  eligible(id),
+              );
         if (!id) return undefined;
         // The sentence and the sense that were planned stay while they still exist.
         const sentences = own.length && eligible(id, own) ? own : authored;

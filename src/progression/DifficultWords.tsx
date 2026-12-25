@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import { DifficultyButton } from '../components/DifficultyButton';
 import {
   DIFFICULTY_RECOVERY,
@@ -6,7 +7,9 @@ import {
   manualRecoveryStreak,
   type wordMetrics,
 } from '../analytics/metrics';
+import { useApp } from '../app/context';
 import { ActionDialog } from '../components/ui';
+import { registry } from '../practice/exercises';
 import { skillLabels, type Config, type Pack, type Skill, type Word } from '../domain/models';
 import { selectPool, sessionCandidates } from '../practice/engine';
 import { globalDifficultConfig } from '../practice/quickPractice';
@@ -17,13 +20,24 @@ import { vocabularySpeech } from '../pronunciation/policy';
 
 type Metrics = ReturnType<typeof wordMetrics>;
 
+/** Skills only retired exercises tested: earlier answers made them weak and none can clear them. */
+const retiredSkills: ReadonlySet<Skill> = new Set([
+  'production',
+  'understanding',
+  'recall',
+  'context',
+]);
+
 /** Why a word is difficult and how far each reason is from clearing (v0.15.3, read-only). */
-export function difficultyReasons(word: Word, metrics?: Metrics) {
+export function difficultyReasons(word: Word, metrics?: Metrics, sentence = true) {
   const reasons: { label: string; streak?: number; note?: string; manual?: boolean }[] =
-    Object.entries(metrics?.recoveryStreaks ?? {}).map(([skill, streak]) => ({
-      label: skillLabels[skill as Skill],
-      streak,
-    }));
+    Object.entries(metrics?.recoveryStreaks ?? {}).map(([skill, streak]) =>
+      retiredSkills.has(skill as Skill)
+        ? { label: skillLabels[skill as Skill], note: 'No current exercise practices this' }
+        : skill === 'contextual' && !sentence
+          ? { label: skillLabels[skill], note: 'Needs a sentence with a blank' }
+          : { label: skillLabels[skill as Skill], streak },
+    );
   if (manualDifficulty(word, metrics)) {
     const streak = manualRecoveryStreak(word, metrics);
     reasons.push(
@@ -35,10 +49,27 @@ export function difficultyReasons(word: Word, metrics?: Metrics) {
   return reasons;
 }
 
-export function RecoveryMeter({ streak }: { streak: number }) {
+/** The number of difficult words, on every action and heading that offers them. */
+export function DifficultCount({ count }: { count: number }) {
+  return (
+    <span className="difficult-count" data-empty={!count || undefined}>
+      {count}
+    </span>
+  );
+}
+
+export function RecoveryMeter({
+  streak,
+  tone,
+}: {
+  streak: number;
+  /** What a session did to it: more green segments, or a broken streak outlined in red. */
+  tone?: 'progress' | 'reset';
+}) {
   return (
     <span
       className="recovery-meter"
+      data-tone={tone}
       role="img"
       aria-label={`${streak} of ${DIFFICULTY_RECOVERY} correct in a row`}
     >
@@ -50,20 +81,18 @@ export function RecoveryMeter({ streak }: { streak: number }) {
 }
 
 export function DifficultyReasons({ word, metrics }: { word: Word; metrics?: Metrics }) {
+  const { examples } = useApp();
+  const sentence =
+    !metrics?.weakSkills.contextual || registry['sentence-completion'].eligible(word, [], examples);
   return (
     <ul className="difficult-reasons">
-      {difficultyReasons(word, metrics).map(({ label, streak, note, manual }) => (
+      {difficultyReasons(word, metrics, sentence).map(({ label, streak, note, manual }) => (
         <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
           <span className="difficulty-kind">{label}</span>
           {streak === undefined ? (
             <span className="muted">{note}</span>
           ) : (
-            <span className="difficult-streak">
-              <RecoveryMeter streak={streak} />
-              <b>
-                {streak}/{DIFFICULTY_RECOVERY}
-              </b>
-            </span>
+            <RecoveryMeter streak={streak} />
           )}
         </li>
       ))}
@@ -128,13 +157,16 @@ export function DifficultWords({
     <section className="stack difficult-words" aria-label={heading}>
       <div className="difficult-words-heading">
         <h2>
-          {heading} <span className="muted">({words.length})</span>
+          {heading} <DifficultCount count={words.length} />
         </h2>
         {action}
       </div>
       {words.length ? (
         <>
-          <p className="muted">Each weak skill clears after 3 correct answers in a row.</p>
+          <p className="muted">
+            Each skill clears after 3 correct answers in a row. A word leaves this list when all of
+            its skills have.
+          </p>
           <DifficultWordsList words={words.slice(0, PREVIEW)} metrics={metrics} />
           {words.length > PREVIEW && (
             <ActionDialog title={heading} label={`View all ${words.length}`}>
@@ -179,38 +211,55 @@ export function libraryDifficultPool(
  */
 export function RecoveryChanges({ changes }: { changes: RecoveryChange[] }) {
   if (!changes.length) return null;
+  const skills = changes.flatMap(({ steps }) => steps).filter((s) => s.status === 'recovered');
+  const words = changes.filter(({ cleared }) => cleared).length;
+  const kept = changes.some(
+    ({ cleared, steps }) => !cleared && steps.some((step) => step.status === 'recovered'),
+  );
   return (
     <section className="stack recovery-changes" aria-labelledby="recovery-changes-title">
       <h2 id="recovery-changes-title">Difficulty changes</h2>
+      {skills.length > 0 && (
+        <p className="recovery-summary">
+          <strong>
+            {skills.length} {skills.length === 1 ? 'skill' : 'skills'} recovered
+          </strong>{' '}
+          · {words} {words === 1 ? 'word' : 'words'} no longer difficult
+        </p>
+      )}
+      {kept && (
+        <p className="muted recovery-explanation">
+          A word can be difficult in several skills. It stays in Difficult words until all of them
+          have recovered.
+        </p>
+      )}
       <ul className="difficult-list">
-        {changes.map(({ word, steps, cleared }) => (
+        {changes.map(({ word, steps, cleared, remaining }) => (
           <li key={word.id}>
             <div>
               <strong lang="ja">{word.japanese}</strong>
               <span>{word.meanings.join(' / ')}</span>
               <span className="recovery-outcome" data-cleared={cleared || undefined}>
-                {cleared ? 'No longer difficult' : 'Still difficult'}
+                {cleared ? 'No longer difficult' : `Still difficult: ${remaining.join(', ')}`}
               </span>
             </div>
             <ul className="difficult-reasons">
-              {steps.map(({ reason, label, before, after, status }) => (
+              {steps.map(({ reason, label, after, status }) => (
                 <li key={reason} data-kind={reason === 'manual' ? 'manual' : 'automatic'}>
                   <span className="difficulty-kind">{label}</span>
-                  {status === 'recovered' ? (
-                    <span className="difficult-streak">
-                      <RecoveryMeter streak={DIFFICULTY_RECOVERY} />
-                      <b className="result-correct">Recovered</b>
-                    </span>
-                  ) : (
-                    <span className="difficult-streak">
-                      <RecoveryMeter streak={after} />
-                      <b className={status === 'reset' ? 'result-incorrect' : undefined}>
-                        {status === 'reset'
-                          ? `Reset ${before} → ${after}`
-                          : `${after}/${DIFFICULTY_RECOVERY}`}
+                  <span className="difficult-streak">
+                    {status === 'recovered' && (
+                      <b className="result-correct">
+                        <Check size={15} aria-hidden="true" />{' '}
+                        {reason === 'manual' ? 'Mark cleared' : 'Skill recovered'}
                       </b>
-                    </span>
-                  )}
+                    )}
+                    {status === 'reset' && <b className="result-incorrect">Streak reset</b>}
+                    <RecoveryMeter
+                      streak={status === 'recovered' ? DIFFICULTY_RECOVERY : after}
+                      tone={status === 'reset' ? 'reset' : 'progress'}
+                    />
+                  </span>
                 </li>
               ))}
             </ul>

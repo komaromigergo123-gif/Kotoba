@@ -74,7 +74,8 @@ import {
   missedExercises,
   permittedExercises,
   vocabularyWeight,
-  weakSkillExercises,
+  practicesDifficulty,
+  recoveryExercises,
 } from './policy';
 import {
   contextualExercise,
@@ -189,6 +190,8 @@ export interface GenerationEvidence {
   reviewed?: ReadonlyMap<string, number>;
   /** Exercises each word already had in the session; another one is preferred. */
   asked?: ReadonlyMap<string, ReadonlySet<ExerciseId>>;
+  /** Difficult-word practice that recovers skills: never another question (issue #24). */
+  recoveryOnly?: boolean;
 }
 const PACK_PRACTICE_WORD_LIMIT = 10;
 /** Longer sessions draw on more words, so a chosen question count can be planned (8A). */
@@ -319,6 +322,17 @@ export function generateQuestions(
       return [word.id, ids];
     }),
   );
+  if (config.isolated) {
+    // Only questions that can advance a recovery, also as scored matching pairs (issue #24).
+    // When nothing in the scope can recover, the words are practiced as they are and the session
+    // says so (`Session.recovery`).
+    const recovery = pool.map(
+      (word) =>
+        [word.id, recoveryExercises(word, eligible.get(word.id)!, metrics.get(word.id))] as const,
+    );
+    if (evidence.recoveryOnly || recovery.some(([, ids]) => ids.length))
+      for (const [id, ids] of recovery) eligible.set(id, ids);
+  }
   if (evidence.officialExam) {
     return planOfficialExam(pool, eligible, rng, (word, exercise) => {
       const wordExamples = examplesByWord.get(word.id) ?? [];
@@ -486,7 +500,6 @@ export function generateQuestions(
     const w = queue.shift()!;
     let ids = eligible.get(w.id)!;
     if (introduced.has(w.id)) ids = ids.filter((id) => id !== 'introduction');
-    if (config.isolated) ids = weakSkillExercises(w, ids, config, metrics.get(w.id));
     if (!practice && count - total === 1) ids = ids.filter((id) => id !== 'matching');
     if (!ids.length)
       throw new Error(
@@ -631,7 +644,7 @@ export function generateQuestions(
       const removed = q.targets.pop()!;
       q.choices = q.choices.filter((c) => c.id !== removed.id);
     }
-    if (finiteTargets && id === 'matching' && q.targets.length < 2) {
+    if ((finiteTargets || config.isolated) && id === 'matching' && q.targets.length < 2) {
       eligible.set(
         w.id,
         eligible.get(w.id)!.filter((exercise) => exercise !== 'matching'),
@@ -944,6 +957,18 @@ export function previewOfficialExam(
   });
 }
 
+/** Whether the planned questions can recover something or only practice the words. */
+function recoveryMode(questions: Question[], attempts: Attempt[]): Session['recovery'] {
+  const grouped = groupAttempts(attempts);
+  return questions.some((question) =>
+    scoredTargets(question).some((word) =>
+      practicesDifficulty(word, question.exercise, wordMetrics(grouped.get(word.id) ?? [])),
+    ),
+  )
+    ? 'targeted'
+    : 'practice';
+}
+
 async function createSession(
   input: Config,
   persistPreferences: boolean,
@@ -980,6 +1005,7 @@ async function createSession(
   session.difficultAtStart = await Dexie.Promise.resolve(difficultAtStart(session, library));
   if (!activity) delete session.activity;
   if (session.difficultAtStart === undefined) delete session.difficultAtStart;
+  if (config.isolated) session.recovery = recoveryMode(questions, library.attempts);
   await db.transaction('rw', [db.sessions, db.settings, db.undoCheckpoints, db.packs], async () => {
     if (
       await db.sessions
@@ -1367,12 +1393,12 @@ export async function advanceSaved(s: Session) {
     return;
   }
   if (isolatedSessionId(s.id) && !s.config.unlimited) {
-    const questions = await difficultQueue(s);
-    if (questions !== s.questions) {
-      s = { ...s, questions, planned: plannedCount(questions) };
+    const { questions, recovery } = await difficultQueue(s);
+    if (questions !== s.questions || recovery !== s.recovery) {
+      s = { ...s, questions, recovery, planned: plannedCount(questions) };
       if (s.index + 1 >= questions.length) {
-        // Every difficult word in scope has recovered: the practice ends here (v0.16.5).
-        await db.sessions.update(s.id, { questions, planned: s.planned });
+        // Nothing in scope is left to recover: the practice ends here (v0.16.5).
+        await db.sessions.update(s.id, { questions, recovery, planned: s.planned });
         await finishSession(s.id);
         return;
       }
@@ -1459,6 +1485,8 @@ export async function advanceSaved(s: Session) {
     }
     if (
       s.config.adaptive &&
+      // The queue above already follows a difficult-word practice's evidence.
+      !isolatedSessionId(s.id) &&
       !s.config.preparation &&
       !s.config.guidedCheck &&
       next.exercise !== 'word-building' &&
@@ -1498,13 +1526,10 @@ export async function advanceSaved(s: Session) {
               : examples,
           ),
         );
-        const ids = isolatedSessionId(s.id)
-          ? weakSkillExercises(target, permitted, adaptiveConfig, wordMetrics(history))
-          : permitted;
-        const chosen = ids.length
+        const chosen = permitted.length
           ? chooseAdaptive(
               target,
-              ids,
+              permitted,
               adaptiveConfig,
               history,
               seeded(s.seed + s.index + 1),
@@ -1550,6 +1575,7 @@ export async function advanceSaved(s: Session) {
     }
     await db.sessions.update(s.id, {
       questions,
+      ...(s.recovery ? { recovery: s.recovery } : {}),
       planned: plannedCount(questions),
       index: s.index + 1,
       resolved: [],
@@ -1630,43 +1656,76 @@ export async function advanceSaved(s: Session) {
   }
 }
 /**
- * Difficult-word practice ends naturally (v0.16.5): a word that recovered during the session
- * (it is no longer difficult under the usual recovery rules) leaves the pending questions, also
- * as a scored matching pair (it stays only as a support pair). The freed places go to words that
- * are still difficult in the session's scope, keeping the planned length; with none left the
- * queue ends after the current question. Answered questions never change.
+ * The pending questions of a difficult-word practice after each answer. A targeted practice
+ * (issue #24) follows every skill: a question that can no longer advance a recovery leaves, also
+ * as a scored matching pair (it stays only as a support pair), and its place goes to a question
+ * that can, from the words of the session's scope. With none left the practice ends after the
+ * current question. A pending retry stays while its own skill is still being recovered. A
+ * practice with nothing to recover keeps its words while they are difficult (v0.16.5) and becomes
+ * targeted once something can recover. Answered questions never change.
  */
-async function difficultQueue(s: Session) {
-  const pending = s.questions.slice(s.index + 1);
-  if (!pending.length) return s.questions;
+async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | 'recovery'>> {
+  const { questions, recovery } = s;
+  const pending = questions.slice(s.index + 1);
+  if (!pending.length) return { questions, recovery };
   const ids = [...new Set(pending.flatMap((question) => scoredTargets(question).map((w) => w.id)))];
   const [targets, history] = await Promise.all([
     db.words.bulkGet(ids),
     db.attempts.where('vocabularyId').anyOf(ids).toArray(),
   ]);
   const grouped = groupAttempts(history);
-  const recovered = new Set(
-    targets.flatMap((word, i) =>
-      !word || !effectiveDifficulty(word, wordMetrics(grouped.get(word.id) ?? [])) ? [ids[i]] : [],
+  const current = new Map(
+    targets.flatMap((word) =>
+      word ? [[word.id, { word, metrics: wordMetrics(grouped.get(word.id) ?? []) }] as const] : [],
     ),
   );
-  if (!recovered.size) return s.questions;
-  let freed = 0;
-  const kept = pending.flatMap((question) => {
-    const scored = scoredTargets(question);
-    const remaining = scored.filter((word) => !recovered.has(word.id));
-    freed += scored.length - remaining.length;
-    if (!remaining.length) return [];
-    if (remaining.length === scored.length) return [question];
-    const support = question.targets
-      .filter((word) => !remaining.some((other) => other.id === word.id))
-      .map((word) => word.id);
-    return [{ ...question, matchingSupportIds: support }];
-  });
-  const refill = freed ? await difficultRefill(s, freed, kept.at(-1) ?? s.questions[s.index]) : [];
-  return [...s.questions.slice(0, s.index + 1), ...kept, ...refill];
+  const filtered = async (
+    stays: (state: { word: Word; metrics: ReturnType<typeof wordMetrics> }, q: Question) => boolean,
+    recoveryOnly: boolean,
+  ) => {
+    let freed = 0;
+    const kept = pending.flatMap((question) => {
+      const scored = scoredTargets(question);
+      const remaining = scored.filter(({ id }) => {
+        const state = current.get(id);
+        return !!state && stays(state, question);
+      });
+      if (question.phase !== 'corrective') freed += scored.length - remaining.length;
+      if (!remaining.length) return [];
+      if (remaining.length === scored.length) return [question];
+      const support = question.targets
+        .filter((word) => !remaining.some((other) => other.id === word.id))
+        .map((word) => word.id);
+      return [{ ...question, matchingSupportIds: support }];
+    });
+    if (!freed && kept.length === pending.length) return questions;
+    const last = kept.at(-1) ?? questions[s.index];
+    const refill = freed ? await difficultRefill(s, freed, last, recoveryOnly) : [];
+    return [...questions.slice(0, s.index + 1), ...kept, ...refill];
+  };
+  const permitted = permittedExercises(s.config);
+  if (
+    recovery === 'targeted' ||
+    [...current.values()].some(({ word, metrics }) =>
+      permitted.some((id) => practicesDifficulty(word, id, metrics)),
+    )
+  ) {
+    const next = await filtered(
+      ({ word, metrics }, question) =>
+        question.phase === 'corrective'
+          ? practicesDifficulty(word, question.exercise, metrics)
+          : recoveryExercises(word, permitted, metrics).includes(question.exercise),
+      true,
+    );
+    if (recovery === 'targeted' || next.length > s.index + 1)
+      return { questions: next, recovery: 'targeted' };
+  }
+  return {
+    questions: await filtered(({ word, metrics }) => effectiveDifficulty(word, metrics), false),
+    recovery,
+  };
 }
-async function difficultRefill(s: Session, count: number, last: Question) {
+async function difficultRefill(s: Session, count: number, last: Question, recoveryOnly: boolean) {
   const [words, attempts, examples, credits] = await Promise.all([
     libraryWords(),
     db.attempts.toArray(),
@@ -1685,6 +1744,7 @@ async function difficultRefill(s: Session, count: number, last: Question) {
       s.seed + s.questions.length,
       last.targets.at(-1)?.id,
       {
+        recoveryOnly,
         attempts,
         credits,
         examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,

@@ -1,4 +1,10 @@
-import { test, expect, startQuickPractice as openQuickPractice, type Page } from './fixtures';
+import {
+  test,
+  expect,
+  badgeContrast,
+  startQuickPractice as openQuickPractice,
+  type Page,
+} from './fixtures';
 import { examReadyFixture, rows, seedPack } from './exam-fixture';
 import type { Attempt, Session } from '../src/domain/models';
 
@@ -36,15 +42,15 @@ test('the card shows both secondary actions with the difficult-word count in bot
   await expect(action).toHaveCSS('opacity', '1');
   await expect(card(page).getByRole('button', { name: 'Retake exam' })).toBeVisible();
   // v0.15.3: the two large actions lead; the difficult-word action sits below them with its
-  // count at the right, muted.
+  // count in its own badge at the right (issue #24).
   const retake = (await card(page)
     .locator('.pack-main-actions')
     .getByRole('button', { name: 'Retake exam' })
     .boundingBox())!;
   expect((await action.boundingBox())!.y).toBeGreaterThan(retake.y + retake.height);
   const label = action.locator('span').first();
-  const count = action.locator('.pack-action-count');
-  await expect(count).toHaveText('(2)');
+  const count = action.locator('.difficult-count');
+  await expect(count).toHaveText('2');
   const [labelBox, countBox, buttonBox] = await Promise.all([
     label.boundingBox(),
     count.boundingBox(),
@@ -54,12 +60,11 @@ test('the card shows both secondary actions with the difficult-word count in bot
   expect(buttonBox!.x + buttonBox!.width - (countBox!.x + countBox!.width)).toBeLessThan(24);
   for (const theme of ['dark', 'light'] as const) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-    const [labelColor, countColor] = await Promise.all([
-      label.evaluate((e) => getComputedStyle(e).color),
-      count.evaluate((e) => getComputedStyle(e).color),
-    ]);
-    // As legible as the label (v0.17.1, issue #23, 9).
-    expect(countColor).toBe(labelColor);
+    // Readable on its own badge: at least 4.5:1 in both themes, and larger than 12 px.
+    expect(await badgeContrast(count)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      await count.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
+    ).toBeGreaterThanOrEqual(12);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       expect(

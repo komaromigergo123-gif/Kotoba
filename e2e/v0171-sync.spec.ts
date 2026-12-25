@@ -152,14 +152,15 @@ test('an old question on the desktop never takes an answer after the phone went 
     await answers(phone, 4);
     await expect.poll(() => inCloud(cloud).index, { timeout: 15_000 }).toBe(7);
 
-    // The desktop comes back over a slow connection and answers what it still shows.
+    // The desktop comes back and answers what it still shows while the check is on its way.
     let release!: () => void;
     cloud.hold = new Promise<void>((resolve) => (release = resolve));
     await comeBack(pc);
     await pc.locator('[data-practice-answer]').fill('meaning 3');
     await pc.keyboard.press('Enter');
-    await expect(pc.locator('.freshness-checking')).toBeVisible();
-    await pc.screenshot({ path: `${shots}/fresh-checking.png` });
+    await pc.waitForTimeout(300);
+    // Held without a word (issue #24).
+    await expect(pc.getByText(/other devices/)).toHaveCount(0);
     expect(await saved(pc)).toHaveLength(0);
     release();
     cloud.hold = undefined;
@@ -188,7 +189,7 @@ test('an old question on the desktop never takes an answer after the phone went 
   }
 });
 
-test('an unreachable account asks once, then study goes on; two real histories stay a decision', async ({
+test('an unreachable account never interrupts study; two real histories stay a decision', async ({
   browser,
 }) => {
   const { cloud, contexts, pc, phone, unavailable, close } = await devices(browser);
@@ -198,31 +199,23 @@ test('an unreachable account asks once, then study goes on; two real histories s
     await open(phone);
     cloud.down = true;
     await comeBack(pc);
-    const notice = pc.locator('.freshness-notice');
-    // Reading the question shows nothing, however long the account is away.
-    await pc.waitForTimeout(1000);
-    await expect(notice).toHaveCount(0);
+    // Issue #24: the answer is saved here at once; nothing is asked or announced.
+    const asked = pc.getByText(/other devices|Continue on this device/);
     await pc.locator('[data-practice-answer]').fill('meaning 3');
     await pc.keyboard.press('Enter');
-    await expect(notice).toBeVisible();
-    await pc.screenshot({ path: `${shots}/fresh-unreachable.png` });
-    expect(await saved(pc)).toHaveLength(0);
-    await notice.getByRole('button', { name: 'Try again' }).click();
-    await expect(notice).toBeVisible();
-    // The answer waiting since Enter is saved, not lost, and nothing asks again meanwhile.
-    await notice.getByRole('button', { name: 'Continue on this device' }).click();
-    await expect(pc.locator('.feedback')).toBeVisible();
+    await expect(pc.locator('.feedback')).toBeVisible({ timeout: 3000 });
     await expect.poll(async () => (await saved(pc)).length).toBe(1);
+    await expect(asked).toHaveCount(0);
     await comeBack(pc);
     await pc.getByRole('button', { name: /^Continue/ }).click();
-    await expect(pc.locator('.exercise-count')).toHaveText('5 / 10');
-    await expect(notice).toHaveCount(0);
+    await expect(pc.locator('.exercise-count')).toHaveText('5 / 10', { timeout: 3000 });
+    await expect(asked).toHaveCount(0);
 
     // Offline study on the phone never waits.
     await contexts[1].setOffline(true);
     await comeBack(phone);
     await answers(phone, 2);
-    await expect(phone.locator('.freshness-notice')).toHaveCount(0);
+    await expect(phone.getByText(/Continue on this device/)).toHaveCount(0);
     cloud.down = false;
     await account(pc);
     await expect.poll(() => inCloud(cloud).index, { timeout: 40_000 }).toBe(4);
@@ -238,6 +231,38 @@ test('an unreachable account asks once, then study goes on; two real histories s
   }
 });
 
+test('a slow account holds an answer for a moment only, and studying on never waits', async ({
+  browser,
+}) => {
+  const { cloud, pc, unavailable, close } = await devices(browser);
+  try {
+    test.skip(unavailable, 'Requires the documented synthetic Supabase build configuration.');
+    await open(pc);
+    let release!: () => void;
+    cloud.hold = new Promise<void>((resolve) => (release = resolve));
+    // A quiet while on the same page, then an answer: checked in the background.
+    await pc.waitForTimeout(16_000);
+    await pc.locator('[data-practice-answer]').fill('meaning 3');
+    const started = Date.now();
+    await pc.keyboard.press('Enter');
+    await expect(pc.locator('.feedback')).toBeVisible();
+    expect(Date.now() - started).toBeLessThan(1500);
+    // Coming back while the account does not answer: the next step goes on within the bound.
+    await comeBack(pc);
+    await pc.getByRole('button', { name: /^Continue/ }).click();
+    await expect(pc.locator('.exercise-count')).toHaveText('5 / 10', { timeout: 4000 });
+    await expect(pc.getByText(/other devices/)).toHaveCount(0);
+    expect(await saved(pc)).toHaveLength(1);
+    // Reconnected: the local answer reaches the account, once.
+    release();
+    cloud.hold = undefined;
+    await expect.poll(() => cloud.remote!.snapshot.attempts.length, { timeout: 45_000 }).toBe(1);
+    await expect.poll(() => inCloud(cloud).index, { timeout: 45_000 }).toBe(4);
+  } finally {
+    await close();
+  }
+});
+
 test('a device without an account, or without a connection, never waits', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
@@ -245,7 +270,7 @@ test('a device without an account, or without a connection, never waits', async 
   await open(page);
   await comeBack(page);
   await answers(page, 2);
-  await expect(page.locator('.freshness-notice, .freshness-checking')).toHaveCount(0);
+  await expect(page.getByText(/other devices/)).toHaveCount(0);
 });
 
 test('audio preparation counts other devices and follows data saving on the same question', async ({

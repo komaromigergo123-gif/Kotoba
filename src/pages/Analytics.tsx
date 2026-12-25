@@ -4,7 +4,11 @@ import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
 import { groupAttempts, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
 import { ActionDialog, Button, Field } from '../components/ui';
-import { DifficultWordsBrowser, DifficultWordsList } from '../progression/DifficultWords';
+import {
+  DifficultCount,
+  DifficultWordsBrowser,
+  DifficultWordsList,
+} from '../progression/DifficultWords';
 import { ProgressLine, SummaryMetric } from '../components/LearningSummary';
 import { startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
@@ -212,7 +216,7 @@ export function StatisticsPage() {
         <div className="heading-actions">
           <div>
             <h2 id="statistics-difficult">
-              Difficult words <span className="muted">({difficult.length})</span>
+              Difficult words <DifficultCount count={difficult.length} />
             </h2>
             <p className="muted">
               {/* A current state, unlike the history above (25A). */}

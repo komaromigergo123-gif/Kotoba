@@ -12,7 +12,7 @@ import { encountered } from '../guided/policy';
 import { attempt } from '../test-fixtures';
 import { advance, selectPool, sessionCandidates, startSession, submitAnswer } from './engine';
 import { difficultPracticeConfig, quickPractice } from './quickPractice';
-import { weakSkillExercises } from './policy';
+import { recoveryExercises } from './policy';
 import { refreshFutureQuestions } from './editing';
 import { undoAnswer } from './undo';
 import { registry } from './exercises';
@@ -250,7 +250,11 @@ describe('isolated difficult-word practice (D10)', () => {
     // Automatic difficulty for two words, a manual mark for a third, an archived difficult word
     // and a difficult word the pack has not introduced yet.
     for (const word of f.words.slice(0, 2)) await makeDifficult(word);
-    await db.words.update(f.words[2].id, { manuallyDifficult: true });
+    // A mark cleared by correct answers; one kept until removed waits for the others (issue #24).
+    await db.words.update(f.words[2].id, {
+      manuallyDifficult: true,
+      difficultyRecovery: { enabled: true, markedAt: '2026-01-01T00:00:00.000Z' },
+    });
     await db.words.update(f.words[3].id, { manuallyDifficult: true, archived: true });
     await makeDifficult(future[0]);
     const count = async () => {
@@ -422,13 +426,9 @@ describe('isolated difficult-word practice (D10)', () => {
     expect(await streak()).toBe(0);
   });
 
-  it('prioritizes the exercises of weak skills and keeps every exercise for manual marks', () => {
+  it('asks only what recovers: weak skills, the leading skill of a mark, never a self-rating', () => {
     const word = guidedFixture(2, false).words[0];
     const ids = ['ja-en-choice', 'ja-en-type', 'word-building', 'reading'] as const;
-    const config = {
-      ...quickPractice(guidedFixture(2, false).settings.config),
-      isolated: true as const,
-    };
     const weak = wordMetrics(
       [0, 1].map((i) =>
         attempt(i, {
@@ -441,8 +441,19 @@ describe('isolated difficult-word practice (D10)', () => {
       ),
     );
     expect(weak.weakSkills.reading).toBe(true);
-    expect(weakSkillExercises(word, [...ids], config, weak)).toEqual(['reading']);
-    expect(weakSkillExercises(word, [...ids], config, wordMetrics([]))).toEqual([...ids]);
+    expect(recoveryExercises(word, [...ids], weak)).toEqual(['reading']);
+    expect(recoveryExercises(word, ['mental', 'ja-en-type'], weak)).toEqual([]);
+    // A mark kept until it is removed has nothing a correct answer advances.
+    const marked = { ...word, manuallyDifficult: true };
+    expect(recoveryExercises(marked, [...ids], wordMetrics([]))).toEqual([]);
+    const markedAt = '2019-01-01T00:00:00.000Z';
+    const recoverable = { ...marked, difficultyRecovery: { enabled: true, markedAt } };
+    expect(recoveryExercises(recoverable, [...ids], undefined)).toEqual(['ja-en-type']);
+    const read = wordMetrics([
+      attempt(1, { exercise: 'reading', variant: 'reading', skill: 'reading', phase: 'initial' }),
+    ]);
+    expect(recoveryExercises(recoverable, [...ids], read)).toEqual(['reading']);
+    expect(recoveryExercises(recoverable, ['mental', 'word-building'], read)).toEqual([]);
     expect(registry.reading.skill).toBe('reading');
   });
 

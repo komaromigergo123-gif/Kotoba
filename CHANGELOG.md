@@ -2,6 +2,26 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.2 — Difficult-word practice that recovers, clearer results and quieter synchronization
+
+**Difficult words**
+
+- **Every question counts.** In Difficult words, each new question now tests a skill that is still difficult for that word, so a correct answer always moves it toward recovery. Before, some questions could not: a matching board also scored words that were not difficult to recognize, Flashcards (your own rating) stood in for typed answers, and a word without a suitable exercise got an unrelated one.
+- A recovered skill leaves the practice at once. Its place goes to another difficult skill, and the practice ends when nothing is left to recover.
+- **Results without numbers to decode.** Green segments show progress, **Skill recovered** names a recovered skill, red outlines show a streak that started again. Each word says whether it is no longer difficult or which skills remain: a recovered skill does not always clear the word.
+- Lists say when no exercise can clear a skill now. Marks you keep until you remove them are practiced when nothing else can recover, named **practice only**.
+
+**Practice**
+
+- The number of difficult words is a clear badge wherever you can practice them.
+- Repeated questions carry a **Retry** badge, and the counter says how many retries it includes.
+- Long pack names are no longer cut off in the header, and finished group counts are gone.
+- Phones have a **Voice volume** button in the exercise header.
+
+**Your saved work**
+
+- **No more questions about other devices while you practice.** Kotoba looks for their progress in the background and goes on by itself when your account is slow or unreachable. If two devices really differ, both versions are kept and you decide in Account.
+
 ## v0.17.1 — Practice and Home polish, automatic sentence choices, keyboard layout and sync fixes (published 2026-12-23, `8d78543`, Pages run 51209595807)
 
 **Practice**

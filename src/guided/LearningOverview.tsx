@@ -22,7 +22,11 @@ import {
 } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { examSummary, ExamHistory, PassedExam, WordPreparation } from '../progression/PackProgress';
-import { DifficultWordsList, packDifficultPool } from '../progression/DifficultWords';
+import {
+  DifficultCount,
+  DifficultWordsList,
+  packDifficultPool,
+} from '../progression/DifficultWords';
 import { ManagePackMenu, usePackManagement } from '../pages/PackManagement';
 import { formatTotalTime, sumStudyTime } from '../study/ledger';
 import { folderHref } from '../pages/packFolders';
@@ -360,14 +364,15 @@ export function LearningOverviewPage() {
             {tab === 'difficult' && (
               <>
                 <h2>
-                  Difficult words <span className="heading-count">{difficult.length}</span>
+                  Difficult words <DifficultCount count={difficult.length} />
                 </h2>
                 <p className="muted">
                   {saved
                     ? 'Introduced words of this pack that need more work. '
                     : 'Words of this pack that need more work. '}
-                  Each weak skill clears after 3 correct answers in a row. To practice them, use
-                  Practice difficult words on the pack card.
+                  Each skill clears after 3 correct answers in a row, and a word leaves this list
+                  when all of its skills have. To practice them, use Practice difficult words on the
+                  pack card.
                 </p>
                 {difficult.length ? (
                   <DifficultWordsList words={difficult} metrics={metrics} />

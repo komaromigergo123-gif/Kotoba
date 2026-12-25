@@ -165,7 +165,7 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
   await expect(changes).toBeVisible();
   await expect(changes.locator('.difficult-list > li')).toHaveCount(1);
   await expect(changes).toContainText('Recalling the reading');
-  await expect(changes).toContainText('2/3');
+  await expect(changes).not.toContainText('/3');
   await expect(changes).toContainText('Still difficult');
   await expect(changes.getByRole('img', { name: '2 of 3 correct in a row' })).toBeVisible();
   // v0.16.5: completed results no longer offer the Difficult words list button.
@@ -184,7 +184,7 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
     reading('recovery-2', 'recovery-session', at(5, 3), true),
   );
   await page.reload();
-  await expect(changes).toContainText('Recovered');
+  await expect(changes).toContainText('Skill recovered');
   await expect(changes).toContainText('No longer difficult');
   await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
 });

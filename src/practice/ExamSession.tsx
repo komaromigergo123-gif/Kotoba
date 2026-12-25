@@ -44,7 +44,6 @@ import {
 import { ExerciseHeader } from './ExerciseHeader';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
 import { wordTileActions } from './shortcutPolicy';
-import { FreshnessNotice } from './FreshnessNotice';
 import { freshness } from '../sync/service';
 import { ShortcutKey } from './ShortcutKey';
 import { useSettling, useShortcuts } from './shortcuts';
@@ -435,7 +434,6 @@ export function ExamSession({ session: s }: { session: Sectioned }) {
           <Button data-practice-primary autoFocus onClick={resume}>
             <Play size={16} aria-hidden="true" /> Resume exam
           </Button>
-          <FreshnessNotice />
           <Button variant="ghost" onClick={() => navigate(`/packs/${packId}`)}>
             Return to pack
           </Button>

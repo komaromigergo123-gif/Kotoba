@@ -1,0 +1,418 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { db } from '../db/database';
+import { guidedFixture } from '../guided/fixture';
+import {
+  effectiveDifficulty,
+  groupAttempts,
+  manualDifficulty,
+  manualRecoveryStreak,
+  wordMetrics,
+} from '../analytics/metrics';
+import { sessionRecoveryChanges } from '../progression/sessionRecovery';
+import { attempt } from '../test-fixtures';
+import { registry } from './exercises';
+import { acceptManually, advance, startSession, submitAnswer } from './engine';
+import { undoAnswer } from './undo';
+import { globalDifficultConfig } from './quickPractice';
+import {
+  scoredTargets,
+  sessionSchema,
+  type Attempt,
+  type Example,
+  type ExerciseId,
+  type Session,
+  type Skill,
+  type Word,
+} from '../domain/models';
+
+// Issue #24: every scored first answer of difficult-word practice can advance a recoverable
+// difficulty. Synthetic data only; the clock is fixed so evidence has one order.
+const NOW = Date.UTC(2026, 5, 1);
+let clock = NOW;
+const tick = () => vi.setSystemTime((clock += 1000));
+beforeEach(async () => {
+  await db.delete();
+  await db.open();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime((clock = NOW));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const exerciseOf: Partial<Record<Skill, ExerciseId>> = {
+  recognition: 'ja-en-choice',
+  meaning: 'ja-en-type',
+  reading: 'reading',
+  construction: 'word-building',
+  contextual: 'sentence-completion',
+  production: 'en-ja-type',
+  understanding: 'context-meaning',
+};
+let serial = 0;
+/** Recorded answers in one skill, before the practice (day 0 unless given). */
+const answers = (word: Word, skill: Skill, results: boolean[], day = 0): Attempt[] =>
+  results.map((correct) => {
+    const n = serial++;
+    return attempt(n, {
+      id: `history-${n}`,
+      sessionId: `history-${n}`,
+      questionId: `history-${n}`,
+      vocabularyId: word.id,
+      exercise: exerciseOf[skill],
+      variant: exerciseOf[skill],
+      skill,
+      prompt: word.japanese,
+      expected: word.meanings,
+      phase: 'initial',
+      result: correct ? 'correct' : 'incorrect',
+      automaticResult: correct ? 'correct' : 'incorrect',
+      timestamp: new Date(NOW - 86_400_000 * (10 - day) + n * 1000).toISOString(),
+    });
+  });
+const weak = (word: Word, ...skills: Skill[]) =>
+  skills.flatMap((skill) => answers(word, skill, [false, false]));
+const sentence = (word: Word): Example => ({
+  id: `sentence-${word.id}`,
+  japanese: `${word.japanese}です。`,
+  translation: `It is ${word.meanings[0]}.`,
+  vocabularyIds: [word.id],
+  targetVocabularyId: word.id,
+  targetSurface: word.japanese,
+  segments: [
+    { text: word.japanese, blank: true, acceptedAnswers: [word.japanese] },
+    { text: 'です。', blank: false, acceptedAnswers: [] },
+  ],
+});
+async function library(size = 12) {
+  const f = guidedFixture(size, false);
+  await db.words.bulkPut(f.words);
+  await db.packs.bulkPut(f.packs);
+  await db.settings.put(f.settings);
+  return f;
+}
+const historyOf = (id: string) => db.attempts.where('vocabularyId').equals(id).toArray();
+const metricsOf = async (word: Word) => wordMetrics(await historyOf(word.id));
+
+type Traced = { word: string; exercise: ExerciseId; advanced: boolean };
+/** Answers like a learner and records, for each first answer, whether any difficulty moved. */
+async function practice(
+  sessionId: string,
+  { correct = () => true, limit = 200 }: { correct?: (n: number) => boolean; limit?: number } = {},
+) {
+  const trace: Traced[] = [];
+  let n = 0;
+  for (let i = 0; i < limit; i++) {
+    const s = (await db.sessions.get(sessionId))!;
+    if (s.status !== 'active') break;
+    if (s.feedback) {
+      await advance(s.id, s.feedback.id);
+      continue;
+    }
+    const q = s.questions[s.index];
+    const target = q.targets.find((word) => !s.resolved.includes(word.id))!;
+    const before = await metricsOf(target);
+    const right = correct(n++);
+    if (q.exercise === 'mental') await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
+    tick();
+    const saved = await submitAnswer(
+      s.id,
+      target.id,
+      right
+        ? q.choices.length
+          ? target.id
+          : q.expected[0]
+        : (q.choices.find((c) => c.id !== target.id)?.id ?? 'wrong'),
+      {
+        hint: false,
+        durationMs: 100,
+        assessment: q.exercise === 'mental' ? (right ? 'knew' : 'did-not-know') : undefined,
+        questionId: q.id,
+        revision: s.revision ?? 0,
+      },
+    );
+    if (saved!.phase !== 'initial' || saved!.preparationSupport) continue;
+    const word = (await db.words.get(target.id))!;
+    const after = await metricsOf(target);
+    const skills = Object.entries(before.recoveryStreaks) as [Skill, number][];
+    const manual = manualRecoveryStreak(word, before);
+    trace.push({
+      word: target.id,
+      exercise: q.exercise,
+      advanced:
+        skills.some(
+          ([skill, streak]) => !after.weakSkills[skill] || after.recoveryStreaks[skill]! > streak,
+        ) ||
+        (manual !== undefined &&
+          (!manualDifficulty(word, after) || manualRecoveryStreak(word, after)! > manual)),
+    });
+  }
+  return trace;
+}
+
+async function mixedDifficulties() {
+  const f = await library();
+  const [a, b, c, d, e, g] = f.words;
+  await db.examples.put(sentence(a));
+  await db.attempts.bulkPut([
+    ...weak(a, 'contextual'),
+    ...weak(b, 'meaning', 'construction'),
+    ...weak(c, 'recognition'),
+    ...weak(d, 'meaning'),
+    ...weak(e, 'construction'),
+    // Retired exercises only: nothing in Kotoba practices this skill any more.
+    ...weak(g, 'production'),
+  ]);
+  return f;
+}
+
+describe('ten correct answers in difficult-word practice (issue #24)', () => {
+  it('each advances a recoverable difficulty, and results account for every one', async () => {
+    const f = await mixedDifficulties();
+    const baseline = await db.attempts.toArray();
+    let wasted = 0;
+    for (let seed = 1; seed <= 12; seed++) {
+      await db.sessions.clear();
+      await db.attempts.clear();
+      await db.attempts.bulkPut(baseline);
+      vi.spyOn(Math, 'random').mockReturnValue(seed / 13);
+      const s = await startSession(globalDifficultConfig(f.settings.config));
+      const trace = await practice(s.id);
+      wasted += trace.filter(({ advanced }) => !advanced).length;
+      expect(trace).toHaveLength(10);
+      const attempts = await db.attempts.toArray();
+      const changes = sessionRecoveryChanges(s.id, f.words, groupAttempts(attempts));
+      const steps = changes.flatMap((change) => change.steps);
+      const earned = steps.reduce(
+        (n, step) => n + (step.status === 'recovered' ? 3 : step.after) - step.before,
+        0,
+      );
+      expect.soft(earned).toBe(trace.length);
+    }
+    expect(wasted).toBe(0);
+  });
+
+  it('stored attempts, streaks, queue and results agree when skills recover on the way', async () => {
+    const f = await library();
+    const [a, b] = f.words;
+    // One answer from recovery in reading, two from recovery in meaning, building untouched.
+    await db.attempts.bulkPut([
+      ...weak(a, 'reading', 'construction'),
+      ...answers(a, 'reading', [true, true], 1),
+      ...weak(b, 'meaning'),
+      ...answers(b, 'meaning', [true], 1),
+    ]);
+    const s = await startSession(globalDifficultConfig(f.settings.config));
+    const trace = await practice(s.id);
+    // 1 + 3 + 2 answers recover everything; the practice ends there instead of filling up to ten.
+    expect(trace).toHaveLength(6);
+    expect(trace.every(({ advanced }) => advanced)).toBe(true);
+    const done = (await db.sessions.get(s.id))!;
+    expect(done).toMatchObject({ status: 'completed', recovery: 'targeted', planned: 6 });
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(6);
+    const changes = sessionRecoveryChanges(
+      s.id,
+      f.words,
+      groupAttempts(await db.attempts.toArray()),
+    );
+    expect(changes.map(({ cleared }) => cleared)).toEqual([true, true]);
+    expect(changes.flatMap(({ steps }) => steps.map(({ reason }) => reason)).sort()).toEqual([
+      'construction',
+      'meaning',
+      'reading',
+    ]);
+  });
+
+  it('a skill that recovers leaves the queue while the word stays for its other skill', async () => {
+    const f = await library();
+    const [a] = f.words;
+    await db.attempts.bulkPut([
+      ...weak(a, 'meaning', 'reading'),
+      ...answers(a, 'meaning', [true, true], 1),
+    ]);
+    const s = await startSession(globalDifficultConfig(f.settings.config));
+    // Ask meaning first: its one missing answer recovers it.
+    const at = s.questions.findIndex((q) => q.exercise === 'ja-en-type');
+    const reordered = [s.questions[at], ...s.questions.filter((_, i) => i !== at)];
+    await db.sessions.update(s.id, { questions: reordered });
+    await practice(s.id, { limit: 2 });
+    const next = (await db.sessions.get(s.id))!;
+    expect(next.index).toBe(1);
+    expect(next.planned).toBe(10);
+    expect(new Set(next.questions.slice(1).map((q) => q.exercise))).toEqual(new Set(['reading']));
+    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(true);
+  });
+});
+
+describe('three qualifying answers in a row (issue #24)', () => {
+  const only = (f: Awaited<ReturnType<typeof library>>, ...exercises: ExerciseId[]) => ({
+    ...globalDifficultConfig(f.settings.config),
+    exercises,
+  });
+  it('recover a skill across sessions; a miss, a reveal or help never counts', async () => {
+    const f = await library();
+    const [a] = f.words;
+    await db.attempts.bulkPut(weak(a, 'meaning'));
+    const streak = async () => (await metricsOf(a)).recoveryStreaks.meaning;
+    const answer = async (kind: 'right' | 'wrong' | 'revealed' | 'hint') => {
+      const s = await startSession(only(f, 'ja-en-type'));
+      tick();
+      await submitAnswer(
+        s.id,
+        a.id,
+        kind === 'wrong' ? 'wrong' : kind === 'revealed' ? '' : s.questions[0].expected[0],
+        {
+          hint: kind === 'hint',
+          durationMs: 1,
+          result: kind === 'revealed' ? 'revealed' : undefined,
+        },
+      );
+      await db.sessions.update(s.id, { status: 'completed' });
+    };
+    for (const [kind, expected] of [
+      ['right', 1],
+      ['right', 2],
+      ['wrong', 0],
+      ['right', 1],
+      ['revealed', 0],
+      ['right', 1],
+      ['hint', 0],
+      ['right', 1],
+      ['right', 2],
+      ['right', undefined],
+    ] as const) {
+      await answer(kind);
+      expect([kind, await streak()]).toEqual([kind, expected]);
+    }
+    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(false);
+  });
+
+  it('retries repeat the miss without advancing; accepting an answer counts; Undo restores the plan', async () => {
+    const f = await library();
+    const [a] = f.words;
+    await db.attempts.bulkPut([...weak(a, 'meaning'), ...answers(a, 'meaning', [true, true], 1)]);
+    const s = await startSession(only(f, 'ja-en-type'));
+    const planned = s.questions;
+    tick();
+    await submitAnswer(s.id, a.id, 'nearly', { hint: false, durationMs: 1 });
+    expect((await metricsOf(a)).recoveryStreaks.meaning).toBe(0);
+    expect((await db.sessions.get(s.id))!.questions).toHaveLength(11);
+    await acceptManually(s.id);
+    // The learner's correction is the third success in a row.
+    expect((await metricsOf(a)).weakSkills.meaning).toBe(false);
+    expect((await db.sessions.get(s.id))!.questions).toHaveLength(10);
+    expect(await undoAnswer('practice')).toBe(true);
+    expect((await metricsOf(a)).recoveryStreaks.meaning).toBe(2);
+    expect((await db.sessions.get(s.id))!.questions).toEqual(planned);
+    // Missed first, then corrected by its retry: the retry itself is never evidence.
+    const trace = await practice(s.id, { correct: (n) => n > 0 });
+    expect(trace.map(({ advanced }) => advanced)).toEqual([false, true, true, true]);
+    const own = await db.attempts.where('sessionId').equals(s.id).toArray();
+    expect(own.filter(({ phase }) => phase === 'corrective').length).toBeLessThanOrEqual(1);
+  });
+
+  it('typed answers recover recognition when the setup leaves recognition out', async () => {
+    const f = await library();
+    const [a] = f.words;
+    await db.attempts.bulkPut(weak(a, 'recognition'));
+    const s = await startSession(only(f, 'ja-en-type', 'mental'));
+    expect(s.recovery).toBe('targeted');
+    expect(new Set(s.questions.map((q) => q.exercise))).toEqual(new Set(['ja-en-type']));
+    expect((await practice(s.id)).map(({ advanced }) => advanced)).toEqual([true, true, true]);
+    expect((await db.sessions.get(s.id))!.status).toBe('completed');
+  });
+});
+
+describe('what cannot recover is never filled in silently (issue #24)', () => {
+  it('scores only recognition words on a matching board; the others are support', async () => {
+    const f = await library();
+    const [a, b, ...others] = f.words.slice(0, 6);
+    await db.attempts.bulkPut([
+      ...weak(a, 'recognition'),
+      ...weak(b, 'recognition'),
+      ...others.flatMap((word) => weak(word, 'meaning')),
+    ]);
+    const s = await startSession({
+      ...globalDifficultConfig(f.settings.config),
+      exercises: ['matching'],
+    });
+    const boards = s.questions.filter((q) => q.exercise === 'matching');
+    expect(boards[0].targets.length).toBeGreaterThan(2);
+    for (const q of s.questions)
+      expect(scoredTargets(q).every(({ id }) => id === a.id || id === b.id)).toBe(true);
+    const trace = await practice(s.id);
+    expect(trace.every(({ advanced }) => advanced)).toBe(true);
+    expect(trace).toHaveLength(6);
+    for (const word of others) expect((await metricsOf(word)).recoveryStreaks.meaning).toBe(0);
+  });
+
+  it('a skill without an eligible or current exercise waits, and is not replaced', async () => {
+    const f = await library();
+    const [a, b, c] = f.words;
+    await db.attempts.bulkPut([
+      ...weak(a, 'contextual'), // no sentence
+      ...weak(b, 'production', 'understanding'), // retired exercises
+      ...weak(c, 'meaning'),
+    ]);
+    const s = await startSession(globalDifficultConfig(f.settings.config));
+    expect(s.recovery).toBe('targeted');
+    expect(new Set(s.questions.flatMap(scoredTargets).map(({ id }) => id))).toEqual(
+      new Set([c.id]),
+    );
+    expect(await practice(s.id)).toHaveLength(3);
+    for (const word of [a, b]) expect(effectiveDifficulty(word, await metricsOf(word))).toBe(true);
+    // Nothing recoverable is left: the next one says that it only practices, and ends.
+    const again = await startSession(globalDifficultConfig(f.settings.config));
+    expect(again.recovery).toBe('practice');
+    expect((await practice(again.id)).length).toBe(10);
+    expect((await db.sessions.get(again.id))!.status).toBe('completed');
+  });
+
+  it('a mark kept until removed gives way to recoverable words and is practiced alone', async () => {
+    const f = await library();
+    const [a, b] = f.words;
+    await db.words.update(a.id, { manuallyDifficult: true });
+    await db.words.update(b.id, {
+      manuallyDifficult: true,
+      difficultyRecovery: { enabled: true, markedAt: new Date(NOW).toISOString() },
+    });
+    const s = await startSession(globalDifficultConfig(f.settings.config));
+    expect(s.questions.flatMap(scoredTargets).every(({ id }) => id === b.id)).toBe(true);
+    const trace = await practice(s.id);
+    expect(trace.map(({ advanced }) => advanced)).toEqual([true, true, true]);
+    expect(manualDifficulty((await db.words.get(b.id))!, await metricsOf(b))).toBe(false);
+    const again = await startSession(globalDifficultConfig(f.settings.config));
+    expect(again).toMatchObject({ recovery: 'practice', planned: 10 });
+    await practice(again.id);
+    expect(manualDifficulty((await db.words.get(a.id))!, await metricsOf(a))).toBe(true);
+  });
+});
+
+describe('sessions saved by an earlier or older version (issue #24)', () => {
+  it('leave their unrelated questions at the next one and keep every recorded answer', async () => {
+    const f = await library();
+    const [a, b] = f.words;
+    await db.attempts.bulkPut([...weak(a, 'reading'), ...weak(b, 'meaning')]);
+    const s = await startSession(globalDifficultConfig(f.settings.config));
+    const unrelated = [a, b, a, b].map((word, i) => ({
+      ...registry['word-building'].generate(word, f.words, () => 0.5, s.config, 1),
+      id: `unrelated-${i}`,
+      phase: 'initial' as const,
+    }));
+    const { recovery: _, ...older } = { ...s, questions: unrelated, planned: 4 };
+    await db.sessions.put(older as Session);
+    await practice(s.id, { limit: 2 });
+    const next = (await db.sessions.get(s.id))!;
+    expect(next.recovery).toBe('targeted');
+    expect(next.questions[0].id).toBe('unrelated-0');
+    expect(next.planned).toBe(4);
+    for (const q of next.questions.slice(1))
+      expect(q.exercise).toBe(q.targets[0].id === a.id ? 'reading' : 'ja-en-type');
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(1);
+    // The field survives backup and synchronization, and its loss only repeats this step.
+    expect(sessionSchema.parse(next).recovery).toBe('targeted');
+    await db.sessions.put({ ...next, recovery: undefined });
+    expect((await practice(s.id)).every(({ advanced }) => advanced)).toBe(true);
+  });
+});

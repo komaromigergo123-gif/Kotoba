@@ -80,7 +80,7 @@ const checks = createFreshness(async () => {
 /** A build without a synchronization service never waits for anything. */
 export const freshness: typeof checks = cloud
   ? checks
-  : { ...checks, returned: () => {}, active: () => {}, retry: () => {} };
+  : { ...checks, returned: () => {}, active: () => {} };
 /** One owner-scoped automatic retry schedule (A38); confirmation actions never retry. */
 let retry: { owner: string; attempt: number; timer?: ReturnType<typeof setTimeout> } | undefined;
 function clearRetry() {
@@ -275,7 +275,7 @@ export function startSync() {
     timer = setTimeout(() => void syncNow(), 2500);
   });
   window.addEventListener('online', () => {
-    freshness.returned();
+    freshness.active();
     void syncNow();
   });
   window.addEventListener('offline', () => {

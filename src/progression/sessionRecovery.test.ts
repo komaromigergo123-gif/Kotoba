@@ -37,6 +37,7 @@ describe('session recovery changes', () => {
       {
         word,
         cleared: false,
+        remaining: ['Recalling the meaning', 'Recalling the reading'],
         steps: [
           {
             reason: 'meaning',
@@ -56,6 +57,7 @@ describe('session recovery changes', () => {
     const partial = [...weak, meaning(10, 's'), meaning(11, 's'), meaning(12, 's')];
     expect(changes('s', partial)[0]).toMatchObject({
       cleared: false,
+      remaining: ['Recalling the reading'],
       steps: [{ reason: 'meaning', status: 'recovered' }],
     });
     const complete = [
@@ -99,6 +101,7 @@ describe('session recovery changes', () => {
       {
         word: marked,
         cleared: true,
+        remaining: [],
         steps: [
           { reason: 'manual', label: 'Marked difficult', before: 0, after: 0, status: 'recovered' },
         ],

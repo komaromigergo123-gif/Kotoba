@@ -1,7 +1,7 @@
 import { usePackLaunch } from './PackLaunch';
 import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
-import { FreshnessNotice, useFreshActivity } from '../practice/FreshnessNotice';
+import { useFreshActivity } from '../practice/useFreshActivity';
 import { freshness } from '../sync/service';
 import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
@@ -364,7 +364,6 @@ export function GuidedLearningPage() {
                 completed={introduced}
                 total={current.length}
               />
-              <FreshnessNotice />
               <ExerciseStage layoutKey={discovery.id}>
                 <section className="question-area discovery-question" key={discovery.id}>
                   <WordPrompt

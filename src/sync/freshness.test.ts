@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createFreshness, FRESH_TIMEOUT_MS, type CheckOutcome } from './freshness';
+import { createFreshness, HOLD_MS, type CheckOutcome } from './freshness';
 
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
@@ -8,7 +8,10 @@ function setup() {
   const check = vi.fn(() => new Promise<CheckOutcome>((resolve) => pending.push(resolve)));
   const freshness = createFreshness(check);
   const saved = vi.fn();
-  const answer = () => void freshness.ready().then(saved);
+  const answer = async () => {
+    void freshness.ready().then(saved);
+    await vi.advanceTimersByTimeAsync(0);
+  };
   const finish = async (outcome: CheckOutcome) => {
     pending.shift()!(outcome);
     await vi.advanceTimersByTimeAsync(0);
@@ -16,80 +19,94 @@ function setup() {
   return { check, freshness, saved, answer, finish };
 }
 
-describe('progress from other devices before saving (issue #23, 10)', () => {
-  it('holds an answer until the check after returning completes, once', async () => {
+describe('progress from other devices before saving (issues #23, 10 and #24)', () => {
+  it('holds the first answer after returning until the check completes, once', async () => {
     const { check, freshness, saved, answer, finish } = setup();
     freshness.returned();
     freshness.returned();
-    // Only a waiting action shows anything.
-    expect(freshness.holding()).toBe(false);
-    answer();
-    expect(freshness.holding()).toBe(true);
+    await answer();
     await vi.advanceTimersByTimeAsync(500);
     expect(check).toHaveBeenCalledOnce();
-    expect(freshness.snapshot()).toBe('checking');
+    expect(freshness.holding()).toBe(true);
     expect(saved).not.toHaveBeenCalled();
     await finish('fresh');
     expect(saved).toHaveBeenCalledOnce();
     expect(freshness.holding()).toBe(false);
-    expect(freshness.snapshot()).toBe('idle');
-    // A moment later nothing is asked again; after a while it is.
+    // A moment later nothing is asked again.
     freshness.returned();
     freshness.active();
     expect(check).toHaveBeenCalledOnce();
+  });
+
+  it('studying on after a quiet while checks in the background and never holds an answer', async () => {
+    const { check, freshness, saved, answer, finish } = setup();
+    freshness.active();
+    expect(check).toHaveBeenCalledOnce();
+    await answer();
+    expect(saved).toHaveBeenCalledOnce();
+    await finish('fresh');
     await vi.advanceTimersByTimeAsync(16_000);
     freshness.active();
     expect(check).toHaveBeenCalledTimes(2);
+    await answer();
+    expect(saved).toHaveBeenCalledTimes(2);
+    // Leaving and coming back while that check still runs waits for it.
+    await vi.advanceTimersByTimeAsync(4000);
+    freshness.returned();
+    expect(check).toHaveBeenCalledTimes(2);
+    await answer();
+    expect(saved).toHaveBeenCalledTimes(2);
+    await finish('fresh');
+    expect(saved).toHaveBeenCalledTimes(3);
   });
 
   it('never waits without a connection or an account', async () => {
     const { freshness, saved, answer, finish } = setup();
-    answer();
-    await vi.advanceTimersByTimeAsync(0);
+    await answer();
     expect(saved).toHaveBeenCalledOnce();
     freshness.returned();
-    answer();
+    await answer();
     await finish('released');
     expect(saved).toHaveBeenCalledTimes(2);
   });
 
-  it('bounds the wait, then offers Try again or this device, asked once', async () => {
+  it('a slow account holds an answer briefly, then study goes on by itself', async () => {
     const { check, freshness, saved, answer, finish } = setup();
     freshness.returned();
-    answer();
-    await vi.advanceTimersByTimeAsync(FRESH_TIMEOUT_MS);
-    expect(freshness.snapshot()).toBe('unreachable');
+    await answer();
+    await vi.advanceTimersByTimeAsync(HOLD_MS - 1);
     expect(saved).not.toHaveBeenCalled();
-    // The slow check is still running: trying again waits for it a little longer.
-    freshness.retry();
-    expect(freshness.snapshot()).toBe('checking');
-    expect(check).toHaveBeenCalledOnce();
-    await finish('unreachable');
-    expect(freshness.snapshot()).toBe('unreachable');
-    freshness.proceed();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1);
     expect(saved).toHaveBeenCalledOnce();
-    // Still failing: study goes on without another question.
+    // Still slow: later returns wait for nothing until a check succeeds.
     await vi.advanceTimersByTimeAsync(5000);
     freshness.returned();
-    expect(freshness.snapshot()).toBe('idle');
-    await finish('unreachable');
-    expect(freshness.snapshot()).toBe('idle');
-    // Once a synchronization succeeds the next return waits again.
-    freshness.confirmed();
+    await answer();
+    expect(saved).toHaveBeenCalledTimes(2);
+    expect(check).toHaveBeenCalledOnce();
+    await finish('fresh');
     await vi.advanceTimersByTimeAsync(5000);
     freshness.returned();
-    expect(freshness.snapshot()).toBe('checking');
+    expect(freshness.holding()).toBe(true);
     await finish('fresh');
   });
 
-  it('a late success releases the waiting answer by itself', async () => {
-    const { freshness, saved, answer, finish } = setup();
+  it('an unreachable account releases at once and is not waited for again', async () => {
+    const { check, freshness, saved, answer, finish } = setup();
     freshness.returned();
-    answer();
-    await vi.advanceTimersByTimeAsync(FRESH_TIMEOUT_MS + 1000);
-    await finish('fresh');
-    expect(freshness.snapshot()).toBe('idle');
+    await answer();
+    await finish('unreachable');
     expect(saved).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(5000);
+    freshness.returned();
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(freshness.holding()).toBe(false);
+    await finish('unreachable');
+    // Any synchronization that succeeds makes the next return careful again.
+    freshness.confirmed();
+    await vi.advanceTimersByTimeAsync(5000);
+    freshness.returned();
+    expect(freshness.holding()).toBe(true);
+    await finish('fresh');
   });
 });

@@ -1,10 +1,14 @@
 import type { Config, ExerciseId, Objective, Skill, Word, Attempt } from '../domain/models';
 import {
+  canCoverRecognition,
+  clearsManualMark,
   difficulty,
   dimension,
   wordMetrics,
   effectiveDifficulty,
   initialEvidence,
+  manualDifficulty,
+  manualRecoveryStreaks,
   DIFFICULTY_WINDOW,
   RULES,
 } from '../analytics/metrics';
@@ -164,7 +168,8 @@ export function chooseAdaptive(
       config.preparationGroupId && config.objective && config.objective !== 'balanced';
     const objective = config.preparation
       ? retryWeight * (focused ? Math.max(0.1, policy[skill]) : 1)
-      : ((config.weakSkill ? 1 : policy[skill]) * need) /
+      : // Difficult-word practice recovers whatever is weak; the learning focus never hides it.
+        ((config.weakSkill || config.isolated ? 1 : policy[skill]) * need) /
         ids.filter((candidate) => skillOf(candidate) === skill).length;
     const repeated = recentExercises.filter((previous) => previous === id).length;
     // A matching board already gives several recognition opportunities in one round.
@@ -178,27 +183,58 @@ export function chooseAdaptive(
   let draw = rng() * total;
   return weighted.find((item) => (draw -= item.weight) < 0)?.id ?? ids[0];
 }
+type RecoveryMetrics = Pick<
+  ReturnType<typeof wordMetrics>,
+  'weakSkills' | 'recoveryStartedAt' | 'recallSuccesses' | 'recognitionFailures'
+>;
 /**
- * Isolated difficult-word practice (D10) concentrates on the skills that made a word difficult.
- * A word without a weak skill (for example one marked difficult by hand) keeps every exercise.
+ * The skill a correct answer in this exercise is checked evidence of. A Flashcard rating is the
+ * learner's own judgement and an introduction is study: neither ever advances a recovery streak.
  */
-export function weakSkillExercises(
-  w: Word,
-  ids: ExerciseId[],
-  config: Config,
-  metrics?: Pick<ReturnType<typeof wordMetrics>, 'weakSkills'>,
-) {
-  const weak = metrics?.weakSkills;
-  if (!weak) return ids;
-  const matched = ids.filter(
-    (id) =>
-      weak[
-        id === 'mental'
-          ? (config.preferredRecallDirections?.[w.id] ?? config.mentalDirection ?? 'meaning')
-          : registry[id].skill
-      ],
+const checkedSkill = (id: ExerciseId): Skill | undefined =>
+  id === 'mental' || id === 'introduction' ? undefined : registry[id].skill;
+
+/** Whether the exercise tests something that still makes the word difficult and can recover. */
+export function practicesDifficulty(word: Word, id: ExerciseId, metrics?: RecoveryMetrics) {
+  const skill = checkedSkill(id);
+  if (!skill) return false;
+  return (
+    !!metrics?.weakSkills[skill] ||
+    canCoverRecognition(id, word, metrics?.recognitionFailures ?? []) ||
+    (manualDifficulty(word, metrics) &&
+      !!word.difficultyRecovery?.enabled &&
+      clearsManualMark(skill))
   );
-  return matched.length ? matched : ids;
+}
+
+/**
+ * The exercises in which one independent correct answer advances the word's recovery
+ * (issue #24): those of its weak skills and, for a recoverable manual mark, those of the one
+ * skill closest to clearing it, because the mark follows the longest streak in a single skill.
+ * Empty for a mark that stays until the learner removes it and for a skill nothing eligible
+ * practices; the caller decides what that means and never fills in another exercise silently.
+ */
+export function recoveryExercises(word: Word, ids: ExerciseId[], metrics?: RecoveryMetrics) {
+  const weak = ids.filter((id) => {
+    const skill = checkedSkill(id);
+    return !!skill && !!metrics?.weakSkills[skill];
+  });
+  // A setup without recognition exercises can still recover recognition by harder answers.
+  if (metrics?.weakSkills.recognition && !ids.some((id) => checkedSkill(id) === 'recognition'))
+    weak.push(
+      ...ids.filter(
+        (id) =>
+          checkedSkill(id) &&
+          !weak.includes(id) &&
+          canCoverRecognition(id, word, metrics.recognitionFailures),
+      ),
+    );
+  const streaks = manualRecoveryStreaks(word, metrics);
+  if (!streaks || weak.some((id) => clearsManualMark(checkedSkill(id)!))) return weak;
+  const manual = ids.filter((id) => !weak.includes(id) && practicesDifficulty(word, id, metrics));
+  const streak = (id: ExerciseId) => streaks.get(checkedSkill(id)!) ?? 0;
+  const best = [...manual].sort((a, b) => streak(b) - streak(a))[0];
+  return best ? [...weak, best] : weak;
 }
 /**
  * Words missed in the last ordinary session that asked them, with the exercise missed last

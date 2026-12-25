@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, RotateCcw, X } from 'lucide-react';
 import { Button, IconButton } from '../components/ui';
-import { VoiceVolume } from '../pronunciation/VoiceVolume';
-import { FooterTargets } from './ExerciseFooter';
+import { VoiceVolume, VoiceVolumeButton } from '../pronunciation/VoiceVolume';
+import { FooterTargets, usePhoneFooter } from './ExerciseFooter';
 
 export type ExerciseDetails = {
   packName: string;
@@ -10,13 +10,23 @@ export type ExerciseDetails = {
   group?: { number: number; introduced: number; total: number };
 };
 
-/** One quiet line under the activity title: the pack, its group and introduction coverage. The
- * group number is left out when the title already names the group. */
+/**
+ * Quiet context under the activity title: the pack, its group and introduction coverage, on one
+ * line or balanced over two. What the title already says (the group's number) and what is
+ * finished (a fully introduced group's count) is left out.
+ */
 function detailsText(activity: string, { packName, coverage, group }: ExerciseDetails) {
-  const groupName = group && activity !== `Group ${group.number}` ? `Group ${group.number}: ` : '';
+  const named = group && activity === `Group ${group.number}`;
+  const introducing = group && (named || group.introduced < group.total);
   return [
     packName,
-    group && `${groupName}${group.introduced} / ${group.total} introduced`,
+    group &&
+      [
+        !named && `Group ${group.number}`,
+        introducing && `${group.introduced} / ${group.total} introduced`,
+      ]
+        .filter(Boolean)
+        .join(': '),
     coverage &&
       `${coverage.introduced} / ${coverage.total} ${group ? 'in pack' : 'introduced in pack'}`,
   ]
@@ -52,9 +62,10 @@ export function ExerciseHeader({
   onFinish: () => void;
 }) {
   const summary = details && detailsText(activity, details);
+  const phone = usePhoneFooter();
   return (
     <>
-      {voice && <VoiceVolume />}
+      {voice && !phone && <VoiceVolume />}
       <header className="exercise-header">
         <div className="exercise-header-start">
           <IconButton
@@ -68,13 +79,10 @@ export function ExerciseHeader({
         </div>
         <div className="exercise-header-title">
           <h1>{activity}</h1>
-          {summary && (
-            <p className="exercise-header-details" title={summary}>
-              {summary}
-            </p>
-          )}
+          {summary && <p className="exercise-header-details">{summary}</p>}
         </div>
         <div className="exercise-header-end">
+          {voice && phone && <VoiceVolumeButton disabled={busy} />}
           {history}
           {/* Phones keep Finish session in the bottom controls (ExerciseActions). */}
           <Button
@@ -147,19 +155,33 @@ export function ExerciseProgress({
   total,
   completed,
   retry,
+  retries = 0,
 }: {
   label: string;
   position: number;
   total?: number;
   completed: number;
+  /** The current question repeats a missed answer. */
   retry?: boolean;
+  /** Repeats added to the planned questions so far. */
+  retries?: number;
 }) {
   const bounded = total !== undefined && total > 0;
   return (
     <div className="exercise-progress">
       <div className="exercise-progress-label">
         <h2>{label}</h2>
-        {retry && <span className="muted">Retry</span>}
+        {retry && (
+          <span className="retry-badge">
+            <RotateCcw size={14} aria-hidden="true" /> Retry
+          </span>
+        )}
+        {bounded && retries > 0 && (
+          <span className="exercise-retries">
+            <span>includes </span>
+            {retries} {retries === 1 ? 'retry' : 'retries'}
+          </span>
+        )}
         <span className="exercise-count">
           {bounded ? `${Math.min(position, total)} / ${total}` : `${completed} completed`}
         </span>
