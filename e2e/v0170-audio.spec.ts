@@ -303,7 +303,11 @@ test('preparation continues by itself after offline and after a temporary limit'
   expect(service.requests).toHaveLength(1);
   // The next minute: the same queue goes on, without navigation or a tap.
   service.status = 200;
-  await page.clock.runFor(63_000);
+  // In steps: each look at the account needs real time before its next pause is planned.
+  for (let passed = 0; passed < 63; passed += 7) {
+    await page.clock.runFor(7000);
+    await page.waitForTimeout(50);
+  }
   await expect.poll(() => cachedTexts(page)).toEqual(expect.arrayContaining(spoken(s, 0)));
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await confirmDialog(page);

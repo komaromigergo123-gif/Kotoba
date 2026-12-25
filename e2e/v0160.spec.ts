@@ -94,7 +94,7 @@ test('Practice hub: Quick practice hero and activity rows that open their setup 
   await page.goto('/practice');
   const list = page.locator('.activity-list');
   await expect(list.locator('.activity-row')).toHaveText([
-    /Difficult words \(1\)/,
+    /Difficult words\s*1/,
     /Custom practice/,
     /Vocabulary review/,
   ]);
