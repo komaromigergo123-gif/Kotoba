@@ -188,7 +188,8 @@ async function snapshot(page) {
  * Opens the page that names the installed version. Since v0.16.6 a phone shows Settings as a list
  * whose categories open as pages; earlier releases had an Application button (none before v0.9.1).
  */
-const listSettings = (release) => ['candidate', '0.17.1', '0.17.0', '0.16.9'].includes(release);
+const listSettings = (release) =>
+  ['candidate', '0.17.2', '0.17.1', '0.17.0', '0.16.9'].includes(release);
 async function openAbout(page, release) {
   if (listSettings(release)) {
     await page.goto(url + '#/settings?section=app');
