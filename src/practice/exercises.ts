@@ -210,6 +210,8 @@ export interface Exercise {
     answerPool?: Word[],
     /** Every sentence in scope, whose inflected forms can serve as automatic choices. */
     context?: Example[],
+    /** A still-valid cue when refreshing a pending question after an edit. */
+    plannedMeaning?: string,
   ) => Question;
   evaluate: (q: Question, answer: string, target?: Word) => boolean;
   render: 'matching' | 'choice' | 'typing' | 'mental' | 'introduction' | 'word-building';
@@ -237,7 +239,17 @@ function create(
         : render === 'matching' || render === 'choice'
           ? pool.some((other) => safePair(w, other, formsByWriting(pool), id === 'en-ja-choice'))
           : true,
-    generate: (w, pool, rng, config, limit, examples = [], answerPool = pool) => {
+    generate: (
+      w,
+      pool,
+      rng,
+      config,
+      limit,
+      examples = [],
+      answerPool = pool,
+      _context,
+      plannedMeaning,
+    ) => {
       let targets = [w];
       let choices: Question['choices'] = [];
       let prompt = w.japanese;
@@ -293,9 +305,10 @@ function create(
       // Keep the first gloss of an unstructured entry where it is already clear.
       const available = unique.length ? unique : senses;
       const sense =
-        available.length > 1 && senseDetails(w).length
+        senses.find((item) => item.meaning === plannedMeaning) ??
+        (available.length > 1 && senseDetails(w).length
           ? available[Math.floor(rng() * available.length)]
-          : available[0];
+          : available[0]);
       const notWords = sense
         ? [
             ...new Set(

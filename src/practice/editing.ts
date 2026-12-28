@@ -153,15 +153,15 @@ function refreshedQuestion(
  */
 export async function refreshFutureQuestions() {
   await db.transaction('rw', db.tables, async () => {
+    const sessions = (await db.sessions.where('status').equals('active').toArray()).filter(
+      (s) => !protectedAnswers(s.config) && !s.officialExam && s.config.mode !== 'exam',
+    );
+    if (!sessions.length) return;
     const words = (await libraryWords()).filter((w) => !w.archived);
     const byId = new Map(words.map((w) => [w.id, w]));
     const examples = await db.examples.toArray();
-    const sessions = await db.sessions.where('status').equals('active').toArray();
-    const practiced = new Set(
-      sessions.length ? (await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String) : [],
-    );
+    const practiced = new Set((await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String));
     for (const s of sessions) {
-      if (protectedAnswers(s.config) || s.officialExam || s.config.mode === 'exam') continue;
       // Difficult-word practice over selected packs keeps their shared scope (D10).
       const selected = !s.guided && s.config.introducedOnly && !isPackPractice(s.config);
       const packId =
@@ -254,7 +254,7 @@ export async function refreshFutureQuestions() {
             : undefined;
         const create = (seed: number) =>
           registry[id].generate(
-            meaning ? { ...target, meanings: [meaning] } : target,
+            target,
             id === 'word-building' ? tileWords : id === 'sentence-choice' ? choices.words : pool,
             seeded(seed),
             config,
@@ -262,20 +262,12 @@ export async function refreshFutureQuestions() {
             englishPrompt(q) ? [...own, ...authored.filter((e) => !own.includes(e))] : sentences,
             answerWords,
             available,
+            meaning,
           );
         let fresh = create(s.seed + i);
         for (let n = 1; n <= 12 && id === q.exercise && fresh.prompt !== q.prompt; n++) {
           const other = create(s.seed + i + n * 7919);
           if (other.prompt === q.prompt) fresh = other;
-        }
-        if (meaning) {
-          fresh.targets = [structuredClone(target)];
-          if (
-            target.meanings.length > 1 &&
-            !fresh.example?.meaningId &&
-            !fresh.example?.contextMeanings?.length
-          )
-            fresh.example = undefined;
         }
         if (!englishPrompt(fresh)) fresh.example ??= structuredClone(own[0] ?? authored[0]);
         const next = refreshedQuestion(q, fresh, target, poolById, choices);

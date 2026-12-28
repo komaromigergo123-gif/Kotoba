@@ -654,6 +654,14 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
       library,
     ).rows;
     const stable = new Map(library.map((word) => [word.id, word]));
+    // A create-only import needs no existing sentences. Share one immutable snapshot between
+    // receipt verification and linking, and index additions separately for repeated targets.
+    const liveExamples = active.some(
+      (row) => !row.excluded && row.action !== 'skip' && row.action !== 'create',
+    )
+      ? await db.examples.toArray()
+      : [];
+    const appended = new Map<string, Example[]>();
     // An exact repeat of a still-valid earlier import into the same destination reuses its pack.
     const stored = key ? await db.metadata.get(key) : undefined;
     const receipt = stored ? (JSON.parse(stored.value) as Receipt) : undefined;
@@ -675,21 +683,19 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
         );
       })
     ) {
-      const live = await db.examples.toArray();
       const unchanged = active.every((row, i) => {
         if (row.excluded || row.action === 'skip' || !row.entry) return true;
         const word = stable.get(receipt.words[i]!)!;
         const plan = planExisting(
           word,
           packEntrySchema.parse(entries[i]),
-          examplesFor(live, word.id),
+          examplesFor(liveExamples, word.id),
           { add: false, senseMap: row.senseMap },
         );
         return plan.word === word && !plan.examples.length && !plan.ambiguous.length;
       });
       if (unchanged) return { packId: pack.id, reused: true };
     }
-    const liveExamples = await db.examples.toArray();
     const packId = existing?.id ?? (destination === 'library' ? undefined : uid());
     const memberOf = packId ? [packId] : [];
     const excluded = new Set(
@@ -752,17 +758,19 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
       const plan = planExisting(
         word,
         entry,
-        [
-          ...examplesFor(liveExamples, word.id),
-          ...examples.filter((e) => e.vocabularyIds.includes(word.id)),
-        ],
+        [...examplesFor(liveExamples, word.id), ...(appended.get(word.id) ?? [])],
         { add: adding, senseMap: row.senseMap },
       );
       if (plan.ambiguous.length)
         throw new Error(
           `Choose the existing meaning for each ambiguous imported meaning (entry ${i + 1}).`,
         );
-      examples.push(...plan.examples);
+      if (plan.examples.length) {
+        const saved = appended.get(word.id) ?? [];
+        saved.push(...plan.examples);
+        appended.set(word.id, saved);
+        examples.push(...plan.examples);
+      }
       let next = plan.word;
       if (row.action === 'link' || row.action === 'add-and-link') {
         // A word excluded from the destination stays excluded; only its content is updated.

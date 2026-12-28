@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { guidedFixture } from '../guided/fixture';
+import { packLearningSchema } from '../guided/models';
 import { db, deletePack } from '../db/database';
 import { movePack, saveFolder } from '../db/folders';
 import { defaultSettings, type Word } from '../domain/models';
@@ -41,6 +43,70 @@ beforeEach(async () => {
 });
 
 describe('existing-word merge', () => {
+  it('enriches a learned pack in place without replacing edits, progress or exam history', async () => {
+    const { words, packs, attempts, sessions } = guidedFixture(5);
+    const word = words[2];
+    const packId = packs[0].id;
+    const meaning = word.meanings[0];
+    const detail = { id: 'existing-sense', meaning, acceptedAnswers: [] };
+    Object.assign(word, {
+      notes: 'My note',
+      meaningDetails: [detail],
+      difficultyRecovery: { enabled: true, markedAt: word.createdAt },
+    });
+    const example = {
+      id: 'my-example',
+      segments: [],
+      vocabularyIds: [word.id],
+      targetVocabularyId: word.id,
+      meaningId: detail.id,
+      japanese: word.japanese + 'です。',
+      translation: 'Original.',
+    };
+    const journey = packLearningSchema.parse({
+      version: 1,
+      packId,
+      preferences: { includePrevious: true },
+      groups: [
+        {
+          id: 'started',
+          wordIds: words.map((w) => w.id),
+          introduced: { [word.id]: { source: 'discovered' } },
+          phase: 'discover',
+          sessionIds: [],
+        },
+      ],
+    });
+    sessions[0].officialExam = { packId, contents: 'earlier syllabus' };
+    await db.words.bulkPut(words);
+    await db.packs.bulkPut(packs);
+    await db.examples.put(example);
+    await db.attempts.bulkPut(attempts);
+    await db.sessions.bulkPut(sessions);
+    await db.packLearning.put(journey);
+    const update = {
+      japanese: word.japanese,
+      reading: word.reading,
+      notes: 'Imported',
+      meanings: [{ meaning, examples: [sentence(word.japanese + 'ですか。', 'Question.')] }],
+    };
+    for (let i = 0; i < 2; i++) {
+      const review = linkAll(await preview([update]));
+      await importPack({ ...review, destination: { packId } });
+    }
+    expect(await db.words.count()).toBe(words.length);
+    expect(await db.words.get(word.id)).toMatchObject({ ...word, updatedAt: expect.any(String) });
+    expect(await db.examples.count()).toBe(2);
+    expect(await db.examples.get(example.id)).toEqual(example);
+    expect((await db.examples.toArray()).find((e) => e.translation === 'Question.')).toMatchObject({
+      meaningId: detail.id,
+      targetVocabularyId: word.id,
+    });
+    expect(await db.packLearning.get(packId)).toEqual(journey);
+    expect(await db.sessions.bulkGet(sessions.map((s) => s.id))).toEqual(sessions);
+    expect(await db.attempts.bulkGet(attempts.map((a) => a.id))).toEqual(attempts);
+  });
+
   it('links an exact match and saves its general and sense-linked examples once', async () => {
     await importPack(await preview([water()]));
     const [word] = await db.words.toArray();

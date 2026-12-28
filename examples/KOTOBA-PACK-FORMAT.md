@@ -13,3 +13,31 @@ In Packs, select **Import pack** to choose or drop a file, or paste its JSON. Th
 - [ChatGPT project instructions](KOTOBA-PACK-PROJECT.md)
 
 The optional entry field `tags` is an array of non-empty strings. Use concise organization labels. Omit JLPT and parts of speech when generating packs. Existing files with those obsolete fields still import.
+
+## Add sentences to words you already study
+
+1. Download a full backup first. Export the native pack separately as a reference for spellings, readings and current sense labels. Share only the material you want an external author to see.
+2. Keep the written form, reading and primary English label of each intended sense. Put sentences under that item's `meanings[].examples`. Keep interchangeable glosses together as `acceptedAnswers`. A separately tested meaning needs its own item. A top-level example is general and may be omitted from feedback on a particular sense. The example below is one vocabulary entry within the existing v1 format.
+
+```json
+{
+  "japanese": "場",
+  "reading": "ば",
+  "meanings": [
+    {
+      "meaning": "occasion",
+      "examples": [
+        {
+          "japanese": "その場にふさわしい服装を選ぶ。",
+          "translation": "Choose clothing appropriate for the occasion.",
+          "targetSurface": "場"
+        }
+      ]
+    }
+  ]
+}
+```
+
+3. In the import review choose the existing pack or the library. Link each row to the intended word. Check the reading, proposed additions and any omitted material. A partial set of senses can require review. Matching uses the authored English labels and alternatives. If several senses match, choose one explicitly. If none matches, correct the source or deliberately add a genuinely new meaning. Skip uncertain rows. Creating a separate entry gives it a new identity.
+4. Check the preview and import. The link reuses the local word and sense IDs, creating a stable sense ID when needed for a legacy gloss. Existing examples and nonempty notes remain. Identical examples under that sense are deduplicated. A changed translation or blank can create an additional example. Linking can also add tags and accepted answers. No past attempts or exam sessions are rewritten. Changed testable content may make an earlier exam result historical.
+5. Inspect the result in Vocabulary. Use the full backup for recovery. A native pack transfers authored content, excludes study records and does not carry locally granted sense-specific Japanese grading exceptions.
