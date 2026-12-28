@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { recordPackUnlocks } from '../guided/progression';
 import { readExclusions } from '../vocabulary/exclusionRows';
 import { uniqueTags } from '../domain/tags';
@@ -637,7 +638,7 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
   if (preview.rows.some((row) => row.status === 'invalid' && !row.excluded))
     throw new Error('Correct or exclude invalid rows first.');
   const destination = preview.destination;
-  const key = destination ? undefined : await receiptKey(preview, name, folderId);
+  const key = destination ? undefined : await Dexie.waitFor(receiptKey(preview, name, folderId));
   return db.transaction('rw', db.tables, async () => {
     const existing =
       typeof destination === 'object' ? await db.packs.get(destination.packId) : undefined;

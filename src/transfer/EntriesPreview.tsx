@@ -60,11 +60,13 @@ export function EntriesPreview({
   defaultPackId,
   onChangeColumns,
   onDone,
+  onReview,
 }: {
   initial: PackPreview;
   defaultFolderId?: string;
   defaultPackId?: string;
   onChangeColumns?: () => void;
+  onReview?: (preview: PackPreview) => void;
   onDone: (imported: boolean) => void;
 }) {
   const { notify, packs } = useApp();
@@ -149,30 +151,34 @@ export function EntriesPreview({
           {error}
         </p>
       )}
-      <Field label="Add words to">
-        <select value={destination} onChange={(event) => setDestination(event.target.value)}>
-          <option value="new">New pack</option>
-          <option value="library">Library only, no pack</option>
-          {packs.length > 0 && (
-            <optgroup label="Existing packs">
-              {[...packs]
-                .sort((a, b) => labels.get(a.id)!.localeCompare(labels.get(b.id)!))
-                .map((pack) => (
-                  <option key={pack.id} value={pack.id}>
-                    {labels.get(pack.id)}
-                  </option>
-                ))}
-            </optgroup>
-          )}
-        </select>
-      </Field>
+      {!onReview && (
+        <Field label="Add words to">
+          <select value={destination} onChange={(event) => setDestination(event.target.value)}>
+            <option value="new">New pack</option>
+            <option value="library">Library only, no pack</option>
+            {packs.length > 0 && (
+              <optgroup label="Existing packs">
+                {[...packs]
+                  .sort((a, b) => labels.get(a.id)!.localeCompare(labels.get(b.id)!))
+                  .map((pack) => (
+                    <option key={pack.id} value={pack.id}>
+                      {labels.get(pack.id)}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
+          </select>
+        </Field>
+      )}
       {destination === 'new' && (
         <>
-          <Field label="Destination folder">
-            <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
-              <FolderOptions folders={folders} />
-            </select>
-          </Field>
+          {!onReview && (
+            <Field label="Destination folder">
+              <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
+                <FolderOptions folders={folders} />
+              </select>
+            </Field>
+          )}
           <Field label="Pack name">
             <input
               value={preview.name}
@@ -469,7 +475,7 @@ export function EntriesPreview({
       )}
       <div className="dialog-actions">
         <Button variant="ghost" onClick={() => onDone(false)}>
-          Choose another source
+          {onReview ? 'Back' : 'Choose another source'}
         </Button>
         {onChangeColumns && (
           <Button variant="ghost" onClick={onChangeColumns}>
@@ -484,6 +490,7 @@ export function EntriesPreview({
             !(summary.created + summary.linked + summary.updated)
           }
           onClick={async () => {
+            if (onReview) return onReview(preview);
             setBusy(true);
             setError('');
             try {
@@ -511,7 +518,7 @@ export function EntriesPreview({
             }
           }}
         >
-          Confirm import
+          {onReview ? 'Save choices' : 'Confirm import'}
         </Button>
       </div>
     </fieldset>

@@ -21,8 +21,10 @@ import { importSummary, isDuplicate, resolveDuplicates, unresolvedDuplicate } fr
 export function LibraryPreview({
   initial,
   onDone,
+  onReview,
 }: {
   initial: Preview;
+  onReview?: (preview: Preview) => void;
   onDone: (imported: boolean) => void;
 }) {
   const { notify } = useApp();
@@ -346,7 +348,7 @@ export function LibraryPreview({
       )}
       <div className="dialog-actions">
         <Button variant="ghost" disabled={busy} onClick={() => onDone(false)}>
-          Choose another source
+          {onReview ? 'Back' : 'Choose another source'}
         </Button>
         <Button
           disabled={
@@ -358,6 +360,7 @@ export function LibraryPreview({
             (!preview.examples.length && !summary.new && !summary.overwrite)
           }
           onClick={async () => {
+            if (onReview) return onReview(preview);
             setBusy(true);
             setError('');
             try {
@@ -378,7 +381,7 @@ export function LibraryPreview({
             }
           }}
         >
-          Confirm import
+          {onReview ? 'Save choices' : 'Confirm import'}
         </Button>
       </div>
     </div>

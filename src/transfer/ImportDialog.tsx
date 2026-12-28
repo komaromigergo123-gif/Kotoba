@@ -1,3 +1,5 @@
+import { BatchReview } from './BatchReview';
+import { droppedFiles, preflight, type BatchItem, type Source } from './batch';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
@@ -41,6 +43,7 @@ export function ImportDialog({
   defaultFolderId?: string;
   defaultPackId?: string;
 }) {
+  const [batch, setBatch] = useState<BatchItem[]>();
   const [step, setStep] = useState<Step>();
   const [pasted, setPasted] = useState('');
   const [error, setError] = useState('');
@@ -85,18 +88,37 @@ export function ImportDialog({
   return (
     <Dialog open onOpenChange={busy ? () => {} : onClose} title="Import">
       <div className="stack import-dialog">
-        {!step && (
+        {batch && (
+          <BatchReview
+            items={batch}
+            folderId={defaultFolderId}
+            packId={defaultPackId}
+            back={() => setBatch(undefined)}
+            close={onClose}
+            busy={busy}
+            run={attempt}
+          />
+        )}
+        {!step && !batch && (
           <ImportSource
             busy={busy}
             pasted={pasted}
             onPasted={setPasted}
-            onFile={(file) => void process(() => detectFile(file))}
+            onFiles={(input) =>
+              void attempt(async () => {
+                const files = await input;
+                if (!files.length) throw new Error('No files found.');
+                if (files.length === 1 && !files[0].path.includes('/'))
+                  await process(() => detectFile(files[0].file));
+                else setBatch(await preflight(files, updateLibrary));
+              })
+            }
             onText={() => void process(() => detectText(pasted))}
             onClose={onClose}
             onError={setError}
           />
         )}
-        {busy && <p role="status">Reading words…</p>}
+        {busy && <p role="status">{batch ? 'Importing selected files…' : 'Reading words…'}</p>}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -159,7 +181,7 @@ function ImportSource({
   busy,
   pasted,
   onPasted,
-  onFile,
+  onFiles,
   onText,
   onClose,
   onError,
@@ -167,13 +189,21 @@ function ImportSource({
   busy: boolean;
   pasted: string;
   onPasted: (text: string) => void;
-  onFile: (file: File) => void;
+  onFiles: (files: Source[] | Promise<Source[]>) => void;
   onText: () => void;
   onClose: () => void;
   onError: (message: string) => void;
 }) {
   const { run, notify } = useApp();
   const [confirm, confirmation] = useConfirm();
+  const collect = (input: HTMLInputElement) => {
+    const files = Array.from(input.files ?? [], (file) => ({
+      file,
+      path: file.webkitRelativePath || file.name,
+    }));
+    input.value = '';
+    if (files.length) onFiles(files);
+  };
   const rollback = useLiveQuery(readRollback, []);
   async function addStarter(install: () => Promise<void>, message: string) {
     try {
@@ -191,24 +221,34 @@ function ImportSource({
         onDragOver={(event) => event.preventDefault()}
         onDrop={(event) => {
           event.preventDefault();
-          const file = event.dataTransfer.files[0];
-          if (file && !busy) onFile(file);
+          if (!busy) onFiles(droppedFiles(event.dataTransfer));
         }}
       >
-        Choose or drop a file
+        Choose files or drop them here
         <small>A Kotoba pack, an Excel or CSV spreadsheet, or a plain word list</small>
         <input
           type="file"
           aria-label="Import file"
           accept=".kotoba.json,.json,.xlsx,.csv,.tsv,.txt"
           disabled={busy}
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
-            if (file) onFile(file);
-          }}
+          multiple
+          onChange={(event) => collect(event.currentTarget)}
         />
       </label>
+      {'webkitdirectory' in document.createElement('input') && (
+        <label className="folder-picker">
+          Choose a folder
+          <input
+            type="file"
+            aria-label="Import folder"
+            ref={(el) => {
+              if (el) el.webkitdirectory = true;
+            }}
+            disabled={busy}
+            onChange={(event) => collect(event.currentTarget)}
+          />
+        </label>
+      )}
       <Field label="Or paste words">
         <textarea
           rows={4}
