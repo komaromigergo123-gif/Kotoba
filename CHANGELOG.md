@@ -2,6 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.4 — Unreleased candidate
+
+- Retry transient token refresh failures and avoid redundant snapshot work. Keep keystrokes local to the answer field.
+- Shorten Difficult words sessions to distinct eligible questions, rotate examples, retire obsolete obligations and distinguish actual retries. Review exercise history and difficulty changes after practice.
+- Guide reliable conjugations, inspect upcoming groups, customize future Already familiar credit and clarify exam status.
+- Review multiple files or a folder together, with separate results per file.
+
 ## v0.17.3 — Retry as a status, clearer results cards and a way out of old difficult skills (published 2026-12-26, `94aabec`, Pages run 51868218448)
 
 **Difficult words**

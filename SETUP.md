@@ -197,3 +197,7 @@ An older format-15 build strips timing when parsing a session and can submit wit
 2. After release approval, apply the server migration before publishing the client. Check the existing snapshot and receipt fingerprints and authenticated grants. No stored library is rewritten. Older clients can still write their own formats before adoption.
 3. Update all devices in place before studying. Reload or close every old tab, including installed PWAs. Sync one device first, then the others. Never run a stale build against the same local database (D12/D16). A stale tab can still bypass timing locally. Do not clear site data.
 4. Only before any format-16 adoption, `supabase/recovery/revert_timed_exams_v0147.sql` in one transaction restores the v0.14.4 server functions and removes the new RPCs. The guard refuses once any account uses format 16. After adoption fix forward only.
+
+### v0.17.4 candidate
+
+No new SQL, credentials, storage migration or hosted feature flag. Keep incremental history disabled under its existing deployment conditions. Update clients together after verification. An older client can strip optional fields when saving a session or settings and interprets customized grants as the original fixed credit. Close outdated tabs before changing Already familiar choices. Timestamp-only grants retain their original meaning. Folder pickers require directory support. Multiple files and the destination selector remain available without that API.
