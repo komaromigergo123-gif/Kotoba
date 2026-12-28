@@ -15,6 +15,7 @@ import { content, checkedSnapshot } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { refreshFutureQuestions } from './editing';
 import { registry, seeded } from './exercises';
+import { packPreparation } from '../progression/policy';
 import { skillProgress } from '../progression/skills';
 import { attemptOutcome } from './sessionHistory';
 import {
@@ -250,6 +251,8 @@ describe('saved construction and typing', () => {
       const a = await submitAnswer(s.id, w.id, alt.japanese, options);
       const current = (await db.sessions.get(s.id))!;
       expect(canAcceptManually(current)).toBe(true);
+      const before = packPreparation([w, alt], [a!]);
+      expect(before.percent).toBe(packPreparation([w, alt], []).percent);
       expect(canAcceptManually({ ...current, config: { ...config, mode: 'assessment' } })).toBe(
         false,
       );
@@ -258,6 +261,7 @@ describe('saved construction and typing', () => {
       const attempts = await db.attempts.toArray();
       expect(attempts).toHaveLength(1);
       expect(independent(attempts[0])).toBe(false);
+      expect(packPreparation([w, alt], attempts).percent).toBeGreaterThan(before.percent);
       expect(skillProgress(attempts).has('word-building')).toBe(true);
       expect(attemptOutcome(attempts[0]).label).toBe('Accepted manually');
       expect(checkedSnapshot(await createBackup()).attempts[0].creditedEquivalent).toBe(true);
@@ -267,6 +271,50 @@ describe('saved construction and typing', () => {
       expect(await db.words.count()).toBe(2);
     },
   );
+  it('keeps Always accept on the tested sense through backup and subsequent generation', async () => {
+    const meanings = ['choice', 'selection'];
+    const target = {
+      ...w,
+      meanings,
+      meaningDetails: meanings.map((meaning) => ({
+        id: 'sense-' + meaning,
+        meaning,
+        acceptedAnswers: [],
+      })),
+    };
+    const alt = word('択選', { meanings });
+    await db.words.bulkPut([target, alt]);
+    const s = await startSession({ ...config, wordIds: [w.id] });
+    const q = s.questions[0];
+    const a = await submitAnswer(s.id, w.id, alt.japanese, options);
+    expect(a?.equivalent).toBe(true);
+    await acceptManually(s.id, alt.japanese, a!.id);
+    const saved = checkedSnapshot(await createBackup()).words.find((word) => word.id === w.id)!;
+    expect(saved.acceptedJapanese).toEqual([]);
+    for (const sense of saved.meaningDetails!) {
+      const later = registry['word-building'].generate(
+        saved,
+        [saved, alt],
+        seeded(1),
+        config,
+        1,
+        [],
+        [saved, alt],
+        [],
+        sense.meaning,
+      );
+      expect(later.meaningId).toBe(sense.id);
+      if (sense.id === q.meaningId) {
+        expect(sense.acceptedJapanese).toEqual([alt.japanese]);
+        expect(later.equivalents).not.toContain(alt.japanese);
+        expect(later.disambiguation).toBeUndefined();
+      } else {
+        expect(sense.acceptedJapanese).toBeUndefined();
+        expect(later.equivalents).toContain(alt.japanese);
+      }
+    }
+  });
+
   it('accepts a constructible equivalent without independent target evidence', async () => {
     await db.words.update(w.id, { acceptedJapanese: ['選擇'] });
     await db.words.add(word('択選', { meanings: w.meanings }));

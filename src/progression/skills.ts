@@ -61,6 +61,11 @@ export function packExerciseEligibility(pool: Word[]) {
  * familiarity credit (D39) when `credited`, which is never an attempt.
  */
 export function skillProgress(attempts: Attempt[], credited: Credit = false) {
+  return observedSkills(attempts, credited).completed;
+}
+
+function observedSkills(attempts: Attempt[], credited: Credit) {
+  let creditedConstruction = false;
   const observations = new Set<string>();
   const completed = new Set<ExerciseId>(credited === true ? FAMILIARITY_CREDIT : []);
   if (Array.isArray(credited)) {
@@ -98,10 +103,13 @@ export function skillProgress(attempts: Attempt[], credited: Credit = false) {
           a.known === undefined &&
           (a.result === 'self-assessed' || a.result === 'revealed')
         : creditedAnswer(a)
-    )
-      completed.add(replacementExercise(a.exercise));
+    ) {
+      const exercise = replacementExercise(a.exercise);
+      completed.add(exercise);
+      if (exercise === 'word-building' && a.creditedEquivalent) creditedConstruction = true;
+    }
   }
-  return completed;
+  return { completed, creditedConstruction };
 }
 
 // These weights balance preparation credit. Selection and difficulty have their own policies.
@@ -124,7 +132,7 @@ export function preparationSkills(
   eligible: ReturnType<typeof packExerciseEligibility>,
   credited: Credit = false,
 ) {
-  const complete = skillProgress(attempts, credited);
+  const { completed: complete, creditedConstruction } = observedSkills(attempts, credited);
   /**
    * Automatic sentence choices (v0.17.1, D47) are an opportunity, never a requirement: a success
    * adds its weight, and a word prepared before they existed stays prepared. A sentence with its
@@ -143,7 +151,9 @@ export function preparationSkills(
       ? (own.length === required.length && eligible(id, word, examples)) ||
         (required.length > 0 && eligible(id, word, required)) ||
         (automatic && complete.has(id))
-      : eligible(id, word, examples),
+      : // Two words in this very pack can share every cue. A qualifying override is an
+        // optional success, never a new requirement or a change to exam eligibility.
+        (id === 'word-building' && creditedConstruction) || eligible(id, word, examples),
   );
   const remaining = applicable.filter((id) => !complete.has(id));
   const total = applicable.reduce((sum, id) => sum + preparationWeights[id], 0);
