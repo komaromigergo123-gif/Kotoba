@@ -2,7 +2,7 @@ import { packSessionId, touchPackActivity } from '../guided/activity';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
-import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { useMemo, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { SkipForward } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { introducedIds } from '../guided/policy';
@@ -126,11 +126,14 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     () => (packId && !groupActivity ? db.packLearning.get(packId) : undefined),
     [packId, !!groupActivity],
   );
-  const members =
-    pack && !groupActivity
-      ? words.filter((word) => !word.archived && word.packIds.includes(pack.id))
-      : [];
-  const introduced = introducedIds(learning);
+  const members = useMemo(
+    () =>
+      pack && !groupActivity
+        ? words.filter((word) => !word.archived && word.packIds.includes(pack.id))
+        : [],
+    [words, pack, !!groupActivity],
+  );
+  const introduced = useMemo(() => introducedIds(learning), [learning]);
   const groupIndex =
     learning?.groups.findIndex(({ id }) => id === s.config.preparationGroupId) ?? -1;
   const preparationGroup = learning?.groups[groupIndex];

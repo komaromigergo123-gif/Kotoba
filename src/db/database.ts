@@ -142,7 +142,9 @@ refuseOutdatedWrites(db);
 export async function initialize() {
   // Idempotent repair also applies to v7 installations, without a schema migration.
   await db.transaction('rw', [db.sessions, db.packLearning], async () => {
-    const sessions = await db.sessions.toArray();
+    // Historical reconciliation can only abandon an active session.
+    const sessions = await db.sessions.where('status').equals('active').toArray();
+    if (!sessions.length) return;
     const repaired = reconcileHistoricalReviews(sessions, await db.packLearning.toArray());
     const changed = repaired.filter((s, i) => s !== sessions[i]);
     if (changed.length) await db.sessions.bulkPut(changed);

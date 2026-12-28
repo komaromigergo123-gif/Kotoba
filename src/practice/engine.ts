@@ -123,13 +123,19 @@ import { activeExclusions, practiceLibrary, readExclusions } from '../vocabulary
  * The vocabulary new questions may use: words excluded from every pack they belonged to (D38)
  * leave library-wide practice as they left their packs. Call inside a transaction.
  */
-export async function libraryWords() {
+async function librarySnapshot() {
   const [words, packs, rows] = await Promise.all([
     db.words.toArray(),
     db.packs.toCollection().primaryKeys(),
     readExclusions(db.metadata),
   ]);
-  return practiceLibrary(words, activeExclusions(rows, words, new Set(packs)));
+  return {
+    all: words,
+    practice: practiceLibrary(words, activeExclusions(rows, words, new Set(packs))),
+  };
+}
+export async function libraryWords() {
+  return (await librarySnapshot()).practice;
 }
 export function selectPool(
   words: Word[],
@@ -178,6 +184,7 @@ export function selectPool(
   });
 }
 export interface GenerationEvidence {
+  metrics?: ReturnType<typeof metricsByWord>;
   targetIds?: string[];
   attempts?: Attempt[];
   examples?: Example[];
@@ -280,7 +287,7 @@ export function generateQuestions(
   const packEligible = packPractice ? packExerciseEligibility(packWords) : undefined;
   const requirementEligible =
     evidence.requirementWords && packExerciseEligibility(evidence.requirementWords);
-  const metrics = metricsByWord(evidence.attempts ?? [], evidence.dismissals);
+  const metrics = evidence.metrics ?? metricsByWord(evidence.attempts ?? [], evidence.dismissals);
   const adaptive = config.adaptive && (!config.mode || config.mode === 'practice');
   const requested = [...new Set(permittedExercises(config))].filter(
     (id) =>
@@ -884,13 +891,18 @@ async function planSession(
       furigana: false,
       readingDisplay: 'hidden',
     };
-  const [words, attempts, examples, credits, dismissals] = await Promise.all([
-    libraryWords(),
+  const [snapshot, attempts, examples, credits, dismissals] = await Promise.all([
+    librarySnapshot(),
     db.attempts.toArray(),
     db.examples.toArray(),
     readCredits(db.metadata),
     readDismissals(db.metadata),
   ]);
+  const words = snapshot.practice;
+  // Seed the existing versioned guard from the complete, ordered transaction reads.
+  // Submission still checks its versions. Undo itself always reads the database again.
+  if (!officialExam && !protectedAnswers(config))
+    await readUndoGuard(false, { words: snapshot.all, examples });
   if (officialExam) {
     const members = words.filter((w) => !w.archived && w.packIds.includes(officialExam.packId));
     const learning = await db.packLearning.get(officialExam.packId);
@@ -913,7 +925,9 @@ async function planSession(
   }
   const introduced = await sessionIntroductions(config, words);
   const { fullPack, packWords, candidates } = sessionCandidates(words, config, introduced);
-  const pool = selectPool(candidates, attempts, config, undefined, dismissals);
+  // Share one transaction-local projection across selection, planning and results baseline.
+  const metrics = metricsByWord(attempts, dismissals);
+  const pool = selectPool(candidates, attempts, config, metrics, dismissals);
   const generationScope =
     packWords ??
     (targetExercises ? selectPool(words, [], { ...config, wordIds: undefined }) : undefined);
@@ -928,6 +942,7 @@ async function planSession(
       )
     : undefined;
   const questions = generateQuestions(pool, config, seed, latest?.vocabularyId, {
+    metrics,
     attempts,
     credits,
     dismissals,
@@ -944,7 +959,11 @@ async function planSession(
     requirementWords: introduced ? fullPack : undefined,
     answerWords: answerWords(words, introduced, packWords),
   });
-  return { config, questions, library: { words, attempts, examples, credits, dismissals } };
+  return {
+    config,
+    questions,
+    library: { words, attempts, examples, credits, dismissals, metrics },
+  };
 }
 
 /** The difficult words the session's own scope holds as it starts, as its results count them. */
@@ -956,7 +975,9 @@ async function difficultCount(
     examples,
     credits,
     dismissals,
-  }: Awaited<ReturnType<typeof planSession>>['library'],
+    metrics,
+  }: Omit<Awaited<ReturnType<typeof planSession>>['library'], 'metrics'> &
+    Pick<GenerationEvidence, 'metrics'>,
 ) {
   const { config } = session;
   if (config.mode && config.mode !== 'practice') return undefined;
@@ -990,7 +1011,7 @@ async function difficultCount(
     packId
       ? packDifficultConfig(config, packId)
       : difficultPracticeConfig(config, config.packIds, config.wordIds),
-    undefined,
+    metrics,
     dismissals,
   ).length;
 }
@@ -1977,8 +1998,8 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
       if (s.difficultAtStart !== undefined) {
         const [current, examples, credits] = await Promise.all([
           libraryWords(),
-          db.examples.toArray(),
-          readCredits(db.metadata),
+          packSessionId(s) ? db.examples.toArray() : [],
+          packSessionId(s) ? readCredits(db.metadata) : new Set<string>(),
         ]);
         result.difficultAtEnd = await difficultCount(s, {
           words: current,

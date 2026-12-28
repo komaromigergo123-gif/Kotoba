@@ -109,10 +109,10 @@ export function VocabularyPage() {
   const activeTag = tags.some(({ name }) => tagKey(name) === tag) ? tag : '';
   const index = useMemo(() => searchIndex(words), [words]);
   const query = useMemo(() => searchQuery(search), [search]);
-  const metrics = useMemo(
-    () => new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? wordMetrics([])])),
-    [words, savedMetrics],
-  );
+  const metrics = useMemo(() => {
+    const empty = wordMetrics([]);
+    return new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? empty]));
+  }, [words, savedMetrics]);
   const filtered = useMemo(
     () =>
       words

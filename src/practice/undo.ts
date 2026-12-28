@@ -64,11 +64,16 @@ const guardSource = (table: GuardTable, rows: Word[] | Pack[] | Example[]) =>
   )!;
 const sources = new Map<GuardTable, { version: string; text: string }>();
 /** A table's canonical content, reused while its version shows that nothing changed (v0.17.0). */
-async function readSource(table: GuardTable, fresh: boolean) {
+async function readSource(
+  table: GuardTable,
+  fresh: boolean,
+  snapshot?: { words: Word[]; examples: Example[] },
+) {
   const version = tableVersion(table);
   const kept = sources.get(table);
   if (!fresh && version && kept?.version === version) return kept.text;
-  const text = guardSource(table, await db[table].toArray());
+  const rows = snapshot && table !== 'packs' ? snapshot[table] : await db[table].toArray();
+  const text = guardSource(table, rows);
   if (version && tableVersion(table) === version) {
     // Equal content keeps its text, so an unchanged guard is recognized by identity.
     sources.set(table, { version, text: kept?.text === text ? kept.text : text });
@@ -81,9 +86,12 @@ let lastGuard: { sources: string[]; guard: string } | undefined;
  * Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
  * `fresh` reads everything again: Undo itself never relies on a remembered version.
  */
-export async function readUndoGuard(fresh = false) {
+export async function readUndoGuard(
+  fresh = false,
+  snapshot?: { words: Word[]; examples: Example[] },
+) {
   const parts = await Promise.all(
-    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh)),
+    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh, snapshot)),
   );
   if (!lastGuard?.sources.every((text, i) => text === parts[i]))
     lastGuard = { sources: parts, guard: hashGuard(`[${parts.join(',')}]`) };
@@ -120,7 +128,7 @@ export async function checkpointAnswer(s: Session, attemptId: string) {
 export async function sealSession(s: Session) {
   const c = await db.undoCheckpoints.get(undoScope(s));
   if (c?.session?.id === s.id)
-    await db.undoCheckpoints.update(c.scope, { expectedSession: await db.sessions.get(s.id) });
+    await db.undoCheckpoints.put({ ...c, expectedSession: await db.sessions.get(s.id) });
 }
 /** Called only by the idempotent guided coordinator, in its existing transaction. */
 export async function sealLearning(packId: string, before: unknown) {

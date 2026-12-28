@@ -505,25 +505,31 @@ export function wordMetrics(attempts: Attempt[], dismissals?: WordDismissals) {
     evidence.filter(independent).map((a) => `${a.sessionId}:${dimension(a)}`),
   ).size;
   const errors = difficulties;
-  const profiles = Object.fromEntries(
-    evidenceSkills.map((skill) => [
-      skill,
-      knowledgeProfile(
-        learning.filter(
-          (a) =>
-            dimension(a) === skill ||
-            (skill === 'recognition' && (a.readingAssisted || a.audioAssisted)),
+  // Most consumers need only evidence, accuracy and difficulty. Keep the more expensive
+  // knowledge summaries local to this immutable history snapshot and compute on demand.
+  const buildProfiles = () =>
+    Object.fromEntries(
+      evidenceSkills.map((skill) => [
+        skill,
+        knowledgeProfile(
+          learning.filter(
+            (a) =>
+              dimension(a) === skill ||
+              (skill === 'recognition' && (a.readingAssisted || a.audioAssisted)),
+          ),
+          skill as Skill,
         ),
-        skill as Skill,
-      ),
-    ]),
-  ) as Record<Skill, ReturnType<typeof knowledgeProfile>>;
-  const objectives = Object.fromEntries(
-    (['comprehension', 'production', 'balanced'] as const).map((objective) => [
-      objective,
-      objectiveKnowledge(learning, objective),
-    ]),
-  ) as Record<Objective, ReturnType<typeof objectiveKnowledge>>;
+      ]),
+    ) as Record<Skill, ReturnType<typeof knowledgeProfile>>;
+  const buildObjectives = () =>
+    Object.fromEntries(
+      (['comprehension', 'production', 'balanced'] as const).map((objective) => [
+        objective,
+        objectiveKnowledge(learning, objective),
+      ]),
+    ) as Record<Objective, ReturnType<typeof objectiveKnowledge>>;
+  let profiles: ReturnType<typeof buildProfiles> | undefined;
+  let objectives: ReturnType<typeof buildObjectives> | undefined;
   let status: Status = 'Learning';
   if (!sorted.length) status = 'Unpracticed';
   else if (errors >= 2 && difficultyRate > 1 - RULES.strugglingAccuracy) status = 'Struggling';
@@ -554,8 +560,12 @@ export function wordMetrics(attempts: Attempt[], dismissals?: WordDismissals) {
     self,
     recallSessions,
     independentObservations,
-    profiles,
-    objectives,
+    get profiles() {
+      return (profiles ??= buildProfiles());
+    },
+    get objectives() {
+      return (objectives ??= buildObjectives());
+    },
     last: practiced.at(-1)?.timestamp,
   };
 }

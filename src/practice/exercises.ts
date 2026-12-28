@@ -323,7 +323,8 @@ function create(
         const reverse = id === 'en-ja-choice';
         const possible = shuffle(distractors(w, pool, reverse), rng);
         const similar = possible.filter((x) => x.tags.some((t) => w.tags.includes(t)));
-        const candidates = [...similar, ...possible.filter((x) => !similar.includes(x))];
+        const similarWords = new Set(similar);
+        const candidates = [...similar, ...possible.filter((x) => !similarWords.has(x))];
         const options = [w];
         for (const c of candidates) {
           if (options.length === 4) break;

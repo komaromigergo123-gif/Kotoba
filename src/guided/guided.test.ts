@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dexie from 'dexie';
 import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
 import { plannedCount, type Session, type Word } from '../domain/models';
@@ -543,7 +543,13 @@ it('repairs explicitly finished guided sessions on existing v7 startup and synch
   await db.packLearning.put(legacy);
   await db.sessions.put(interrupted); // Existing contradictory state, immutable evidence intact.
   const evidence = await db.attempts.toArray();
-  await initialize();
+  const historyScan = vi.spyOn(db.sessions, 'toArray');
+  try {
+    await initialize();
+    expect(historyScan).not.toHaveBeenCalled();
+  } finally {
+    historyScan.mockRestore();
+  }
   expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
   expect((await db.sessions.get(s.id))?.questions).toEqual(interrupted.questions);
   expect(await db.attempts.toArray()).toEqual(evidence);

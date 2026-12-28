@@ -473,10 +473,24 @@ export async function recordPackUnlocks(packIds: string[], practicedId?: string)
     const [examples, attempts, sessions] = await Promise.all([
       db.examples.toArray(),
       db.attempts.where('vocabularyId').anyOf(ids).toArray(),
-      db.sessions.toArray(),
+      // recoverLearning looks up only the sessions referenced by this journey.
+      db.sessions.bulkGet([
+        ...new Set(
+          learning.groups.flatMap((g) =>
+            g.resumeSessionId ? [...g.sessionIds, g.resumeSessionId] : g.sessionIds,
+          ),
+        ),
+      ]),
     ]);
     // Do not turn a temporary recovery projection into a persisted phase transition.
-    if (recoverLearning(learning, members, sessions) !== learning) continue;
+    if (
+      recoverLearning(
+        learning,
+        members,
+        sessions.filter((s): s is Session => !!s),
+      ) !== learning
+    )
+      continue;
     await recordGroupUnlock(learning, members, examples, attempts);
   }
 }

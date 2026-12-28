@@ -173,11 +173,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [notify],
   );
+  const practiceWords = useMemo(
+    () => practiceLibrary(words ?? [], exclusions),
+    [words, exclusions],
+  );
   const data = useMemo(
     () => ({
       words: words ?? [],
       exclusions,
-      practiceWords: practiceLibrary(words ?? [], exclusions),
+      practiceWords,
       credits: credits ?? noCredits,
       dismissals: dismissals ?? noDismissals,
       packs: packs ?? [],
@@ -199,6 +203,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }),
     [
       words,
+      practiceWords,
       exclusions,
       exclusionRows,
       credits,

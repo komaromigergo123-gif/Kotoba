@@ -104,20 +104,20 @@ export function PracticePage() {
       // The current link still carries the return route.
     }
   }, [from, origin, requestedId]);
+  const subscribed = sessions.find((s) => s.id === requestedId);
   // Navigation can precede the app-wide session subscription's next update.
   const requested = useLiveQuery(
     async () => ({
       id: requestedId,
-      session: requestedId ? await db.sessions.get(requestedId) : undefined,
+      session: requestedId && !subscribed ? await db.sessions.get(requestedId) : undefined,
     }),
-    [requestedId],
+    [requestedId, !!subscribed],
   );
   const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
   const session =
     // The Practice navigation always opens the hub; a paused session is resumed from its hero
     // (PA-01). Direct session links keep opening the session.
-    sessions.find((s) => s.id === requestedId) ??
-    (requested?.id === requestedId ? requested.session : undefined);
+    subscribed ?? (requested?.id === requestedId ? requested.session : undefined);
   const { attempts, attemptsBySession, attemptsByWord, metrics } = useAttemptHistory(
     session?.status !== 'active',
   );
