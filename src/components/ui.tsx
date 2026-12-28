@@ -83,6 +83,7 @@ export function Dialog({
   finalFocus,
   describedBy,
   headerActions,
+  beforeTitle,
   onEscapeKeyDown,
   onCloseRequest,
 }: {
@@ -100,6 +101,7 @@ export function Dialog({
   describedBy?: string;
   /** Controls beside the title, before Close. */
   headerActions?: ReactNode;
+  beforeTitle?: ReactNode;
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
   /** Close and Escape ask first (an editor with unsaved changes); the caller closes. */
   onCloseRequest?: () => void;
@@ -151,11 +153,12 @@ export function Dialog({
             }
             if (!trigger && opener.current?.isConnected && opener.current !== document.body) {
               event.preventDefault();
-              opener.current.focus();
+              opener.current.focus({ preventScroll: true });
             }
           }}
         >
           <div className="dialog-header">
+            {beforeTitle}
             <DialogPrimitive.Title>{title}</DialogPrimitive.Title>
             {headerActions}
             {onCloseRequest ? (

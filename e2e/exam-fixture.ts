@@ -1,3 +1,4 @@
+import type { guidedFixture } from '../src/guided/fixture';
 import { refinementFixture } from './refinement-fixture';
 import { expect, type Page } from './fixtures';
 import { registry, seeded } from '../src/practice/exercises';
@@ -99,7 +100,10 @@ export function examReadyFixture(words: number, withSentence = false) {
   return fixture;
 }
 
-export async function seedPack(page: Page, fixture: ReturnType<typeof refinementFixture>) {
+export async function seedPack(
+  page: Page,
+  fixture: ReturnType<typeof refinementFixture | typeof guidedFixture>,
+) {
   await page.goto('/');
   await page.getByRole('heading', { name: 'Home', exact: true }).waitFor();
   await page.evaluate(
@@ -133,29 +137,30 @@ export async function seedPack(page: Page, fixture: ReturnType<typeof refinement
               sessionId: 'failed-final-exam',
               durationMs: 762_000,
             });
-          tx.objectStore('packLearning').put({
-            version: 1,
-            preferences: {
-              groupSize: 10,
-              objective: 'balanced',
-              retrieval: 'typed',
-              includePrevious: false,
-            },
-            packId: 'synthetic-pack',
-            groups: [
-              {
-                id: 'introduced',
-                wordIds: f.words.map((w) => w.id),
-                introduced: Object.fromEntries(
-                  f.words.map((w) => [w.id, { source: 'discovered', familiarity: 'familiar' }]),
-                ),
-                phase: 'complete',
-                sessionIds: [],
-                createdAt: f.words[0].createdAt,
+          if (f.packs.some((pack) => pack.id === 'synthetic-pack'))
+            tx.objectStore('packLearning').put({
+              version: 1,
+              preferences: {
+                groupSize: 10,
+                objective: 'balanced',
+                retrieval: 'typed',
+                includePrevious: false,
               },
-            ],
-            updatedAt: f.words[0].createdAt,
-          });
+              packId: 'synthetic-pack',
+              groups: [
+                {
+                  id: 'introduced',
+                  wordIds: f.words.map((w) => w.id),
+                  introduced: Object.fromEntries(
+                    f.words.map((w) => [w.id, { source: 'discovered', familiarity: 'familiar' }]),
+                  ),
+                  phase: 'complete',
+                  sessionIds: [],
+                  createdAt: f.words[0].createdAt,
+                },
+              ],
+              updatedAt: f.words[0].createdAt,
+            });
           tx.oncomplete = () => {
             db.close();
             resolve();

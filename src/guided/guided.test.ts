@@ -1,3 +1,4 @@
+import { packLearningSchema } from './models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Dexie from 'dexie';
 import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
@@ -578,4 +579,33 @@ it('projects only unassigned members in source order without changing a started 
   const plans = plannedGroups(edited, saved.groups, saved.preferences.groupSize);
   expect(plans.map((g) => g.length)).toEqual([5, 5, 2]);
   expect(plans.flat().map((w) => w.id)).toEqual(order.slice(10).filter((id) => id !== order[11]));
+});
+
+it('covers every live member exactly once after sync, exclusions, additions and restoration', async () => {
+  const f = guidedFixture(23, false);
+  const started = packLearningSchema.parse({
+    version: 1,
+    packId,
+    preferences: { groupSize: 5 },
+    groups: [
+      {
+        id: 'existing',
+        phase: 'practice',
+        introduced: {},
+        sessionIds: [],
+        wordIds: f.words.slice(0, 10).map((w) => w.id),
+      },
+    ],
+  });
+  const first = structuredClone(started.groups[0]);
+  const extra = { ...f.words[0], id: 'added' };
+  for (const active of [f.words, [...f.words.slice(3, 19), extra], [extra, ...f.words].reverse()]) {
+    const ids = new Set(active.map((w) => w.id));
+    const saved = started.groups.flatMap((g) => g.wordIds).filter((id) => ids.has(id));
+    const upcoming = plannedGroups(active, started.groups, started.preferences.groupSize);
+    const all = [...saved, ...upcoming.flat().map((w) => w.id)];
+    expect(all.length).toBe(ids.size);
+    expect(new Set(all)).toEqual(ids);
+    expect(started.groups[0]).toEqual(first);
+  }
 });

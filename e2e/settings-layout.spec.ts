@@ -134,7 +134,8 @@ test('Overview holds one Word readiness list with a group filter (PD-11)', async
   await expect(page.getByRole('heading', { name: 'Word readiness' })).toBeVisible();
   await expect(page.locator('.preparation-list > li').first()).toContainText(/水\s*water\s*0%/);
   await page.locator('.group-row').first().click();
-  await expect(page.locator('.preparation-list > li')).toHaveCount(10);
+  await expect(page.locator('.group-overview .preparation-list > li')).toHaveCount(10);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await contained(page);
   void info;

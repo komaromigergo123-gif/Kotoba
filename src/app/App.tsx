@@ -6,7 +6,7 @@ import { speech } from '../pronunciation/speech';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 
 import { useReadingPreparation } from '../furigana/prepare';
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
+import { useNavigationType, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import {
   BookOpen,
   ChartNoAxesCombined,
@@ -61,6 +61,8 @@ const moreLinks: readonly string[] = ['/statistics', '/settings'];
 export default function App() {
   const { settings, ready, words } = useApp();
   const location = useLocation();
+  const navigation = useNavigationType();
+  const positions = useRef(new Map<string, number>());
   const phone = useMedia(PHONE);
   const [more, setMore] = useState(false);
   const updateStatus = useAppUpdateStatus();
@@ -110,8 +112,31 @@ export default function App() {
   useEffect(() => {
     setMore(false);
     speech.cancel();
-    window.scrollTo(0, 0);
-  }, [location.pathname, location.search]);
+    const saved = positions.current;
+    const top = navigation === 'POP' ? (saved.get(location.key) ?? 0) : 0;
+    let last = top;
+    const remember = () => {
+      last = window.scrollY;
+    };
+    window.addEventListener('scroll', remember, { passive: true });
+    // Lazy routes may mount before their content has height. Stop after the first fit.
+    const resize = new ResizeObserver(() => {
+      if (document.documentElement.scrollHeight >= top + innerHeight) {
+        window.scrollTo(0, top);
+        resize.disconnect();
+      }
+    });
+    if (top) resize.observe(document.body);
+    else window.scrollTo(0, 0);
+    const timeout = setTimeout(() => resize.disconnect(), 2500);
+    return () => {
+      clearTimeout(timeout);
+      resize.disconnect();
+      window.removeEventListener('scroll', remember);
+      saved.set(location.key, last);
+      if (saved.size > 64) saved.delete(saved.keys().next().value!);
+    };
+  }, [location.key]);
   useEffect(() => {
     if (settings.pronunciation?.enabled === false) speech.cancel();
   }, [settings.pronunciation?.enabled]);

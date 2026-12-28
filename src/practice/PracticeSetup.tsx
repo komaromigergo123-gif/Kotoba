@@ -1,4 +1,6 @@
-import { useId, useState } from 'react';
+import { ExercisePreviewLink } from '../components/ExercisePreviewLink';
+import { useBackLayer } from '../components/backLayers';
+import { useId, useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { introducedInPacks } from '../guided/progression';
@@ -13,6 +15,7 @@ import { selectPool } from './engine';
 import {
   DIFFICULT_PRACTICE_COUNT,
   PRACTICE_EXERCISES,
+  QUICK_PRACTICE_COUNT,
   automaticExercises,
   globalDifficultConfig,
   quickPractice,
@@ -28,17 +31,9 @@ export const setupTitles = {
 } as const;
 /** Learning focus (v0.16.1, formerly Objective); stored values are unchanged. */
 export const learningFocusOptions = [
-  ['balanced', 'Balanced', 'Understanding Japanese and producing it from English.'],
-  [
-    'comprehension',
-    'Comprehension',
-    'Meanings, readings and recognition of Japanese, without producing it from English.',
-  ],
-  [
-    'production',
-    'Recall',
-    'Mostly producing Japanese from English: building words and completing sentences.',
-  ],
+  ['balanced', 'Balanced', 'Practice both directions.'],
+  ['comprehension', 'Comprehension', 'Recognize Japanese and recall meanings and readings.'],
+  ['production', 'Recall', 'Build Japanese words and complete sentences.'],
 ] as const;
 /** Questions per session, one limit wherever it is edited (PA-10). */
 export const MAX_QUESTION_COUNT = 10000;
@@ -56,6 +51,7 @@ const selectionHints: Record<Config['selection'], string> = {
 
 export function PracticeSetup({
   activity,
+  preferences,
   initialPack,
   busy,
   error,
@@ -64,6 +60,7 @@ export function PracticeSetup({
   onSave,
 }: {
   activity: Setup;
+  preferences?: boolean;
   initialPack?: string;
   busy: boolean;
   error?: string;
@@ -73,6 +70,9 @@ export function PracticeSetup({
 }) {
   const { packs, settings, practiceWords: words } = useApp();
   const { attempts, metrics } = useAttemptHistory();
+  useBackLayer(true, () => {
+    if (!busy) onClose();
+  });
   const review = activity === 'review';
   const difficult = activity === 'difficult';
   const [config, setConfig] = useState<Config>(() => {
@@ -81,7 +81,10 @@ export function PracticeSetup({
     // Difficult words never inherit the Quick practice pack scope (v0.16.1): the setup starts
     // library-wide, like the one-click action, unless it was opened for a pack.
     if (difficult) return globalDifficultConfig(settings.config, initialPack ? [initialPack] : []);
-    return scoped;
+    // A one-off Custom session always opens at ten. Preferences edits the actual Quick preset.
+    return activity === 'custom' && !preferences
+      ? { ...scoped, count: QUICK_PRACTICE_COUNT, unlimited: false }
+      : scoped;
   });
   const [reviewWords, setReviewWords] = useState<Word[]>();
   // All vocabulary or Selected packs (PA-13); a selection is kept while switching back and forth.
@@ -93,7 +96,7 @@ export function PracticeSetup({
   const countHintId = useId();
   const exerciseIdPrefix = useId();
   const noPackChosen = selectedPacks && !config.packIds.length;
-  const activeCount = words.filter((word) => !word.archived).length;
+  const activeCount = useMemo(() => words.filter((word) => !word.archived).length, [words]);
   // Difficult-word practice over selected packs shows only their introduced words (D10).
   const scopedPacks = difficult ? config.packIds : [];
   const learnings = useLiveQuery(() => db.packLearning.bulkGet(scopedPacks), [scopedPacks.join()]);
@@ -103,14 +106,30 @@ export function PracticeSetup({
   const launch = difficult
     ? { ...config, introducedOnly: config.packIds.length ? true : undefined }
     : config;
-  const pool = loading
-    ? []
-    : selectPool(
-        allowed ? words.filter((word) => allowed.has(word.id)) : words,
-        attempts,
-        review ? { ...config, selection: 'random' } : config,
-        metrics,
-      );
+  const pool = useMemo(
+    () =>
+      loading
+        ? []
+        : selectPool(
+            allowed ? words.filter((word) => allowed.has(word.id)) : words,
+            attempts,
+            review ? { ...config, selection: 'random' } : config,
+            metrics,
+          ),
+    [
+      loading,
+      words,
+      attempts,
+      review,
+      metrics,
+      config.packIds,
+      config.wordIds,
+      config.selection,
+      config.weakSkill,
+      config.objective,
+      learnings,
+    ],
+  );
   // Automatic exercises need no choice; Customize exercises opens for a restriction (v0.16.1).
   const automatic = usesAutomaticExercises(config);
   const [showExercises, setShowExercises] = useState(() => !automatic);
@@ -124,7 +143,12 @@ export function PracticeSetup({
       : 'No words match. Choose another word selection or more packs.';
   if (reviewWords) return <Familiarization words={reviewWords} onClose={onClose} />;
   return (
-    <Dialog open title={setupTitles[activity]} onOpenChange={onClose}>
+    <Dialog
+      className={activity === 'custom' ? 'custom-setup' : undefined}
+      open
+      title={setupTitles[activity]}
+      onOpenChange={onClose}
+    >
       <form
         className="stack"
         onSubmit={(event) => {
@@ -136,64 +160,147 @@ export function PracticeSetup({
           else onLaunch({ ...launch, count });
         }}
       >
+        {preferences && <strong>Quick practice preferences</strong>}
         {difficult && (
           <p className="setup-difficult-length">
             <strong>{DIFFICULT_PRACTICE_COUNT} questions</strong>
             <span className="muted"> · missed words come back later in the session</span>
           </p>
         )}
-        <fieldset className="setup-scope">
-          <legend>Vocabulary</legend>
-          <div className="setup-scope-choice">
-            <label className="check-line">
-              <input
-                type="radio"
-                name="setup-scope"
-                checked={!selectedPacks}
-                onChange={() => {
-                  setSelectedPacks(false);
-                  setConfig({ ...config, packIds: [] });
-                }}
-              />
-              All vocabulary
-            </label>
-            <span className="muted setup-scope-count">{activeCount} words</span>
-            <label className="check-line">
-              <input
-                type="radio"
-                name="setup-scope"
-                checked={selectedPacks}
-                disabled={!packs.length}
-                onChange={() => {
-                  setSelectedPacks(true);
-                  setConfig({ ...config, packIds: packChoice });
-                }}
-              />
-              Selected packs
-            </label>
-          </div>
-          {selectedPacks && (
-            <div className="checks setup-packs" role="group" aria-label="Packs">
-              {packs.map((pack) => (
-                <label className="check-line" key={pack.id}>
+        <div className="setup-columns">
+          <div className="stack">
+            <fieldset className="setup-scope">
+              <legend>Vocabulary</legend>
+              <div className="setup-scope-choice">
+                <label className="check-line">
                   <input
-                    type="checkbox"
-                    checked={config.packIds.includes(pack.id)}
-                    onChange={(event) => {
-                      const packIds = event.target.checked
-                        ? [...config.packIds, pack.id]
-                        : config.packIds.filter((id) => id !== pack.id);
-                      setPackChoice(packIds);
-                      setConfig({ ...config, packIds });
+                    type="radio"
+                    name="setup-scope"
+                    checked={!selectedPacks}
+                    onChange={() => {
+                      setSelectedPacks(false);
+                      setConfig({ ...config, packIds: [] });
                     }}
                   />
-                  {pack.name}
+                  All vocabulary
                 </label>
-              ))}
-            </div>
+                <span className="muted setup-scope-count">{activeCount} words</span>
+                <label className="check-line">
+                  <input
+                    type="radio"
+                    name="setup-scope"
+                    checked={selectedPacks}
+                    disabled={!packs.length}
+                    onChange={() => {
+                      setSelectedPacks(true);
+                      setConfig({ ...config, packIds: packChoice });
+                    }}
+                  />
+                  Selected packs
+                </label>
+              </div>
+              {selectedPacks && (
+                <div className="checks setup-packs" role="group" aria-label="Packs">
+                  {packs.map((pack) => (
+                    <label className="check-line" key={pack.id}>
+                      <input
+                        type="checkbox"
+                        checked={config.packIds.includes(pack.id)}
+                        onChange={(event) => {
+                          const packIds = event.target.checked
+                            ? [...config.packIds, pack.id]
+                            : config.packIds.filter((id) => id !== pack.id);
+                          setPackChoice(packIds);
+                          setConfig({ ...config, packIds });
+                        }}
+                      />
+                      {pack.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+              {noPackChosen && <p className="muted field-hint">Choose at least one pack.</p>}
+            </fieldset>
+            {!review && !difficult && (
+              <div className="stack">
+                <Field label="Word selection">
+                  <select
+                    value={config.selection}
+                    onChange={(event) =>
+                      setConfig({
+                        ...config,
+                        selection: event.target.value as Config['selection'],
+                      })
+                    }
+                  >
+                    <option value="mixed">Mix of new and practiced words</option>
+                    <option value="random">Any words</option>
+                    <option value="unpracticed">Unpracticed</option>
+                    <option value="weak">Difficult</option>
+                    <option value="familiar">Familiar</option>
+                    <option value="unfamiliar">Unfamiliar</option>
+                  </select>
+                </Field>
+                <p className="muted field-hint full">{selectionHints[config.selection]}</p>
+              </div>
+            )}
+          </div>
+          {!review && !difficult && (
+            <fieldset className="setup-length">
+              <legend>Session length</legend>
+              <div className="setup-presets" role="group" aria-label="Session length presets">
+                {[10, 20, 50].map((count) => (
+                  <Button
+                    key={count}
+                    type="button"
+                    variant="secondary"
+                    aria-pressed={!config.unlimited && Number(countDraft) === count}
+                    onClick={() => {
+                      setCountDraft(String(count));
+                      setConfig({ ...config, unlimited: false });
+                    }}
+                  >
+                    {count}
+                  </Button>
+                ))}
+              </div>
+              <div className="setup-count">
+                {!config.unlimited && (
+                  <Field label="Question count">
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={MAX_QUESTION_COUNT}
+                      step={1}
+                      required
+                      aria-invalid={countDraft !== '' && !countValid}
+                      aria-describedby={countDraft !== '' && !countValid ? countHintId : undefined}
+                      value={countDraft}
+                      onChange={(event) => setCountDraft(event.target.value)}
+                      onBlur={() => {
+                        if (countValid) setCountDraft(String(Number(countDraft)));
+                      }}
+                    />
+                  </Field>
+                )}
+                <label className="check-line">
+                  <input
+                    type="checkbox"
+                    checked={config.unlimited}
+                    onChange={(event) => setConfig({ ...config, unlimited: event.target.checked })}
+                  />{' '}
+                  Unlimited session
+                </label>
+                {!config.unlimited && countDraft !== '' && !countValid && (
+                  <p className="muted field-hint full" id={countHintId}>
+                    Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
+                  </p>
+                )}
+              </div>
+            </fieldset>
           )}
-          {noPackChosen && <p className="muted field-hint">Choose at least one pack.</p>}
-        </fieldset>
+        </div>
         {!review && !difficult && (
           <fieldset className="setup-objective">
             <legend>Learning focus</legend>
@@ -215,87 +322,6 @@ export function PracticeSetup({
         )}
         {!review && (
           <>
-            <div className="form-grid">
-              {!difficult && (
-                <Field label="Word selection">
-                  <select
-                    value={config.selection}
-                    onChange={(event) =>
-                      setConfig({ ...config, selection: event.target.value as Config['selection'] })
-                    }
-                  >
-                    <option value="mixed">Mix of new and practiced words</option>
-                    <option value="random">Any words</option>
-                    <option value="unpracticed">Unpracticed</option>
-                    <option value="weak">Difficult</option>
-                    <option value="familiar">Familiar</option>
-                    <option value="unfamiliar">Unfamiliar</option>
-                  </select>
-                </Field>
-              )}
-              {!difficult && (
-                <p className="muted field-hint full">{selectionHints[config.selection]}</p>
-              )}
-            </div>
-            {!difficult && (
-              <fieldset className="setup-length">
-                <legend>Session length</legend>
-                <div className="setup-presets" role="group" aria-label="Session length presets">
-                  {[10, 20, 50].map((count) => (
-                    <Button
-                      key={count}
-                      type="button"
-                      variant="secondary"
-                      aria-pressed={!config.unlimited && Number(countDraft) === count}
-                      onClick={() => {
-                        setCountDraft(String(count));
-                        setConfig({ ...config, unlimited: false });
-                      }}
-                    >
-                      {count}
-                    </Button>
-                  ))}
-                </div>
-                <div className="form-grid">
-                  {!config.unlimited && (
-                    <Field label="Question count">
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        max={MAX_QUESTION_COUNT}
-                        step={1}
-                        required
-                        aria-invalid={countDraft !== '' && !countValid}
-                        aria-describedby={
-                          countDraft !== '' && !countValid ? countHintId : undefined
-                        }
-                        value={countDraft}
-                        onChange={(event) => setCountDraft(event.target.value)}
-                        onBlur={() => {
-                          if (countValid) setCountDraft(String(Number(countDraft)));
-                        }}
-                      />
-                    </Field>
-                  )}
-                  <label className="check-line">
-                    <input
-                      type="checkbox"
-                      checked={config.unlimited}
-                      onChange={(event) =>
-                        setConfig({ ...config, unlimited: event.target.checked })
-                      }
-                    />{' '}
-                    Unlimited session
-                  </label>
-                  {!config.unlimited && countDraft !== '' && !countValid && (
-                    <p className="muted field-hint full" id={countHintId}>
-                      Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
-                    </p>
-                  )}
-                </div>
-              </fieldset>
-            )}
             {/* Automatic exercises by default; a restriction is optional (v0.16.1). */}
             <details
               className="setup-exercises-details"
@@ -326,6 +352,7 @@ export function PracticeSetup({
                     {PRACTICE_EXERCISES.map((id) => (
                       <div key={id} className="check-line setup-exercise">
                         <input
+                          aria-label={registry[id].name}
                           id={`${exerciseIdPrefix}-${id}`}
                           type="checkbox"
                           aria-describedby={`${exerciseIdPrefix}-${id}-hint`}
@@ -340,7 +367,7 @@ export function PracticeSetup({
                           }
                         />
                         <span>
-                          <label htmlFor={`${exerciseIdPrefix}-${id}`}>{registry[id].name}</label>
+                          <ExercisePreviewLink exercise={id} />
                           <small className="muted" id={`${exerciseIdPrefix}-${id}-hint`}>
                             {registry[id].description}
                           </small>

@@ -16,7 +16,8 @@ const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
 const v0146 = process.argv.includes('--v0146-only');
 const v0148 = process.argv.includes('--v0148-only');
-const v0173 = process.argv.includes('--v0173-only');
+const v0174 = process.argv.includes('--v0174-only');
+const v0173 = v0174 || process.argv.includes('--v0173-only');
 const v0172 = v0173 || process.argv.includes('--v0172-only');
 const v0171 = v0172 || process.argv.includes('--v0171-only');
 // Every later upgrade repeats the earlier checks with its own additions.
@@ -34,6 +35,7 @@ const v014x = v0146 || v0148 || v0169;
 const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135 || v014x;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.17.4': path.resolve('artifacts/upgrade/v0174-base/dist'),
   '0.17.3': path.resolve('artifacts/upgrade/v0173-base/dist'),
   '0.17.2': path.resolve('artifacts/upgrade/v0172-base/dist'),
   '0.17.1': path.resolve('artifacts/upgrade/v0171-base/dist'),
@@ -43,21 +45,23 @@ const roots = {
   '0.14.6': path.resolve('artifacts/upgrade/v0146-base/dist'),
   '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
   candidate: path.resolve(
-    v0173
-      ? 'artifacts/upgrade/v0173'
-      : v0172
-        ? 'artifacts/upgrade/v0172'
-        : v0171
-          ? 'artifacts/upgrade/v0171'
-          : v0170
-            ? 'artifacts/upgrade/v0170'
-            : v0169
-              ? 'artifacts/upgrade/v0169'
-              : v0148
-                ? 'artifacts/upgrade/v0148'
-                : v0146
-                  ? 'artifacts/upgrade/v0146'
-                  : 'artifacts/upgrade/v0135',
+    v0174
+      ? 'artifacts/upgrade/v0174'
+      : v0173
+        ? 'artifacts/upgrade/v0173'
+        : v0172
+          ? 'artifacts/upgrade/v0172'
+          : v0171
+            ? 'artifacts/upgrade/v0171'
+            : v0170
+              ? 'artifacts/upgrade/v0170'
+              : v0169
+                ? 'artifacts/upgrade/v0169'
+                : v0148
+                  ? 'artifacts/upgrade/v0148'
+                  : v0146
+                    ? 'artifacts/upgrade/v0146'
+                    : 'artifacts/upgrade/v0135',
   ),
   '0.12.0': path.resolve('artifacts/upgrade/v0120'),
   '0.11.0': path.resolve(v0120 ? 'artifacts/upgrade/v0110-base/dist' : 'artifacts/upgrade/v0110'),
@@ -81,6 +85,7 @@ const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), '
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
+  [v0174, '0.17.4', 'candidate'],
   [v0173, '0.17.3', 'candidate'],
   [v0172, '0.17.2', 'candidate'],
   [v0171, '0.17.1', 'candidate'],
@@ -929,33 +934,35 @@ try {
     );
   }
   await writeFile(
-    v0173
-      ? 'artifacts/upgrade/results-v0173.json'
-      : v0172
-        ? 'artifacts/upgrade/results-v0172.json'
-        : v0171
-          ? 'artifacts/upgrade/results-v0171.json'
-          : v0170
-            ? 'artifacts/upgrade/results-v0170.json'
-            : v0169
-              ? 'artifacts/upgrade/results-v0169.json'
-              : v0148
-                ? 'artifacts/upgrade/results-v0148.json'
-                : v0101
-                  ? 'artifacts/upgrade/results-v0101.json'
-                  : v0100
-                    ? 'artifacts/upgrade/results-v0100.json'
-                    : v091
-                      ? 'artifacts/upgrade/results-v091.json'
-                      : v090
-                        ? 'artifacts/upgrade/results-v090.json'
-                        : v080
-                          ? 'artifacts/upgrade/results-v080.json'
-                          : v061
-                            ? 'artifacts/upgrade/results-v061.json'
-                            : releaseOnly
-                              ? 'artifacts/upgrade/results-v060.json'
-                              : 'artifacts/upgrade/results.json',
+    v0174
+      ? 'artifacts/upgrade/results-v0174.json'
+      : v0173
+        ? 'artifacts/upgrade/results-v0173.json'
+        : v0172
+          ? 'artifacts/upgrade/results-v0172.json'
+          : v0171
+            ? 'artifacts/upgrade/results-v0171.json'
+            : v0170
+              ? 'artifacts/upgrade/results-v0170.json'
+              : v0169
+                ? 'artifacts/upgrade/results-v0169.json'
+                : v0148
+                  ? 'artifacts/upgrade/results-v0148.json'
+                  : v0101
+                    ? 'artifacts/upgrade/results-v0101.json'
+                    : v0100
+                      ? 'artifacts/upgrade/results-v0100.json'
+                      : v091
+                        ? 'artifacts/upgrade/results-v091.json'
+                        : v090
+                          ? 'artifacts/upgrade/results-v090.json'
+                          : v080
+                            ? 'artifacts/upgrade/results-v080.json'
+                            : v061
+                              ? 'artifacts/upgrade/results-v061.json'
+                              : releaseOnly
+                                ? 'artifacts/upgrade/results-v060.json'
+                                : 'artifacts/upgrade/results.json',
     JSON.stringify(
       {
         results,

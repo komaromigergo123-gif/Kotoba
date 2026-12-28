@@ -160,7 +160,7 @@ export function PackSettings({
         Include previously introduced words
       </label>
       <p className="muted field-hint">
-        Group practice mixes in a few words from earlier groups, favoring difficult ones.
+        Mix a few words from earlier groups into introduction practice, favoring difficult words.
       </p>
       <details className="setup-exercises-details">
         <summary>

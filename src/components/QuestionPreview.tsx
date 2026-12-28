@@ -105,19 +105,21 @@ export function QuestionPreview({
           </Button>
         )}
       </div>
-      <Field label="Exercise">
-        <select
-          value={entry.id}
-          onChange={(event) => onSelect(event.target.value as PreviewId)}
-          className="preview-select"
-        >
-          {entries.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </Field>
+      {entries.length > 1 && (
+        <Field label="Exercise">
+          <select
+            value={entry.id}
+            onChange={(event) => onSelect(event.target.value as PreviewId)}
+            className="preview-select"
+          >
+            {entries.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
       <div ref={panel} className="preview-content">
         <div className="preview-panel" role="region" aria-label={`${entry.label} preview`}>
           {/* Inline actions: no phone footer, no shortcut hints, no audio. */}

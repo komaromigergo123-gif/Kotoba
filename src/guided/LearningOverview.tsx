@@ -1,13 +1,15 @@
+import { Back } from '../components/Back';
+import { useBackLayer } from '../components/backLayers';
 import { officialExamStatus } from '../progression/examHistory';
 import { packDifficultConfig } from '../progression/policy';
 import { RecentAccuracy } from '../progression/RecentAccuracy';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { ChevronRight, Search, X } from 'lucide-react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
-import { Button, Empty, Field, IconButton } from '../components/ui';
+import { Button, Empty, Dialog, IconButton } from '../components/ui';
 import { matchesQuery, searchIndex, searchQuery } from '../pages/librarySearch';
 import { EditorDialog } from '../practice/PracticeEditor';
 import { restoreToPack } from '../vocabulary/exclusions';
@@ -55,14 +57,11 @@ export function LearningOverviewPage() {
       },
       { replace: true },
     );
-  const [filter, setFilter] = useState('all');
-  // Search words within the selected group (v0.16.6, issue #18 §5).
-  const [search, setSearch] = useState('');
-  const searchId = useId();
+  const [inspected, setInspected] = useState<string>();
+  const closeGroup = () => setInspected(undefined);
+  useBackLayer(!!inspected, closeGroup);
   // Word readiness rows open the shared Edit word window; it stays mounted while closing.
   const [editor, setEditor] = useState<{ id: string; open: boolean }>();
-  const index = useMemo(() => searchIndex(words, false), [words]);
-  const query = useMemo(() => searchQuery(search), [search]);
   const management = usePackManagement({ afterDelete: () => navigate('/packs') });
   // Settings → Study preferences links to a pack's learning preferences (v0.16.0, PD-07).
   const requestedPreferences = params.has('preferences');
@@ -79,13 +78,41 @@ export function LearningOverviewPage() {
     );
   }, [requestedPreferences, packId]);
   const pack = packs.find((p) => p.id === packId);
-  if (!pack)
+  const members = useMemo(
+    () => orderedMembers(words, packId, pack?.wordOrder),
+    [words, packId, pack?.wordOrder],
+  );
+  const stage = useMemo(() => {
+    if (!pack) return;
+    const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
+    return packProgression(
+      packId,
+      members,
+      saved,
+      sessions,
+      evidence,
+      examples,
+      attemptsBySession,
+      credits,
+    );
+  }, [
+    pack,
+    packId,
+    members,
+    saved,
+    sessions,
+    attemptsByWord,
+    examples,
+    attemptsBySession,
+    credits,
+  ]);
+  const edit = useCallback((id: string) => setEditor({ id, open: true }), []);
+  if (!pack || !stage)
     return (
       <Empty title="Pack unavailable">
         <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
-  const members = orderedMembers(words, packId, pack.wordOrder);
   // Words excluded from this pack's practice (D38), restorable here.
   const excluded = exclusions
     .filter((row) => row.packId === packId)
@@ -93,17 +120,6 @@ export function LearningOverviewPage() {
     .sort((a, b) => a.japanese.localeCompare(b.japanese, 'ja'));
   const tab = requestedTab ?? (members.length || !excluded.length ? 'progress' : 'excluded');
   const editing = editor && words.find((word) => word.id === editor.id);
-  const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
-  const stage = packProgression(
-    packId,
-    members,
-    saved,
-    sessions,
-    evidence,
-    examples,
-    attemptsBySession,
-    credits,
-  );
   const { learning, group, preparation, exams, allowed, pending } = stage;
   const groups = learning?.groups ?? [];
   const plans = plannedGroups(members, groups, learning?.preferences.groupSize ?? 10);
@@ -116,7 +132,6 @@ export function LearningOverviewPage() {
   );
   const nextGroupIndex = nextSavedIndex < 0 ? groups.length : nextSavedIndex;
   const studyTime = formatTotalTime(time?.length ? sumStudyTime(time) : 0);
-  const upcomingIds = new Set(plans.flat().map((word) => word.id));
 
   const passed = exams.learned && stage.unlocked;
   const latestExam = exams.history[0];
@@ -125,22 +140,7 @@ export function LearningOverviewPage() {
   // The same pool as the pack card's Practice difficult words, so the counts agree.
   const difficult = packDifficultPool(words, difficultConfig, scope.introduced, metrics);
   const rows = groupRows();
-  const filterEntries =
-    filter === 'all'
-      ? preparation.entries
-      : filter === 'upcoming'
-        ? preparation.entries.filter(({ word }) => upcomingIds.has(word.id))
-        : (rows.find((row) => row.id === filter)?.progress.entries ?? preparation.entries);
-  const shownEntries = query.text
-    ? filterEntries.filter(({ word }) => {
-        const entry = index.get(word.id);
-        return !!entry && matchesQuery(entry, query);
-      })
-    : filterEntries;
-  const filterLabel =
-    filter === 'upcoming'
-      ? 'Not in a group yet'
-      : (rows.find((row) => row.id === filter)?.name ?? 'All words');
+  const selected = rows.find((row) => row.id === inspected);
   const tabs = [
     ['progress', 'Progress', undefined],
     ['difficult', 'Difficult', difficult.length],
@@ -151,6 +151,7 @@ export function LearningOverviewPage() {
   // An information dashboard (v0.16.0, PD-06/PD-11): launching stays on the pack card.
   return (
     <div className="stack overview-page">
+      <Back parent={`/packs/${packId}`} />
       <nav className="folder-breadcrumb" aria-label="Breadcrumb">
         <Link to={folderHref(pack.folderId)}>{folder?.name ?? 'Packs'}</Link>
         <ChevronRight size={14} aria-hidden="true" />
@@ -269,10 +270,10 @@ export function LearningOverviewPage() {
                           <button
                             type="button"
                             className="group-row"
-                            aria-pressed={filter === row.id}
+                            aria-haspopup="dialog"
                             data-current={row.current || undefined}
 
-                            onClick={() => setFilter(filter === row.id ? 'all' : row.id)}
+                            onClick={() => setInspected(row.id)}
                           >
                             <span className="group-row-name">
                               <strong>{row.name}</strong>
@@ -300,67 +301,7 @@ export function LearningOverviewPage() {
                 )}
                 <div className="stack">
                   <h2>Word readiness</h2>
-                  <div className="overview-word-tools">
-                    <div className="field">
-                      <label htmlFor={searchId}>Search words</label>
-                      <div className="search overview-search">
-                        <Search size={18} aria-hidden="true" />
-                        <input
-                          id={searchId}
-                          type="search"
-                          placeholder="Japanese, reading or meaning"
-                          autoComplete="off"
-                          value={search}
-                          onChange={(event) => setSearch(event.target.value)}
-                        />
-                        {search && (
-                          <IconButton
-                            tooltip="Clear search"
-                            aria-label="Clear search"
-                            onClick={() => setSearch('')}
-                          >
-                            <X size={16} />
-                          </IconButton>
-                        )}
-                      </div>
-                    </div>
-                    {(rows.length > 0 || upcomingIds.size > 0) && (
-                      <Field label="Show">
-                        <select value={filter} onChange={(event) => setFilter(event.target.value)}>
-                          <option value="all">All words</option>
-                          {rows.map((row) => (
-                            <option key={row.id} value={row.id}>
-                              {row.name}
-                            </option>
-                          ))}
-                          {upcomingIds.size > 0 && (
-                            <option value="upcoming">Not in a group yet</option>
-                          )}
-                        </select>
-                      </Field>
-                    )}
-                  </div>
-                  <p className="muted" role="status">
-                    {filterLabel} ·{' '}
-                    {query.text
-                      ? `${shownEntries.length} of ${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`
-                      : `${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`}
-                  </p>
-                  {query.text && !shownEntries.length ? (
-                    <div className="overview-no-results">
-                      <p className="muted">
-                        No words in {filterLabel} match “{search.trim()}”.
-                      </p>
-                      <Button variant="secondary" onClick={() => setSearch('')}>
-                        Clear search
-                      </Button>
-                    </div>
-                  ) : (
-                    <WordPreparation
-                      progress={{ entries: shownEntries }}
-                      onEdit={(word) => setEditor({ id: word.id, open: true })}
-                    />
-                  )}
+                  <Readiness filterLabel="All words" entries={preparation.entries} edit={edit} />
                 </div>
               </>
             )}
@@ -448,6 +389,21 @@ export function LearningOverviewPage() {
           </section>
         </>
       )}
+      {selected && (
+        <Dialog open title={selected.name} onOpenChange={closeGroup} className="group-overview">
+          <div className="stack">
+            <p>
+              {selected.status} · {selected.count} {selected.count === 1 ? 'word' : 'words'}
+            </p>
+            <ProgressLine label="Preparation progress" value={selected.progress.percent} />
+            <Readiness
+              filterLabel={selected.name}
+              entries={selected.progress.entries}
+              edit={edit}
+            />
+          </div>
+        </Dialog>
+      )}
       {editing && (
         <EditorDialog
           mode={editor.open ? 'word' : undefined}
@@ -508,3 +464,76 @@ export function LearningOverviewPage() {
     return [...saved, ...future];
   }
 }
+
+const Readiness = memo(function Readiness({
+  filterLabel,
+  entries: filterEntries,
+  edit,
+}: {
+  filterLabel: string;
+  entries: ReturnType<typeof groupPreparation>['entries'];
+  edit: (id: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const searchId = useId();
+  const index = useMemo(
+    () =>
+      searchIndex(
+        filterEntries.map((e) => e.word),
+        false,
+      ),
+    [filterEntries],
+  );
+  const query = searchQuery(search);
+  const shownEntries = query.text
+    ? filterEntries.filter(({ word }) => matchesQuery(index.get(word.id)!, query))
+    : filterEntries;
+  return (
+    <>
+      <div className="overview-word-tools">
+        <div className="field">
+          <label htmlFor={searchId}>Search words</label>
+          <div className="search overview-search">
+            <Search size={18} aria-hidden="true" />
+            <input
+              id={searchId}
+              type="search"
+              placeholder="Japanese, reading or meaning"
+              autoComplete="off"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search && (
+              <IconButton
+                tooltip="Clear search"
+                aria-label="Clear search"
+                onClick={() => setSearch('')}
+              >
+                <X size={16} />
+              </IconButton>
+            )}
+          </div>
+        </div>
+      </div>
+      <p className="muted" role="status">
+        {filterLabel} ·{' '}
+        {query.text
+          ? `${shownEntries.length} of ${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`
+          : `${filterEntries.length} ${filterEntries.length === 1 ? 'word' : 'words'}`}
+      </p>
+      {query.text && !shownEntries.length ? (
+        <div className="overview-no-results">
+          <p className="muted">
+            {filterLabel === 'All words' ? 'No words' : `No words in ${filterLabel}`} match “
+            {search.trim()}”.
+          </p>
+          <Button variant="secondary" onClick={() => setSearch('')}>
+            Clear search
+          </Button>
+        </div>
+      ) : (
+        <WordPreparation progress={{ entries: shownEntries }} onEdit={(word) => edit(word.id)} />
+      )}
+    </>
+  );
+});

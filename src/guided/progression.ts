@@ -21,9 +21,20 @@ export const NEXT_GROUP_THRESHOLD = 40;
 
 type Preparation = ReturnType<typeof packPreparation>;
 
+// Overview and unlock checks consult many groups against one immutable preparation result.
+// Index once, retaining the original pack order even when a started group has since moved.
+const preparationPositions = new WeakMap<Preparation['entries'], Map<string, number>>();
 export function groupPreparation(group: Pick<LearningGroup, 'wordIds'>, preparation: Preparation) {
   const ids = new Set(group.wordIds);
-  const entries = preparation.entries.filter(({ word }) => ids.has(word.id));
+  let positions = preparationPositions.get(preparation.entries);
+  if (!positions) {
+    positions = new Map(preparation.entries.map(({ word }, i) => [word.id, i]));
+    preparationPositions.set(preparation.entries, positions);
+  }
+  const entries = Array.from(ids, (id) => positions.get(id))
+    .filter((i): i is number => i !== undefined)
+    .sort((a, b) => a - b)
+    .map((i) => preparation.entries[i]);
   const percent = entries.length
     ? entries.reduce((sum, entry) => sum + entry.percent, 0) / entries.length
     : 0;

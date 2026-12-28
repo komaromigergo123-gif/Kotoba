@@ -14,7 +14,7 @@ import { createBackup, restoreBackup } from '../backup/snapshot';
 import type { ExerciseId } from '../domain/models';
 import { packPreparation } from './policy';
 import { preparationSkills, preparationWeights, skillProgress } from './skills';
-import { creditKey, FAMILIARITY_CREDIT, parseCredits, readCredits } from './credit';
+import { creditFor, creditKey, FAMILIARITY_CREDIT, parseCredits, readCredits } from './credit';
 
 // Synthetic verification only (D39).
 const packId = 'guided-pack';
@@ -54,6 +54,13 @@ describe('introduction familiarity credit (D39)', () => {
     await rateIntroduction(packId, group.id, first, 'unfamiliar');
     await revealIntroduction(packId, group.id, second);
     await rateIntroduction(packId, group.id, second, 'familiar');
+    expect(guidedPreferencesSchema.parse({}).includePrevious).toBe(false);
+    expect(guidedPreferencesSchema.parse({ includePrevious: true }).includePrevious).toBe(true);
+    const old = parseCredits([{ key: creditKey(second, packId), value: new Date().toISOString() }]);
+    expect(skillProgress([], creditFor(old, second)).has('word-building')).toBe(false);
+    expect(
+      skillProgress([], creditFor(await readCredits(db.metadata), second)).has('word-building'),
+    ).toBe(true);
     expect(new Set(await readCredits(db.metadata))).toEqual(new Set([second]));
     expect(await db.attempts.count()).toBe(0);
     const words = await db.words.where('packIds').equals(packId).toArray();

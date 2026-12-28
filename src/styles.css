@@ -2452,6 +2452,15 @@ progress::-moz-progress-bar {
   }
 }
 @media (min-width: 1200px) {
+  .settings-group {
+    grid-column: 1/-1;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    max-width: 1100px;
+  }
+  .settings-group > :nth-child(2) {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
   .settings-content {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 24px;
@@ -5869,10 +5878,10 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .overview-panel {
   gap: 22px;
 }
-/* Search words beside the group filter; stacked on narrow screens (v0.16.6). */
+/* Search across the current list, in Overview or a group dialog. */
 .overview-word-tools {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10rem, 16rem);
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 10px 14px;
 }
@@ -5897,9 +5906,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
   gap: 10px 16px;
 }
 @media (max-width: 600px) {
-  .overview-word-tools {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .overview-tabs > button {
     padding-inline: 11px;
   }
@@ -5907,6 +5913,8 @@ input.range-slider:focus-visible::-moz-range-thumb {
 /* Word readiness rows open Edit word: the Japanese button covers the row, the speaker sits
    above it (v0.16.6). */
 .preparation-list[data-editable] > li {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 72px;
   position: relative;
   margin-inline: -10px;
   padding-inline: 10px;
@@ -6006,10 +6014,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 .group-row[data-current] {
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-.group-row[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent-dim);
 }
 .group-row-name {
   display: grid;
@@ -6338,7 +6342,134 @@ input.range-slider:focus-visible::-moz-range-thumb {
 @media (min-width: 1200px) {
 }
 
-/* Practice setup (v0.16.0): scope, objective, word selection, length, then exercises. */
+/* Practice setup. The footer stays within reach with the optional exercise list open. */
+.dialog-content.custom-setup {
+  width: min(920px, calc(100vw - 32px));
+  padding-bottom: 0;
+  scroll-padding-bottom: 100px;
+}
+.custom-setup .dialog-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding: 16px 0;
+  z-index: 2;
+  border-top: 1px solid var(--border);
+  margin-top: 0;
+}
+.custom-setup .field-hint,
+.custom-setup .setup-exercise small {
+  font-size: var(--text-sm);
+}
+.custom-setup .setup-columns {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+.setup-columns > *,
+.setup-columns fieldset {
+  min-width: 0;
+}
+.custom-setup .setup-columns > * {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  gap: 12px;
+}
+.custom-setup .setup-length legend {
+  float: left;
+  padding: 0;
+}
+.setup-count {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+}
+.setup-count .field {
+  max-width: 9rem;
+}
+.custom-setup .setup-packs {
+  max-height: 180px;
+  overflow: auto;
+  grid-template-columns: 1fr;
+}
+.custom-setup .setup-exercises-details {
+  border-block: 1px solid var(--border);
+  padding-block: 6px;
+}
+.custom-setup .setup-exercises-details[open] {
+  padding-bottom: 16px;
+}
+.exercise-preview-link {
+  background: none;
+  color: var(--accent);
+  border: 0;
+  padding: 4px 0;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 550;
+  min-height: var(--touch-min);
+  overflow-wrap: anywhere;
+}
+.exercise-preview-link svg {
+  vertical-align: -2px;
+  margin-inline-start: 3px;
+}
+.exercise-preview-link:hover {
+  text-decoration: underline;
+}
+.credit-settings label:has(:disabled) {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.dialog-content.exercise-sample {
+  width: min(610px, calc(100vw - 24px));
+}
+.exercise-sample .editor-preview {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.exercise-sample .preview-panel {
+  background: var(--bg);
+}
+@media (max-width: 760px) {
+  .custom-setup .setup-columns,
+  .custom-setup .setup-exercises {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .dialog-content.custom-setup {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: calc(16px + env(safe-area-inset-top)) 16px 0;
+    scroll-padding-bottom: 144px;
+  }
+  .custom-setup .dialog-actions {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+    padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
+  }
+  .custom-setup .dialog-actions .btn {
+    padding-inline: 8px;
+    font-size: var(--text-sm);
+    margin: 0;
+  }
+  .custom-setup .dialog-actions .btn-primary {
+    grid-column: 1/-1;
+  }
+  .custom-setup .setup-columns > * {
+    padding: 14px;
+  }
+}
+
 .setup-objective {
   display: grid;
   gap: 8px;
@@ -6403,6 +6534,9 @@ input.range-slider:focus-visible::-moz-range-thumb {
 }
 .setup-exercise {
   align-items: flex-start;
+}
+.setup-exercise > input[type='checkbox'] {
+  margin-top: calc((var(--touch-min) - 16px) / 2);
 }
 .setup-exercise > span {
   display: grid;
@@ -7744,6 +7878,7 @@ mark.practiced {
   margin-inline-end: 3px;
 }
 .prompt-disambiguation.prompt-conflicts {
+  margin-bottom: 6px;
   font-size: var(--text-base);
   overflow-wrap: anywhere;
 }
@@ -8347,4 +8482,42 @@ mark.practiced {
 .batch-review summary {
   cursor: pointer;
   padding: 10px 0;
+}
+
+.btn.page-back {
+  justify-self: start;
+  align-self: start;
+  gap: 6px;
+  min-height: var(--touch-min);
+  padding: 6px 10px;
+}
+.dialog-content.group-overview {
+  width: min(720px, calc(100vw - 32px));
+}
+.group-overview .dialog-header {
+  position: sticky;
+  top: -26px;
+  z-index: 3;
+  background: var(--panel);
+  padding-block: 10px;
+}
+.editor-dialog .editor-back {
+  flex: none;
+  padding-inline: 6px;
+  gap: 5px;
+}
+@media (max-width: 640px) {
+  .dialog-content.group-overview {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    border-radius: 0;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom));
+  }
+  .group-overview .dialog-header {
+    top: -16px;
+  }
+  .editor-back span {
+    display: none;
+  }
 }

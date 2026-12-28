@@ -115,7 +115,7 @@ import {
   undoAllowed,
   readUndoGuard,
 } from './undo';
-import { readCredits } from '../progression/credit';
+import { parseCredits, readCredits } from '../progression/credit';
 import { readDismissals, type Dismissals } from '../progression/dismissals';
 import { activeExclusions, practiceLibrary, readExclusions } from '../vocabulary/exclusionRows';
 
@@ -1999,7 +1999,7 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
         const [current, examples, credits] = await Promise.all([
           libraryWords(),
           packSessionId(s) ? db.examples.toArray() : [],
-          packSessionId(s) ? readCredits(db.metadata) : new Set<string>(),
+          packSessionId(s) ? readCredits(db.metadata) : parseCredits([]),
         ]);
         result.difficultAtEnd = await difficultCount(s, {
           words: current,

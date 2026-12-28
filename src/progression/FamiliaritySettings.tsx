@@ -1,3 +1,4 @@
+import { ExercisePreviewLink } from '../components/ExercisePreviewLink';
 import { familiarityLabels } from '../domain/labels';
 import { useApp } from '../app/context';
 import { db } from '../db/database';
@@ -12,8 +13,8 @@ export function FamiliaritySettings() {
     <section className="panel stack">
       <h2>{familiarityLabels.familiar}</h2>
       <p className="muted">
-        For future introductions, choose which exercises to credit. Recheck removes that credit if
-        the word becomes difficult automatically. Answers you earn stay.
+        Choose what to skip for newly familiar words. Recheck removes automatic credit if a word
+        becomes difficult. Earned progress stays.
       </p>
       <div className="credit-settings">
         <span>Exercise</span>
@@ -24,7 +25,7 @@ export function FamiliaritySettings() {
           const auto = policy.auto.includes(id);
           return (
             <div key={id}>
-              <span>{name}</span>
+              <ExercisePreviewLink exercise={id} />
               {(['auto', 'recheck'] as const).map((key) => (
                 <label key={key}>
                   <input

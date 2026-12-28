@@ -4,7 +4,7 @@ export const guidedPreferencesSchema = z.object({
   groupSize: z.union([z.literal(5), z.literal(10), z.literal(15)]).default(10),
   objective: z.enum(['comprehension', 'production', 'balanced']).default('balanced'),
   retrieval: z.enum(['mental', 'typed', 'mixed']).default('mixed'),
-  includePrevious: z.boolean().default(true),
+  includePrevious: z.boolean().default(false),
   /**
    * Questions per readiness practice session (D34 option A, v0.16.4). Optional and never
    * defaulted on read, so libraries without it stay byte-identical; `readinessQuestionCount`

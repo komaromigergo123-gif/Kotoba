@@ -204,7 +204,9 @@ test('Overview informs without launching; tabs, group filter and exam history re
   await expect(tabs).toHaveText(['Progress', 'Difficult (1)', 'Exams (1)', 'Excluded (0)']);
   // One group row selects the word readiness filter.
   await page.locator('.group-row').first().click();
-  await expect(page.getByLabel('Show')).toHaveValue('introduced');
+  await expect(page.getByRole('dialog', { name: 'Group 1' })).toBeVisible();
+  await expect(page.locator('.group-overview .preparation-list > li')).toHaveCount(6);
+  await page.keyboard.press('Escape');
   await expect(page.locator('.preparation-list > li')).toHaveCount(6);
   await page.getByRole('tab', { name: 'Difficult (1)' }).click();
   await expect(page.getByRole('tabpanel')).toContainText('exam meaning 0');

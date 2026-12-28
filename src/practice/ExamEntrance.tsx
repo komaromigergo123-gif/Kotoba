@@ -1,3 +1,4 @@
+import { Back } from '../components/Back';
 import { useEffect, useId, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -105,6 +106,7 @@ export function ExamEntrancePage() {
   const total = shown?.sections.reduce((sum, section) => sum + section.count, 0) ?? 0;
   return (
     <div className="exam-entrance stack">
+      <Back parent={`/packs/${packId}`} />
       <header className="exam-entrance-heading">
         <h1>Final exam</h1>
         <p className="muted">{pack.name}</p>

@@ -172,20 +172,26 @@ for (const [name, viewport] of layouts)
     await expect(page.getByRole('tabpanel')).toContainText('No excluded words');
     await page.getByRole('tab', { name: 'Progress' }).click();
 
-    // Search words: meanings, combined with the group filter, no results and Clear search.
+    // Search words: meanings, independent of group search, no results and Clear search.
     const rows = page.locator('.preparation-list > li');
     await expect(rows).toHaveCount(12);
     const search = page.getByRole('searchbox', { name: 'Search words' });
     await search.fill('meaning 1');
     await expect(rows).toHaveCount(3);
     await expect(page.locator('.overview-panel')).toContainText('All words · 3 of 12 words');
-    await page.getByLabel('Show').selectOption({ label: 'Group 1' });
+    await expect(page.getByLabel('Show', { exact: true })).toHaveCount(0);
+    await page.locator('.group-row').first().click();
+    const group = page.getByRole('dialog', { name: 'Group 1' });
+    await group.getByRole('searchbox').fill('meaning 1');
+    await expect(group.locator('.preparation-list > li')).toHaveCount(3);
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveValue('meaning 1');
     await expect(rows).toHaveCount(3);
     await search.fill(fixture.words[4].japanese);
     await expect(rows).toHaveCount(1);
     await search.fill('no such word');
     await expect(rows).toHaveCount(0);
-    await expect(page.locator('.overview-no-results')).toContainText('No words in Group 1 match');
+    await expect(page.locator('.overview-no-results')).toContainText('No words match');
     await shoot(page, `overview-no-results-${name}`);
     await page
       .locator('.overview-no-results')
@@ -222,8 +228,7 @@ for (const [name, viewport] of layouts)
     await expect(edit).toBeFocused();
     expect(Math.abs((await page.evaluate(() => scrollY)) - scroll)).toBeLessThan(4);
     await expect(search).toHaveValue('meaning');
-    await expect(page.getByLabel('Show')).toHaveValue(/.+/);
-    const filter = await page.getByLabel('Show').inputValue();
+    await expect(rows).toHaveCount(12);
 
     // A pointer tap anywhere on the row opens it; saving keeps the filter and the search.
     const bar = (await row.locator('progress').boundingBox())!;
@@ -231,7 +236,7 @@ for (const [name, viewport] of layouts)
     await editor.getByRole('button', { name: 'Save changes' }).click();
     await expect(editor).toHaveCount(0);
     await expect(page.locator('.toast')).toContainText(`${word.japanese} is saved.`);
-    await expect(page.getByLabel('Show')).toHaveValue(filter);
+    await expect(rows).toHaveCount(12);
     await expect(search).toHaveValue('meaning');
 
     // Exclude from the row's editor: the row leaves, Excluded counts it, the scroll stays.

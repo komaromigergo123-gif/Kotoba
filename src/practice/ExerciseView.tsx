@@ -119,7 +119,9 @@ export function QuestionPrompt({
         )}
         {contextual && audio}
       </div>
-      {!answered && !readingVisible && <Disambiguation question={q} />}
+      {!answered && (!readingVisible || q.disambiguation?.notWords?.length) && (
+        <Disambiguation question={q} />
+      )}
       {children}
       {readingVisible && q.example?.targetVocabularyId && (
         <p className="muted revealed-reading" lang="ja">

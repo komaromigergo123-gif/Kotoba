@@ -278,6 +278,13 @@ test('§2 Quick practice plans ten questions, repairs only the installed default
   });
   await page.reload();
   await expect(summary).toHaveText('Matching pairs · All vocabulary · 12 questions');
+  for (let n = 0; n < 2; n++) {
+    await page.getByRole('button', { name: 'Custom practice', exact: true }).click();
+    await expect(page.getByLabel('Question count')).toHaveValue('10');
+    await page.getByLabel('Question count').fill('23');
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect((await settings(page)).config.count).toBe(12);
+  }
   // The one place that changes it, without touching anything else.
   await page.getByRole('button', { name: 'Preferences' }).click();
   const setup = page.getByRole('dialog');

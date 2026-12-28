@@ -96,6 +96,18 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   await expect(studyLink).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('.folder-summary')).toContainText('0 packs · 0 words');
   const folderUrl = page.url();
+  await page.goto('/practice');
+  await page.goto('/packs');
+  await expect(studyLink).toHaveAttribute('aria-current', 'page');
+  await unfiled.click();
+  await expect(unfiled).toHaveAttribute('aria-current', 'page');
+  await page.goto('/packs');
+  await expect(unfiled).toHaveAttribute('aria-current', 'page');
+  await allPacks.click();
+  await expect(allPacks).toHaveAttribute('aria-current', 'page');
+  await page.reload();
+  await expect(allPacks).toHaveAttribute('aria-current', 'page');
+  await page.goto(folderUrl);
 
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   const dataTransfer = await page.evaluateHandle((contents) => {

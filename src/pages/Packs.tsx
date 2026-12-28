@@ -1,11 +1,13 @@
+import { Back } from '../components/Back';
+import { LibraryOwner } from '../sync/AccountBoundary';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
 import { recentPacks } from '../guided/activity';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { deleteFolder, saveFolder } from '../db/folders';
 import { usePackManagement } from './PackManagement';
-import { useMemo, useState } from 'react';
-import { Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { useEffect, useContext, useMemo, useState } from 'react';
+import { useLocation, Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, FolderPlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
@@ -30,8 +32,24 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const folderRows = useLiveQuery(() => db.folders.toArray(), []);
   const folders = useMemo(() => folderRows ?? [], [folderRows]);
   // Search covers every folder, so it survives switching the folder filter (decision 56).
-  const [search, setSearch] = useState('');
-  const [shown, setShown] = useState(PAGE);
+  const owner = useContext(LibraryOwner);
+  const preference = 'kotoba.lastFolder.' + owner;
+  const location = useLocation();
+  const [search, setSearch] = useState<string>(location.state?.packSearch ?? '');
+  const [shown, setShown] = useState<number>(location.state?.packLimit ?? PAGE);
+  // Keep the search and page limit only on this history entry, never in the sync snapshot.
+  useEffect(() => {
+    if (packId) return;
+    const state = history.state;
+    if (state?.key === location.key || location.key === 'default')
+      history.replaceState(
+        {
+          ...state,
+          usr: { ...state?.usr, packSearch: search, packLimit: shown, allPacks: !insideFolder },
+        },
+        '',
+      );
+  }, [search, shown, packId, insideFolder, location.key]);
   const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
   const folder = folders.find((item) => item.id === folderId);
   const directPack = packs.find((pack) => pack.id === packId);
@@ -52,8 +70,34 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const summaries = useMemo(() => folderSummaries(folders, packs, words), [folders, packs, words]);
   const folderOf = (pack: { folderId?: string }) =>
     folders.find((item) => item.id === pack.folderId);
+  const restore = useMemo(() => {
+    if (packId || insideFolder || location.state?.allPacks || importing) return;
+    try {
+      return localStorage.getItem(preference);
+    } catch {
+      return null;
+    }
+  }, [preference, location.key, packId, insideFolder, importing]);
+  const destination =
+    restore === 'unfiled'
+      ? folderHref()
+      : folders.some((f) => f.id === restore)
+        ? folderHref(restore!)
+        : undefined;
+  useEffect(() => {
+    if (!folderRows || packId || importing || destination) return;
+    try {
+      if (insideFolder && (!folderId || folder))
+        localStorage.setItem(preference, folder?.id ?? 'unfiled');
+      else localStorage.removeItem(preference);
+    } catch {
+      /* Storage may be disabled. The URL still selects the folder. */
+    }
+  }, [preference, folderRows, packId, importing, destination, insideFolder, folderId, folder]);
   if (!folderRows) return <p>Opening packs…</p>;
-  if (insideFolder && folderId && !folder) return <Navigate to="/packs" replace />;
+  if (destination) return <Navigate to={destination} replace />;
+  if (insideFolder && folderId && !folder)
+    return <Navigate to="/packs" state={{ allPacks: true }} replace />;
   const listed = packId
     ? directPack
       ? [directPack]
@@ -86,6 +130,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const scope = summaries.get(folder?.id);
   return (
     <>
+      {packId && <Back parent="/packs" />}
       {packId && (
         <nav className="folder-breadcrumb" aria-label="Breadcrumb">
           <Link to="/packs">Packs</Link>
@@ -139,6 +184,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
                 <Link
                   key={item.href}
                   to={item.href}
+                  state={item.href === '/packs' ? { allPacks: true } : undefined}
                   aria-current={item.current ? 'page' : undefined}
                   onClick={() => {
                     setSearch('');

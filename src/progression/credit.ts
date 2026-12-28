@@ -5,7 +5,7 @@ import type { ExerciseId } from '../domain/models';
 
 /**
  * Introduction familiarity fast-track (v0.16.5, D39). Choosing Already familiar in a group's
- * introduction grants preparation credit for the four easiest recognition exercises. The credit
+ * introduction grants preparation credit for the exercises selected at the time. The credit
  * is self-reported: it is never an attempt, a correct answer, a skill streak or exam evidence, and
  * an exercise that does not apply to the word earns nothing (applicable-weight normalization).
  *
@@ -35,7 +35,7 @@ export function parseCredits(rows: readonly { key: string; value: string }[]) {
       // The original timestamp-only grants are permanent and retain the original four tasks.
       const grant = row.value.startsWith('{')
         ? grantSchema.parse(JSON.parse(row.value))
-        : { at: row.value, ...defaultPolicy };
+        : { at: row.value, auto: [...FAMILIARITY_CREDIT], recheck: [] };
       words.add(id);
       words.grants.set(id, [...(words.grants.get(id) ?? []), grant]);
     } catch {
@@ -52,8 +52,8 @@ export async function readCredits(metadata: MetadataTable) {
 export const noCredits: ReadonlySet<string> = new Set();
 
 export const defaultPolicy: NonNullable<Settings['familiarityPolicy']> = {
-  auto: [...FAMILIARITY_CREDIT],
-  recheck: [],
+  auto: [...FAMILIARITY_CREDIT, 'word-building'],
+  recheck: ['word-building'],
 };
 const grantSchema = familiarityPolicySchema.extend({ at: z.string().datetime() });
 type Grant = z.infer<typeof grantSchema>;

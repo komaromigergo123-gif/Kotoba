@@ -1,3 +1,4 @@
+import { Back } from '../components/Back';
 import { timingSummary } from './examTiming';
 import { readExamDrafts, draftOutcome } from './examDrafts';
 import { useMemo, useState } from 'react';
@@ -138,6 +139,7 @@ export function ExamResults({
   useShortcuts({ repeat: canRetake && !busy ? retake : undefined });
   return (
     <div className="exam-results stack">
+      <Back parent={pack ? `/packs/${pack.id}/overview?tab=exams` : '/practice'} />
       <header className="page-heading">
         <h1>{official ? 'Final exam results' : 'Practice exam results'}</h1>
       </header>

@@ -173,11 +173,13 @@ for (const mobile of [false, true]) {
       await shot(page, info, 'overview-practice');
       // v0.16.0 (PD-11): a group row filters the one Word readiness list.
       await page.locator('.group-row').first().click();
-      await expect(page.locator('.group-row').first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('dialog', { name: 'Group 1' })).toBeVisible();
       // Group 1 holds five words (the former dialog added one readiness bar of its own).
-      await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(5);
+      await expect(
+        page.locator('.group-overview .preparation-list').getByRole('progressbar'),
+      ).toHaveCount(5);
       await shot(page, info, 'group-vocabulary');
-      await page.getByLabel('Show').selectOption('all');
+      await page.keyboard.press('Escape');
       await expect(page.locator('.preparation-list').getByRole('progressbar')).toHaveCount(15);
       await shot(page, info, 'word-preparation');
       // Practice starts from the pack card (PD-06).

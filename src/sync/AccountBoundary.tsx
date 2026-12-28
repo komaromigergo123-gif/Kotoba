@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { cloud } from './client';
 import { readSyncState } from './engine';
@@ -6,6 +6,8 @@ import { AccountLinkDialog } from '../account/AccountAccess';
 import { accountAccessEnabled } from '../account/accountFlows';
 import { clearTabNotes } from './leaveDevice';
 import { SyncSettings } from './SyncSettings';
+
+export const LibraryOwner = createContext('local');
 
 /** Cached learning data remains associated with its original account. */
 export function AccountBoundary({ children }: { children: ReactNode }) {
@@ -35,6 +37,9 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     if (binding === null && bound.current) clearTabNotes();
     if (binding !== undefined) bound.current = !!binding;
   }, [binding]);
+  children = (
+    <LibraryOwner.Provider value={binding?.owner || 'local'}>{children}</LibraryOwner.Provider>
+  );
   if (cloud && accountAccessEnabled && binding !== undefined)
     children = (
       <>

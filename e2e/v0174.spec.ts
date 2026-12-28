@@ -64,7 +64,7 @@ for (const width of [360, 1280]) {
       const before = await readTable(page, 'packLearning');
       await page.goto('/packs/guided-pack/overview');
       await page.getByRole('button', { name: /Group 3/ }).click();
-      const members = page.locator('.preparation-list button[aria-label^="Edit "]');
+      const members = page.locator('.group-overview .preparation-list button[aria-label^="Edit "]');
       await expect(members).toHaveCount(3);
       await capture(page, 'future' + width);
       await page.getByRole('searchbox', { name: 'Search words' }).fill(f.words[22].japanese);
@@ -77,6 +77,9 @@ for (const width of [360, 1280]) {
       await page.goto('/settings?section=learning');
       const credit = page.getByLabel('Auto-complete · Word building');
       const recheck = page.getByLabel('Recheck if difficult · Word building');
+      await expect(credit).toBeChecked();
+      await expect(recheck).toBeChecked();
+      await credit.click();
       await expect(recheck).toBeDisabled();
       await credit.click();
       await expect(credit).toBeChecked();

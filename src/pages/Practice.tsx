@@ -77,6 +77,7 @@ export function PracticePage() {
   const initialPack = params.get('pack') ?? undefined;
   const requestedSetup = params.get('activity');
   const from = params.get('from');
+  const [preferences, setPreferences] = useState(requestedSetup === 'preferences');
   const [setup, setSetup] = useState<Setup | undefined>(() =>
     requestedSetup && Object.hasOwn(setupTitles, requestedSetup)
       ? (requestedSetup as Setup)
@@ -304,7 +305,8 @@ export function PracticePage() {
   const activeWords = words.filter((word) => !word.archived);
   // Library-wide, the same pool Difficult words practice uses over All vocabulary.
   const difficultCount = libraryDifficultPool(words, attempts, settings.config, metrics).length;
-  function open(activity?: Setup) {
+  function open(activity?: Setup, editQuick = false) {
+    setPreferences(editQuick);
     setError('');
     setSetup(activity);
   }
@@ -327,7 +329,7 @@ export function PracticePage() {
             >
               <Play size={17} /> Start practice
             </Button>
-            <Button variant="ghost" onClick={() => open('custom')}>
+            <Button variant="ghost" onClick={() => open('custom', true)}>
               <Settings2 size={17} /> Preferences
             </Button>
             {interrupted && (
@@ -405,6 +407,7 @@ export function PracticePage() {
         <PracticeSetup
           key={setup}
           activity={setup}
+          preferences={preferences}
           initialPack={initialPack}
           busy={busy}
           error={error}

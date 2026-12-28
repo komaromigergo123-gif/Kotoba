@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { Button, Dialog } from './ui';
 import { useConfirm } from './ConfirmDialog';
 import { useBackLayer } from './backLayers';
@@ -175,6 +175,24 @@ function WindowSession({
       open
       busy={busy}
       title={chrome.title}
+      beforeTitle={
+        chrome.back && (
+          <Button
+            aria-label="Back"
+            variant="ghost"
+            className="editor-back"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (showing && window.matchMedia('(max-width: 880px)').matches) setPreviewOpen(false);
+              else latest.current.back?.();
+            }}
+          >
+            <ArrowLeft size={17} />
+            <span>Back</span>
+          </Button>
+        )
+      }
       onOpenChange={(next) => {
         if (!next) requestClose();
       }}

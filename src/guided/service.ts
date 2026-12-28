@@ -9,7 +9,7 @@ import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
 import { packSessionId, touchPackActivity } from './activity';
 import { isActiveRecallCheck, reconcileHistoricalReviews } from './reconcile';
 import { db } from '../db/database';
-import { creditKey, readCredits } from '../progression/credit';
+import { defaultPolicy, creditKey, readCredits } from '../progression/credit';
 import { readDismissals } from '../progression/dismissals';
 import { readUndoGuard, sealLearning } from '../practice/undo';
 import {
@@ -232,11 +232,11 @@ export async function rateIntroduction(
     await db.words.update(wordId, { familiarity, updatedAt: now() });
     // Already familiar grants the recognition preparation credit (D39); Undo removes it.
     if (familiarity === 'familiar') {
-      const policy = (await db.settings.get('user'))?.familiarityPolicy;
+      const policy = (await db.settings.get('user'))?.familiarityPolicy ?? defaultPolicy;
       const at = now();
       await db.metadata.put({
         key: creditKey(wordId, packId),
-        value: policy ? JSON.stringify({ ...policy, at }) : at,
+        value: JSON.stringify({ ...policy, at }),
       });
     } else await db.metadata.delete(creditKey(wordId, packId));
     await db.packLearning.put(learning);
