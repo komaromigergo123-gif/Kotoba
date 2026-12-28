@@ -1,5 +1,6 @@
+import { RetryStatus } from './ExerciseHeader';
 import { useState } from 'react';
-import { ChevronLeft, History } from 'lucide-react';
+import { ChevronLeft, History, RotateCcw } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import type { Word } from '../domain/models';
@@ -68,7 +69,26 @@ export function SessionHistory({
  * to its mistakes. It reads saved attempts and question snapshots only and changes nothing.
  */
 /** Review mistakes, shown only when the session has a reviewable mistake (v0.16.5). */
-export function ReviewMistakes({ sessionId }: { sessionId: string }) {
+export function ResultHistory({ sessionId }: { sessionId: string }) {
+  const [history, show] = useState(false);
+  return (
+    <>
+      <Button variant="secondary" aria-haspopup="dialog" onClick={() => show(true)}>
+        Exercise history
+      </Button>
+      <Dialog
+        open={history}
+        onOpenChange={show}
+        title="Exercise history"
+        className="session-history-dialog"
+      >
+        {history && <HistoryContent source={{ kind: 'session', sessionId }} chronological />}
+      </Dialog>
+      <ReviewMistakes sessionId={sessionId} />
+    </>
+  );
+}
+function ReviewMistakes({ sessionId }: { sessionId: string }) {
   const [open, setOpen] = useState(false);
   const reviewable = useLiveQuery(async () => {
     const [session, attempts] = await Promise.all([
@@ -95,7 +115,15 @@ export function ReviewMistakes({ sessionId }: { sessionId: string }) {
   );
 }
 
-function HistoryContent({ source, mistakes }: { source: HistorySource; mistakes?: boolean }) {
+function HistoryContent({
+  source,
+  mistakes,
+  chronological,
+}: {
+  source: HistorySource;
+  mistakes?: boolean;
+  chronological?: boolean;
+}) {
   const sessionId = source.kind === 'session' ? source.sessionId : '';
   const packId = source.kind === 'introduction' ? source.packId : '';
   const groupId = source.kind === 'introduction' ? source.groupId : '';
@@ -135,35 +163,66 @@ function HistoryContent({ source, mistakes }: { source: HistorySource; mistakes?
             : 'No completed exercises yet'}
       </p>
     );
+  const retries = entries.filter(
+    (item) => item.kind === 'exercise' && item.attemptType === 'Retry',
+  ).length;
   return (
-    <ol
-      className="session-history-list"
-      aria-label={mistakes ? 'Mistakes, newest first' : 'Completed exercises, newest first'}
-    >
-      {[...entries].reverse().map((item) => (
-        <li key={item.key} value={item.number}>
-          <button
-            type="button"
-            className="session-history-row"
-            onClick={() => setSelected(item.key)}
-          >
-            <span className="session-history-number">{item.number}.</span>
-            <span className="session-history-word" lang="ja">
-              {item.kind === 'introduction'
-                ? item.word.japanese
-                : item.words.map((word) => word.japanese).join('・')}
-            </span>
-            <span className="session-history-meta">
-              <span>{item.exercise}</span>
-              <Outcome outcome={item.outcome} />
-              {item.kind === 'exercise' && item.attemptType && (
-                <span className="session-history-tag">{item.attemptType}</span>
-              )}
-            </span>
-          </button>
-        </li>
-      ))}
-    </ol>
+    <>
+      {chronological && (
+        <p className="history-count">
+          {entries.length} {entries.length === 1 ? 'exercise' : 'exercises'}{' '}
+          {retries > 0 && (
+            <>
+              {' '}
+              |{' '}
+              <span className="retry-status">
+                <RotateCcw size={16} aria-hidden="true" />
+                {retries} {retries === 1 ? 'retry' : 'retries'} included
+              </span>
+            </>
+          )}
+        </p>
+      )}
+      <ol
+        className="session-history-list"
+        aria-label={
+          chronological
+            ? 'Completed exercises, oldest first'
+            : mistakes
+              ? 'Mistakes, newest first'
+              : 'Completed exercises, newest first'
+        }
+      >
+        {(chronological ? entries : [...entries].reverse()).map((item) => (
+          <li key={item.key} value={item.number}>
+            <button
+              type="button"
+              className="session-history-row"
+              data-retry={(item.kind === 'exercise' && item.attemptType === 'Retry') || undefined}
+              onClick={() => setSelected(item.key)}
+            >
+              <span className="session-history-number">{item.number}.</span>
+              <span className="session-history-word" lang="ja">
+                {item.kind === 'introduction'
+                  ? item.word.japanese
+                  : item.words.map((word) => word.japanese).join('・')}
+              </span>
+              <span className="session-history-meta">
+                <span>{item.exercise}</span>
+                <Outcome outcome={item.outcome} />
+                {item.kind === 'exercise' &&
+                  item.attemptType &&
+                  (item.attemptType === 'Retry' ? (
+                    <RetryStatus />
+                  ) : (
+                    <span className="session-history-tag">{item.attemptType}</span>
+                  ))}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
 
@@ -190,9 +249,13 @@ function HistoryDetail({
           {entry.number}. {entry.exercise}
         </h3>
         <Outcome outcome={entry.outcome} />
-        {entry.kind === 'exercise' && entry.attemptType && (
-          <span className="session-history-tag">{entry.attemptType}</span>
-        )}
+        {entry.kind === 'exercise' &&
+          entry.attemptType &&
+          (entry.attemptType === 'Retry' ? (
+            <RetryStatus />
+          ) : (
+            <span className="session-history-tag">{entry.attemptType}</span>
+          ))}
       </div>
       {entry.kind === 'introduction' ? (
         <IntroductionDetail word={entry.word} />

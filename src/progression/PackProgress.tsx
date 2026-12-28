@@ -77,9 +77,7 @@ export function ExamHistory({
               className="exam-history-entry"
               to={`${sessionHref(session)}&review=history${from ? `&from=${from}` : ''}`}
             >
-              <strong>
-                {formatScore(result.score)}% · Grade {result.grade}
-              </strong>
+              <strong>{examSummary(result)}</strong>
               <span className="exam-history-date">
                 <time dateTime={date}>{new Date(date).toLocaleDateString()}</time>
                 {best === session.id && <span className="exam-best">Personal best</span>}
@@ -107,12 +105,15 @@ export function PassedExam({ exams }: { exams: ReturnType<typeof packExamHistory
   return (
     <>
       <div className="pack-stage-heading">
-        <strong>Exam passed</strong>
+        <strong className="exam-status result-correct">Exam passed</strong>
         {exams.learnedResult && <span>{examSummary(exams.learnedResult.result)}</span>}
       </div>
       {latest && latest.session.id !== exams.learnedResult?.session.id && (
         <p className="muted">
-          Latest attempt · {examSummary(latest.result)} · {officialExamStatus(latest.result)}
+          Latest attempt · {examSummary(latest.result)} ·{' '}
+          <span className="exam-status" data-status={officialExamStatus(latest.result)}>
+            {officialExamStatus(latest.result)}
+          </span>
         </p>
       )}
     </>
@@ -120,5 +121,9 @@ export function PassedExam({ exams }: { exams: ReturnType<typeof packExamHistory
 }
 
 /** One exam's score and grade, as every summary writes it. */
-export const examSummary = (result: Pick<ReturnType<typeof examResult>, 'score' | 'grade'>) =>
-  `${formatScore(result.score)}% · Grade ${result.grade}`;
+export const examSummary = (result: Pick<ReturnType<typeof examResult>, 'score' | 'grade'>) => (
+  <>
+    <strong className="exam-percent">{formatScore(result.score)}%</strong> ·{' '}
+    <span data-grade={result.grade}>Grade {result.grade}</span>
+  </>
+);

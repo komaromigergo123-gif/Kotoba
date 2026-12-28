@@ -1,3 +1,4 @@
+import { sentenceForm } from '../practice/conjugation';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { clearEditorDraft, readEditorDraft, writeEditorDraft } from './editorDrafts';
@@ -174,6 +175,8 @@ export function SentenceEditor({
   };
   const built = useMemo(() => build(draft), [JSON.stringify(draft), stored, wordId, target, newId]);
   const others = lines(draft.answers);
+  const form = target && sentenceForm(target, draft.surface);
+  const review = others.filter((answer) => form?.dictionary.includes(japaneseKey(answer, true)));
   const wrong = lines(draft.distractors);
 
   // —— Live draft (v0.16.9): text typed but not yet added, and chip edits not yet committed,
@@ -866,6 +869,12 @@ export function SentenceEditor({
             )}
             {draft.practice && (
               <>
+                {!!review.length && (
+                  <p role="status">
+                    Review {review.join(' / ')}. These dictionary forms are saved but won’t count
+                    for this blank. Check the sentence and edit the answers below.
+                  </p>
+                )}
                 <ChipList
                   id={`${id}-answers`}
                   edit="typed"

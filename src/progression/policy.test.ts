@@ -679,8 +679,8 @@ it('credits earlier typing toward the replacement without merging the performanc
   const metrics = wordMetrics(results);
   expect(metrics.profiles.production.accuracy).toBe(0);
   expect(metrics.profiles.construction.accuracy).toBe(1);
-  expect(metrics.weakSkills.production).toBe(true);
-  expect(metrics.weak).toBe(true);
+  expect(metrics.weakSkills.production).toBe(false);
+  expect(metrics.weak).toBe(false);
   expect(metrics.recoveryStartedAt).toBeUndefined();
 });
 

@@ -8,25 +8,15 @@ import {
   type wordMetrics,
 } from '../analytics/metrics';
 import { useApp } from '../app/context';
-import { ActionDialog, Button } from '../components/ui';
+import { ActionDialog } from '../components/ui';
 import { registry } from '../practice/exercises';
-import { retiredObstacle } from '../practice/policy';
-import { useConfirm } from '../components/ConfirmDialog';
-import { db } from '../db/database';
-import {
-  now,
-  skillLabels,
-  type Config,
-  type Example,
-  type Pack,
-  type Skill,
-  type Word,
-} from '../domain/models';
+
+import { type Config, type Example, type Pack, type Skill, type Word } from '../domain/models';
 import { selectPool, sessionCandidates } from '../practice/engine';
 import { globalDifficultConfig } from '../practice/quickPractice';
 import type { Attempt } from '../domain/models';
-import { dismissalKey } from './dismissals';
-import type { RecoveryChange } from './sessionRecovery';
+
+import { recoveryLabel, type RecoveryChange } from './sessionRecovery';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
 
@@ -38,17 +28,13 @@ export interface DifficultyReason {
   /** Why nothing can clear it now. */
   note?: string;
   manual?: boolean;
-  /** Set when no exercise can clear the skill any more, so it may be dismissed (D49). */
-  dismissible?: Skill;
 }
 
 /** Why a word is difficult and how far each reason is from clearing (v0.15.3). */
 export function difficultyReasons(word: Word, metrics?: Metrics, examples: Example[] = []) {
   const reasons = (Object.entries(metrics?.recoveryStreaks ?? {}) as [Skill, number][]).map(
     ([skill, streak]): DifficultyReason => {
-      const label = skillLabels[skill];
-      const obstacle = retiredObstacle(word, skill, examples, metrics);
-      if (obstacle) return { label, note: obstacle, dismissible: skill };
+      const label = recoveryLabel(skill);
       return skill === 'contextual' && !registry['sentence-completion'].eligible(word, [], examples)
         ? { label, note: 'Needs a sentence with a blank' }
         : { label, streak };
@@ -97,48 +83,21 @@ export function RecoveryMeter({
 }
 
 export function DifficultyReasons({ word, metrics }: { word: Word; metrics?: Metrics }) {
-  const { examples, run, notify } = useApp();
-  const [confirm, confirmation] = useConfirm();
-  // The one reason goes; the answers behind it, other reasons and marks stay (D49).
-  const dismiss = (skill: Skill, label: string) =>
-    void confirm({
-      title: `Dismiss “${label}” for ${word.japanese}?`,
-      message:
-        'No exercise can clear this reason now. Dismissing it is not counted as learned. Your answers, other difficult skills and marks stay.',
-      confirmLabel: 'Dismiss',
-      action: () =>
-        run(async () => {
-          await db.metadata.put({ key: dismissalKey(word.id, skill), value: now() });
-          notify('Difficulty reason dismissed.');
-        }),
-    });
+  const { examples } = useApp();
   return (
     <>
       <ul className="difficult-reasons">
-        {difficultyReasons(word, metrics, examples).map(
-          ({ label, streak, note, manual, dismissible }) => (
-            <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
-              <span className="difficulty-kind">{label}</span>
-              {streak === undefined ? (
-                <span className="muted">{note}</span>
-              ) : (
-                <RecoveryMeter streak={streak} />
-              )}
-              {dismissible && (
-                <Button
-                  variant="ghost"
-                  className="difficulty-dismiss"
-                  aria-label={`Dismiss ${label} for ${word.japanese}`}
-                  onClick={() => dismiss(dismissible, label)}
-                >
-                  Dismiss
-                </Button>
-              )}
-            </li>
-          ),
-        )}
+        {difficultyReasons(word, metrics, examples).map(({ label, streak, note, manual }) => (
+          <li key={label} data-kind={manual ? 'manual' : 'automatic'}>
+            <span className="difficulty-kind">{label}</span>
+            {streak === undefined ? (
+              <span className="muted">{note}</span>
+            ) : (
+              <RecoveryMeter streak={streak} />
+            )}
+          </li>
+        ))}
       </ul>
-      {confirmation}
     </>
   );
 }
@@ -207,8 +166,9 @@ export function DifficultWords({
       {words.length ? (
         <>
           <p className="muted">
-            Each skill clears after 3 correct answers in a row. A word leaves this list when all of
-            its skills have.
+            Three independent correct answers in a row correct a skill. A word recovers when all
+            difficult skills and marks have cleared. Difficult words practice does not affect exam
+            readiness or group unlocks.
           </p>
           <DifficultWordsList words={words.slice(0, PREVIEW)} metrics={metrics} />
           {words.length > PREVIEW && (
@@ -259,30 +219,35 @@ export function RecoveryChanges({ changes }: { changes: RecoveryChange[] }) {
   const marks = recovered.filter(({ reason }) => reason === 'manual').length;
   const skills = recovered.length - marks;
   const words = changes.filter(({ cleared }) => cleared).length;
-  const kept = changes.some(
-    ({ cleared, steps }) =>
-      !cleared && steps.some((step) => step.status === 'recovered' && step.reason !== 'manual'),
-  );
+  const added = changes.filter((c) => c.newlyDifficult).length;
   return (
     <section className="stack recovery-changes" aria-labelledby="recovery-changes-title">
       <h2 id="recovery-changes-title">Difficulty changes</h2>
-      {recovered.length > 0 && (
+      {(recovered.length > 0 || added > 0) && (
         <p className="recovery-summary">
-          <strong>
-            {[
-              skills && `${skills} ${skills === 1 ? 'skill' : 'skills'} recovered`,
-              marks && `${marks} difficult ${marks === 1 ? 'mark' : 'marks'} cleared`,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </strong>{' '}
-          · {words} {words === 1 ? 'word' : 'words'} no longer difficult
-        </p>
-      )}
-      {kept && (
-        <p className="muted recovery-explanation">
-          A word can be difficult in several skills. It stays in Difficult words until all of them
-          have recovered.
+          {skills > 0 && (
+            <strong>
+              <Check size={18} />
+              {skills} {skills === 1 ? 'skill' : 'skills'} corrected
+            </strong>
+          )}
+          {marks > 0 && (
+            <strong>
+              <Check size={18} />
+              {marks} difficult {marks === 1 ? 'mark' : 'marks'} cleared
+            </strong>
+          )}
+          {words > 0 && (
+            <strong>
+              <Check size={18} />
+              {words} {words === 1 ? 'word' : 'words'} recovered
+            </strong>
+          )}
+          {added > 0 && (
+            <span>
+              {added} new difficult {added === 1 ? 'word' : 'words'}
+            </span>
+          )}
         </p>
       )}
       <ul className="difficult-list">
@@ -292,7 +257,7 @@ export function RecoveryChanges({ changes }: { changes: RecoveryChange[] }) {
               <strong lang="ja">{word.japanese}</strong>
               <span>{word.meanings.join(' / ')}</span>
               <span className="recovery-outcome" data-cleared={cleared || undefined}>
-                {cleared ? 'No longer difficult' : `Still difficult: ${remaining.join(', ')}`}
+                {cleared ? 'Word recovered' : `Still to practice: ${remaining.join(', ')}`}
               </span>
             </div>
             <ul className="difficult-reasons">
@@ -303,9 +268,10 @@ export function RecoveryChanges({ changes }: { changes: RecoveryChange[] }) {
                     {status === 'recovered' && (
                       <b className="result-correct">
                         <Check size={15} aria-hidden="true" />{' '}
-                        {reason === 'manual' ? 'Mark cleared' : 'Skill recovered'}
+                        {reason === 'manual' ? 'Mark cleared' : 'Skill corrected'}
                       </b>
                     )}
+                    {status === 'new' && <b>New difficult skill</b>}
                     {status === 'reset' && <b className="result-incorrect">Streak reset</b>}
                     <RecoveryMeter
                       streak={status === 'recovered' ? DIFFICULTY_RECOVERY : after}

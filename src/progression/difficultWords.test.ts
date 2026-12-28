@@ -38,8 +38,8 @@ describe('difficult words list (D31)', () => {
     const m = wordMetrics(history);
     expect(m.recoveryStreaks).toEqual({ meaning: 2, reading: 1 });
     expect(difficultyReasons(word, m)).toEqual([
-      { label: 'Recalling the meaning', streak: 2 },
-      { label: 'Recalling the reading', streak: 1 },
+      { label: 'Meaning', streak: 2 },
+      { label: 'Reading', streak: 1 },
     ]);
     // Clearing one skill leaves the word difficult while the other remains.
     const cleared = wordMetrics([...history, meaning(7)]);
@@ -63,7 +63,7 @@ describe('difficult words list (D31)', () => {
     ];
     const m = wordMetrics(history);
     expect(m.recoveryStreaks).toEqual({ recognition: 2 });
-    expect(difficultyReasons(word, m)).toEqual([{ label: 'Recognizing words', streak: 2 }]);
+    expect(difficultyReasons(word, m)).toEqual([{ label: 'Recognition', streak: 2 }]);
   });
 
   it('never lets recognition clear recall weakness', () => {

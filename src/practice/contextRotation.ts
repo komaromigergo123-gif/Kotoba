@@ -48,5 +48,13 @@ export function nextContextExamples(
   };
   if (!eligible.length) return examples;
   const minimum = Math.min(...eligible.map(weight));
-  return eligible.filter((example) => weight(example) === minimum);
+  const candidates = eligible.filter((example) => weight(example) === minimum);
+  // A sense can have several sentences. Break ties by actual presentation, including retries.
+  const seen = new Map<string, string>();
+  for (const a of history)
+    if (a.exampleId && (seen.get(a.exampleId) ?? '') < a.timestamp)
+      seen.set(a.exampleId, a.timestamp);
+  const recent = (example: Example) => seen.get(example.id) ?? '';
+  const oldest = candidates.map(recent).sort()[0];
+  return candidates.filter((example) => recent(example) === oldest);
 }

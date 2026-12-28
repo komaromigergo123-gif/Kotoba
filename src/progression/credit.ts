@@ -1,3 +1,5 @@
+import { familiarityPolicySchema, type Settings } from '../domain/models';
+import { z } from 'zod';
 import type { Table } from 'dexie';
 import type { ExerciseId } from '../domain/models';
 
@@ -23,12 +25,19 @@ export const creditKey = (wordId: string, packId: string) =>
 
 /** The IDs of words with familiarity credit. */
 export function parseCredits(rows: readonly { key: string; value: string }[]) {
-  const words = new Set<string>();
+  const words = new Credits();
   for (const row of rows) {
     if (!row.key.startsWith(CREDIT_PREFIX)) continue;
     try {
       const parsed: unknown = JSON.parse(row.key.slice(CREDIT_PREFIX.length));
-      if (Array.isArray(parsed) && typeof parsed[0] === 'string' && parsed[0]) words.add(parsed[0]);
+      if (!Array.isArray(parsed) || typeof parsed[0] !== 'string' || !parsed[0]) continue;
+      const id = parsed[0];
+      // The original timestamp-only grants are permanent and retain the original four tasks.
+      const grant = row.value.startsWith('{')
+        ? grantSchema.parse(JSON.parse(row.value))
+        : { at: row.value, ...defaultPolicy };
+      words.add(id);
+      words.grants.set(id, [...(words.grants.get(id) ?? []), grant]);
     } catch {
       // A malformed key grants nothing.
     }
@@ -41,3 +50,17 @@ export async function readCredits(metadata: MetadataTable) {
   return parseCredits(await metadata.where('key').startsWith(CREDIT_PREFIX).toArray());
 }
 export const noCredits: ReadonlySet<string> = new Set();
+
+export const defaultPolicy: NonNullable<Settings['familiarityPolicy']> = {
+  auto: [...FAMILIARITY_CREDIT],
+  recheck: [],
+};
+const grantSchema = familiarityPolicySchema.extend({ at: z.string().datetime() });
+type Grant = z.infer<typeof grantSchema>;
+class Credits extends Set<string> {
+  grants = new Map<string, Grant[]>();
+}
+export type Credit = boolean | Grant[];
+export function creditFor(credits: ReadonlySet<string> | undefined, id: string): Credit {
+  return credits instanceof Credits ? (credits.grants.get(id) ?? false) : !!credits?.has(id);
+}

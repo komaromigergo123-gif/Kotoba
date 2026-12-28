@@ -119,7 +119,7 @@ test('Practice hub: Quick practice hero and activity rows that open their setup 
   expect(rowsBox!.x).toBeGreaterThan(hero!.x + hero!.width);
 });
 
-test('results keep the primary action in a phone footer above the navigation (PD-03)', async ({
+test('results keep the primary action near the top above the navigation (PD-03)', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -139,7 +139,7 @@ test('results keep the primary action in a phone footer above the navigation (PD
     footer.getByRole('button', { name: /New session/ }).boundingBox(),
     footer.getByRole('link', { name: 'Return to Practice' }).boundingBox(),
   ]);
-  expect(Math.abs(box!.y + box!.height - nav!.y)).toBeLessThanOrEqual(2);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y);
   expect(back!.y).toBeGreaterThan(primary!.y + primary!.height - 1);
   expect(primary!.height).toBeGreaterThanOrEqual(44);
   // Secondary actions sit with the metrics; v0.16.5: the ordinary difficult action appears only
@@ -164,9 +164,9 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
   const changes = page.getByRole('region', { name: 'Difficulty changes' });
   await expect(changes).toBeVisible();
   await expect(changes.locator('.difficult-list > li')).toHaveCount(1);
-  await expect(changes).toContainText('Recalling the reading');
+  await expect(changes).toContainText('Reading');
   await expect(changes).not.toContainText('/3');
-  await expect(changes).toContainText('Still difficult');
+  await expect(changes).toContainText('Still to practice:');
   await expect(changes.getByRole('img', { name: '2 of 3 correct in a row' })).toBeVisible();
   // v0.16.5: completed results no longer offer the Difficult words list button.
   await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
@@ -184,8 +184,8 @@ test('results show only the recovery the session caused (PD-08)', async ({ page 
     reading('recovery-2', 'recovery-session', at(5, 3), true),
   );
   await page.reload();
-  await expect(changes).toContainText('Skill recovered');
-  await expect(changes).toContainText('No longer difficult');
+  await expect(changes).toContainText('Skill corrected');
+  await expect(changes).toContainText('Word recovered');
   await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
 });
 

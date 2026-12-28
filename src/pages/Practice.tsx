@@ -20,9 +20,7 @@ import { packDifficultConfig, packPreparation } from '../progression/policy';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  ArrowDown,
   ArrowRight,
-  ArrowUp,
   ChevronRight,
   Play,
   RotateCcw,
@@ -51,7 +49,7 @@ import { startSession, selectPool } from '../practice/engine';
 import { percent, summarize } from '../analytics/metrics';
 import { packSessionId, sessionActivityName, sessionHref } from '../guided/activity';
 import { ActiveSession } from '../practice/ActiveSession';
-import { ReviewMistakes } from '../practice/SessionHistory';
+import { ResultHistory } from '../practice/SessionHistory';
 import { ExamResults } from '../practice/ExamResults';
 import { ExamSession } from '../practice/ExamSession';
 import { sectionedExam } from '../practice/examSession';
@@ -230,12 +228,20 @@ export function PracticePage() {
     );
     // Words this session answered, for its own difficulty recovery (v0.16.0).
     const answered = new Set((attemptsBySession.get(session.id) ?? []).map((a) => a.vocabularyId));
-    const recovery = sessionRecoveryChanges(
-      session.id,
-      words.filter((word) => answered.has(word.id)),
-      attemptsByWord,
-      dismissals,
-    );
+    const recovery =
+      session.difficultyChanges ??
+      sessionRecoveryChanges(
+        session.id,
+        [
+          ...new Map(
+            [...words, ...session.questions.flatMap((q) => q.targets)]
+              .filter((word) => answered.has(word.id))
+              .map((word) => [word.id, word]),
+          ).values(),
+        ],
+        attemptsByWord,
+        dismissals,
+      );
     const back = pack
       ? `/packs/${pack.id}`
       : packId
@@ -416,19 +422,6 @@ export function PracticePage() {
     </div>
   );
 }
-/** Fewer difficult words is progress. No change, or no count from the start, adds nothing. */
-function DifficultChange({ before, now }: { before?: number; now: number }) {
-  const change = before === undefined ? 0 : now - before;
-  if (!change) return null;
-  const Icon = change < 0 ? ArrowDown : ArrowUp;
-  return (
-    <small className={`difficult-change ${change < 0 ? 'result-correct' : 'result-increase'}`}>
-      <Icon size={14} aria-hidden="true" />
-      <span className="sr-only">{change < 0 ? 'Down ' : 'Up '}</span>
-      {Math.abs(change)} since the start
-    </small>
-  );
-}
 function Results({
   session,
   attempts,
@@ -502,41 +495,12 @@ function Results({
         <ResultMetric label="Study time" value={studyTime} />
         {/* The words left in this session's scope and the change since it began (v0.17.1). */}
         {(isolated || difficultWords > 0 || !!session.difficultAtStart) && (
-          <ResultMetric label="Difficult words" value={difficultWords}>
-            <DifficultChange before={session.difficultAtStart} now={difficultWords} />
-          </ResultMetric>
+          <ResultMetric
+            label={isolated ? 'Difficult words remaining' : 'Difficult words'}
+            value={session.difficultAtEnd ?? difficultWords}
+          />
         )}
       </div>
-      {/* Secondary actions sit with the metrics (v0.16.0, PD-03). */}
-      <div className="results-secondary">
-        <ReviewMistakes sessionId={session.id} />
-        {/* Only when relevant (v0.16.5): a session with difficult words to practice. */}
-        {!isolated && difficultWords > 0 && (
-          <Button variant="secondary" disabled={busy} onClick={onDifficult}>
-            Practice difficult words
-          </Button>
-        )}
-      </div>
-      {isolated && !difficultWords && (
-        <p className="muted results-note">No difficult words to practice</p>
-      )}
-      {unlock && <NextGroupUnlock {...unlock} />}
-      {mixedNext && <MixedPreparationNote />}
-      {recent && <RecentAccuracy recent={recent} />}
-      {isolated && (
-        <p className="muted results-note">
-          Difficult-word practice does not change exam readiness or group unlocks
-        </p>
-      )}
-      {isolated && session.recovery === 'practice' && (
-        <p className="muted results-note">
-          Practice only: correct answers cannot clear these words. A mark without automatic removal
-          stays until you remove it; other skills need an exercise that tests them
-        </p>
-      )}
-      {recovery}
-      {/* The primary action, then Return: a sticky footer on phones, after the metrics on wider
-          screens (v0.16.0, PD-03). */}
       <div className="results-actions results-footer">
         <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
           {/* A pack continues forward (a trailing arrow, like other forward actions); circular
@@ -558,6 +522,28 @@ function Results({
                   : 'Return to Practice'}
         </ButtonLink>
       </div>
+      <div className="results-secondary">
+        <ResultHistory sessionId={session.id} />
+        {/* Only when relevant (v0.16.5): a session with difficult words to practice. */}
+        {!isolated && difficultWords > 0 && (
+          <Button variant="secondary" disabled={busy} onClick={onDifficult}>
+            Practice difficult words
+          </Button>
+        )}
+      </div>
+      {isolated && !difficultWords && (
+        <p className="muted results-note">No difficult words to practice</p>
+      )}
+      {unlock && <NextGroupUnlock {...unlock} />}
+      {mixedNext && <MixedPreparationNote />}
+      {recent && <RecentAccuracy recent={recent} />}
+      {isolated && session.recovery === 'practice' && (
+        <p className="muted results-note">
+          Practice only: correct answers cannot clear these words. A mark without automatic removal
+          stays until you remove it; other skills need an exercise that tests them
+        </p>
+      )}
+      {recovery}
       {!!preparation?.wordProgress.length && <WordProgress entries={preparation.wordProgress} />}
     </div>
   );

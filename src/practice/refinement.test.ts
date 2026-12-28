@@ -301,7 +301,7 @@ describe('directional recall and evidence integrity', () => {
       self(2, { recallDirection: 'production', assessment: 'did-not-know' }),
       ...Array.from({ length: 25 }, (_, i) => self(i + 10)),
     ];
-    expect(wordMetrics(history).weakSkills.production).toBe(true);
+    expect(wordMetrics(history).weakSkills.production).toBe(false);
     expect(wordMetrics(history).profiles.production.label).toBe('Needs practice');
     const config = missedPractice(history, manual);
     // A missed directional rating is practiced as the current Mental recall (AUD-06).

@@ -81,34 +81,44 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
     await makeDifficult(f.words[0]);
     await makeDifficult(f.words[1]);
     const s = await startSession(config(f.settings.config));
-    expect(s.planned).toBe(10);
+    expect(s.planned).toBe(2);
     const done = await answerAll(s.id);
     expect(done.status).toBe('completed');
+    for (let i = 1; i < 3; i++) {
+      expect(await difficult(f.words[0])).toBe(true);
+      await answerAll((await startSession(config(f.settings.config))).id);
+    }
     expect(await difficult(f.words[0])).toBe(false);
     expect(await difficult(f.words[1])).toBe(false);
     const answers = await db.attempts.where('sessionId').equals(s.id).toArray();
     expect(answers.length).toBeLessThan(10);
-    expect(answers.length).toBe(6); // three successes recover each word
+    expect(answers.length).toBe(2);
     expect(done.planned).toBe(answers.length);
     expect(new Set(answers.map((a) => a.vocabularyId))).toEqual(
       new Set([f.words[0].id, f.words[1].id]),
     );
   });
 
-  it('keeps ten questions for words that stay difficult, giving recovered places to them', async () => {
+  it('keeps genuine retries separate from first answers', async () => {
     const f = await seed(5);
     await makeDifficult(f.words[0]);
     await makeDifficult(f.words[1]);
     const stays = new Set([f.words[1].id]);
+    for (let i = 0; i < 2; i++)
+      await answerAll((await startSession(config(f.settings.config))).id, stays);
     const s = await startSession(config(f.settings.config));
+    s.questions.sort(
+      (a, b) => Number(stays.has(b.targets[0].id)) - Number(stays.has(a.targets[0].id)),
+    );
+    await db.sessions.put(s);
     const done = await answerAll(s.id, stays);
     expect(await difficult(f.words[0])).toBe(false);
     expect(await difficult(f.words[1])).toBe(true);
     const initial = await scored(s.id);
-    expect(initial).toHaveLength(10);
+    expect(initial).toHaveLength(2);
     // The recovered word is not scheduled after it recovered.
     const recoveredAt = initial.filter((a) => a.vocabularyId === f.words[0].id).length;
-    expect(recoveredAt).toBe(3);
+    expect(recoveredAt).toBe(1);
     // Wrong answers keep their retries.
     const retries = (await db.attempts.where('sessionId').equals(s.id).toArray()).filter(
       (a) => a.phase === 'corrective',
@@ -144,7 +154,13 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
     );
     expect(answers[0].result).toBe('incorrect');
     // One failure, then three successes recover the word and the practice ends.
-    expect(answers.filter((a) => a.result === 'correct')).toHaveLength(3);
+    expect(answers).toHaveLength(1);
+    for (let i = 0; i < 3; i++) {
+      const next = await startSession(config(f.settings.config));
+      expect(next.planned).toBe(1);
+      await answerAll(next.id);
+      expect(await difficult(f.words[0])).toBe(i < 2);
+    }
     expect((await db.sessions.get(s.id))!.status).toBe('completed');
   });
 
@@ -152,7 +168,9 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
     const f = await seed(5);
     await makeDifficult(f.words[0]);
     const s = await startSession(config(f.settings.config));
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 1; i++) {
+      db.close();
+      await db.open();
       const current = (await db.sessions.get(s.id))!;
       const q = current.questions[current.index];
       await submitAnswer(current.id, q.targets[0].id, q.expected[0], {
@@ -164,7 +182,7 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
     }
     const saved = (await db.sessions.get(s.id))!;
     expect(saved.status).toBe('completed');
-    expect(saved.questions.flatMap(scoredTargets)).toHaveLength(3);
+    expect(saved.questions.flatMap(scoredTargets)).toHaveLength(1);
   });
 
   it('stops scoring a recovered word in matching boards and ends when all recovered', async () => {
@@ -176,10 +194,11 @@ describe('difficult-word practice ends naturally (v0.16.5)', () => {
     const done = await answerAll(s.id);
     expect(done.status).toBe('completed');
     const answers = await db.attempts.where('sessionId').equals(s.id).toArray();
+    for (let i = 0; i < 2; i++) await answerAll((await startSession(s.config)).id);
     for (const word of f.words.slice(0, 3)) {
       expect(await difficult(word)).toBe(false);
       // Matching is recognition, so recovery follows its own skill streak; never beyond it.
-      expect(answers.filter((a) => a.vocabularyId === word.id).length).toBeLessThanOrEqual(10);
+      expect(answers.filter((a) => a.vocabularyId === word.id).length).toBe(1);
     }
     expect(answers.every((a) => f.words.slice(0, 3).some((w) => w.id === a.vocabularyId))).toBe(
       true,

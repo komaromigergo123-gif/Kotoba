@@ -172,7 +172,12 @@ for (const [name, viewport] of [
         ...history('shake', 'reading', 'xxoo'),
         ...history('sort', 'construction', 'xx'),
         ...history('sort', 'meaning', 'xx'),
-        // Only a retired exercise tested this: it stays difficult and is never drawn on.
+        ...history('now', 'meaning', 'xx'),
+        ...history('now', 'reading', 'xx'),
+        ...history('sort', 'reading', 'xx'),
+        ...history('dog', 'meaning', 'xx'),
+        ...history('dog', 'reading', 'xx'),
+        // Retired production stays in history only.
         ...history('dog', 'production', 'xx'),
       ],
     });
@@ -215,7 +220,7 @@ for (const [name, viewport] of [
     );
     const region = page.getByRole('region', { name: 'Difficulty changes' });
     await expect(region.locator('.recovery-meter')).toHaveCount(steps.length);
-    await expect(region.getByText('Skill recovered')).toHaveCount(
+    await expect(region.getByText('Skill corrected')).toHaveCount(
       steps.filter((s) => s.status === 'recovered').length,
     );
     await expect(region.locator('.recovery-outcome[data-cleared]')).toHaveCount(
@@ -238,11 +243,11 @@ for (const [name, viewport] of [
     await noOverflow(page);
     await region.scrollIntoViewIfNeeded();
     await both(page, `results-${name}`);
-    // The retired skill says why it stays.
+    // Only active skills explain difficulty.
     await page.goto('/statistics');
     await page.getByRole('button', { name: /^View list/ }).click();
     const dog = page.locator('.difficult-list > li').filter({ hasText: '犬' });
-    await expect(dog).toContainText('The meaning you missed is no longer on this word');
+    await expect(dog).not.toContainText('The meaning you missed is no longer on this word');
     await both(page, `list-${name}`);
     // Home follows the finished practice and leads back to it.
     await page.goto('/');
@@ -267,31 +272,31 @@ for (const [name, viewport] of [
   test(`a miss shows a reset streak and its named retry on ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await library(page, {
-      attempts: [...history('shake', 'meaning', 'xxoo'), ...history('sort', 'reading', 'xx')],
+      attempts: [...history('shake', 'meaning', 'xxoo'), ...history('sort', 'reading', 'xxoo')],
     });
     await page.goto('/practice');
     await page.getByRole('button', { name: 'Difficult words (2)' }).click();
     await page.locator('.practice-active').waitFor();
     // Miss the word that was one answer from recovery, whenever it comes first.
-    let missed = false;
+    let missed = '';
     let retried = false;
     for (let i = 0; i < 14 && !retried; i++) {
       const s = (await active(page))!;
       const q = s.questions[s.index];
       if (q.phase === 'corrective') {
         const badge = page.locator('.retry-status');
-        await expect(badge).toHaveText('Retry question');
+        await expect(badge).toHaveText('Retry');
         expect(await badgeContrast(badge)).toBeGreaterThanOrEqual(4.5);
-        await expect(page.locator('.exercise-retries')).toContainText('1 retry');
-        await expect(page.locator('.exercise-count')).toHaveText(/ \/ 11$/);
+        await expect(page.locator('.exercise-retries')).toHaveCount(0);
+        await expect(page.locator('.exercise-count')).toHaveText(/ \/ 3$/);
         await noOverflow(page);
         await both(page, `retry-${name}`);
         retried = true;
         break;
       }
       await expect(page.locator('.retry-status')).toHaveCount(0);
-      const miss: boolean = !missed && q.targets[0].id === 'shake';
-      missed ||= miss;
+      const miss: boolean = !missed;
+      if (miss) missed = q.targets[0].japanese;
       await answer(page, !miss);
       await next(page);
     }
@@ -305,7 +310,7 @@ for (const [name, viewport] of [
     const row = page
       .getByRole('region', { name: 'Difficulty changes' })
       .locator('.difficult-list > li')
-      .filter({ hasText: '振動' });
+      .filter({ hasText: missed });
     await expect(row).toContainText('Streak reset');
     const meter = row.locator('.recovery-meter[data-tone="reset"]');
     await expect(meter).toBeVisible();
@@ -324,9 +329,7 @@ test('marks without automatic removal are practiced alone and say so', async ({ 
   });
   await page.goto('/practice');
   await page.getByRole('button', { name: 'Difficult words (1)' }).click();
-  await expect(page.locator('.exercise-header-details')).toHaveText(
-    'All vocabulary · 1 difficult word at the start · practice only',
-  );
+  await expect(page.locator('.exercise-header-details')).toHaveText('All vocabulary');
   await page.getByRole('button', { name: /^Finish session/ }).click();
   await page
     .getByRole('dialog')

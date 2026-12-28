@@ -1,3 +1,4 @@
+import { correction } from '../practice/conjugation';
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, EyeOff, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { japanese, type Example, type Question, type Word } from '../domain/models';
@@ -381,7 +382,13 @@ function PreviewQuestion({
   const category = answerCategory(q);
   const kana = !!category && (settings.kanaInput?.[category] ?? true);
   const mode = exercise.render === 'introduction' ? 'introduction' : 'preview';
+  const [guidance, setGuidance] = useState<string>();
   const check = (value: string, choiceId?: string) => {
+    const message = correction(q, value);
+    if (message && !guidance) {
+      setGuidance(message);
+      return;
+    }
     const correct = exercise.evaluate(q, choiceId ?? value);
     setOutcome({
       targetId: target.id,
@@ -509,6 +516,7 @@ function PreviewQuestion({
               </TypedAnswer>
             )
           )}
+          {!answered && guidance && <p role="status">{guidance}</p>}
           {revealAction}
         </>
       )}

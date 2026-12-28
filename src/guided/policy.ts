@@ -1,3 +1,4 @@
+import { creditFor } from '../progression/credit';
 import {
   eligibleIndependent,
   independent,
@@ -30,6 +31,13 @@ export function orderedMembers(words: Word[], packId: string, sourceOrder: strin
         a.createdAt.localeCompare(b.createdAt) ||
         (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
     );
+}
+export function plannedGroups(ordered: Word[], groups: PackLearning['groups'], size: number) {
+  const assigned = new Set(groups.flatMap((group) => group.wordIds));
+  const remaining = ordered.filter((word) => !assigned.has(word.id));
+  return Array.from({ length: Math.ceil(remaining.length / size) }, (_, i) =>
+    remaining.slice(i * size, (i + 1) * size),
+  );
 }
 export function encountered(word: Word, attempts: Attempt[], sharedIntroductions: Set<string>) {
   attempts = attempts.filter(progressionEvidence);
@@ -147,7 +155,7 @@ export function planGuidedQuestions(
     // `skillProgress`) earns nothing new, so prefer one it has not. When every candidate is
     // complete the question is deliberate review: avoid the most recently practiced one.
     const evidence = history.get(word.id) ?? [];
-    const complete = skillProgress(evidence, credits.has(word.id));
+    const complete = skillProgress(evidence, creditFor(credits, word.id));
     const fresh = open.filter((id) => !complete.has(id));
     if (fresh.length) return fresh;
     const latest = evidence

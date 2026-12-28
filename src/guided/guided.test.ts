@@ -8,7 +8,13 @@ import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot'
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type PackLearning } from './models';
 import { packProgression } from './progression';
-import { completedIds, guidedConfig, orderedMembers, planGuidedQuestions } from './policy';
+import {
+  completedIds,
+  guidedConfig,
+  orderedMembers,
+  plannedGroups,
+  planGuidedQuestions,
+} from './policy';
 import {
   finishGroup,
   rateIntroduction,
@@ -547,4 +553,23 @@ it('repairs explicitly finished guided sessions on existing v7 startup and synch
   expect((await db.sessions.get(s.id))?.status).toBe('abandoned');
   expect(await db.sessions.get(review.id)).toEqual(review);
   expect(await db.attempts.toArray()).toEqual(evidence);
+});
+
+it('projects only unassigned members in source order without changing a started group', async () => {
+  const f = await seed(23, false);
+  const order = f.words.map((w) => w.id).reverse();
+  await db.packs.update(packId, { wordOrder: order });
+  const members = orderedMembers(f.words, packId, order);
+  const partitions = plannedGroups(members, [], 10);
+  expect(partitions.map((g) => g.length)).toEqual([10, 10, 3]);
+  await startLearning(packId);
+  const [first] = (await state()).groups;
+  expect(first.wordIds).toEqual(partitions[0].map((w) => w.id));
+  await saveGuidedPreferences(packId, { groupSize: 5 });
+  const saved = await state();
+  expect(saved.groups[0].wordIds).toEqual(first.wordIds);
+  const edited = members.filter((w) => w.id !== order[11]);
+  const plans = plannedGroups(edited, saved.groups, saved.preferences.groupSize);
+  expect(plans.map((g) => g.length)).toEqual([5, 5, 2]);
+  expect(plans.flat().map((w) => w.id)).toEqual(order.slice(10).filter((id) => id !== order[11]));
 });

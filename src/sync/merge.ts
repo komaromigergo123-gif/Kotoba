@@ -270,6 +270,7 @@ const packUnits: Unit[] = [
   },
 ];
 const settingsUnits: Unit[] = [
+  { name: 'familiarityPolicy', label: familiarityLabels.familiar, fields: ['familiarityPolicy'] },
   { name: 'dailyGoal', label: 'Daily goal', fields: ['dailyGoal'], show: (row) => goal(row) },
   setUnit('vocabularyTags', 'Tags'),
   {
@@ -545,7 +546,14 @@ function settleDeletions(base: Library, sides: Record<Side, Library>, decisions:
   settle('remote');
 }
 
-const lifecycle = ['status', 'endedAt', 'revision', 'deletedVocabularyIds'] as const;
+const lifecycle = [
+  'difficultyChanges',
+  'difficultAtEnd',
+  'status',
+  'endedAt',
+  'revision',
+  'deletedVocabularyIds',
+] as const;
 const authored = ['questions', 'planned', 'config'] as const;
 const without = (row: Session, fields: readonly string[]) =>
   Object.fromEntries(Object.entries(row).filter(([key]) => !fields.includes(key)));

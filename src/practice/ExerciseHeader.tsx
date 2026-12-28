@@ -149,13 +149,20 @@ export function ExerciseActions({
   );
 }
 
+export function RetryStatus() {
+  return (
+    <span className="retry-status">
+      <RotateCcw size={16} aria-hidden="true" />
+      Retry
+    </span>
+  );
+}
 export function ExerciseProgress({
   label,
   position,
   total,
   completed,
   retry,
-  retries = 0,
 }: {
   label: string;
   position: number;
@@ -163,8 +170,6 @@ export function ExerciseProgress({
   completed: number;
   /** The ID of the current question when it repeats a missed answer. */
   retry?: string;
-  /** Repeats added to the planned questions so far. */
-  retries?: number;
 }) {
   const bounded = total !== undefined && total > 0;
   return (
@@ -172,22 +177,16 @@ export function ExerciseProgress({
       <div className="exercise-progress-label">
         <div className="exercise-progress-name">
           <h2>{label}</h2>
-          {/* A status, never a control (v0.17.3). One element per question, so its brief emphasis
-              plays once and not again while the learner answers. */}
-          {retry && (
-            <span key={retry} className="retry-status">
-              <RotateCcw size={16} aria-hidden="true" /> Retry question
-            </span>
-          )}
         </div>
-        {bounded && retries > 0 && (
-          <span className="exercise-retries">
-            <span>includes </span>
-            {retries} {retries === 1 ? 'retry' : 'retries'}
+        <span className="exercise-position">
+          {retry && (
+            <>
+              <RetryStatus key={retry} /> ·{' '}
+            </>
+          )}
+          <span className="exercise-count">
+            {bounded ? `${Math.min(position, total)} / ${total}` : `${completed} completed`}
           </span>
-        )}
-        <span className="exercise-count">
-          {bounded ? `${Math.min(position, total)} / ${total}` : `${completed} completed`}
         </span>
       </div>
       <progress

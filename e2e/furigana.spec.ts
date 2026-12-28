@@ -301,7 +301,7 @@ test('vocabulary details read the whole example sentence', async ({ page }) => {
   ]);
 });
 
-test('meaning in context reads the sentence around the highlighted word, not the word', async ({
+test('retired sentence questions resume as meaning without exposing the answer', async ({
   page,
 }) => {
   const fixture = furiganaFixture();
@@ -338,15 +338,9 @@ test('meaning in context reads the sentence around the highlighted word, not the
   ];
   await seedPack(page, fixture);
   await page.goto('/practice?session=context-furigana');
-  const prompt = page.locator('.question-prompt.contextual-prompt');
-  await expect(prompt.locator('mark')).toHaveText('食べ');
-  await expect(prompt.locator('mark ruby')).toHaveCount(0);
-  expect(await ruby(page, '.question-prompt')).toEqual([
-    '今日[きょう]',
-    '友達[ともだち]',
-    '日本[にほん]',
-    '料理[りょうり]',
-  ]);
+  await expect(page.locator('.exercise-progress-label h2')).toHaveText('Type the meaning');
+  await expect(page.locator('.question-prompt')).toContainText('食べる');
+  await expect(page.locator('.question-prompt ruby')).toHaveCount(0);
   // The existing reading control still governs the tested word's reading.
   await expect(page.locator('main')).not.toContainText('たべる');
 });

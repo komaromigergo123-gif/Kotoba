@@ -163,7 +163,7 @@ for (const exercise of [
     ]) {
       await page.setViewportSize({ width, height });
       await page.goto('/practice?session=saved');
-      await expect(status).toHaveText('Retry question');
+      await expect(status).toHaveText('Retry');
       const look = await status.evaluate((node) => {
         const s = getComputedStyle(node);
         return {
@@ -212,7 +212,7 @@ for (const exercise of [
             return { left, right, top, bottom };
           }),
         );
-      expect(boxes).toHaveLength(4);
+      expect(boxes).toHaveLength(3);
       for (const [i, a] of boxes.entries()) {
         expect(a.right).toBeLessThanOrEqual(width);
         for (const b of boxes.slice(i + 1))
@@ -344,28 +344,36 @@ test('three recovered skills clear one word; a cleared mark is named apart', asy
   await library(page, {
     words: words.map((w) => (w.id === 'dog' ? { ...w, ...marked } : w)),
     attempts: [...before, ...own],
-    sessions: [results(own, { id, difficultAtStart: 3 })],
+    sessions: [
+      (() => {
+        const row = results(own, { id, difficultAtStart: 3 });
+        for (const question of row.questions)
+          for (const target of question.targets)
+            if (target.id === 'dog') Object.assign(target, marked);
+        return row;
+      })(),
+    ],
   });
   const region = page.getByRole('region', { name: 'Difficulty changes' });
   for (const width of [1440, 1100, 1000, 860, 700, 390, 320]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/practice?session=${id}`);
-    await expect(region.locator('.recovery-summary')).toHaveText(
-      '3 skills recovered · 1 difficult mark cleared · 2 words no longer difficult',
-    );
-    await expect(card(page, 'Difficult words').locator('strong')).toHaveText('1');
-    await expect(card(page, 'Difficult words').locator('small')).toHaveText(
-      'Down 2 since the start',
-    );
+    await expect(region.locator('.recovery-summary strong')).toHaveText([
+      '3 skills corrected',
+      '1 difficult mark cleared',
+      '2 words recovered',
+    ]);
+    await expect(card(page, 'Difficult words remaining').locator('strong')).toHaveText('1');
+    await expect(card(page, 'Difficult words remaining').locator('small')).toHaveCount(0);
     await titles(page, width);
     await fits(page);
     await both(page, `results-${width}`);
   }
-  await expect(region.getByText('Skill recovered')).toHaveCount(3);
+  await expect(region.getByText('Skill corrected')).toHaveCount(3);
   await expect(region.getByText('Mark cleared', { exact: true })).toHaveCount(1);
   await expect(region).not.toContainText(/\d\/\d|→|Unchanged/i);
   const sort = region.locator('.difficult-list > li').filter({ hasText: '並び替え' });
-  await expect(sort).toContainText('Still difficult:');
+  await expect(sort).toContainText('Still to practice:');
   await expect(sort.locator('[data-tone="reset"] [data-filled]')).toHaveCount(0);
   await region.scrollIntoViewIfNeeded();
   await both(page, 'changes-320');
@@ -400,27 +408,25 @@ test('no net change and an unknown start leave only the title and the count', as
     sessions: [results(own, { id, difficultAtStart: 1 })],
   });
   await page.goto(`/practice?session=${id}`);
-  const difficult = card(page, 'Difficult words');
-  await expect(difficult).toHaveText('Difficult words1');
+  const difficult = card(page, 'Difficult words remaining');
+  await expect(difficult).toHaveText('Difficult words remaining1');
   await expect(difficult.locator('*')).toHaveCount(2);
-  await expect(page.locator('.recovery-summary')).toHaveText(
-    '1 skill recovered · 0 words no longer difficult',
-  );
+  await expect(page.locator('.recovery-summary')).toHaveText('1 skill corrected');
   await both(page, 'results-unchanged');
-  // An earlier session did not record its starting count; an increase stays amber.
+  // An earlier session did not record its starting count; no delta is inferred.
   await put(page, { sessions: [results(own, { id })] });
   await page.reload();
   await expect(difficult.locator('*')).toHaveCount(2);
   await put(page, { sessions: [results(own, { id, difficultAtStart: 0 })] });
   await page.reload();
-  await expect(difficult.locator('small.result-increase')).toHaveText('Up 1 since the start');
+  await expect(difficult.locator('small.result-increase')).toHaveCount(0);
   // Zero words are still counted; without a recovery change its section is absent.
   await put(page, {
     sessions: [results(own, { id, difficultAtStart: 0 })],
     attempts: [...before, ...own].map((a) => ({ ...a, result: 'correct' })),
   });
   await page.reload();
-  await expect(difficult).toHaveText('Difficult words0');
+  await expect(difficult).toHaveText('Difficult words remaining0');
   await expect(page.getByRole('region', { name: 'Difficulty changes' })).toHaveCount(0);
 });
 
@@ -428,33 +434,30 @@ for (const [name, viewport] of [
   ['desktop', { width: 1440, height: 900 }],
   ['phone', { width: 320, height: 640 }],
 ] as const)
-  test(`retired skills recover in their own exercises on ${name}`, async ({ page }) => {
+  test(`retired attempts persist while modern Word building recovers on ${name}`, async ({
+    page,
+  }) => {
     await page.setViewportSize(viewport);
     await library(page, {
       attempts: [
         ...history('bridge', 'understanding', 'xx'),
         ...history('shake', 'production', 'xx'),
+        ...history('shake', 'construction', 'xx'),
       ],
     });
     await page.goto('/practice');
-    await page.getByRole('button', { name: 'Difficult words (2)' }).click();
-    for (let i = 0; i < 6; i++) {
-      await expect(page.locator('.exercise-count')).toHaveText(new RegExp(`^${i + 1} / `));
+    for (let i = 0; i < 3; i++) {
+      await page
+        .getByRole('button', { name: i ? 'Practice difficult words again' : 'Difficult words (1)' })
+        .click();
+      await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
+      await expect(page.locator('.retry-status')).toHaveCount(0);
       const s = (await readTable<Session>(page, 'sessions')).find((x) => x.status === 'active')!;
       const q = s.questions[s.index];
-      if (q.targets[0].id === 'bridge') {
-        await expect(page.locator('.exercise-progress-label h2')).toHaveText('Meaning in context');
-        await expect(page.locator('.question-prompt mark')).toHaveText('橋');
-        await expect(page.locator('.question-prompt')).toContainText('渡');
-        await expect(page.locator('body')).not.toContainText('SECRET TRANSLATION');
-        await both(page, `sentence-${name}`);
-        await page.locator('[data-practice-answer]').fill('bridge');
-      } else {
-        expect([q.exercise, q.prompt]).toEqual(['word-building', 'vibration']);
-        await both(page, `building-${name}`);
-        for (const tile of '振動')
-          await page.locator('.word-building-tiles button').nth(q.tiles!.indexOf(tile)).click();
-      }
+      expect([q.exercise, q.prompt]).toEqual(['word-building', 'vibration']);
+      await both(page, `building-${name}`);
+      for (const tile of '振動')
+        await page.locator('.word-building-tiles button').nth(q.tiles!.indexOf(tile)).click();
       await page.getByRole('button', { name: /^Check answer/ }).click();
       await expect(page.locator('.feedback')).toBeVisible();
       await fits(page);
@@ -464,10 +467,12 @@ for (const [name, viewport] of [
       }
       await page.getByRole('button', { name: /^Continue/ }).click();
     }
-    await expect(page.locator('.recovery-summary')).toHaveText(
-      '2 skills recovered · 2 words no longer difficult',
-    );
-    await expect(card(page, 'Difficult words').locator('strong')).toHaveText('0');
+    expect(await readTable<Attempt>(page, 'attempts')).toHaveLength(9);
+    await expect(page.locator('.recovery-summary strong')).toHaveText([
+      '1 skill corrected',
+      '1 word recovered',
+    ]);
+    await expect(card(page, 'Difficult words remaining').locator('strong')).toHaveText('0');
     await both(page, `recovered-${name}`);
   });
 
@@ -475,7 +480,7 @@ for (const [name, viewport] of [
   ['desktop', { width: 1440, height: 900 }],
   ['phone', { width: 320, height: 640 }],
 ] as const)
-  test(`an obsolete reason is explained and dismissed alone on ${name}`, async ({ page }) => {
+  test(`obsolete reasons no longer require a dismissal on ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     const attempts = [
       // 水 has no sentence, 振動 was missed for a meaning it no longer has.
@@ -487,24 +492,11 @@ for (const [name, viewport] of [
     await page.goto('/statistics');
     await page.getByRole('button', { name: /^View list/ }).click();
     const row = (text: string) => page.locator('.difficult-list > li').filter({ hasText: text });
-    await expect(row('水')).toContainText('No sentence shows the meaning you missed');
-    await expect(row('振動')).toContainText('The meaning you missed is no longer on this word');
-    await expect(row('水').getByRole('button', { name: /^Dismiss / })).toHaveCount(1);
-    await fits(page);
-    await both(page, `obstacle-${name}`);
-    const dismiss = page.getByRole('button', { name: 'Dismiss Understanding sentences for 水' });
-    const dialog = page.getByRole('dialog', { name: /^Dismiss “Understanding sentences”/ });
-    await dismiss.click();
-    await both(page, `dismiss-${name}`);
-    await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(dismiss).toBeVisible();
-    await dismiss.click();
-    await dialog.getByRole('button', { name: 'Dismiss', exact: true }).click();
-    await expect(dismiss).toHaveCount(0);
-    await expect(row('水')).toContainText('Recalling the meaning');
-    await page.getByRole('button', { name: 'Dismiss Recalling the Japanese for 振動' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Dismiss', exact: true }).click();
+    await expect(row('水')).toContainText('Meaning');
     await expect(row('振動')).toHaveCount(0);
+    await expect(row('水').getByRole('button', { name: /^Dismiss/ })).toHaveCount(0);
+    await fits(page);
+    await both(page, `obsolete-${name}`);
     // No answer or session was made up, and the choice survives a reload.
     expect(await readTable<Attempt>(page, 'attempts')).toHaveLength(attempts.length);
     expect(await readTable<Session>(page, 'sessions')).toHaveLength(0);

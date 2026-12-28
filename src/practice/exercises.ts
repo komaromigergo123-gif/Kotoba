@@ -1,3 +1,4 @@
+import { completionAnswers } from './conjugation';
 import {
   english,
   japanese,
@@ -474,7 +475,7 @@ const contextualExercises = (
         ? 'Recall the highlighted expression’s meaning.'
         : id === 'sentence-choice'
           ? 'Choose the missing Japanese expression.'
-          : 'Type the missing Japanese expression.',
+          : 'Complete the sentence using the correct form.',
     symbol: '文',
     render: id === 'sentence-choice' ? 'choice' : 'typing',
     eligible: (w, pool, examples = []) => eligibleExamples(w, examples, pool).length > 0,
@@ -488,10 +489,7 @@ const contextualExercises = (
       else {
         expected = [...blank!.acceptedAnswers];
         if (id === 'sentence-completion') {
-          expected.push(blank!.text);
-          // The word's authored reading is valid only for the same written form.
-          // Authors can list contextual inflections and their readings explicitly.
-          if (japanese(blank!.text) === japanese(w.japanese)) expected.push(w.reading);
+          expected = completionAnswers(w, blank!.text, expected);
         }
       }
       const wrong =

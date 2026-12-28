@@ -679,7 +679,7 @@ test('77B a preview answers, reveals and restarts like practice and saves nothin
   for (const [id, right, wrong] of [
     ['ja-en-type', 'rescue', 'save'],
     ['reading', 'すくう', 'たすける'],
-    ['sentence-completion', '救った', 'すくった'],
+    ['sentence-completion', '救った', 'すくわない'],
   ] as const) {
     await select.selectOption(id);
     for (const [value, outcome] of [

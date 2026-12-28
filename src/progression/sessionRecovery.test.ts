@@ -37,11 +37,11 @@ describe('session recovery changes', () => {
       {
         word,
         cleared: false,
-        remaining: ['Recalling the meaning', 'Recalling the reading'],
+        remaining: ['Meaning', 'Reading'],
         steps: [
           {
             reason: 'meaning',
-            label: 'Recalling the meaning',
+            label: 'Meaning',
             before: 0,
             after: 2,
             status: 'progress',
@@ -57,7 +57,7 @@ describe('session recovery changes', () => {
     const partial = [...weak, meaning(10, 's'), meaning(11, 's'), meaning(12, 's')];
     expect(changes('s', partial)[0]).toMatchObject({
       cleared: false,
-      remaining: ['Recalling the reading'],
+      remaining: ['Reading'],
       steps: [{ reason: 'meaning', status: 'recovered' }],
     });
     const complete = [
@@ -75,10 +75,25 @@ describe('session recovery changes', () => {
     });
   });
 
+  it('does not credit a resumed session for a different device correcting a separate skill', () => {
+    const history = [
+      ...weak,
+      meaning(5, 's'),
+      reading(6, 'other'),
+      reading(7, 'other'),
+      reading(8, 'other'),
+      meaning(9, 's'),
+    ];
+    expect(changes('s', history)[0].steps.map((step) => step.reason)).toEqual(['meaning']);
+    expect(changes('other', history)[0].steps).toMatchObject([
+      { reason: 'reading', status: 'recovered' },
+    ]);
+  });
+
   it('reports a reset streak', () => {
     const history = [...weak, meaning(5, 'b'), meaning(6, 'b'), meaning(10, 's', miss)];
     expect(changes('s', history)[0].steps).toEqual([
-      { reason: 'meaning', label: 'Recalling the meaning', before: 2, after: 0, status: 'reset' },
+      { reason: 'meaning', label: 'Meaning', before: 2, after: 0, status: 'reset' },
     ]);
   });
 

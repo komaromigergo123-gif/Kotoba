@@ -12,7 +12,7 @@ import { matchesQuery, searchIndex, searchQuery } from '../pages/librarySearch';
 import { EditorDialog } from '../practice/PracticeEditor';
 import { restoreToPack } from '../vocabulary/exclusions';
 import { ProgressLine } from '../components/LearningSummary';
-import { orderedMembers } from './policy';
+import { orderedMembers, plannedGroups } from './policy';
 import {
   difficultScope,
   EXAM_READINESS_LABEL,
@@ -106,9 +106,7 @@ export function LearningOverviewPage() {
   );
   const { learning, group, preparation, exams, allowed, pending } = stage;
   const groups = learning?.groups ?? [];
-  const assigned = new Set(groups.flatMap((item) => item.wordIds));
-  const upcoming = pending.filter((word) => !assigned.has(word.id));
-  const size = learning?.preferences.groupSize ?? 10;
+  const plans = plannedGroups(members, groups, learning?.preferences.groupSize ?? 10);
   const liveIds = new Set(members.map((word) => word.id));
   const nextSavedIndex = groups.findIndex(
     (item, index) =>
@@ -118,7 +116,7 @@ export function LearningOverviewPage() {
   );
   const nextGroupIndex = nextSavedIndex < 0 ? groups.length : nextSavedIndex;
   const studyTime = formatTotalTime(time?.length ? sumStudyTime(time) : 0);
-  const upcomingIds = new Set(upcoming.map((word) => word.id));
+  const upcomingIds = new Set(plans.flat().map((word) => word.id));
 
   const passed = exams.learned && stage.unlocked;
   const latestExam = exams.history[0];
@@ -208,7 +206,14 @@ export function LearningOverviewPage() {
                     <div>
                       <span className="muted">Latest exam</span>
                       <strong>{examSummary(latestExam.result)}</strong>
-                      <small className="muted">{officialExamStatus(latestExam.result)}</small>
+                      <small className="muted">
+                        <span
+                          className="exam-status"
+                          data-status={officialExamStatus(latestExam.result)}
+                        >
+                          {officialExamStatus(latestExam.result)}
+                        </span>
+                      </small>
                     </div>
                   )}
                 </div>
@@ -266,7 +271,7 @@ export function LearningOverviewPage() {
                             className="group-row"
                             aria-pressed={filter === row.id}
                             data-current={row.current || undefined}
-                            disabled={!row.selectable}
+
                             onClick={() => setFilter(filter === row.id ? 'all' : row.id)}
                           >
                             <span className="group-row-name">
@@ -275,7 +280,7 @@ export function LearningOverviewPage() {
                                 {row.count} words · {row.status}
                               </span>
                             </span>
-                            {row.selectable ? (
+                            {row.started ? (
                               <span className="group-row-progress">
                                 <progress
                                   max={100}
@@ -323,13 +328,11 @@ export function LearningOverviewPage() {
                       <Field label="Show">
                         <select value={filter} onChange={(event) => setFilter(event.target.value)}>
                           <option value="all">All words</option>
-                          {rows
-                            .filter((row) => row.selectable)
-                            .map((row) => (
-                              <option key={row.id} value={row.id}>
-                                {row.name}
-                              </option>
-                            ))}
+                          {rows.map((row) => (
+                            <option key={row.id} value={row.id}>
+                              {row.name}
+                            </option>
+                          ))}
                           {upcomingIds.size > 0 && (
                             <option value="upcoming">Not in a group yet</option>
                           )}
@@ -490,17 +493,17 @@ export function LearningOverviewPage() {
         status,
         progress,
         current: current && (practicing || item.phase !== 'complete'),
-        selectable: true,
+        started: true,
       };
     });
-    const future = Array.from({ length: Math.ceil(upcoming.length / size) }, (_, index) => ({
+    const future = plans.map((planned, index) => ({
       id: `upcoming-${index}`,
       name: `Group ${groups.length + index + 1}`,
-      count: Math.min(size, upcoming.length - index * size),
+      count: planned.length,
       status: groups.length + index === nextGroupIndex ? 'Up next' : 'Upcoming',
-      progress: { entries: [], percent: 0 },
+      progress: groupPreparation({ wordIds: planned.map((word) => word.id) }, preparation),
       current: false,
-      selectable: false,
+      started: false,
     }));
     return [...saved, ...future];
   }

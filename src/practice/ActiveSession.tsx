@@ -2,7 +2,7 @@ import { packSessionId, touchPackActivity } from '../guided/activity';
 import { useSessionAudio } from '../pronunciation/useSessionAudio';
 import { speech } from '../pronunciation/speech';
 import { vocabularySpeech } from '../pronunciation/policy';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { SkipForward } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { introducedIds } from '../guided/policy';
@@ -78,7 +78,7 @@ type SessionProps = {
     onFinish: () => void;
   };
 };
-/** Where a difficult-word practice draws from, with the count it started with. */
+/** Where a difficult-word practice draws from, without group or launch counts. */
 function difficultScopeName(s: Session, pack: string | undefined, packs: Pack[]) {
   const names = packs.filter(({ id }) => s.config.packIds.includes(id)).map(({ name }) => name);
   const scope =
@@ -88,14 +88,7 @@ function difficultScopeName(s: Session, pack: string | undefined, packs: Pack[])
       : names.length === 1
         ? names[0]
         : `${s.config.packIds.length} packs`);
-  const count = s.difficultAtStart;
-  return [
-    scope,
-    count !== undefined && `${count} difficult ${count === 1 ? 'word' : 'words'} at the start`,
-    s.recovery === 'practice' && 'practice only',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  return scope;
 }
 
 export function ActiveSession(props: SessionProps) {
@@ -181,9 +174,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         },
   );
   const exercise = registry[q.exercise];
-  const [typed, setTyped] = useState<{ questionId: string; value: string }>();
-  const answer = typed?.questionId === q.id ? typed.value : '';
-  const setAnswer = (value: string) => setTyped({ questionId: q.id, value });
+  // The rest of the session only needs to know when Check answer becomes available.
+  const [filled, setFilled] = useState<string>();
+  const hasAnswer = filled === q.id;
   // An edit can give the same question other tiles, which start unselected.
   const boardKey = `${q.id}:${q.tiles?.join('') ?? ''}`;
   const [construction, setConstruction] = useState<{ board: string; tiles: number[] }>();
@@ -230,8 +223,6 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // Matching support never counts as a planned question (A18); derive it from the saved
   // questions so sessions saved with an older planned total display consistently.
   const planned = plannedCount(s.questions);
-  // Repeats of missed answers lengthen the session beyond the count that was chosen.
-  const retries = plannedCount(s.questions.filter((item) => item.phase === 'corrective'));
   const completedBeforeQuestion = plannedCount(s.questions.slice(0, s.index));
   const scored = scoredTargets(q);
   const completedInQuestion = scored.filter(({ id }) => s.resolved.includes(id)).length;
@@ -431,9 +422,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     }
   }
   const submitTyped = () => {
-    if (!answer.trim() || feedback || composing.current) return;
-    const finalized = finalizeKana(input.current?.value ?? answer, kanaEnabled);
-    setAnswer(finalized);
+    if (!hasAnswer || feedback || composing.current) return;
+    const finalized = finalizeKana(input.current?.value ?? '', kanaEnabled);
+    if (!finalized.trim()) return;
     void submit(finalized);
   };
   const available = !busy && !feedback && !editing;
@@ -550,7 +541,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     {
       composing: () => composing.current,
       // Only a question nothing was entered for yet can be settling.
-      settling: () => available && !answer.trim() && !selectedTiles.length && settling(),
+      settling: () => available && !hasAnswer && !selectedTiles.length && settling(),
     },
   );
   function leave(completed = false) {
@@ -657,7 +648,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       type="submit"
       form={formId}
       data-practice-primary={!feedback || undefined}
-      disabled={busy || !!feedback || !answer.trim()}
+      disabled={busy || !!feedback || !hasAnswer}
     >
       {submitLabel} {shortcut('submit')}
     </Button>
@@ -724,7 +715,6 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         completed={completed}
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective' ? q.id : undefined}
-        retries={retries}
       />
       <ExerciseStage layoutKey={q.id}>
         <section
@@ -865,19 +855,23 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 </>
               ) : !feedback || answerShown ? (
                 <>
-                  <TypedAnswer
+                  {!feedback && s.formGuidance?.questionId === q.id && (
+                    <p role="status">{s.formGuidance.message}</p>
+                  )}
+                  <PracticeInput
+                    key={q.id}
                     question={q}
                     mode={mode}
                     id={formId}
                     inputRef={input}
-                    value={feedback ? feedback.answer : answer}
+                    value={feedback?.answer}
                     submitted={!!feedback}
                     result={feedback?.result}
                     disabled={busy || !!feedback}
                     kana={kanaEnabled}
                     onKanaToggle={toggleKana}
                     aria-describedby={!feedback ? contextInstructionId : undefined}
-                    onValueChange={setAnswer}
+                    onFilled={(ready) => setFilled(ready ? q.id : undefined)}
                     onCompositionStart={() => {
                       composing.current = true;
                     }}
@@ -892,7 +886,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     {/* Hidden, not removed, after submission so the answer keeps its width; on
                         phones it sits in the action footer until submission (v0.14.11). */}
                     {!phoneFooter && checkButton}
-                  </TypedAnswer>
+                  </PracticeInput>
                   {phoneFooter && !feedback && <FooterSlot>{checkButton}</FooterSlot>}
                   {revealAction}
                 </>
@@ -984,5 +978,27 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       </ExerciseStage>
       {confirmation}
     </div>
+  );
+}
+
+/** Keep composing text local so typing doesn't update the session, audio or shortcut trees. */
+function PracticeInput({
+  value,
+  onFilled,
+  ...props
+}: Omit<ComponentProps<typeof TypedAnswer>, 'value' | 'onValueChange'> & {
+  value?: string;
+  onFilled: (ready: boolean) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  return (
+    <TypedAnswer
+      {...props}
+      value={value ?? draft}
+      onValueChange={(next) => {
+        if (Boolean(next.trim()) !== Boolean(draft.trim())) onFilled(Boolean(next.trim()));
+        setDraft(next);
+      }}
+    />
   );
 }

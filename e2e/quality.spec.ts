@@ -159,19 +159,12 @@ for (const exercise of [
         .locator('.learning-reading')
         .getByRole('button', { name: 'Pronounce word', exact: true }),
     ).toBeVisible();
-    // A context-meaning prompt is the sentence itself: it keeps its speaker on the retained
-    // question and the feedback does not repeat it.
     await expect(
-      (exercise === 'context-meaning' ? page.locator('.question-prompt') : content).getByRole(
-        'button',
-        { name: 'Pronounce sentence', exact: true },
-      ),
+      content.getByRole('button', { name: 'Pronounce sentence', exact: true }),
     ).toBeVisible();
-    if (exercise === 'context-meaning')
-      await expect(content.locator('.learning-sentence')).toHaveCount(0);
     if (exercise === 'reading') await expect(content).not.toContainText('— eat / to eat.');
     if (exercise === 'context-meaning')
-      await expect(content).toContainText('the form used in this sentence');
+      await expect(page.locator('.exercise-progress-label h2')).toHaveText('Type the meaning');
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
       expect(
@@ -759,21 +752,18 @@ test.describe('mobile exercise polish', () => {
       q.example!.explanation = undefined;
       q.targets[0].japanese = '保存';
       q.targets[0].reading = 'ほぞん';
+      q.targets[0].meanings = ['save'];
       q.expected = ['save'];
     });
     const prompt = page.locator('.question-prompt');
     const before = (await prompt.boundingBox())!.y;
     const track = (await page.getByRole('progressbar').boundingBox())!;
     expect(before - track.y - track.height).toBeLessThan(112);
-    const target = prompt.locator('mark');
-    await expect(target).toHaveText('保存');
-    await expect(page.getByText('Target expression:', { exact: false })).toHaveCount(0);
-    const speaker = await prompt.getByRole('button', { name: 'Pronounce sentence' }).boundingBox();
-    expect(speaker).not.toBeNull();
-    expect(Math.abs(speaker!.y - (await target.boundingBox())!.y)).toBeLessThan(16);
+    await expect(prompt).toContainText('保存');
+    await expect(prompt.locator('mark')).toHaveCount(0);
     const input = page.getByRole('textbox', { name: 'Your answer' });
     await expect(input).not.toBeFocused();
-    await expect(input).toHaveAccessibleDescription(/Answer for 保存/);
+    await expect(input).toHaveAccessibleName('Your answer');
     for (const name of ['Check answer', 'Show reading', 'Reveal answer']) {
       const control = await page.getByRole('button', { name, exact: true }).boundingBox();
       expect(control!.height).toBeGreaterThanOrEqual(44);
@@ -795,14 +785,12 @@ test.describe('mobile exercise polish', () => {
       '1 of 1 completed',
     );
     await page.setViewportSize({ width: 412, height: 892 });
-    // v0.14.1: the sentence stays as the question with its speaker; feedback adds only the
-    // translation instead of repeating the sentence.
-    // Compared as written: the context now carries readings (D22).
-    await expect.poll(() => writtenText(prompt)).toMatch(/変更した設定を保存する。/);
-    await expect(prompt.getByRole('button', { name: 'Pronounce sentence' })).toBeVisible();
+    const sentence = page.locator('.feedback .learning-sentence');
+    await expect.poll(() => writtenText(sentence)).toMatch(/変更した設定を保存する。/);
+    await expect(sentence.getByRole('button', { name: 'Pronounce sentence' })).toBeVisible();
     await expect(input).toBeDisabled();
     await expect(input).toHaveValue('save');
-    await expect(page.locator('.feedback .learning-sentence')).toHaveCount(0);
+    await expect(sentence).toHaveCount(1);
     await expect(page.locator('.feedback .sentence-translation')).toHaveText(
       'Save the changed settings.',
     );
@@ -818,7 +806,9 @@ test.describe('mobile exercise polish', () => {
     });
     await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
     await expect(page.locator('.question-prompt mark')).toHaveCount(0);
-    await expect(page.getByText('Type the meaning of 食べる in this sentence.')).toBeVisible();
+    await expect(
+      page.locator('.question-prompt').getByText('食べる', { exact: true }),
+    ).toBeVisible();
   });
 
   test('long sentence completion scrolls to the answer and keeps Finish session reachable', async ({

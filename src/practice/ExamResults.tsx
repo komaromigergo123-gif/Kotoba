@@ -156,7 +156,11 @@ export function ExamResults({
           </h2>
           {showScore && (
             <div className="exam-score-line">
-              <span className="exam-grade" aria-label={`Grade ${status.grade}`}>
+              <span
+                className="exam-grade"
+                data-grade={status.grade}
+                aria-label={`Grade ${status.grade}`}
+              >
                 {status.grade}
               </span>
               <div>

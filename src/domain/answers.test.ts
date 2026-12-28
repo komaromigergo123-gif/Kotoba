@@ -67,7 +67,7 @@ describe('answer policies', () => {
         const withoutReading = exercise.generate(word, words, seeded(1), defaultConfig, 1, [
           example,
         ]);
-        expect(exercise.evaluate(withoutReading, kana)).toBe(false);
+        expect(exercise.evaluate(withoutReading, kana)).toBe(true);
         expect(exercise.evaluate(q, kana)).toBe(true);
       }
     },

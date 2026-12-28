@@ -138,6 +138,8 @@ const recallsMissedMeaning = (answer: Attempt, failures: Attempt[]) =>
  *
  * A dismissed reason (D49) is set aside as it stood at that moment; answers after it count anew.
  */
+const retiredSkill = (skill: Skill) =>
+  ['production', 'understanding', 'recall', 'context'].includes(skill);
 function difficultyState(sorted: Attempt[], dismissals?: WordDismissals) {
   type State = {
     recent: boolean[];
@@ -149,6 +151,7 @@ function difficultyState(sorted: Attempt[], dismissals?: WordDismissals) {
     failures: Attempt[];
   };
   const skills = new Map<Skill, State>();
+  let lastBecameDifficult: string | undefined;
   let recoveryStartedAt: string | undefined;
   const dismissed = new Map(dismissals);
   const dismiss = (before?: string) => {
@@ -206,11 +209,22 @@ function difficultyState(sorted: Attempt[], dismissals?: WordDismissals) {
       state.recent = [];
       state.failures = [];
       state.successes.shift();
-    } else if (state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) state.weak = true;
+    } else if (!state.weak && state.recent.filter(Boolean).length >= DIFFICULTY_FAILURES) {
+      if (
+        !retiredSkill(skill) &&
+        ![...skills].some(([key, state]) => !retiredSkill(key) && state.weak)
+      )
+        lastBecameDifficult = attempt.timestamp;
+      state.weak = true;
+    }
     skills.set(skill, state);
   }
   const weakSkills = Object.fromEntries(
-    evidenceSkills.map((skill) => [skill, skills.get(skill)?.weak ?? false]),
+    // Retired evidence remains in profiles and accuracy, never an active recovery obligation.
+    evidenceSkills.map((skill) => [
+      skill,
+      !retiredSkill(skill) && (skills.get(skill)?.weak ?? false),
+    ]),
   ) as Record<Skill, boolean>;
   // Consecutive independent successes toward recovery (0 to DIFFICULTY_RECOVERY - 1) per weak skill.
   const recoveryStreaks = Object.fromEntries(
@@ -225,6 +239,7 @@ function difficultyState(sorted: Attempt[], dismissals?: WordDismissals) {
   return {
     weak: Object.values(weakSkills).some(Boolean),
     recoveryStartedAt,
+    lastBecameDifficult,
     weakSkills,
     recoveryStreaks,
     recallSuccesses,

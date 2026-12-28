@@ -134,7 +134,7 @@ export function PackCard({
         // An ongoing session: its real progress, then the pack's own status (v0.16.6, #18 §5).
         <div className="pack-stage" data-ongoing="">
           <div className="pack-stage-heading">
-            <strong>{stage.label}</strong>
+            <strong data-status={stage.label}>{stage.label}</strong>
             <span>{answeredText(stage.session)}</span>
           </div>
           {stage.nextGroupUnlock ? (
@@ -145,12 +145,17 @@ export function PackCard({
                 {stage.status.percent !== undefined ? (
                   <ProgressLine label={stage.status.label} value={stage.status.percent} />
                 ) : (
-                  <span>{stage.status.label}</span>
+                  <span data-status={stage.status.label}>{stage.status.label}</span>
                 )}
                 {latestExam ? (
                   <p className="muted">
                     Latest exam · {examSummary(latestExam.result)} ·{' '}
-                    {officialExamStatus(latestExam.result)}
+                    <span
+                      className="exam-status"
+                      data-status={officialExamStatus(latestExam.result)}
+                    >
+                      {officialExamStatus(latestExam.result)}
+                    </span>
                   </p>
                 ) : (
                   stage.status.detail && <p className="muted">{stage.status.detail}</p>
@@ -166,7 +171,7 @@ export function PackCard({
         >
           {!stage.nextGroupUnlock && (
             <div className="pack-stage-heading">
-              <strong>{stage.label}</strong>
+              <strong data-status={stage.label}>{stage.label}</strong>
               {stage.percent !== undefined && <span>{preparationPercent(stage.percent)}</span>}
             </div>
           )}
@@ -178,7 +183,9 @@ export function PackCard({
           ) : latestExam ? (
             <p className="muted">
               Latest exam · {examSummary(latestExam.result)} ·{' '}
-              {officialExamStatus(latestExam.result)}
+              <span className="exam-status" data-status={officialExamStatus(latestExam.result)}>
+                {officialExamStatus(latestExam.result)}
+              </span>
             </p>
           ) : (
             stage.detail && <p className="muted">{stage.detail}</p>

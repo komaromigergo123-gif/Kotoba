@@ -10,7 +10,7 @@ import {
 } from '../analytics/metrics';
 import { sessionRecoveryChanges } from '../progression/sessionRecovery';
 import { attempt } from '../test-fixtures';
-import { registry } from './exercises';
+import { registry, seeded } from './exercises';
 import { acceptManually, advance, startSession, submitAnswer } from './engine';
 import { undoAnswer } from './undo';
 import { globalDifficultConfig } from './quickPractice';
@@ -163,6 +163,8 @@ async function mixedDifficulties() {
     ...weak(e, 'construction'),
     // Retired exercises only: nothing in Kotoba practices this skill any more.
     ...weak(g, 'production'),
+    ...weak(f.words[6], 'reading'),
+    ...weak(f.words[7], 'meaning'),
   ]);
   return f;
 }
@@ -205,18 +207,22 @@ describe('ten correct answers in difficult-word practice (issue #24)', () => {
     ]);
     const s = await startSession(globalDifficultConfig(f.settings.config));
     const trace = await practice(s.id);
-    // 1 + 3 + 2 answers recover everything; the practice ends there instead of filling up to ten.
-    expect(trace).toHaveLength(6);
+    // Three distinct tasks this session, then two and one.
+    expect(trace).toHaveLength(3);
     expect(trace.every(({ advanced }) => advanced)).toBe(true);
     const done = (await db.sessions.get(s.id))!;
-    expect(done).toMatchObject({ status: 'completed', recovery: 'targeted', planned: 6 });
-    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(6);
+    expect(done).toMatchObject({ status: 'completed', recovery: 'targeted', planned: 3 });
+    expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(3);
     const changes = sessionRecoveryChanges(
       s.id,
       f.words,
       groupAttempts(await db.attempts.toArray()),
     );
-    expect(changes.map(({ cleared }) => cleared)).toEqual([true, true]);
+    expect(changes.map(({ cleared }) => cleared)).toEqual([false, false]);
+    for (const n of [2, 1])
+      expect(await practice((await startSession(s.config)).id)).toHaveLength(n);
+    for (const word of [a, b]) expect((await metricsOf(word)).weak).toBe(false);
+    expect(new Set((await db.sessions.get(s.id))!.difficultyChanges)).toEqual(new Set(changes));
     expect(changes.flatMap(({ steps }) => steps.map(({ reason }) => reason)).sort()).toEqual([
       'construction',
       'meaning',
@@ -239,7 +245,7 @@ describe('ten correct answers in difficult-word practice (issue #24)', () => {
     await practice(s.id, { limit: 2 });
     const next = (await db.sessions.get(s.id))!;
     expect(next.index).toBe(1);
-    expect(next.planned).toBe(10);
+    expect(next.planned).toBe(2);
     expect(new Set(next.questions.slice(1).map((q) => q.exercise))).toEqual(new Set(['reading']));
     expect(effectiveDifficulty(a, await metricsOf(a))).toBe(true);
   });
@@ -293,23 +299,32 @@ describe('three qualifying answers in a row (issue #24)', () => {
     const [a] = f.words;
     await db.attempts.bulkPut([...weak(a, 'meaning'), ...answers(a, 'meaning', [true, true], 1)]);
     const s = await startSession(only(f, 'ja-en-type'));
+    const extra = f.words[1];
+    await db.attempts.bulkPut(weak(extra, 'meaning'));
+    s.questions.push({
+      ...registry['ja-en-type'].generate(extra, f.words, seeded(1), s.config, 1),
+      phase: 'initial',
+    });
+    s.planned = 2;
+    await db.sessions.put(s);
     const planned = s.questions;
     tick();
     await submitAnswer(s.id, a.id, 'nearly', { hint: false, durationMs: 1 });
     expect((await metricsOf(a)).recoveryStreaks.meaning).toBe(0);
-    expect((await db.sessions.get(s.id))!.questions).toHaveLength(11);
+    expect((await db.sessions.get(s.id))!.questions).toHaveLength(3);
     await acceptManually(s.id);
     // The learner's correction is the third success in a row.
     expect((await metricsOf(a)).weakSkills.meaning).toBe(false);
-    expect((await db.sessions.get(s.id))!.questions).toHaveLength(10);
+    expect((await db.sessions.get(s.id))!.questions).toHaveLength(2);
     expect(await undoAnswer('practice')).toBe(true);
     expect((await metricsOf(a)).recoveryStreaks.meaning).toBe(2);
     expect((await db.sessions.get(s.id))!.questions).toEqual(planned);
     // Missed first, then corrected by its retry: the retry itself is never evidence.
     const trace = await practice(s.id, { correct: (n) => n > 0 });
-    expect(trace.map(({ advanced }) => advanced)).toEqual([false, true, true, true]);
+    expect(trace.map(({ advanced }) => advanced)).toEqual([false, true]);
     const own = await db.attempts.where('sessionId').equals(s.id).toArray();
-    expect(own.filter(({ phase }) => phase === 'corrective').length).toBeLessThanOrEqual(1);
+    expect(own.filter(({ phase }) => phase === 'corrective').length).toBe(1);
+    expect((await metricsOf(a)).recoveryStreaks.meaning).toBe(0);
   });
 
   it('typed answers recover recognition when the setup leaves recognition out', async () => {
@@ -319,7 +334,13 @@ describe('three qualifying answers in a row (issue #24)', () => {
     const s = await startSession(only(f, 'ja-en-type', 'mental'));
     expect(s.recovery).toBe('targeted');
     expect(new Set(s.questions.map((q) => q.exercise))).toEqual(new Set(['ja-en-type']));
-    expect((await practice(s.id)).map(({ advanced }) => advanced)).toEqual([true, true, true]);
+    for (let i = 0; i < 3; i++)
+      expect(
+        (await practice(i ? (await startSession(s.config)).id : s.id)).map(
+          ({ advanced }) => advanced,
+        ),
+      ).toEqual([true]);
+    expect((await metricsOf(a)).weak).toBe(false);
     expect((await db.sessions.get(s.id))!.status).toBe('completed');
   });
 });
@@ -343,7 +364,9 @@ describe('what cannot recover is never filled in silently (issue #24)', () => {
       expect(scoredTargets(q).every(({ id }) => id === a.id || id === b.id)).toBe(true);
     const trace = await practice(s.id);
     expect(trace.every(({ advanced }) => advanced)).toBe(true);
-    expect(trace).toHaveLength(6);
+    expect(trace).toHaveLength(2);
+    for (let i = 0; i < 2; i++) await practice((await startSession(s.config)).id);
+    for (const word of [a, b]) expect((await metricsOf(word)).weak).toBe(false);
     for (const word of others) expect((await metricsOf(word)).recoveryStreaks.meaning).toBe(0);
   });
 
@@ -360,12 +383,16 @@ describe('what cannot recover is never filled in silently (issue #24)', () => {
     expect(new Set(s.questions.flatMap(scoredTargets).map(({ id }) => id))).toEqual(
       new Set([c.id]),
     );
-    expect(await practice(s.id)).toHaveLength(3);
-    for (const word of [a, b]) expect(effectiveDifficulty(word, await metricsOf(word))).toBe(true);
+    for (let i = 0; i < 3; i++)
+      expect(await practice(i ? (await startSession(s.config)).id : s.id)).toHaveLength(1);
+    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(true);
+    expect(effectiveDifficulty(b, await metricsOf(b))).toBe(false);
     // Nothing recoverable is left: the next one says that it only practices, and ends.
     const again = await startSession(globalDifficultConfig(f.settings.config));
     expect(again.recovery).toBe('practice');
-    expect((await practice(again.id)).length).toBe(10);
+    const tasks = await practice(again.id);
+    expect(tasks.length).toBeGreaterThan(0);
+    expect(new Set(tasks.map((x) => x.exercise)).size).toBe(tasks.length);
     expect((await db.sessions.get(again.id))!.status).toBe('completed');
   });
 
@@ -380,10 +407,12 @@ describe('what cannot recover is never filled in silently (issue #24)', () => {
     const s = await startSession(globalDifficultConfig(f.settings.config));
     expect(s.questions.flatMap(scoredTargets).every(({ id }) => id === b.id)).toBe(true);
     const trace = await practice(s.id);
+    for (let i = 0; i < 2; i++) trace.push(...(await practice((await startSession(s.config)).id)));
     expect(trace.map(({ advanced }) => advanced)).toEqual([true, true, true]);
     expect(manualDifficulty((await db.words.get(b.id))!, await metricsOf(b))).toBe(false);
     const again = await startSession(globalDifficultConfig(f.settings.config));
-    expect(again).toMatchObject({ recovery: 'practice', planned: 10 });
+    expect(again.recovery).toBe('practice');
+    expect(new Set(again.questions.map((q) => q.exercise)).size).toBe(again.planned);
     await practice(again.id);
     expect(manualDifficulty((await db.words.get(a.id))!, await metricsOf(a))).toBe(true);
   });
@@ -406,7 +435,7 @@ describe('sessions saved by an earlier or older version (issue #24)', () => {
     const next = (await db.sessions.get(s.id))!;
     expect(next.recovery).toBe('targeted');
     expect(next.questions[0].id).toBe('unrelated-0');
-    expect(next.planned).toBe(4);
+    expect(next.planned).toBe(3);
     for (const q of next.questions.slice(1))
       expect(q.exercise).toBe(q.targets[0].id === a.id ? 'reading' : 'ja-en-type');
     expect(await db.attempts.where('sessionId').equals(s.id).count()).toBe(1);
@@ -415,4 +444,38 @@ describe('sessions saved by an earlier or older version (issue #24)', () => {
     await db.sessions.put({ ...next, recovery: undefined });
     expect((await practice(s.id)).every(({ advanced }) => advanced)).toBe(true);
   });
+});
+
+it('records a second wrong form once, then rotates the sentence without advancing the streak', async () => {
+  const f = await library();
+  const w = { ...f.words[0], japanese: '急ぐ', reading: 'いそぐ', meanings: ['hurry'] };
+  await db.words.put(w);
+  await db.examples.bulkPut(
+    ['昨日', '今日'].map((prefix) => ({
+      ...sentence(w),
+      id: prefix,
+      japanese: prefix + '急いだ。',
+      targetSurface: '急いだ',
+      segments: [
+        { text: prefix, blank: false, acceptedAnswers: [] },
+        { text: '急いだ', blank: true, acceptedAnswers: ['急いだ', '急ぐ'] },
+        { text: '。', blank: false, acceptedAnswers: [] },
+      ],
+    })),
+  );
+  await db.attempts.bulkPut(answers(w, 'contextual', [false, false, true]));
+  const config = globalDifficultConfig(f.settings.config);
+  const first = await startSession(config);
+  expect(first.questions).toHaveLength(1);
+  const submit = () => submitAnswer(first.id, w.id, '急ぐ', { hint: false, durationMs: 100 });
+  await submit();
+  expect(await historyOf(w.id)).toHaveLength(3);
+  expect((await metricsOf(w)).recoveryStreaks.contextual).toBe(1);
+  tick();
+  expect(await submit()).toMatchObject({ result: 'incorrect', hint: true, phase: 'initial' });
+  await advance(first.id);
+  expect((await metricsOf(w)).recoveryStreaks.contextual).toBe(0);
+  const next = await startSession(config);
+  expect(next.questions[0].example!.id).not.toEqual(first.questions[0].example!.id);
+  expect(next.questions[0].phase).toBe('initial');
 });

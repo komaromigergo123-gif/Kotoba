@@ -12,7 +12,8 @@ import {
 import { meaningAnswers, unresolvedSense } from '../domain/meanings';
 import { exercises, registry, replacementExercise } from '../practice/exercises';
 import { manualChoices, singleBlank } from '../practice/sentenceChoices';
-import { FAMILIARITY_CREDIT } from './credit';
+import { wordMetrics } from '../analytics/metrics';
+import { FAMILIARITY_CREDIT, type Credit } from './credit';
 
 export const packExercises = exercises.flatMap(({ id }) =>
   id === 'introduction' || id === 'en-ja-type' || id === 'context-meaning' ? [] : [id],
@@ -59,9 +60,19 @@ export function packExerciseEligibility(pool: Word[]) {
  * Exercises the word has completed: independent initial successes, plus the self-reported
  * familiarity credit (D39) when `credited`, which is never an attempt.
  */
-export function skillProgress(attempts: Attempt[], credited = false) {
+export function skillProgress(attempts: Attempt[], credited: Credit = false) {
   const observations = new Set<string>();
-  const completed = new Set<ExerciseId>(credited ? FAMILIARITY_CREDIT : []);
+  const completed = new Set<ExerciseId>(credited === true ? FAMILIARITY_CREDIT : []);
+  if (Array.isArray(credited)) {
+    // Derive revocation from the transition in the durable ledger. Recovery doesn't reinstate
+    // a grant. Undo and merging offline answers work without a competing metadata write.
+    const transition = credited.some((g) => g.recheck.length)
+      ? wordMetrics(attempts).lastBecameDifficult
+      : undefined;
+    for (const grant of credited)
+      for (const id of grant.auto)
+        if (!transition || transition <= grant.at || !grant.recheck.includes(id)) completed.add(id);
+  }
   for (const a of [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
     if (
       !progressionEvidence(a) ||
@@ -111,7 +122,7 @@ export function preparationSkills(
   attempts: Attempt[],
   examples: Example[],
   eligible: ReturnType<typeof packExerciseEligibility>,
-  credited = false,
+  credited: Credit = false,
 ) {
   const complete = skillProgress(attempts, credited);
   /**

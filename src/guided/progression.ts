@@ -21,7 +21,7 @@ export const NEXT_GROUP_THRESHOLD = 40;
 
 type Preparation = ReturnType<typeof packPreparation>;
 
-export function groupPreparation(group: LearningGroup, preparation: Preparation) {
+export function groupPreparation(group: Pick<LearningGroup, 'wordIds'>, preparation: Preparation) {
   const ids = new Set(group.wordIds);
   const entries = preparation.entries.filter(({ word }) => ids.has(word.id));
   const percent = entries.length

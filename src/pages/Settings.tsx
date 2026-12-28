@@ -1,3 +1,4 @@
+import { FamiliaritySettings } from '../progression/FamiliaritySettings';
 import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { SyncSettings } from '../sync/SyncSettings';
 import { AppSettings } from '../pwa/AppSettings';
@@ -256,6 +257,7 @@ export function SettingsPage() {
                   </Field>
                   <p className="muted">{furiganaModeHints[furiganaMode]}</p>
                 </section>
+                <FamiliaritySettings />
                 <section className="panel stack">
                   <h2>Japanese input</h2>
                   <p className="muted">

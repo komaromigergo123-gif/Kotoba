@@ -1,3 +1,4 @@
+import { creditFor } from '../progression/credit';
 import {
   independent,
   manuallyAccepted,
@@ -38,7 +39,13 @@ export function packPreparation(
   const entries = words.map((word) => {
     const evidence = grouped.get(word.id) ?? [];
     const examples = authored.get(word.id) ?? [];
-    const progress = preparationSkills(word, evidence, examples, eligible, credits.has(word.id));
+    const progress = preparationSkills(
+      word,
+      evidence,
+      examples,
+      eligible,
+      creditFor(credits, word.id),
+    );
     return { word, ...progress };
   });
   const inActivity = (a: Attempt) =>
@@ -69,10 +76,10 @@ export function packPreparation(
       atCompletion.filter((a) => !inActivity(a)),
       wordExamples,
       eligible,
-      credits.has(id),
+      creditFor(credits, id),
     );
     const after = through
-      ? preparationSkills(entry.word, atCompletion, wordExamples, eligible, credits.has(id))
+      ? preparationSkills(entry.word, atCompletion, wordExamples, eligible, creditFor(credits, id))
       : entry;
     return [
       {

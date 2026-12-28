@@ -9,13 +9,12 @@ import {
   RECALL_VARIANT,
   wordMetrics,
 } from '../analytics/metrics';
-import { db, deleteWord } from '../db/database';
+import { db } from '../db/database';
 import {
   type Attempt,
   type Config,
   type Example,
   type Question,
-  type Session,
   type Skill,
   type Word,
 } from '../domain/models';
@@ -25,10 +24,10 @@ import { dismissalKey, parseDismissals, readDismissals } from '../progression/di
 import { packPreparation } from '../progression/policy';
 import { sessionRecoveryChanges } from '../progression/sessionRecovery';
 import { attempt } from '../test-fixtures';
-import { savePracticeWord } from './editing';
+
 import { registry, seeded } from './exercises';
-import { acceptManually, advance, finishSession, startSession, submitAnswer } from './engine';
-import { promptTranslation } from './exerciseMode';
+import { advance, finishSession, startSession, submitAnswer } from './engine';
+
 import { globalDifficultConfig } from './quickPractice';
 import { undoAnswer } from './undo';
 
@@ -183,95 +182,35 @@ const changesOf = async (id: string, words: Word[]) =>
   );
 
 describe('Recalling the Japanese (D49)', () => {
-  it('clears after three words built from the same English, then the practice ends', async () => {
-    const f = await library();
-    const [a] = f.words;
-    await db.attempts.bulkPut(missedJapanese(a));
-    const before = packPreparation(f.words, await db.attempts.toArray());
-    expect(difficultyReasons(a, await metricsOf(a))).toEqual([
-      { label: 'Recalling the Japanese', streak: 0 },
-    ]);
-    const s = await startSession(f.difficult);
-    expect(s.recovery).toBe('targeted');
-    const asked = await complete(s.id);
-    expect(asked.map((q) => [q.exercise, q.prompt])).toEqual(
-      Array(3).fill(['word-building', a.meanings[0]]),
-    );
-    expect((await db.sessions.get(s.id))!).toMatchObject({ status: 'completed', planned: 3 });
-    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(false);
-    expect(await changesOf(s.id, f.words)).toMatchObject([
-      { cleared: true, steps: [{ reason: 'production', status: 'recovered' }] },
-    ]);
-    // Difficult practice stays outside preparation and unlocks.
-    const after = packPreparation(f.words, await db.attempts.toArray());
-    expect([after.percent, after.ready]).toEqual([before.percent, before.ready]);
-    // The answers are stored in a form every client version and backup keeps.
-    await withSessions(f.words, f.settings.config);
-    const backup = await createBackup();
-    expect(backup.attempts.filter((x) => x.variant === RECALL_VARIANT)).toHaveLength(3);
-    await restoreBackup(backup);
-    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(false);
-  });
-
-  it('asks for the missed meaning of the word, not another one', async () => {
+  it('retires old obligations without a fabricated answer, mastery or progress change on restore', async () => {
     const f = await library();
     const a = await twoMeanings(f.words[0]);
-    await db.attempts.bulkPut(missedJapanese(a, 'edge'));
+    const old = [
+      ...missedJapanese(a, 'edge'),
+      ...missedSentence(a, { id: 'sense-edge', meaning: 'edge' }),
+    ];
+    await db.attempts.bulkPut(old);
+    await db.examples.put(sentence(a, 'edge', 'sense-edge'));
+    await withSessions([a], f.settings.config);
+    const before = packPreparation([a], old);
+    const backup = await createBackup();
+    await restoreBackup(JSON.parse(JSON.stringify(backup)));
+    const state = await metricsOf(a);
+    expect(difficultyReasons(a, state)).toEqual([]);
+    expect(state.profiles.production.accuracy).toBe(0);
+    expect(state.profiles.understanding.accuracy).toBe(0);
+    expect(state.recoveryStartedAt).toBeUndefined();
+    expect(await db.attempts.count()).toBe(old.length);
+    expect(packPreparation([a], await db.attempts.toArray())).toEqual(before);
+    await expect(startSession(f.difficult)).rejects.toThrow('No words match');
+    await db.attempts.bulkPut(missedMeaning(a));
     const s = await startSession(f.difficult);
-    // The question keeps the whole word, and an unrelated edit keeps its meaning.
-    expect(s.questions[0].targets[0]).toEqual(a);
-    await savePracticeWord({ ...a, notes: 'edited' });
-    expect((await current(s.id)).q.prompt).toBe('edge');
-    const asked = await complete(s.id);
-    expect(asked.map((q) => q.prompt)).toEqual(['edge', 'edge', 'edge']);
-    expect((await metricsOf(a)).weak).toBe(false);
+    expect(s.questions.map((q) => q.exercise)).toEqual(['ja-en-type']);
+    await complete(s.id);
+    expect(await changesOf(s.id, [a])).toMatchObject([
+      { cleared: false, steps: [{ reason: 'meaning', status: 'progress' }] },
+    ]);
   });
-
-  it('asks every missed meaning before it repeats one, also without sense details', async () => {
-    const f = await library();
-    const a: Word = { ...f.words[0], meanings: ['bridge', 'edge'] };
-    await db.words.put(a);
-    await db.attempts.bulkPut([...missedJapanese(a, 'edge'), ...missedJapanese(a, 'bridge')]);
-    const asked = await complete((await startSession(f.difficult)).id);
-    expect(asked).toHaveLength(3);
-    expect(new Set(asked.map((q) => q.prompt)).size).toBe(2);
-  });
-
-  it('counts across sessions; a miss, a reveal, a retry or help never does', async () => {
-    const f = await library();
-    const [a] = f.words;
-    await db.attempts.bulkPut(missedJapanese(a));
-    for (const [kind, expected] of [
-      ['right', 1],
-      ['right', 2],
-      ['wrong', 0],
-      ['right', 1],
-      ['revealed', 0],
-      ['right', 1],
-      ['hint', 0],
-      ['right', 1],
-      ['right', 2],
-      ['right', undefined],
-    ] as const) {
-      const s = await startSession({ ...f.difficult, exercises: ['word-building'] });
-      await answer(s.id, kind);
-      expect([kind, await streak(a, 'production')]).toEqual([kind, expected]);
-      await db.sessions.update(s.id, { status: 'completed' });
-    }
-    // The retry that corrects a miss is recorded, and is no evidence.
-    await db.attempts.clear();
-    await db.attempts.bulkPut(missedJapanese(a));
-    const s = await startSession(f.difficult);
-    await answer(s.id, 'wrong');
-    await advance(s.id);
-    const { s: next } = await current(s.id);
-    await db.sessions.update(s.id, {
-      index: next.questions.findIndex((q) => q.phase === 'corrective'),
-    });
-    expect(await answer(s.id)).toMatchObject({ phase: 'corrective', variant: 'word-building' });
-    expect(await streak(a, 'production')).toBe(0);
-  });
-
   it('never reads other Word building answers as Japanese recall', async () => {
     const f = await library();
     const a = await twoMeanings(f.words[0]);
@@ -289,7 +228,7 @@ describe('Recalling the Japanese (D49)', () => {
     // Earlier answers, also of earlier difficult-word practice, keep what they meant then.
     for (let i = 0; i < 4; i++)
       history.push(built('edge'), built('edge', { sessionId: `isolated-${i}` }));
-    expect(wordMetrics(history).recoveryStreaks).toEqual({ production: 0 });
+    expect(wordMetrics(history).recoveryStreaks).toEqual({});
     // Another meaning, a valid other word or a matching support never count, even if marked.
     for (const other of [
       built('bridge', { variant: RECALL_VARIANT }),
@@ -297,7 +236,7 @@ describe('Recalling the Japanese (D49)', () => {
       built('edge', { variant: RECALL_VARIANT, preparationSupport: true }),
       built('edge', { variant: RECALL_VARIANT, phase: 'corrective' }),
     ])
-      expect(wordMetrics([...history, other]).recoveryStreaks).toEqual({ production: 0 });
+      expect(wordMetrics([...history, other]).recoveryStreaks).toEqual({});
     // Ordinary practice of the same word records construction only.
     await db.attempts.bulkPut(history);
     const s = await startSession({
@@ -310,7 +249,7 @@ describe('Recalling the Japanese (D49)', () => {
     await complete(s.id);
     const own = await db.attempts.where('sessionId').equals(s.id).toArray();
     expect(own.every((x) => x.variant === 'word-building')).toBe(true);
-    expect(await streak(a, 'production')).toBe(0);
+    expect(await streak(a, 'production')).toBeUndefined();
   });
 
   it('leaves building words, other weaknesses and manual marks to their own evidence', async () => {
@@ -336,190 +275,34 @@ describe('Recalling the Japanese (D49)', () => {
     expect(manualDifficulty((await db.words.get(b.id))!, await metricsOf(b))).toBe(true);
     expect(await streak(c, 'meaning')).toBe(0);
     // The other weakness is practiced next and clears the word.
-    await complete((await startSession(f.difficult)).id);
+    for (let i = 0; i < 3; i++) await complete((await startSession(f.difficult)).id);
     expect(effectiveDifficulty(c, await metricsOf(c))).toBe(false);
   });
 
-  it('drops a planned question that no longer asks the missed meaning', async () => {
-    const f = await library();
-    const a = await twoMeanings(f.words[0]);
-    await db.attempts.bulkPut(missedJapanese(a, 'edge'));
-    const s = await startSession(f.difficult);
-    const other = { ...s.questions[1], id: 'other-meaning', prompt: 'bridge' };
-    await db.sessions.update(s.id, { questions: [s.questions[0], other] });
-    await answer(s.id);
-    await advance(s.id);
-    const { s: next, q } = await current(s.id);
-    expect(next.questions.some(({ id }) => id === 'other-meaning')).toBe(false);
-    expect(q.prompt).toBe('edge');
-  });
-});
-
-describe('Understanding sentences (D49)', () => {
-  it('asks the meaning in a sentence of the same sense, without its translation', async () => {
+  it('never schedules a missed sense or other sense, even in a restricted setup', async () => {
     const f = await library();
     const a = await twoMeanings(f.words[0]);
     await db.examples.bulkPut([
-      sentence(a, 'on-bridge', 'sense-bridge'),
-      sentence(a, 'on-edge', 'sense-edge'),
-      sentence(a, 'plain'),
+      sentence(a, 'a', 'sense-bridge'),
+      sentence(a, 'b', 'sense-edge'),
+      sentence(a, 'legacy', undefined, ['edge']),
     ]);
-    await db.attempts.bulkPut(missedSentence(a, { id: 'sense-edge', meaning: 'edge' }));
-    const s = await startSession(f.difficult);
-    expect(promptTranslation(s.questions[0])).toBeUndefined();
-    // Any accepted answer of that sense is right; the other meaning is not.
-    await answer(s.id, 'right', 'rim');
-    expect(await streak(a, 'understanding')).toBe(1);
-    await advance(s.id);
-    await answer(s.id, 'right', 'bridge');
-    expect(await streak(a, 'understanding')).toBe(0);
-    expect((await current(s.id)).s.questions.some((q) => q.phase === 'corrective')).toBe(true);
-    await advance(s.id);
-    const asked = await complete(s.id);
-    for (const q of [...s.questions, ...asked])
-      expect([q.exercise, q.example?.id]).toEqual(['context-meaning', 'on-edge']);
-    expect(effectiveDifficulty(a, await metricsOf(a))).toBe(false);
-  });
-
-  it('also uses a sentence that accepts the missed English when no link was recorded', async () => {
-    const f = await library();
-    const [a] = f.words;
-    await db.examples.put(sentence(a, 'accepts', undefined, [a.meanings[0]]));
-    await db.attempts.bulkPut(missedSentence(a, { meaning: a.meanings[0] }));
-    const s = await startSession(f.difficult);
-    await answer(s.id, 'right', 'nearly');
-    await acceptManually(s.id);
-    expect(await streak(a, 'understanding')).toBe(1);
-    await complete(s.id);
-    expect((await metricsOf(a)).weak).toBe(false);
-  });
-
-  it('is never cleared by the meaning alone, and says when no sentence can test it', async () => {
-    const f = await library();
-    const a = await twoMeanings(f.words[0]);
-    await db.examples.bulkPut([sentence(a, 'on-bridge', 'sense-bridge'), sentence(a, 'plain')]);
     await db.attempts.bulkPut([
-      ...missedSentence(a, { id: 'sense-edge', meaning: 'edge' }),
-      ...missedMeaning(a),
-    ]);
-    const examples = await db.examples.toArray();
-    expect(difficultyReasons(a, await metricsOf(a), examples)).toEqual([
-      { label: 'Recalling the meaning', streak: 0 },
-      {
-        label: 'Understanding sentences',
-        note: 'No sentence shows the meaning you missed',
-        dismissible: 'understanding',
-      },
-    ]);
-    const s = await startSession(f.difficult);
-    const asked = await complete(s.id);
-    expect(asked.map((q) => q.exercise)).toEqual(Array(3).fill('ja-en-type'));
-    expect(await streak(a, 'understanding')).toBe(0);
-    // Nothing recoverable is left: the next practice says so and asks no sentence question.
-    const again = await startSession(f.difficult);
-    expect(again.recovery).toBe('practice');
-    expect(again.questions.some((q) => q.exercise === 'context-meaning')).toBe(false);
-  });
-
-  it('is asked only for its own weakness and only where meanings are typed', async () => {
-    const f = await library();
-    const [a, b] = f.words;
-    await db.examples.bulkPut(
-      [a, b].map((word) => sentence(word, `s-${word.id}`, undefined, word.meanings)),
-    );
-    const mark = { enabled: true, markedAt: new Date(NOW - 86_500_000).toISOString() };
-    await db.words.update(b.id, { manuallyDifficult: true, difficultyRecovery: mark });
-    await db.attempts.bulkPut([
-      ...missedSentence(a, { meaning: a.meanings[0] }),
-      // A longer earlier run in sentences does not make a marked word ask for one.
-      ...missedSentence(b, { meaning: b.meanings[0] })
-        .slice(0, 1)
-        .map((x) => ({ ...x, result: 'correct' as const })),
-    ]);
-    const used = (s: Session) =>
-      s.questions.filter((q) => q.exercise === 'context-meaning').map((q) => q.targets[0].id);
-    const s = await startSession(f.difficult);
-    expect(new Set(used(s))).toEqual(new Set([a.id]));
-    expect((await complete(s.id)).filter((q) => q.targets[0].id === b.id)).toHaveLength(3);
-    await db.attempts.where('sessionId').equals(s.id).delete();
-    for (const config of [
-      { ...f.difficult, exercises: ['word-building'] },
-      { ...f.settings.config, adaptive: true, exercises: ['ja-en-type'] },
-    ] as Config[]) {
-      const other = await startSession(config);
-      expect(used(other)).toEqual([]);
-      await finishSession(other.id, 'abandoned');
-    }
-  });
-});
-
-describe('dismissing an obsolete reason (D49)', () => {
-  const obstacle = async () => {
-    const f = await library();
-    const [a, b] = f.words;
-    await db.words.update(a.id, { meanings: ['renamed'] });
-    await db.attempts.bulkPut([
+      ...missedSentence(a, { meaning: 'edge' }),
       ...missedJapanese(a),
       ...missedMeaning(a),
-      ...missedJapanese(b),
-      past(b, { exercise: 'en-ja-type', skill: 'production', prompt: 'x', result: 'correct' }),
     ]);
-    return { ...f, a: (await db.words.get(a.id))!, b };
-  };
-  const dismiss = (word: Word, skill: Skill) => {
-    tick();
-    return db.metadata.put({
-      key: dismissalKey(word.id, skill),
-      value: new Date(clock).toISOString(),
-    });
-  };
-
-  it('names the obstacle and removes only that reason, keeping every answer', async () => {
-    const { a, b, words, settings } = await obstacle();
-    const attempts = await db.attempts.toArray();
-    expect(difficultyReasons(a, await metricsOf(a))).toEqual([
-      { label: 'Recalling the meaning', streak: 0 },
-      {
-        label: 'Recalling the Japanese',
-        note: 'The meaning you missed is no longer on this word',
-        dismissible: 'production',
-      },
-    ]);
-    await dismiss(a, 'production');
+    for (const exercises of [
+      ['context-meaning'],
+      ['ja-en-type'],
+      ['en-ja-type', 'ja-en-type'],
+    ] as Config['exercises'][]) {
+      const s = await startSession({ ...f.difficult, exercises });
+      expect(s.questions.map((q) => q.exercise)).toEqual(['ja-en-type']);
+      await finishSession(s.id);
+    }
     expect((await metricsOf(a)).recoveryStreaks).toEqual({ meaning: 0 });
-    expect((await metricsOf(b)).recoveryStreaks).toEqual({ production: 1 });
-    expect(await db.attempts.toArray()).toEqual(attempts);
-    expect(await db.sessions.count()).toBe(0);
-    await withSessions(words, settings.config);
-    // Backups keep it; deleting the word forgets it.
-    await restoreBackup(await createBackup());
-    expect((await metricsOf(a)).weakSkills.production).toBe(false);
-    await deleteWord(a.id);
-    expect((await readDismissals(db.metadata)).size).toBe(0);
   });
-
-  it('reaches every selection, and is never reported as recovered', async () => {
-    const { a, b, words, difficult } = await obstacle();
-    await db.attempts.where('vocabularyId').equals(b.id).delete();
-    const s = await startSession({ ...difficult, count: 2 });
-    expect(s.difficultAtStart).toBe(1);
-    await answer(s.id);
-    const earlier = await changesOf(s.id, words);
-    expect(earlier[0].remaining).toContain('Recalling the Japanese');
-    await dismiss(a, 'production');
-    // A result keeps describing the moment it ended.
-    expect(await changesOf(s.id, words)).toEqual(earlier);
-    await advance(s.id);
-    await answer(s.id);
-    const [change] = await changesOf(s.id, words);
-    expect(change.steps.map(({ reason }) => reason)).toEqual(['meaning']);
-    expect(change.remaining).toEqual(['Recalling the meaning']);
-    await finishSession(s.id);
-    await complete((await startSession(difficult)).id);
-    expect((await metricsOf(a)).weak).toBe(false);
-    await expect(startSession(difficult)).rejects.toThrow('No words match');
-  });
-
   it('sets aside the past only: new misses count again, a cleared mark stays cleared', () => {
     const word = guidedFixture(1, false).words[0];
     const run = [0, 1, 2].map(() =>
@@ -536,11 +319,11 @@ describe('dismissing an obsolete reason (D49)', () => {
         attempts,
         parseDismissals([{ key: dismissalKey(word.id, 'understanding'), value: at }]),
       ).get(word.id)!;
-    expect(wordMetrics(history).weakSkills.understanding).toBe(true);
+    expect(wordMetrics(history).weakSkills.understanding).toBe(false);
     expect(state(history).weak).toBe(false);
     expect(state(history).recoveryStartedAt).toBe(run[0].timestamp);
     expect(state([...history, later[0]]).weak).toBe(false);
-    expect(state([...history, ...later]).weak).toBe(true);
+    expect(state([...history, ...later]).weak).toBe(false);
   });
 
   it('ignores malformed rows', () => {
@@ -557,17 +340,17 @@ describe('dismissing an obsolete reason (D49)', () => {
 it('Undo and a reload keep the recovery consistent with the stored answers (D49)', async () => {
   const f = await library();
   const [a] = f.words;
-  await db.attempts.bulkPut(missedJapanese(a));
+  await db.attempts.bulkPut([...missedJapanese(a), ...missedMeaning(a)]);
+  await complete((await startSession(f.difficult)).id);
   const s = await startSession(f.difficult);
   await answer(s.id);
-  await advance(s.id);
-  await answer(s.id);
-  expect(await streak(a, 'production')).toBe(2);
+  expect(await streak(a, 'meaning')).toBe(2);
   expect(await undoAnswer('practice')).toBe(true);
-  expect(await streak(a, 'production')).toBe(1);
+  expect(await streak(a, 'meaning')).toBe(1);
   db.close();
   await db.open();
-  expect(await streak(a, 'production')).toBe(1);
+  expect(await streak(a, 'meaning')).toBe(1);
   await complete(s.id);
+  await complete((await startSession(f.difficult)).id);
   expect((await metricsOf(a)).weak).toBe(false);
 });

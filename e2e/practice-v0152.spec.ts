@@ -8,7 +8,7 @@ async function fixture(page: Page, scoped = false) {
   data.attempts = [];
   data.sessions = [];
   data.words.forEach((word, i) => {
-    word.manuallyDifficult = i < 4;
+    word.manuallyDifficult = i < (scoped ? 4 : 5);
   });
   data.settings.config = {
     ...data.settings.config,
@@ -46,7 +46,7 @@ async function answer(page: Page, value: string) {
 
 const advance = (page: Page) => page.getByRole('button', { name: 'Continue', exact: true }).click();
 
-test('difficult practice uses ten questions and repeats from the current pool', async ({
+test('difficult practice uses unique questions and repeats from the current pool', async ({
   page,
 }, info) => {
   const data = await fixture(page, true);
@@ -60,24 +60,24 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   await restrictExercises(setup, ['Type the meaning']);
   await setup.getByRole('button', { name: 'Start practice' }).click();
 
-  await progress(page, 1, 10, 0);
+  await progress(page, 1, 4, 0);
   const started = await current(page);
   const packBefore = await rows(page, 'packLearning');
-  for (let i = 0; i < 10; i++) {
-    await progress(page, i + 1, 10, i);
+  for (let i = 0; i < 4; i++) {
+    await progress(page, i + 1, 4, i);
     const saved = await current(page);
     const question = saved.questions[saved.index];
     expect(question.phase).toBe('initial');
     if (i === 0) await page.getByRole('button', { name: 'Show reading', exact: true }).click();
     await answer(page, question.expected[0]);
-    await progress(page, i + 1, 10, i + 1);
+    await progress(page, i + 1, 4, i + 1);
     await advance(page);
   }
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const completed = (await rows<Session>(page, 'sessions')).find(({ id }) => id === started.id)!;
-  expect(completed.questions).toHaveLength(10);
+  expect(completed.questions).toHaveLength(4);
   expect(completed.status).toBe('completed');
-  expect(await rows<Attempt>(page, 'attempts')).toHaveLength(10);
+  expect(await rows<Attempt>(page, 'attempts')).toHaveLength(4);
   expect(await rows(page, 'packLearning')).toEqual(packBefore);
   await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
   const repeatAction = page.getByRole('button', { name: /^Practice difficult words again/ });
@@ -94,11 +94,11 @@ test('difficult practice uses ten questions and repeats from the current pool', 
   // Change eligibility through Vocabulary while the results page stays open in the first tab.
   const vocabulary = await page.context().newPage();
   await vocabulary.goto('/vocabulary');
-  for (const [i, word] of data.words.slice(0, 4).entries()) {
+  for (const word of data.words.slice(0, 4)) {
     await vocabulary
       .getByRole('button', { name: `Remove difficult marking for ${word.japanese}`, exact: true })
       .click();
-    await expect(left).toHaveText(String(3 - i));
+    await expect(left).toHaveText('4');
   }
   await expect(repeatAction).toBeDisabled();
   // The fifth difficult word belongs to another pack and stays outside the repeat scope.
@@ -108,15 +108,15 @@ test('difficult practice uses ten questions and repeats from the current pool', 
     .getByRole('button', { name: `Mark ${data.words[6].japanese} as difficult`, exact: true })
     .click();
   await vocabulary.getByRole('dialog').getByRole('button', { name: 'No', exact: true }).click();
-  await expect(left).toHaveText('1');
+  await expect(left).toHaveText('4');
   await expect(repeatAction).toBeEnabled();
   await vocabulary.close();
   await repeatAction.click();
-  await progress(page, 1, 10, 0);
+  await progress(page, 1, 1, 0);
   const repeat = await current(page);
   expect(repeat.id).not.toBe(started.id);
   expect(repeat.config.packIds).toEqual(started.config.packIds);
-  expect(repeat.questions).toHaveLength(10);
+  expect(repeat.questions).toHaveLength(1);
   expect(repeat.questions.every((question) => question.targets[0].id === data.words[6].id)).toBe(
     true,
   );
@@ -132,37 +132,42 @@ test('wrong and revealed difficult questions add later retries and survive undo 
   await page.goto('/practice?activity=difficult');
   await restrictExercises(page.getByRole('dialog'), ['Type the meaning']);
   await page.getByRole('dialog').getByRole('button', { name: 'Start practice' }).click();
-  await progress(page, 1, 10, 0);
+  await progress(page, 1, 5, 0);
   await answer(page, 'wrong');
-  await progress(page, 1, 11, 1);
+  await progress(page, 1, 6, 1);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await progress(page, 1, 10, 0);
+  await progress(page, 1, 5, 0);
   expect(await rows(page, 'attempts')).toHaveLength(0);
   await answer(page, 'wrong');
   await advance(page);
-  await progress(page, 2, 11, 1);
+  await progress(page, 2, 6, 1);
   await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
-  await progress(page, 2, 12, 2);
+  await progress(page, 2, 7, 2);
   const saved = await current(page);
   const retries = saved.questions.filter((q) => q.phase === 'corrective');
   expect(retries.map((q) => q.retryOf)).toEqual([saved.questions[0].id, saved.questions[1].id]);
   expect(retries.map((q) => saved.questions.indexOf(q))).toEqual([4, 5]);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await page.getByRole('link', { name: /Resume practice/ }).click();
-  await progress(page, 2, 12, 2);
+  await progress(page, 2, 7, 2);
   expect(await current(page)).toEqual(saved);
   await advance(page);
-  for (let index = 2; index < 12; index++) {
-    await progress(page, index + 1, 12, index);
+  for (let index = 2; index < 7; index++) {
+    await progress(page, index + 1, 7, index);
     const active = await current(page);
     await answer(page, active.questions[index].expected[0]);
     await advance(page);
   }
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   const attempts = await rows<Attempt>(page, 'attempts');
-  expect(attempts).toHaveLength(12);
+  expect(attempts).toHaveLength(7);
   expect(attempts.filter((a) => a.phase === 'corrective')).toHaveLength(2);
   expect(attempts.every((a) => a.sessionId === saved.id)).toBe(true);
+  await page.reload();
+  await page.getByRole('button', { name: 'Exercise history' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Exercise history' });
+  await expect(dialog.locator('.history-count')).toHaveText('7 exercises | 2 retries included');
+  await expect(dialog.locator('li .retry-status')).toHaveCount(2);
 });
 
 test('matching support never advances the scored counter or sends it backwards on completion', async ({

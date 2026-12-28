@@ -628,7 +628,7 @@ describe('random offline work on both devices', () => {
 });
 
 // Issue #25 (D49): recovery of a retired skill and its dismissal combine like any other answer.
-describe('retired difficult skills on two devices', () => {
+describe('Word building and retired dismissals on two devices', () => {
   const [word] = words;
   const missed = [0, 1].map((n) =>
     attempt(n, {
@@ -636,9 +636,9 @@ describe('retired difficult skills on two devices', () => {
       sessionId: 'missed',
       questionId: `missed-q${n}`,
       vocabularyId: word.id,
-      exercise: 'en-ja-type',
-      variant: 'en-ja-type',
-      skill: 'production',
+      exercise: 'word-building',
+      variant: 'word-building',
+      skill: 'construction',
       prompt: word.meanings[0],
       expected: [word.japanese],
       phase: 'initial',
@@ -675,15 +675,15 @@ describe('retired difficult skills on two devices', () => {
     await on('A');
   });
   const recall = async (count: number) => {
-    const s = await startSession({ ...globalDifficultConfig(defaultConfig), packIds: [] });
     for (let i = 0; i < count; i++) {
+      const s = await startSession({ ...globalDifficultConfig(defaultConfig), packIds: [] });
+      expect(s.questions).toHaveLength(1);
       const saved = (await db.sessions.get(s.id))!;
       const q = saved.questions[saved.index];
       expect(q.exercise).toBe('word-building');
       await submitAnswer(s.id, word.id, q.expected[0], { hint: false, durationMs: 1 });
       await advance(s.id);
     }
-    await finishSession(s.id);
   };
 
   it('answers from both devices make one streak and the reason does not come back', async () => {

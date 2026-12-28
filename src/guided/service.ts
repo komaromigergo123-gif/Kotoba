@@ -34,6 +34,7 @@ import {
   guidedConfig,
   introducedIds,
   orderedMembers,
+  plannedGroups,
   planGuidedQuestions,
 } from './policy';
 
@@ -151,10 +152,8 @@ export async function startLearning(packId: string, next = false) {
       )
     )
       return;
-    const assigned = new Set(learning.groups.flatMap((group) => group.wordIds));
-    const candidates = words
-      .filter((word) => !assigned.has(word.id))
-      .slice(0, learning.preferences.groupSize);
+    const candidates =
+      plannedGroups(words, learning.groups, learning.preferences.groupSize)[0] ?? [];
     if (!candidates.length) return;
     if (last) last.nextGroupUnlocked = true;
     await touchPackActivity([packId]);
@@ -232,9 +231,14 @@ export async function rateIntroduction(
     group.revealedWordId = undefined;
     await db.words.update(wordId, { familiarity, updatedAt: now() });
     // Already familiar grants the recognition preparation credit (D39); Undo removes it.
-    if (familiarity === 'familiar')
-      await db.metadata.put({ key: creditKey(wordId, packId), value: now() });
-    else await db.metadata.delete(creditKey(wordId, packId));
+    if (familiarity === 'familiar') {
+      const policy = (await db.settings.get('user'))?.familiarityPolicy;
+      const at = now();
+      await db.metadata.put({
+        key: creditKey(wordId, packId),
+        value: policy ? JSON.stringify({ ...policy, at }) : at,
+      });
+    } else await db.metadata.delete(creditKey(wordId, packId));
     await db.packLearning.put(learning);
     await db.undoCheckpoints.put({
       scope: `guided:${packId}`,

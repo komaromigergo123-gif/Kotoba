@@ -757,9 +757,7 @@ for (const [name, viewport] of [
   ['desktop', { width: 1440, height: 900 }],
   ['phone', { width: 360, height: 780 }],
 ] as const)
-  test(`§9 results show the difficult words left and the change since the start on ${name}`, async ({
-    page,
-  }) => {
+  test(`§9 results show the difficult words left without deltas on ${name}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await library(page, { words: words.map((w, i) => ({ ...w, manuallyDifficult: i < 3 })) });
     await page.goto('/practice');
@@ -775,9 +773,9 @@ for (const [name, viewport] of [
     await page.reload();
     const card = page
       .locator('.results-metrics > div')
-      .filter({ has: page.getByText('Difficult words', { exact: true }) });
+      .filter({ has: page.getByText('Difficult words remaining', { exact: true }) });
     await expect(card.locator('strong')).toHaveText('2');
-    await expect(card.locator('small')).toHaveText('Down 1 since the start');
+    await expect(card.locator('small')).toHaveCount(0);
     const again = page.getByRole('button', { name: /^Practice difficult words again/ });
     await expect(again).not.toContainText('(');
     const heights = await page
@@ -788,7 +786,7 @@ for (const [name, viewport] of [
     await both(page, `results-down-${name}`);
     await put(page, { words: words.map((w, i) => ({ ...w, manuallyDifficult: i < 5 })) });
     await page.reload();
-    await expect(card.locator('small')).toHaveText('Up 2 since the start');
+    await expect(card.locator('small')).toHaveCount(0);
     await both(page, `results-up-${name}`);
     await put(page, { words: words.map((w) => ({ ...w, manuallyDifficult: false })) });
     await page.reload();

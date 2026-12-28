@@ -272,6 +272,7 @@ export const attemptSchema = z.object({
   sessionId: z.string(),
   vocabularyId: z.string(),
   questionId: z.string(),
+  exampleId: z.string().optional(),
   contextKey: z.string().optional(),
   exercise: z.enum(exerciseIds),
   variant: z.string(),
@@ -383,6 +384,7 @@ export const sessionSchema = z.object({
   index: z.number().int().nonnegative(),
   resolved: strings,
   hintedQuestionIds: strings.default([]),
+  formGuidance: z.object({ questionId: z.string(), message: z.string() }).optional(),
   mentalRevealedIds: strings.optional(),
   readingRevealedKeys: strings.optional(),
   audioAssistedKeys: strings.optional(),
@@ -406,6 +408,26 @@ export const sessionSchema = z.object({
    * show. Absent on earlier sessions, whose results show no change.
    */
   difficultAtStart: z.number().int().nonnegative().optional(),
+  difficultAtEnd: z.number().int().nonnegative().optional(),
+  difficultyChanges: z
+    .array(
+      z.object({
+        word: wordSchema,
+        cleared: z.boolean(),
+        newlyDifficult: z.boolean().optional(),
+        remaining: strings,
+        steps: z.array(
+          z.object({
+            reason: z.union([skillSchema, z.literal('manual')]),
+            label: z.string(),
+            before: z.number(),
+            after: z.number(),
+            status: z.enum(['new', 'recovered', 'progress', 'reset']),
+          }),
+        ),
+      }),
+    )
+    .optional(),
   /**
    * What a difficult-word practice does (issue #24): `targeted` asks only what can advance a
    * recovery; `practice` had nothing that can recover and only repeats the words. Absent on
@@ -433,7 +455,12 @@ export const dailyGoalSchema = z.object({
 export type DailyGoal = z.infer<typeof dailyGoalSchema>;
 /** Libraries without the preference (every earlier backup and account) read this default. */
 export const defaultDailyGoal: DailyGoal = { enabled: true, minutes: 20 };
+export const familiarityPolicySchema = z.object({
+  auto: z.array(z.enum(exerciseIds)),
+  recheck: z.array(z.enum(exerciseIds)),
+});
 export const settingsSchema = z.object({
+  familiarityPolicy: familiarityPolicySchema.optional(),
   id: z.literal('user'),
   theme: z.enum(['dark', 'light', 'system']),
   furigana: z.boolean(),

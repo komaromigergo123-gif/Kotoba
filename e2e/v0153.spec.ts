@@ -195,7 +195,7 @@ test('difficult-word practice advances and resets recovery live until the word c
   await overview.goto('/packs/synthetic-pack/overview?tab=difficult');
   const list = overview.getByRole('tabpanel');
   await expect(overview.getByRole('tab', { name: 'Difficult (1)' })).toBeVisible();
-  await expect(list).toContainText('Recalling the reading');
+  await expect(list).toContainText('Reading');
   const streakShown = (n: number) => list.getByRole('img', { name: `${n} of 3 correct in a row` });
   await expect(streakShown(0)).toBeVisible();
   await page.goto('/packs/synthetic-pack');
@@ -230,7 +230,10 @@ test('difficult-word practice advances and resets recovery live until the word c
         animations: 'disabled',
       });
     await page.locator('.feedback').getByRole('button', { name: 'Continue', exact: true }).click();
-    if (!(await active(page))) break;
+    if (streak < 3) {
+      await page.getByRole('button', { name: /^Practice difficult words again/ }).click();
+      await expect(page.locator('.exercise-count')).toHaveText('1 / 1');
+    }
   }
   expect(streak).toBe(3);
   // Cleared: the list, the count and the card follow the authoritative data.
@@ -274,7 +277,7 @@ test('difficult session results keep the same scope without the list (v0.16.5)',
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
   await expect(
     page.getByText('Difficult-word practice does not change exam readiness or group unlocks'),
-  ).toBeVisible();
+  ).toHaveCount(0);
   // v0.16.5: completed results no longer offer the list; the repeat keeps the same scope.
   await expect(page.getByRole('button', { name: /Difficult words list/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Practice difficult words again/ })).toBeEnabled();

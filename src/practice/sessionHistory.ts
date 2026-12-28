@@ -61,11 +61,13 @@ export function attemptOutcome(a: Attempt): HistoryOutcome {
     return {
       label: manuallyAccepted(a)
         ? 'Accepted manually'
-        : a.readingAssisted
-          ? 'Correct with reading assistance'
-          : a.audioAssisted
-            ? 'Correct with audio assistance'
-            : 'Correct',
+        : a.hint
+          ? 'Correct with assistance'
+          : a.readingAssisted
+            ? 'Correct with reading assistance'
+            : a.audioAssisted
+              ? 'Correct with audio assistance'
+              : 'Correct',
       tone: 'correct',
     };
   if (a.result === 'manual') return { label: 'Accepted by you', tone: 'correct' };

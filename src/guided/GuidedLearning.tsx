@@ -1,3 +1,4 @@
+import { RecoveryChanges } from '../progression/DifficultWords';
 import { usePackLaunch } from './PackLaunch';
 import { EXAM_READINESS_LABEL, packProgression } from './progression';
 import { touchPackActivity } from './activity';
@@ -25,7 +26,7 @@ import { ExerciseActions, ExerciseHeader, ExerciseProgress } from '../practice/E
 import { prepareSentences } from '../furigana/analyzer';
 import { ExerciseStage } from '../practice/ExerciseStage';
 import { RecallCard } from '../practice/RecallCard';
-import { ReviewMistakes, SessionHistory } from '../practice/SessionHistory';
+import { ResultHistory, SessionHistory } from '../practice/SessionHistory';
 import { useStudyTime } from '../study/useStudyTime';
 import { formatStudyTime, sumStudyTime } from '../study/ledger';
 import { orderedMembers } from './policy';
@@ -280,16 +281,6 @@ export function GuidedLearningPage() {
             value={time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded'}
           />
         </div>
-        {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
-        {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
-          <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
-        )}
-        {stage.next === 'prepare' && <MixedPreparationNote />}
-        {lastPractice && (
-          <div className="results-secondary">
-            <ReviewMistakes sessionId={lastPractice.id} />
-          </div>
-        )}
         <div className="results-actions results-footer">
           {stage.next !== 'empty' && (
             <Button data-practice-primary disabled={!canContinue} onClick={continueGroup}>
@@ -300,6 +291,20 @@ export function GuidedLearningPage() {
             Return to pack
           </Button>
         </div>
+        {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
+        {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
+          <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
+        )}
+        {stage.next === 'prepare' && <MixedPreparationNote />}
+        {lastPractice && (
+          <div className="results-secondary">
+            <ResultHistory sessionId={lastPractice.id} />
+          </div>
+        )}
+
+        {lastPractice?.difficultyChanges && (
+          <RecoveryChanges changes={lastPractice.difficultyChanges} />
+        )}
         {!!wordProgress.length && <WordProgress entries={wordProgress} />}
         {conflictDialog}
       </div>

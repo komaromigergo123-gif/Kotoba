@@ -125,7 +125,7 @@ async function evidence(words: Word[]) {
 }
 
 describe('isolated difficult-word practice (D10)', () => {
-  it('uses ten base questions with a small pool and gives no retry for an assisted correct answer', async () => {
+  it('uses one eligible question with a small pool and gives no retry for an assisted correct answer', async () => {
     const f = await seed(5);
     const word = f.words[0];
     await db.words.update(word.id, { manuallyDifficult: true });
@@ -141,7 +141,7 @@ describe('isolated difficult-word practice (D10)', () => {
     );
     const s = await startSession(config);
     expect(s.config).toMatchObject({ count: 10, unlimited: false });
-    expect(plannedCount(s.questions)).toBe(10);
+    expect(plannedCount(s.questions)).toBe(1);
     expect(s.questions.every((q) => q.phase === 'initial' && q.targets[0].id === word.id)).toBe(
       true,
     );
@@ -151,20 +151,20 @@ describe('isolated difficult-word practice (D10)', () => {
     const finished = await answerAll(s.id);
     expect(finished.questions).toEqual(s.questions);
     const observed = await db.attempts.where('sessionId').equals(s.id).toArray();
-    expect(observed).toHaveLength(10);
+    expect(observed).toHaveLength(1);
     expect(observed.every((a) => !progressionEvidence(a))).toBe(true);
   });
 
   it('retries a failed Mental recall rating in difficult practice (v0.15.3 review)', async () => {
     const f = await seed(5);
-    const word = f.words[0];
-    await db.words.update(word.id, { manuallyDifficult: true });
+    for (const word of f.words) await db.words.update(word.id, { manuallyDifficult: true });
     const config = difficultPracticeConfig(
       { ...f.settings.config, exercises: ['mental'], maxRetries: 1 },
       [],
     );
     const s = await startSession(config);
     const q = s.questions[0];
+    const word = q.targets[0];
     expect(q.exercise).toBe('mental');
     await db.sessions.update(s.id, { mentalRevealedIds: [q.id] });
     await submitAnswer(s.id, word.id, '', {
@@ -574,7 +574,12 @@ describe('difficult-word launch paths respect pack introductions (D10)', () => {
     const session = await startSession({
       ...difficultPracticeConfig(f.settings.config, [packId, other.id]),
       count: 6,
+      exercises: ['ja-en-type'],
     });
+    session.questions.sort(
+      (a, b) => Number(scoredIds(a).includes(loose.id)) - Number(scoredIds(b).includes(loose.id)),
+    );
+    await db.sessions.put(session);
     const before = session.questions.slice(1).flatMap((q) => scoredIds(q));
     expect(before).toContain(loose.id);
     await refreshFutureQuestions();

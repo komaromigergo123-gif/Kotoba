@@ -152,7 +152,7 @@ export function QuestionPrompt({
         </p>
       )}
       {instruction && !answered && q.exercise === 'sentence-completion' && (
-        <p className="muted">Type the missing expression.</p>
+        <p className="muted">Complete the sentence using the correct form.</p>
       )}
       {instruction && !answered && q.exercise === 'reading' && (
         <p className="muted">Type the kana reading.</p>

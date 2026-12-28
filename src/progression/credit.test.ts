@@ -54,7 +54,7 @@ describe('introduction familiarity credit (D39)', () => {
     await rateIntroduction(packId, group.id, first, 'unfamiliar');
     await revealIntroduction(packId, group.id, second);
     await rateIntroduction(packId, group.id, second, 'familiar');
-    expect(await readCredits(db.metadata)).toEqual(new Set([second]));
+    expect(new Set(await readCredits(db.metadata))).toEqual(new Set([second]));
     expect(await db.attempts.count()).toBe(0);
     const words = await db.words.where('packIds').equals(packId).toArray();
     const credited = packPreparation(words, [], [], undefined, await readCredits(db.metadata));
@@ -64,7 +64,7 @@ describe('introduction familiarity credit (D39)', () => {
     expect(await db.metadata.get(creditKey(second, packId))).toBeUndefined();
     await revealIntroduction(packId, group.id, second);
     await rateIntroduction(packId, group.id, second, 'unfamiliar');
-    expect(await readCredits(db.metadata)).toEqual(new Set());
+    expect(new Set(await readCredits(db.metadata))).toEqual(new Set());
   });
 
   it('grants nothing to earlier Already familiar ratings and survives a backup', async () => {
@@ -72,17 +72,17 @@ describe('introduction familiarity credit (D39)', () => {
     await db.words.bulkPut(f.words);
     await db.packs.bulkPut(f.packs);
     await db.settings.put(f.settings);
-    expect(await readCredits(db.metadata)).toEqual(new Set());
+    expect(new Set(await readCredits(db.metadata))).toEqual(new Set());
     await db.metadata.put({
       key: creditKey(f.words[4].id, packId),
       value: '2026-12-20T00:00:00.000Z',
     });
     const backup = await createBackup();
-    expect(parseCredits(backup.metadata)).toEqual(new Set([f.words[4].id]));
+    expect(new Set(parseCredits(backup.metadata))).toEqual(new Set([f.words[4].id]));
     await restoreBackup(JSON.parse(JSON.stringify(backup)));
-    expect(await readCredits(db.metadata)).toEqual(new Set([f.words[4].id]));
+    expect(new Set(await readCredits(db.metadata))).toEqual(new Set([f.words[4].id]));
     await deleteWord(f.words[4].id);
-    expect(await readCredits(db.metadata)).toEqual(new Set());
+    expect(new Set(await readCredits(db.metadata))).toEqual(new Set());
   });
 
   it('skips credited recognition exercises in introduction practice when recall remains', () => {
@@ -113,4 +113,40 @@ describe('introduction familiarity credit (D39)', () => {
       ).toEqual([]);
     }
   });
+});
+
+it('rechecks only opted-in credit after a new difficulty, even after recovery, and preserves earned work', async () => {
+  const { attempt } = await import('../test-fixtures');
+  const f = guidedFixture(10, false);
+  await db.words.bulkPut(f.words);
+  await db.packs.bulkPut(f.packs);
+  await db.settings.put({
+    ...f.settings,
+    familiarityPolicy: { auto: ['matching', 'word-building'], recheck: ['word-building'] },
+  });
+  await startLearning(packId);
+  const group = (await db.packLearning.get(packId))!.groups[0];
+  const id = group.wordIds[0];
+  await revealIntroduction(packId, group.id, id);
+  await rateIntroduction(packId, group.id, id, 'familiar');
+  await db.settings.update('user', { familiarityPolicy: undefined });
+  const grants = await readCredits(db.metadata);
+  const history = Array.from({ length: 5 }, (_, i) =>
+    attempt(i, {
+      vocabularyId: id,
+      sessionId: 's' + i,
+      timestamp: new Date(Date.now() + 1000 + i).toISOString(),
+      result: i < 2 ? 'incorrect' : 'correct',
+    }),
+  );
+  const remaining = (attempts: typeof history) =>
+    packPreparation(f.words, attempts, [], undefined, grants).entries.find((e) => e.word.id === id)!
+      .remaining;
+  expect(remaining([])).not.toContain('word-building');
+  expect(remaining(history.slice(0, 1))).not.toContain('word-building');
+  expect(remaining(history.slice(0, 2))).toContain('word-building');
+  expect(remaining(history)).toContain('word-building');
+  expect(remaining(history)).not.toContain('matching');
+  const earned = attempt(6, { exercise: 'word-building', skill: 'construction', vocabularyId: id });
+  expect(remaining([earned, ...history])).not.toContain('word-building');
 });

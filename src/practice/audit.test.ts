@@ -245,8 +245,16 @@ describe('AUD-12: adaptive replacements use the session answer pool', () => {
       1,
     );
     choice.phase = 'initial';
-    await db.sessions.update(session.id, { questions: [session.questions[0], choice] });
-    const first = session.questions[0];
+
+    // A different first target leaves the missed word available for a unique replacement.
+    const first = registry['ja-en-type'].generate(
+      f.words.find((w) => introduced.has(w.id) && w.id !== target.id)!,
+      f.words,
+      seeded(3),
+      config,
+      1,
+    );
+    await db.sessions.update(session.id, { questions: [first, choice] });
     await submitAnswer(session.id, first.targets[0].id, first.expected[0], {
       hint: false,
       durationMs: 100,

@@ -1,6 +1,6 @@
 import { db } from '../db/database';
 import { japanese, type Session, type Question, type Word } from '../domain/models';
-import { currentExercises, seeded } from './exercises';
+import { currentExercises, registry, seeded } from './exercises';
 import { eligibleTileWords, wordTiles } from './wordBuilding';
 import { canUndo, sealSession, undoAllowed, undoScope } from './undo';
 
@@ -9,8 +9,20 @@ function replaceLegacyQuestion(
   rng: ReturnType<typeof seeded>,
   tileWords: Word[],
   writtenForms: ReadonlySet<string>,
+  config: Session['config'],
 ) {
   const target = q.targets[0];
+  if (q.exercise !== 'en-ja-type') {
+    const exercise = q.exercise === 'context-meaning' ? 'ja-en-type' : 'mental';
+    const replacement = registry[exercise].generate(
+      target,
+      [target],
+      rng,
+      { ...config, mentalDirection: 'meaning', preferredRecallDirections: undefined },
+      1,
+    );
+    return { ...replacement, example: q.example, id: q.id, phase: q.phase, retryOf: q.retryOf };
+  }
   const authored = [target.japanese, ...target.acceptedJapanese].filter((answer) =>
     japanese(answer),
   );
@@ -31,12 +43,19 @@ function replaceLegacyQuestion(
 
 const firstUnanswered = (s: Session) => s.index + Number(!!s.feedback || !!s.resolved.length);
 
+function retired(q: Question) {
+  return (
+    q.exercise === 'en-ja-type' ||
+    q.exercise === 'context-meaning' ||
+    (q.exercise === 'mental' && !!q.recallDirection && q.recallDirection !== 'meaning')
+  );
+}
 export function hasLegacyPracticeQuestions(s: Session) {
   return (
     s.status === 'active' &&
     !s.officialExam &&
     undoAllowed(s) &&
-    s.questions.some((q, index) => index >= firstUnanswered(s) && q.exercise === 'en-ja-type')
+    s.questions.some((q, index) => index >= firstUnanswered(s) && retired(q))
   );
 }
 
@@ -71,8 +90,8 @@ export async function resumeLegacyPractice(id: string) {
     await db.sessions.update(id, {
       config: currentExercises(s.config),
       questions: s.questions.map((q, index) =>
-        index >= start && q.exercise === 'en-ja-type'
-          ? replaceLegacyQuestion(q, seeded(s.seed + index), tileWords, writtenForms)
+        index >= start && retired(q)
+          ? replaceLegacyQuestion(q, seeded(s.seed + index), tileWords, writtenForms, s.config)
           : q,
       ),
       revision: (s.revision ?? 0) + 1,
