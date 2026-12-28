@@ -132,10 +132,12 @@ for (const [name, viewport] of layouts)
         .first()
         .click();
       await expect
-        .poll(async () => {
-          const heading = page.locator('.discovery-question h2');
-          return (await heading.count()) ? heading.first().innerText() : '';
-        })
+        // The last introduction can unmount between count() and innerText().
+        .poll(() =>
+          page.evaluate(
+            () => document.querySelector<HTMLElement>('.discovery-question h2')?.innerText,
+          ),
+        )
         .not.toBe(word);
     }
     await expect(page.locator('.question-area[data-renderer]')).toBeVisible();
