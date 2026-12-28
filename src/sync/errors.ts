@@ -1,3 +1,4 @@
+import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 /**
  * Typed synchronization outcomes (A38). Transient network failures, selected HTTP responses,
  * revision contention and local edits during a sync are retried on one owner-scoped schedule;
@@ -36,4 +37,13 @@ export function parseRetryAfter(value: string | null, now = Date.now()) {
   if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
   const at = Date.parse(value);
   return Number.isNaN(at) ? undefined : Math.max(0, at - now);
+}
+
+/** Every owner check can trigger token refresh, including the one after a committed upload. */
+export function checkRefresh(error: unknown) {
+  if (isAuthRetryableFetchError(error))
+    throw new RetryableSyncError(
+      'Authentication could not be refreshed. Retrying; local data is preserved.',
+      'network',
+    );
 }

@@ -5,8 +5,7 @@ import { selectTransport } from './rowTransport';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
-import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { RetryableSyncError, retryDelay } from './errors';
+import { checkRefresh, RetryableSyncError, retryDelay } from './errors';
 import { RecoveryCapacityError } from './recovery';
 import type { Choices } from './merge';
 import { createFreshness } from './freshness';
@@ -132,13 +131,8 @@ export async function syncNow(
         } = await timed('authentication', () => client.auth.getSession());
         // A token refresh that could not reach the server is a network failure, not an expired
         // sign-in (v0.16.3); a refused refresh still asks to sign in again.
-        if (authError)
-          throw isAuthRetryableFetchError(authError)
-            ? new RetryableSyncError(
-                'Authentication could not be refreshed. Retrying; local data is preserved.',
-                'network',
-              )
-            : new Error('Unable to read authentication. Sign in again.');
+        checkRefresh(authError);
+        if (authError) throw new Error('Unable to read authentication. Sign in again.');
         if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
         if (!session) {
           clearRetry();

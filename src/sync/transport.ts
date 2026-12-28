@@ -1,5 +1,5 @@
 import { cloud, takeRetryAfter } from './client';
-import { RetryableSyncError, retryableStatuses } from './errors';
+import { checkRefresh, RetryableSyncError, retryableStatuses } from './errors';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
 import type { Backup } from '../backup/snapshot';
 import type { AcknowledgedBase, Transport } from './engine';
@@ -18,6 +18,7 @@ let owner: string | undefined;
  */
 export async function checkOwner(expectedOwner: string) {
   const result = await cloud!.auth.getSession();
+  checkRefresh(result.error);
   if (result.error || !result.data.session || result.data.session.user.is_anonymous)
     throw new Error('Authentication expired. Sign in again before synchronizing.');
   if (result.data.session.user.id !== expectedOwner)
@@ -79,11 +80,11 @@ export const createTransport = (expectedOwner: string): Transport => ({
       .setHeader('Authorization', await checkOwner(expectedOwner))
       .maybeSingle();
     if (head.error) throw remoteError(head.error, head.status, 'revision read');
-    if (!fresh && head.data && pulled?.revision === Number(head.data.revision)) return pulled;
     // The durable, owner-checked acknowledgement survives reloads. A matching
     // server revision needs no snapshot; changed revisions still download/validate.
     if (!fresh && head.data && knownRevision === Number(head.data.revision))
       return { revision: knownRevision, snapshot: null };
+    if (!fresh && head.data && pulled?.revision === Number(head.data.revision)) return pulled;
     const { data, error, status } = await cloud
       .from('learning_snapshots')
       .select('revision,snapshot')

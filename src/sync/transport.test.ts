@@ -398,3 +398,22 @@ describe('the first upload after a reload (AUD-02)', () => {
     expect(result.snapshot?.words.map((w) => w.id)).toEqual(['remote']);
   });
 });
+it('retries a lost refresh during a remote operation without sending or exposing data', async () => {
+  const { AuthRetryableFetchError } = await import('@supabase/supabase-js');
+  const { createTransport } = await import('./transport');
+  const transport = createTransport('owner');
+  mocks.getSession
+    .mockResolvedValueOnce(session('owner'))
+    .mockResolvedValueOnce({
+      data: { session: null },
+      error: new AuthRetryableFetchError('private detail', 0),
+    })
+    .mockResolvedValueOnce(session('owner'));
+  await transport.verify!();
+  const failure = await transport.push(0, snapshot('one'), null).catch((error) => error);
+  expect(failure).toMatchObject({ kind: 'network' });
+  expect(failure.message).not.toContain('private detail');
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  mocks.rpc.mockResolvedValueOnce({ data: 1 });
+  await expect(transport.push(0, snapshot('one'), null)).resolves.toBe(1);
+});
