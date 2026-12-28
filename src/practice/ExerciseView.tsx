@@ -5,7 +5,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { Eye } from 'lucide-react';
+import { Eye, Info } from 'lucide-react';
 import { Button } from '../components/ui';
 import { JapaneseInput } from '../components/JapaneseInput';
 import { SentenceText } from '../furigana/SentenceText';
@@ -29,6 +29,12 @@ import {
 /** A reading or a note that tells words written alike apart (v0.17.0, issue #22 29A). */
 export function Disambiguation({ question: q }: { question: Question }) {
   const hint = q.disambiguation;
+  if (hint?.notWords?.length)
+    return (
+      <p className="prompt-disambiguation prompt-conflicts">
+        <Info size={15} aria-hidden="true" /> Not <span lang="ja">{hint.notWords.join('、')}</span>
+      </p>
+    );
   if (hint?.reading)
     return (
       <p className="prompt-disambiguation" lang="ja">

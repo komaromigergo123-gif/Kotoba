@@ -22,10 +22,12 @@ const builds = args
 const runs = Number(option('runs', '3'));
 const cpus = option('cpu', '1,4').split(',').map(Number);
 const sizes = {
+  history: { words: 5000, sessions: 2500, perSession: 20 },
   small: { words: 100, sessions: 20, perSession: 20 },
   large: { words: 2000, sessions: 600, perSession: 20 },
 };
 const fixtures = option('fixture', 'small,large').split(',');
+const audit = args.includes('--audit');
 const samples = Number(option('samples', '5'));
 // Planned questions of the measured session: its saved row grows with them (AUD-03).
 const questions = option('questions', '50');
@@ -165,6 +167,21 @@ function instrument() {
   new PerformanceObserver((entries) => {
     for (const entry of entries.getEntries()) state.long.push(entry.duration);
   }).observe({ type: 'longtask' });
+  const add = IDBObjectStore.prototype.add;
+  for (const op of ['add', 'put']) {
+    const write = op === 'add' ? add : IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype[op] = function (...args) {
+      if (state.counting && this.name === 'attempts')
+        this.transaction.addEventListener(
+          'complete',
+          () => {
+            state.commit = performance.now() - state.start;
+          },
+          { once: true },
+        );
+      return write.apply(this, args);
+    };
+  }
   const put = IDBObjectStore.prototype.put;
   IDBObjectStore.prototype.put = function (value, ...rest) {
     if (state.counting)
@@ -190,6 +207,7 @@ function instrument() {
       const target = document.querySelector(find);
       if (!target) return reject(new Error(`missing ${find}`));
       const start = performance.now();
+      state.start = start;
       const check = async () => {
         // The app's CSP forbids evaluating strings, so the awaited states are named.
         const feedback = !!document.querySelector('.feedback');
@@ -225,10 +243,14 @@ const median = (values) => {
 const round = (value) => (value === null ? null : Math.round(value * 10) / 10);
 
 async function measure(browser, build, size, cpu) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const phone = audit && cpu > 1;
+  const context = await browser.newContext({
+    hasTouch: phone,
+    viewport: phone ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+  });
   await context.addInitScript(instrument);
   const page = await context.newPage();
-  page.setDefaultTimeout(60000);
+  page.setDefaultTimeout(120000);
   const origin = `http://127.0.0.1:${build.port}`;
   const result = {};
   try {
@@ -267,9 +289,12 @@ async function measure(browser, build, size, cpu) {
     await setup.getByLabel('Type the meaning', { exact: true }).check();
     await setup.getByLabel('Choose exercises adaptively').uncheck();
     await setup.getByLabel('Question count').fill(questions);
+    start = performance.now();
     await setup.getByRole('button', { name: 'Start practice' }).click();
     const answer = page.locator('[data-practice-answer]');
     await answer.waitFor();
+    result.generate = [performance.now() - start];
+    result.committed = [];
     result.answerKey = await typing(answer, 'abcdefgh');
     result.feedback = [];
     result.next = [];
@@ -281,20 +306,56 @@ async function measure(browser, build, size, cpu) {
         Object.assign(window.bench, { long: [], puts: {}, reads: {}, counting: true }),
       );
       result.feedback.push(
-        await page.evaluate(() => window.benchAct('form button[type=submit]', 'feedback')),
+        await page.evaluate(() =>
+          window.benchAct('button[type=submit][data-practice-primary]', 'feedback'),
+        ),
       );
       await page.waitForTimeout(400 * cpu);
       const { long, puts, reads } = await page.evaluate(() => {
         window.bench.counting = false;
         return structuredClone({ ...window.bench, keys: undefined });
       });
+      result.committed.push(await page.evaluate(() => window.bench.commit));
       result.answerLong.push(Math.max(0, ...long));
       result.answerBytes = puts;
       result.answerReads = reads;
       result.next.push(
-        await page.evaluate(() => window.benchAct('.feedback [data-practice-primary]', 'question')),
+        await page.evaluate(() =>
+          window.benchAct('button[data-practice-primary]:enabled', 'question'),
+        ),
       );
       await page.waitForTimeout(150 * cpu);
+    }
+    if (audit) {
+      result.heap = [];
+      result.results = [];
+      const finish = async () => {
+        await page.getByRole('button', { name: 'Finish session', exact: true }).click();
+        const confirm = page.locator('.confirm-dialog .dialog-actions > .btn').last();
+        await confirm.waitFor();
+        start = performance.now();
+        await confirm.click();
+        await page.locator('.session-results').waitFor();
+        result.results.push(performance.now() - start);
+        await cdp.send('HeapProfiler.collectGarbage');
+        result.heap.push((await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576);
+      };
+      await finish();
+      for (let n = 0; n < 2; n++) {
+        start = performance.now();
+        await page.locator('.session-results [data-practice-primary]').click();
+        await answer.waitFor();
+        result.generate.push(performance.now() - start);
+        await answer.fill('test');
+        await page.evaluate(() =>
+          window.benchAct('button[type=submit][data-practice-primary]', 'feedback'),
+        );
+        await finish();
+      }
+      start = performance.now();
+      await page.goto(origin + '/packs/bench-pack-0/overview');
+      await page.locator('.preparation-list').first().waitFor();
+      result.overview = [performance.now() - start];
     }
     // Word editor from Vocabulary: typing with the preview closed, then open.
     await page.goto(`${origin}/vocabulary`);
@@ -303,6 +364,7 @@ async function measure(browser, build, size, cpu) {
     result.searchKey = await typing(search, 'meaning');
     await search.fill('');
     await page.waitForTimeout(300 * cpu);
+    start = performance.now();
     await page
       .locator('tbody')
       .getByRole('button', { name: /^Edit / })
@@ -311,10 +373,51 @@ async function measure(browser, build, size, cpu) {
     const editor = page.getByRole('dialog');
     const reading = editor.getByLabel('Reading', { exact: true });
     await reading.waitFor();
+    result.editor = [performance.now() - start];
     result.editorKeyClosed = await typing(reading, 'abcdefgh');
     await editor.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.waitForTimeout(500 * cpu);
-    result.editorKeyOpen = await typing(reading, 'abcdefgh');
+    if (!phone) result.editorKeyOpen = await typing(reading, 'abcdefgh');
+    if (audit) {
+      await page.goto(origin + '/packs?import=pack');
+      const input = page.getByLabel('Import file', { exact: true });
+      await input.waitFor({ state: 'attached' });
+      start = performance.now();
+      await input.setInputFiles(
+        ['犬,いぬ,dog', '水,みず,water'].map((t, i) => ({
+          name: i + '.csv',
+          mimeType: 'text/csv',
+          buffer: Buffer.from(t),
+        })),
+      );
+      const submit = page.getByRole('button', { name: 'Import 2 files' });
+      await submit.waitFor();
+      result.preview = [performance.now() - start];
+      start = performance.now();
+      await submit.click();
+      await page.getByText('Imported', { exact: true }).first().waitFor();
+      result.batch = [performance.now() - start];
+      await page.goto(origin + '/practice?activity=custom');
+      await details.locator('summary').click();
+      while (await checked.count()) await checked.first().uncheck();
+      await setup.getByLabel('Matching pairs', { exact: true }).check();
+      await setup.getByLabel('Choose exercises adaptively').uncheck();
+      await setup.getByRole('button', { name: 'Start practice' }).click();
+      const left = page.locator('.japanese-card:enabled');
+      await left.first().waitFor();
+      result.pair = [];
+      for (let n = 0; n < 3 && (await left.count()) > 1; n++) {
+        await left.first().click();
+        const right = page.locator('.match-card:not(.japanese-card):enabled').first();
+        await right.waitFor();
+        start = performance.now();
+        await right.evaluate((node) => node.click());
+        await page.locator('.japanese-card:enabled:not(.selected)').first().waitFor();
+        await page.locator('.japanese-card.selected').waitFor({ state: 'hidden' });
+        result.pair.push(performance.now() - start);
+      }
+      return result;
+    }
     const download = async (button) => {
       await button.waitFor();
       await page.waitForTimeout(300 * cpu);
@@ -341,6 +444,9 @@ async function measure(browser, build, size, cpu) {
     );
     result.backup = [backup];
     result.backupLong = [backupLong];
+  } catch (error) {
+    console.error(page.url(), (await page.locator('body').innerText()).slice(-800));
+    throw error;
   } finally {
     await context.close();
   }
@@ -361,9 +467,10 @@ for (const server of servers)
     if (code) throw new Error('A benchmark server could not start (port in use?).');
   });
 await new Promise((resolve) => setTimeout(resolve, 1000));
-const browser = await chromium.launch(
-  process.env.KOTOBA_TEST_CHROMIUM ? { executablePath: process.env.KOTOBA_TEST_CHROMIUM } : {},
-);
+const browser = await chromium.launch({
+  args: ['--mute-audio'],
+  executablePath: process.env.KOTOBA_TEST_CHROMIUM,
+});
 const report = { browser: browser.version(), runs, samples, questions, load: [], results: [] };
 try {
   for (const size of fixtures)
@@ -380,8 +487,9 @@ try {
           row[key] = Array.isArray(rows[0][key])
             ? round(median(rows.flatMap((r) => r[key])))
             : rows.at(-1)[key];
+        if (audit) row.raw = rows;
         report.results.push(row);
-        console.log(JSON.stringify(row));
+        console.log(JSON.stringify({ ...row, raw: undefined }));
       }
     }
 } finally {

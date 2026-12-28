@@ -242,6 +242,9 @@ const wordContents = (words: Word[]) =>
       word.readings,
       word.meanings,
       word.acceptedJapanese,
+      ...(word.meaningDetails
+        ?.filter((d) => d.acceptedJapanese?.length)
+        .map((d) => [d.meaning, d.acceptedJapanese]) ?? []),
       ...(word.meaningDetails?.some((sense) => sense.acceptedAnswers.length)
         ? [
             word.meaningDetails

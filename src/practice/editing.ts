@@ -1,3 +1,4 @@
+import { englishPrompt } from './exerciseMode';
 import { availablePackExamples, introducedInPacks, recordPackUnlocks } from '../guided/progression';
 import { isPackPractice } from '../progression/skills';
 import { introducedIds } from '../guided/policy';
@@ -247,8 +248,9 @@ export async function refreshFutureQuestions() {
         const sentences = own.length && eligible(id, own) ? own : authored;
         // Word building keeps the meaning it was planned for, also when it is not the first (D49).
         const meaning =
-          isolated && id === 'word-building' && q.exercise === id
-            ? target.meanings.find((item) => english(item) === english(q.prompt))
+          englishPrompt(q) && q.exercise === id
+            ? (target.meaningDetails?.find((d) => d.id === q.meaningId)?.meaning ??
+              target.meanings.find((item) => english(item) === english(q.prompt)))
             : undefined;
         const create = (seed: number) =>
           registry[id].generate(
@@ -257,7 +259,7 @@ export async function refreshFutureQuestions() {
             seeded(seed),
             config,
             1,
-            sentences,
+            englishPrompt(q) ? [...own, ...authored.filter((e) => !own.includes(e))] : sentences,
             answerWords,
             available,
           );
@@ -266,8 +268,16 @@ export async function refreshFutureQuestions() {
           const other = create(s.seed + i + n * 7919);
           if (other.prompt === q.prompt) fresh = other;
         }
-        if (meaning) fresh.targets = [structuredClone(target)];
-        fresh.example ??= structuredClone(own[0] ?? authored[0]);
+        if (meaning) {
+          fresh.targets = [structuredClone(target)];
+          if (
+            target.meanings.length > 1 &&
+            !fresh.example?.meaningId &&
+            !fresh.example?.contextMeanings?.length
+          )
+            fresh.example = undefined;
+        }
+        if (!englishPrompt(fresh)) fresh.example ??= structuredClone(own[0] ?? authored[0]);
         const next = refreshedQuestion(q, fresh, target, poolById, choices);
         // An untouched question stays the very same record.
         return sameRecord(q, next) ? q : next;

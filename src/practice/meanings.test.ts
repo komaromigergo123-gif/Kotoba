@@ -61,6 +61,57 @@ it('snapshots ordinary recall with every accepted sense and prompts production w
   expect(typed.targets[0]).not.toBe(word);
 });
 
+it.each(['word-building', 'en-ja-choice', 'mental'] as const)(
+  'shows scoped conflicts for %s without naming accepted forms',
+  (id) => {
+    const target = {
+      ...base,
+      japanese: '場所',
+      reading: 'ばしょ',
+      meanings: ['place'],
+      acceptedJapanese: ['所'],
+    };
+    const pool = [
+      target,
+      { ...one, japanese: '場', reading: 'ば', meanings: ['place'] },
+      { ...two, japanese: '位置', reading: 'いち', meanings: ['place'] },
+      { ...three, japanese: '所', meanings: ['place'] },
+    ];
+    const make = (w = target, scope = pool) =>
+      registry[id].generate(
+        w,
+        scope,
+        seeded(2),
+        { ...defaultConfig, mentalDirection: 'production' },
+        4,
+      );
+    expect(make().disambiguation?.notWords).toEqual(['場 (ば)', '位置 (いち)']);
+    expect(make(target, [target]).disambiguation).toBeUndefined();
+    expect(make({ ...target, meanings: ['place', 'location'] }).prompt).toBe('location');
+    expect(
+      make({ ...target, japanese: '本', reading: 'ほん', meanings: ['book'] }, [
+        { ...two, japanese: '図書', reading: 'としょ', meanings: ['book'] },
+      ]).disambiguation?.notWords,
+    ).toEqual(['図書 (としょ)']);
+  },
+);
+
+it('keeps uncovered senses in circulation without borrowing unrelated examples', () => {
+  const seen = new Set<string>();
+  for (let seed = 1; seed < 60; seed++) {
+    const [q] = generateQuestions(
+      [word],
+      { ...defaultConfig, count: 1, adaptive: false, exercises: ['word-building'] },
+      seed,
+      undefined,
+      { examples: [examples[0]] },
+    );
+    seen.add(q.prompt);
+    expect(q.example?.id).toBe(q.meaningId === 'hang' ? 'hang-example' : undefined);
+  }
+  expect(seen).toEqual(new Set(word.meanings));
+});
+
 it('rotates distinct context senses before repeating and uses only the intended answers', () => {
   const questions = generateQuestions(
     [word],

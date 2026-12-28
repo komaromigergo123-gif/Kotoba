@@ -1,3 +1,4 @@
+import { englishPrompt } from './exerciseMode';
 import { correction } from './conjugation';
 import { creditFor } from '../progression/credit';
 import { sessionRecoveryChanges } from '../progression/sessionRecovery';
@@ -28,6 +29,7 @@ import {
 import { introducedIds } from '../guided/policy';
 import {
   meaningAnswers,
+  meaningsOf,
   WORD_ANSWERS_ID,
   wordAnswers,
   wordAnswersDetail,
@@ -362,7 +364,8 @@ export function generateQuestions(
         examples,
       );
       question.phase = 'initial';
-      question.example ??= structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
+      if (!englishPrompt(question))
+        question.example ??= structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
       return question;
     });
   }
@@ -701,7 +704,7 @@ export function generateQuestions(
       );
     q.phase = id === 'introduction' ? 'introduction' : 'initial';
     if (id === 'introduction') introduced.add(w.id);
-    if (!q.example && id !== 'matching')
+    if (!q.example && id !== 'matching' && !englishPrompt(q))
       q.example = structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
     if (q.example && contextualExercise(q.exercise)) {
       const key = plannedContextKey(w.id, q.example);
@@ -1321,7 +1324,7 @@ export async function submitAnswer(
             1,
           );
         if (followup) {
-          followup.example = structuredClone(q.example);
+          if (!englishPrompt(followup)) followup.example = structuredClone(q.example);
           followup.phase = 'followup';
           followup.retryOf = q.id;
           questions = [...questions.slice(0, position), followup, ...questions.slice(position)];
@@ -1996,9 +1999,13 @@ export function canAcceptManually(s: Session): s is Session & { feedback: Attemp
     undoAllowed(s) &&
     !s.officialExam &&
     s.status === 'active' &&
-    a?.result === 'incorrect' &&
+    !!a &&
     !!a.answer.trim() &&
-    registry[a.exercise].render === 'typing' &&
+    ((a.result === 'incorrect' && registry[a.exercise].render === 'typing') ||
+      (a.result === 'correct' &&
+        a.equivalent === true &&
+        !a.creditedEquivalent &&
+        (a.exercise === 'word-building' || a.exercise === 'en-ja-type'))) &&
     s.questions[s.index]?.id === a.questionId
   );
 }
@@ -2040,6 +2047,26 @@ async function alternativeRecords(
     return { example: exampleSchema.parse({ ...example, ...changes }) };
   }
   const w = await db.words.get(a.vocabularyId);
+  if (a.equivalent) {
+    if (!w || w.japanese !== q.targets[0].japanese || w.reading !== q.targets[0].reading)
+      throw new Error('The word changed. Check its accepted answers in Vocabulary.');
+    const sense = meaningsOf(w).find(
+      (item) => item.meaning === q.prompt && (!q.meaningId || item.id === q.meaningId),
+    );
+    if (!sense) throw new Error('The meaning changed. Check its accepted answers in Vocabulary.');
+    if (w.meanings.length > 1 || sense.id) {
+      const details = [...(w.meaningDetails ?? [])];
+      const existing = details.find((d) => d.id === sense.id);
+      const detail = existing ?? { id: uid(), meaning: sense.meaning, acceptedAnswers: [] };
+      const next = {
+        ...detail,
+        acceptedJapanese: [...new Set([...(existing?.acceptedJapanese ?? []), value])],
+      };
+      if (existing) details[details.indexOf(existing)] = next;
+      else details.push(next);
+      return { word: { ...w, meaningDetails: details } };
+    }
+  }
   if (!w) return {};
   if (a.exercise !== 'ja-en-type')
     return {
@@ -2093,7 +2120,9 @@ export async function acceptManually(sessionId: string, alternative?: string, fe
     const updated: Attempt = {
       ...a,
       result: 'correct',
-      automaticResult: 'incorrect',
+      ...(a.equivalent
+        ? { creditedEquivalent: true as const }
+        : { automaticResult: 'incorrect' as const }),
       progressionPolicy: 'skills-v1',
     };
     await db.attempts.put(updated);

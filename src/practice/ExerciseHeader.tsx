@@ -152,7 +152,7 @@ export function ExerciseActions({
 export function RetryStatus() {
   return (
     <span className="retry-status">
-      <RotateCcw size={16} aria-hidden="true" />
+      <RotateCcw size={13} aria-hidden="true" />
       Retry
     </span>
   );

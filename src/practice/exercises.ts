@@ -46,7 +46,22 @@ export function currentExercises(config: Config): Config {
   };
 }
 
-const sameWriting = (a: Word, b: Word) => japanese(a.japanese) === japanese(b.japanese);
+// Only explicit links, authored context glosses or a single possible sense are reliable.
+// Never assign another sense's sentence just because it mentions the same word.
+function cueExample(word: Word, sense: ReturnType<typeof meaningsOf>[number], examples: Example[]) {
+  const own = examples.filter(
+    (e) =>
+      e.targetVocabularyId === word.id ||
+      (!e.targetVocabularyId && e.vocabularyIds.includes(word.id)),
+  );
+  const linked = sense.id && own.find((e) => e.meaningId === sense.id);
+  if (linked) return linked;
+  const general = own.filter((e) => !e.meaningId);
+  return (
+    general.find((e) => e.contextMeanings?.some((m) => english(m) === english(sense.meaning))) ??
+    (word.meanings.length === 1 ? general.find((e) => !e.contextMeanings?.length) : undefined)
+  );
+}
 const answerKeys = (word: Word) => new Set(meaningAnswers(word).map(translationReviewKey));
 const shareKey = (a: Set<string>, b: Set<string>) => {
   for (const key of b) if (a.has(key)) return true;
@@ -258,23 +273,47 @@ function create(
         id === 'en-ja-choice' ||
         (id === 'mental' && mentalDirection === 'production');
       // Word-level accepted answers are not senses (v0.16.7): only sense details widen the prompt.
-      const senses = senseDetails(w).length ? meaningsOf(w) : meaningsOf(w).slice(0, 1);
+      const senses = production ? meaningsOf(w) : [];
       const competing = (meaning: string) =>
         (formsByMeaning(answerPool).get(english(meaning)) ?? []).filter(
-          (other) => other.id !== w.id,
+          (other) => other.id !== w.id && !other.archived,
         );
-      const distinctSenses =
-        production && senses.length > 1
-          ? senses.filter(
-              (sense) => !competing(sense.meaning).some((other) => !sameWriting(w, other)),
-            )
-          : [];
-      const availableSenses = distinctSenses.length ? distinctSenses : senses;
-      const sense = production
-        ? availableSenses.length === 1
-          ? availableSenses[0]
-          : availableSenses[Math.floor(rng() * availableSenses.length)]
-        : undefined;
+      const forms = (meaning: string) => [
+        w.japanese,
+        ...w.acceptedJapanese,
+        ...(senseDetails(w).find((d) => d.meaning === meaning)?.acceptedJapanese ?? []),
+      ];
+      const conflicts = (meaning: string) => {
+        const accepted = new Set(
+          [...forms(meaning), w.reading, ...w.readings].map((v) => japanese(v, true)),
+        );
+        return competing(meaning).filter((other) => !accepted.has(japanese(other.japanese, true)));
+      };
+      const unique = senses.filter((s) => !conflicts(s.meaning).length);
+      // Keep the first gloss of an unstructured entry where it is already clear.
+      const available = unique.length ? unique : senses;
+      const sense =
+        available.length > 1 && senseDetails(w).length
+          ? available[Math.floor(rng() * available.length)]
+          : available[0];
+      const notWords = sense
+        ? [
+            ...new Set(
+              conflicts(sense.meaning).map((other) =>
+                sharesReading(w, other) || other.reading === other.japanese
+                  ? other.japanese
+                  : other.japanese + ' (' + other.reading + ')',
+              ),
+            ),
+          ]
+        : [];
+      const cue = sense
+        ? {
+            ...(sense.id ? { meaningId: sense.id } : {}),
+            ...(notWords.length ? { disambiguation: { notWords } } : {}),
+            example: structuredClone(cueExample(w, sense, examples)),
+          }
+        : {};
       if (id === 'matching') {
         targets = matchingRound(w, shuffle(pool, rng), pool, Math.min(6, limit));
         choices = shuffle(targets, rng).map((t) => ({ id: t.id, label: t.meanings[0] }));
@@ -307,11 +346,7 @@ function create(
       ) {
         const acceptKana = id !== 'word-building' && config.acceptKana;
         prompt = sense?.meaning ?? w.meanings[0];
-        expected = [
-          w.japanese,
-          ...w.acceptedJapanese,
-          ...(acceptKana ? [w.reading, ...w.readings] : []),
-        ];
+        expected = [...forms(prompt), ...(acceptKana ? [w.reading, ...w.readings] : [])];
         // Same authored definition may legitimately name another entry. Accept it,
         // but record equivalent responses separately from evidence for this target.
         const equivalents = competing(prompt).flatMap((other) => [
@@ -340,11 +375,6 @@ function create(
         const offered = ordinaryBoard
           ? alternatives.filter((answer) => canBuild(tiles!, japanese(answer)))
           : alternatives;
-        const example = examples.find(
-          (e) =>
-            e.targetVocabularyId === w.id &&
-            (sense?.id ? e.meaningId === sense.id : contextualAnswers(w, e).includes(prompt)),
-        );
         return {
           id: uid(),
           exercise: id,
@@ -357,7 +387,7 @@ function create(
           acceptKana,
           tiles,
           equivalents: distinctAlternatives,
-          example: example ? structuredClone(example) : undefined,
+          ...cue,
         };
       }
       if (id === 'reading' || (id === 'mental' && mentalDirection === 'reading'))
@@ -374,6 +404,7 @@ function create(
         prompt,
         expected: [...expected],
         otherMeanings,
+        ...cue,
         ...(disambiguation ? { disambiguation } : {}),
         acceptKana: config.acceptKana,
       };

@@ -11,6 +11,7 @@ export type Observation = Pick<Attempt, 'result' | 'expected'> &
       Attempt,
       | 'automaticResult'
       | 'equivalent'
+      | 'creditedEquivalent'
       | 'assessment'
       | 'known'
       | 'hint'
@@ -20,7 +21,7 @@ export type Observation = Pick<Attempt, 'result' | 'expected'> &
   >;
 
 function feedbackOutcome(feedback: Observation, target: Word) {
-  if (feedback.equivalent)
+  if (feedback.equivalent && !feedback.creditedEquivalent)
     return (
       <>
         Valid answer, but this question was testing{' '}

@@ -1,6 +1,6 @@
 import {
   english,
-  independent,
+  creditedAnswer,
   japanese,
   progressionEvidence,
   type Attempt,
@@ -97,7 +97,7 @@ export function skillProgress(attempts: Attempt[], credited: Credit = false) {
           !a.equivalent &&
           a.known === undefined &&
           (a.result === 'self-assessed' || a.result === 'revealed')
-        : independent(a)
+        : creditedAnswer(a)
     )
       completed.add(replacementExercise(a.exercise));
   }

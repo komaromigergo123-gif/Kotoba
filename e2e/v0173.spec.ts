@@ -175,8 +175,13 @@ for (const exercise of [
           shadow: s.boxShadow,
           focusable: (node as HTMLElement).tabIndex,
           control: !!node.closest('button, a, [role="button"], [tabindex]:not([tabindex="-1"])'),
-          weight: Number(s.fontWeight) >= 600,
-          size: parseFloat(s.fontSize) >= 14,
+          weight:
+            s.fontWeight ===
+            getComputedStyle(node.parentElement!.querySelector('.exercise-count')!).fontWeight,
+          icon: node.querySelector('svg')!.getBoundingClientRect().width,
+          size:
+            s.fontSize ===
+            getComputedStyle(node.parentElement!.querySelector('.exercise-count')!).fontSize,
           once: s.animationIterationCount,
           clipped: node.scrollWidth > node.clientWidth + 1,
         };
@@ -191,6 +196,7 @@ for (const exercise of [
         focusable: -1,
         control: false,
         weight: true,
+        icon: 13,
         size: true,
         once: '1',
         clipped: false,

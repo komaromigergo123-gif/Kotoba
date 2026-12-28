@@ -52,6 +52,7 @@ export const meaningDetailSchema = z.object({
   id: z.string().min(1),
   meaning: z.string().trim().min(1),
   acceptedAnswers: z.array(z.string().trim().min(1)),
+  acceptedJapanese: z.array(z.string().trim().min(1)).optional(),
 });
 export const wordSchema = z.object({
   id: z.string().min(1),
@@ -237,6 +238,7 @@ export const questionSchema = z
     contextualVariant: z.enum(['translation', 'japanese-only']).optional(),
     retryOf: z.string().optional(),
     equivalents: strings.optional(),
+    meaningId: z.string().optional(),
     otherMeanings: strings.optional(),
     /**
      * Tells the word apart from others written alike (v0.17.0): its reading where only the meaning
@@ -244,7 +246,11 @@ export const questionSchema = z
      * without it shows the plain prompt.
      */
     disambiguation: z
-      .object({ reading: z.string().optional(), notReadings: strings.optional() })
+      .object({
+        reading: z.string().optional(),
+        notReadings: strings.optional(),
+        notWords: strings.optional(),
+      })
       .optional(),
     matchingSupportIds: strings.optional(),
     recallDirection: z.enum(recallDirections).optional(),
@@ -305,11 +311,13 @@ export const attemptSchema = z.object({
   assessment: z.enum(['did-not-know', 'partial', 'knew']).optional(),
   known: z.boolean().optional(),
   equivalent: z.boolean().optional(),
+  creditedEquivalent: z.literal(true).optional(),
   recallDirection: z.enum(recallDirections).optional(),
 });
 export type Attempt = z.infer<typeof attemptSchema>;
-export const manuallyAccepted = (a: Pick<Attempt, 'result' | 'automaticResult'>) =>
-  a.result === 'correct' && a.automaticResult === 'incorrect';
+export const manuallyAccepted = (
+  a: Pick<Attempt, 'result' | 'automaticResult' | 'creditedEquivalent'>,
+) => a.result === 'correct' && (a.automaticResult === 'incorrect' || !!a.creditedEquivalent);
 /**
  * An official exam response saved before final submission (D14, format 15). Responses are drafts:
  * they never count as attempts until the exam is submitted, when each is scored exactly once.
@@ -538,4 +546,15 @@ export const eligibleIndependent = (a: Attempt) =>
   a.known === undefined &&
   !a.equivalent &&
   a.exercise !== 'mental';
+// Preparation can credit a deliberate override without making the equivalent independent.
+export const creditedAnswer = (a: Attempt) =>
+  independent(a) ||
+  (!!a.equivalent &&
+    !!a.creditedEquivalent &&
+    a.result === 'correct' &&
+    initialRetrieval(a) &&
+    !a.hint &&
+    !a.reveal &&
+    !a.audioAssisted &&
+    !a.readingAssisted);
 export const independent = (a: Attempt) => eligibleIndependent(a) && a.result === 'correct';

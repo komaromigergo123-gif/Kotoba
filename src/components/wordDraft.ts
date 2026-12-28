@@ -186,6 +186,7 @@ function storedDetails(draft: WordDraft, original: Word | undefined, id: (key: s
   const details = [
     ...(withSenses
       ? draft.senses.map((sense) => ({
+          ...original?.meaningDetails?.find((detail) => detail.id === sense.id),
           id: sense.id ?? id(sense.key),
           meaning: sense.meaning,
           acceptedAnswers: sense.answers,

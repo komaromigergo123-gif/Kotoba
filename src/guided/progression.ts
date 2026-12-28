@@ -1,5 +1,5 @@
 import {
-  independent,
+  creditedAnswer,
   progressionEvidence,
   type Attempt,
   type Example,
@@ -441,7 +441,7 @@ export async function recordGroupUnlock(
 export async function recordUnlocksForAttempt(attempt: Attempt, packIds: string[]) {
   if (
     !progressionEvidence(attempt) ||
-    (!independent(attempt) &&
+    (!creditedAnswer(attempt) &&
       !(
         attempt.exercise === 'mental' &&
         attempt.assessment === 'knew' &&

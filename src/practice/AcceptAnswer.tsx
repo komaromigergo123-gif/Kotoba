@@ -17,6 +17,12 @@ const onBlank = (q: Question) =>
 
 /** Exactly what Always accept changes (v0.17.0, issue #22 28A): one word, or one blank. */
 export function AcceptScope({ question: q, word }: { question: Question; word: Word }) {
+  if (q.exercise === 'word-building' || q.exercise === 'en-ja-type')
+    return (
+      <>
+        Accept for <span lang="ja">{word.japanese}</span> when asked for “{q.prompt}”.
+      </>
+    );
   if (onBlank(q))
     return (
       <>
@@ -83,7 +89,11 @@ export function AcceptAnswer({
           'Always accept applies to this sentence.'
         ) : (
           <>
-            Always accept applies to <span lang="ja">{word.japanese}</span>.
+            Always accept applies to <span lang="ja">{word.japanese}</span>
+            {q.exercise === 'word-building' || q.exercise === 'en-ja-type'
+              ? ' for “' + q.prompt + '”'
+              : ''}
+            .
           </>
         )}
       </p>

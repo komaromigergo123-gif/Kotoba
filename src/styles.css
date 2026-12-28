@@ -4027,10 +4027,9 @@ progress::-moz-progress-bar {
 .retry-status {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  color: var(--amber);
-  font-size: var(--text-base);
-  font-weight: 650;
+  gap: 4px;
+  color: color-mix(in srgb, var(--amber) 70%, var(--muted));
+  font: inherit;
   white-space: nowrap;
 }
 @keyframes retry-appear {
@@ -4054,7 +4053,7 @@ progress::-moz-progress-bar {
 }
 .exercise-position {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
   gap: 5px;
   margin-inline-start: auto;
   white-space: nowrap;
@@ -7739,6 +7738,14 @@ mark.practiced {
   flex-direction: column;
   gap: 12px;
   min-width: 0;
+}
+.prompt-conflicts svg {
+  vertical-align: -2px;
+  margin-inline-end: 3px;
+}
+.prompt-disambiguation.prompt-conflicts {
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
 }
 .prompt-disambiguation {
   margin: 0;

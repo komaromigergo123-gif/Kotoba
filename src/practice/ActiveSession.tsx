@@ -583,6 +583,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   }
   const contextInstructionId = q.exercise === 'context-meaning' ? `context-${q.id}` : undefined;
   const showAmbiguity =
+    !q.disambiguation?.notWords?.length &&
     !feedback &&
     !exam &&
     !assessment &&

@@ -15,7 +15,17 @@ import { content, checkedSnapshot } from '../sync/snapshot';
 import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
 import { refreshFutureQuestions } from './editing';
 import { registry, seeded } from './exercises';
-import { advance, finishSession, generateQuestions, startSession, submitAnswer } from './engine';
+import { skillProgress } from '../progression/skills';
+import { attemptOutcome } from './sessionHistory';
+import {
+  acceptManually,
+  canAcceptManually,
+  advance,
+  finishSession,
+  generateQuestions,
+  startSession,
+  submitAnswer,
+} from './engine';
 import { resumeLegacyPractice } from './resumeLegacyPractice';
 import { checkpointAnswer, sealSession, undoAnswer } from './undo';
 import { bindings, canCaptureBinding, conflictingActions } from './shortcutPolicy';
@@ -111,6 +121,8 @@ describe('character construction', () => {
     expect(registry[distinct.exercise].evaluate(distinct, 'ひらがな')).toBe(false);
     expect(registry[distinct.exercise].evaluate(distinct, '択選')).toBe(false);
     const sharedMeaning = { ...target, meaningDetails: undefined };
+    expect(generate(sharedMeaning, [overlap]).prompt).toBe('choice');
+    sharedMeaning.meanings = ['selection'];
     const blocked = generate(sharedMeaning, [overlap]);
     expect(blocked.equivalents).toEqual(['選定']);
     expect(blocked.tiles).not.toContain('定');
@@ -207,6 +219,32 @@ describe('saved construction and typing', () => {
     expect(future.targets[0].notes).toBe('An updated note');
   });
 
+  it.each([false, true])(
+    'credits a neutral equivalent exactly once, permanent=%s',
+    async (permanent) => {
+      const alt = word('択選', { meanings: w.meanings });
+      await db.words.add(alt);
+      const s = await startSession({ ...config, wordIds: [w.id] });
+      const a = await submitAnswer(s.id, w.id, alt.japanese, options);
+      const current = (await db.sessions.get(s.id))!;
+      expect(canAcceptManually(current)).toBe(true);
+      expect(canAcceptManually({ ...current, config: { ...config, mode: 'assessment' } })).toBe(
+        false,
+      );
+      await acceptManually(s.id, permanent ? alt.japanese : undefined, a!.id);
+      await acceptManually(s.id, alt.japanese, a!.id);
+      const attempts = await db.attempts.toArray();
+      expect(attempts).toHaveLength(1);
+      expect(independent(attempts[0])).toBe(false);
+      expect(skillProgress(attempts).has('word-building')).toBe(true);
+      expect(attemptOutcome(attempts[0]).label).toBe('Accepted manually');
+      expect(checkedSnapshot(await createBackup()).attempts[0].creditedEquivalent).toBe(true);
+      expect(await undoAnswer('practice')).toBe(true);
+      expect(await db.attempts.count()).toBe(0);
+      expect((await db.words.get(w.id))?.acceptedJapanese).toEqual(permanent ? [alt.japanese] : []);
+      expect(await db.words.count()).toBe(2);
+    },
+  );
   it('accepts a constructible equivalent without independent target evidence', async () => {
     await db.words.update(w.id, { acceptedJapanese: ['選擇'] });
     await db.words.add(word('択選', { meanings: w.meanings }));

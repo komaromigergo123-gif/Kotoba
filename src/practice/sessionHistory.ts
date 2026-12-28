@@ -56,7 +56,7 @@ export function attemptOutcome(a: Attempt): HistoryOutcome {
     };
   if (a.known !== undefined || a.exercise === 'introduction')
     return { label: 'Word studied', tone: 'neutral' };
-  if (a.equivalent) return { label: 'Valid equivalent', tone: 'neutral' };
+  if (a.equivalent && !a.creditedEquivalent) return { label: 'Valid equivalent', tone: 'neutral' };
   if (a.result === 'correct')
     return {
       label: manuallyAccepted(a)

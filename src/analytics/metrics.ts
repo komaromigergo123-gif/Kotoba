@@ -326,7 +326,7 @@ export function outcomeLabel(a: Attempt) {
     ? assessmentLabels[a.assessment]
     : a.phase === 'introduction' || a.exercise === 'introduction'
       ? 'Word studied'
-      : a.equivalent
+      : a.equivalent && !a.creditedEquivalent
         ? 'Valid equivalent'
         : manuallyAccepted(a)
           ? 'Accepted manually'
