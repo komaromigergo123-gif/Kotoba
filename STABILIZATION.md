@@ -3,7 +3,7 @@
 The persistent register for the v0.14.0 stabilization project. Every requirement, finding, decision, verification result and remaining phase has a stable ID here. Never delete an entry: change its status and record the reason, evidence or successor. Git history keeps earlier wording.
 
 ## Resume here
-**D50 · v0.17.4 in progress** on `codex/kotoba-0.17.4` from 7df75c7. Owner brief authorizes implementation and isolated checks only. Follow the [live checklist and evidence](docs/audit/v0.17.4.md). No promotion.
+**D50 · v0.17.4 candidate, release held** on `codex/kotoba-0.17.4` from 7df75c7. Owner brief authorizes implementation and isolated checks only. Follow the [live checklist and evidence](docs/audit/v0.17.4.md). No promotion. Implementation checkpoints 521ca41, 7a8e7c5, f86770d and 95f371f. See the register for the final picker check, split browser results and unresolved device and incident verification.
 
 **v0.17.3 released (2026-12-26; `94aabec`, [Pages run 51868218448](https://github.com/komaromigergo123-gif/Kotoba/actions/runs/51868218448) success, build and deploy jobs read through the API, deployment 8852721939; owner issue #25, D49; release authorized by the issue for its scope).** `main` fast-forwarded `7c62f89..94aabec`; this environment's proxy refuses the Pages host, so the served version label was not fetched. The owner deletes the temporary branch. Branch `claude/stoic-galileo-bw0qhi` from `origin/main` `7c62f89`. Findings A114–A116. No migration, Dexie, backup-format, server or synchronization-protocol change; one `Attempt.variant` value and one portable metadata row. [Checklist](docs/audit/2026-12-25-v0.17.3-checklist.md); evidence V151. **Next action:** none authorized beyond the [current backlog](#current-backlog-v0173).
 

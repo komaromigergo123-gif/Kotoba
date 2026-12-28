@@ -161,3 +161,26 @@ for (const width of [360, 1280]) {
     });
   });
 }
+
+test('keyboard focus and multi-file drop preserve per-file selection', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Import', exact: true }).first().click();
+  const input = page.getByLabel('Import file', { exact: true });
+  await input.focus();
+  await expect(page.locator('.upload-zone')).toHaveCSS('outline-width', '2px');
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Import folder')).toBeFocused();
+  const dataTransfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['犬,いぬ,dog'], 'dog.csv'));
+    data.items.add(new File(['水,みず,water'], 'water.txt'));
+    data.items.add(new File(['犬,いぬ,dog'], 'again.csv'));
+    return data;
+  });
+  await page.locator('.upload-zone').dispatchEvent('drop', { dataTransfer });
+  await expect(page.getByText('Duplicate of dog.csv')).toBeVisible();
+  await page.getByRole('checkbox', { name: 'water.txt' }).uncheck();
+  await page.getByRole('button', { name: 'Import 1 file', exact: true }).click();
+  await expect(page.getByText('Skipped', { exact: true })).toHaveCount(2);
+  expect((await readTable<Pack>(page, 'packs')).map((p) => p.name)).toEqual(['dog']);
+});

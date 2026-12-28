@@ -7956,9 +7956,28 @@ mark.practiced {
   margin: 0;
   text-align: center;
 }
-.upload-zone input {
+.upload-zone,
+.folder-picker {
+  position: relative;
+  justify-content: center;
+}
+.upload-zone:focus-within,
+.folder-picker:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+.upload-zone:hover,
+.folder-picker:hover {
+  border-color: var(--accent);
+}
+.upload-zone input,
+.folder-picker input {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  max-width: 19rem;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
 .upload-zone small {
   color: var(--muted);
@@ -8302,10 +8321,7 @@ mark.practiced {
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
-.folder-picker input {
-  max-width: 100%;
-  min-width: 0;
-}
+
 .batch-review {
   min-width: 0;
   margin: 0;

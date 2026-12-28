@@ -1,5 +1,6 @@
 import { BatchReview } from './BatchReview';
 import { droppedFiles, preflight, type BatchItem, type Source } from './batch';
+import { FolderOpen, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
@@ -224,7 +225,8 @@ function ImportSource({
           if (!busy) onFiles(droppedFiles(event.dataTransfer));
         }}
       >
-        Choose files or drop them here
+        <Upload size={23} aria-hidden="true" />
+        <strong>Choose files or drop them here</strong>
         <small>A Kotoba pack, an Excel or CSV spreadsheet, or a plain word list</small>
         <input
           type="file"
@@ -237,6 +239,7 @@ function ImportSource({
       </label>
       {'webkitdirectory' in document.createElement('input') && (
         <label className="folder-picker">
+          <FolderOpen size={19} aria-hidden="true" />
           Choose a folder
           <input
             type="file"
