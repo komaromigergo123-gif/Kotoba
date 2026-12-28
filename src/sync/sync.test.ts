@@ -27,6 +27,7 @@ import {
 } from './recovery';
 import {
   assertSnapshot,
+  backgroundContent,
   canonical,
   checkedSnapshot,
   content,
@@ -89,6 +90,28 @@ it('keeps canonical acknowledgement bytes identical without mutating nested sour
   expect(content(snapshot)).toBe(canonical({ ...legacy, version: 5 }));
   expect(content(snapshot)).toBe(content({ ...snapshot, version: 5 }));
   expect(JSON.stringify(snapshot)).toBe(original);
+});
+it('preserves canonical field order, escaping, optional tables and acknowledgements across yields', async () => {
+  expect(canonical({ 2: 'two', 10: 'ten', 'a"b': [null, { ignored: undefined }] })).toBe(
+    '{"10":"ten","2":"two","a\\"b":[null,{}]}',
+  );
+  const snapshot = await createBackup();
+  snapshot.words = starterWords();
+  snapshot.attempts = Array.from({ length: 200 }, (_, i) => attempt(i));
+  snapshot.studyTime = [{ id: 'day', day: '2026-12-01', exercise: 'ja-en-type', durationMs: 3456 }];
+  const expected = content(snapshot);
+  const pause = vi.fn(async () => {});
+  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal('scheduler', { yield: pause });
+  let tick = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => tick++);
+  try {
+    expect(await backgroundContent(snapshot)).toBe(expected);
+    expect(pause).toHaveBeenCalled();
+  } finally {
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 it('accepts a metadata-only unchanged revision without replacing or uploading local evidence', async () => {
   await db.words.put(starterWords()[0]);

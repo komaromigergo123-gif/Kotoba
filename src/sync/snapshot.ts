@@ -90,34 +90,79 @@ export function snapshotDelta(before: Backup, after: Backup) {
   }
   return { format: 'kotoba-delta', tables };
 }
+// A snapshot repeats the same field names thousands of times. Keep quoted keys bounded
+// (some dictionary keys are user data), and sort keys directly without entry tuples.
+const quotedKeys = new Map<string, string>();
+function field(key: string) {
+  const cached = quotedKeys.get(key);
+  if (cached) return cached;
+  const text = JSON.stringify(key) + ':';
+  if (quotedKeys.size < 512 && key.length <= 64) quotedKeys.set(key, text);
+  return text;
+}
 export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value && typeof value === 'object')
-    return `{${Object.entries(value)
-      .filter(([, v]) => v !== undefined)
-      .sort(([a], [b]) => compare(a, b))
-      .map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`)
-      .join(',')}}`;
-  return JSON.stringify(value);
+  if (!value || typeof value !== 'object') return JSON.stringify(value);
+  const object = value as Record<string, unknown>;
+  const fields: string[] = [];
+  for (const key of Object.keys(object).sort()) {
+    const item = object[key];
+    if (item !== undefined) fields.push(field(key) + canonical(item));
+  }
+  return `{${fields.join(',')}}`;
 }
 export function upgradeSyncBase(base: string) {
   if (!base.includes('"partOfSpeech":') && !base.includes('"jlpt":')) return base;
   return canonical(JSON.parse(base, (_key, value: unknown) => ignoreLegacyWordFields(value)));
 }
+function contentShape(b: Backup, includeStudyTime: boolean): Record<string, unknown> {
+  const value = normalized(b);
+  // Protocol v6 adds an optional word field, not a new content representation.
+  // Retain byte equality with v0.5.3's durable format-5 acknowledgement so an
+  // application upgrade alone cannot invent pending edits or an offline conflict.
+  if (value.version >= 6) value.version = 5;
+  const { folders, studyTime, ...snapshot } = value;
+  return {
+    ...snapshot,
+    ...(folders.length ? { folders } : {}),
+    ...(includeStudyTime && studyTime.length ? { studyTime } : {}),
+  };
+}
 export const content = (b: Backup, includeStudyTime = true) =>
-  timed('snapshot-serialization', () => {
-    const value = normalized(b);
-    // Protocol v6 adds an optional word field, not a new content representation.
-    // Retain byte equality with v0.5.3's durable format-5 acknowledgement so an
-    // application upgrade alone cannot invent pending edits or an offline conflict.
-    if (value.version >= 6) value.version = 5;
-    const { folders, studyTime, ...snapshot } = value;
-    return canonical({
-      ...snapshot,
-      ...(folders.length ? { folders } : {}),
-      ...(includeStudyTime && studyTime.length ? { studyTime } : {}),
-    });
+  timed('snapshot-serialization', () => canonical(contentShape(b, includeStudyTime)));
+
+/** The sync engine owns this detached snapshot. Let foreground input run between batches
+ * of rows, after the read transaction and before comparing or acknowledging any bytes. */
+export function backgroundContent(b: Backup) {
+  return timed('snapshot-serialization', async () => {
+    const snapshot = contentShape(b, true);
+    const fields: string[] = [];
+    let start = performance.now();
+    for (const key of Object.keys(snapshot).sort()) {
+      const table = snapshot[key];
+      if (!Array.isArray(table)) {
+        if (table !== undefined) fields.push(field(key) + canonical(table));
+        continue;
+      }
+      const rows: string[] = [];
+      for (const row of table) {
+        rows.push(canonical(row));
+        if (
+          performance.now() - start >= 12 &&
+          typeof document !== 'undefined' &&
+          !document.hidden
+        ) {
+          const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
+          if (scheduler?.yield) await scheduler.yield();
+          else await new Promise((resolve) => setTimeout(resolve, 0));
+          start = performance.now();
+        }
+      }
+      fields.push(field(key) + '[' + rows.join(',') + ']');
+    }
+    return '{' + fields.join(',') + '}';
   });
+}
 export const isEmpty = (b: Backup) =>
   !b.words.length &&
   !b.packs.length &&

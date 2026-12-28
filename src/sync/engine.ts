@@ -3,6 +3,7 @@ import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../backup/snapshot';
 import {
   assertSnapshot,
+  backgroundContent,
   canonical,
   checkedSnapshot,
   content,
@@ -114,10 +115,10 @@ export const localLibrary = async (base?: string) =>
 let observed: { marker: number; content: string; at: number } | undefined;
 /** Bounds the effect of a change notification that never arrived. */
 const OBSERVATION_MS = 5 * 60_000;
-async function readLocal(base: string) {
+async function readLocal(base: string, background = false) {
   const marker = localChangeMarker();
   const local = await localLibrary(base);
-  const value = content(local);
+  const value = background ? await backgroundContent(local) : content(local);
   if (localChangeMarker() === marker) observed = { marker, content: value, at: Date.now() };
   return { local, content: value };
 }
@@ -493,7 +494,7 @@ export class SyncEngine {
     // An idle device skips reading and serializing its library (A15).
     const idle = !thorough && !pending && unchangedSince(state.base);
     this.stage('Reading local library');
-    const read = idle ? undefined : await readLocal(state.base);
+    const read = idle ? undefined : await readLocal(state.base, true);
     this.stage('Reading remote library');
     const remote = await this.transport.pull(false, state.revision, {
       revision: state.revision,
@@ -506,7 +507,7 @@ export class SyncEngine {
       await writeState({ ...state, lastSuccess: new Date().toISOString() });
       return;
     }
-    const { local, content: localContent } = read ?? (await readLocal(state.base));
+    const { local, content: localContent } = read ?? (await readLocal(state.base, true));
     // Serialized once per cycle (A15).
     const remoteContent = remote.snapshot && content(remote.snapshot);
     if (pending) {
