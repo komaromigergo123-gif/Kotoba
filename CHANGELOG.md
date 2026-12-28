@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.4 — Unreleased candidate
+## v0.17.4 — Sync retries, focused practice, group previews and batch imports (2026-12-28)
 
 - Retry transient token refresh failures and avoid redundant snapshot work. Keep keystrokes local to the answer field.
 - Shorten Difficult words sessions to distinct eligible questions, rotate examples, retire obsolete obligations and distinguish actual retries. Review exercise history and difficulty changes after practice.
