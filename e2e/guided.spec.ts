@@ -270,6 +270,11 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
     // Restore earned access to test the full journey without drilling every group to 40%.
     const learning = await journey(page);
     learning.groups.at(-1)!.nextGroupUnlocked = true;
+    if (group === 2) {
+      expect(learning.preferences.includePrevious).toBe(false);
+      // Exercise the existing cumulative option across all subsequent groups.
+      learning.preferences.includePrevious = true;
+    }
     await put(page, 'packLearning', learning);
     await page.reload();
     await page.getByRole('button', { name: 'Learn new words', exact: true }).click();

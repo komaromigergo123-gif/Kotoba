@@ -232,50 +232,55 @@ describe('guided pack acquisition', () => {
     expect((await currentStage(f.words, l)).action).toBe('Resume introduction');
   });
 
-  it('transitions automatically, protects future words/equivalents and preserves Quick Practice and an ordinary session', async () => {
-    const f = await seed();
-    const ordinary = await startSession({
-      ...f.settings.config,
-      exercises: ['ja-en-type'],
-      wordIds: [f.words[20].id],
-      count: 1,
-    });
-    await startLearning(packId);
-    await discover();
-    const s = (await active())!;
-    expect(s.guided?.phase).toBe('practice');
-    const ids = new Set((await state()).groups[0].wordIds);
-    expect(s.questions.length).toBeGreaterThanOrEqual(10);
-    expect(s.questions.length).toBeLessThanOrEqual(20);
-    expect(new Set(s.questions.flatMap((q) => q.targets.map((w) => w.id)))).toEqual(ids);
-    for (const q of s.questions) {
-      expect(q.exercise).not.toBe('introduction');
-      expect(q.exercise).not.toBe('matching');
-      expect(q.targets.every((w) => ids.has(w.id))).toBe(true);
-      expect(q.choices.every((c) => ids.has(c.id))).toBe(true);
-    }
-    await answerSession(s);
-    await syncLearning(packId);
-    expect(await active()).toBeUndefined();
-    expect(await db.settings.get('user')).toEqual(f.settings);
-    expect((await db.sessions.get(ordinary.id))?.status).toBe('active');
-    expect(
-      validateBackup(await createBackup()).sessions.filter((s) => s.status === 'active'),
-    ).toEqual([ordinary]);
-    expect((await state()).groups[0].phase).toBe('complete');
-    await recordAlreadyUnlockedGroup();
-    expect((await currentStage(f.words, await state())).next).toBe('introduce');
-    await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
-    expect((await state()).groups).toHaveLength(2);
-    await discover();
-    const second = (await active())!;
-    const earlier = second.questions.filter((q) => ids.has(q.targets[0].id));
-    expect(earlier.length).toBeGreaterThan(0);
-    expect(earlier.length / second.questions.length).toBeLessThanOrEqual(0.26);
-    expect(second.questions.every((q) => q.targets.every((w) => Number(w.id.slice(-4)) < 20))).toBe(
-      true,
-    );
-  });
+  it.each([false, true])(
+    'protects future words, Quick Practice and the ordinary session with previous groups enabled=%s',
+    async (previous) => {
+      const f = await seed();
+      const ordinary = await startSession({
+        ...f.settings.config,
+        exercises: ['ja-en-type'],
+        wordIds: [f.words[20].id],
+        count: 1,
+      });
+      await startLearning(packId);
+      await discover();
+      const s = (await active())!;
+      expect(s.guided?.phase).toBe('practice');
+      const ids = new Set((await state()).groups[0].wordIds);
+      expect(s.questions.length).toBeGreaterThanOrEqual(10);
+      expect(s.questions.length).toBeLessThanOrEqual(20);
+      expect(new Set(s.questions.flatMap((q) => q.targets.map((w) => w.id)))).toEqual(ids);
+      for (const q of s.questions) {
+        expect(q.exercise).not.toBe('introduction');
+        expect(q.exercise).not.toBe('matching');
+        expect(q.targets.every((w) => ids.has(w.id))).toBe(true);
+        expect(q.choices.every((c) => ids.has(c.id))).toBe(true);
+      }
+      await answerSession(s);
+      await syncLearning(packId);
+      expect(await active()).toBeUndefined();
+      expect(await db.settings.get('user')).toEqual(f.settings);
+      expect((await db.sessions.get(ordinary.id))?.status).toBe('active');
+      expect(
+        validateBackup(await createBackup()).sessions.filter((s) => s.status === 'active'),
+      ).toEqual([ordinary]);
+      expect((await state()).groups[0].phase).toBe('complete');
+      await recordAlreadyUnlockedGroup();
+      expect((await currentStage(f.words, await state())).next).toBe('introduce');
+      if (previous) await saveGuidedPreferences(packId, { includePrevious: true });
+      await Promise.all([startLearning(packId, true), startLearning(packId, true)]);
+      expect((await state()).groups).toHaveLength(2);
+      await discover();
+      const second = (await active())!;
+      const earlier = second.questions.filter((q) => ids.has(q.targets[0].id));
+      if (previous) expect(earlier.length).toBeGreaterThan(0);
+      else expect(earlier).toEqual([]);
+      expect(earlier.length / second.questions.length).toBeLessThanOrEqual(0.26);
+      expect(
+        second.questions.every((q) => q.targets.every((w) => Number(w.id.slice(-4)) < 20)),
+      ).toBe(true);
+    },
+  );
 
   for (const size of [1, 5, 13, 220])
     it(`completes a ${size}-word collection with stable groups and previously unlocked continuation`, async () => {

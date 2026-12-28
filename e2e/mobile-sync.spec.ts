@@ -657,9 +657,12 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
     const instrumentAudio = () => {
       const original = HTMLMediaElement.prototype.play;
       Object.assign(window, { syntheticAudioPlays: 0 });
+      document.addEventListener('click', () => performance.mark('audio-action'), true);
       HTMLMediaElement.prototype.play = function () {
         const state = window as unknown as { syntheticAudioPlays: number };
         state.syntheticAudioPlays++;
+        if (performance.getEntriesByName('audio-action').length)
+          performance.measure('audio-play', 'audio-action');
         return original.call(this);
       };
     };
@@ -757,6 +760,11 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         ),
       )
       .toBe(2);
+    if (process.env.KOTOBA_PROFILE_AUDIO)
+      console.log(
+        'Connected introduction, click to media.play (ms)',
+        await pc.evaluate(() => performance.getEntriesByName('audio-play').map((e) => e.duration)),
+      );
     // A one-word pack's final introduction keeps the ordinary ratings (v0.14.5).
     await pc.getByRole('button', { name: /^Unfamiliar/ }).click();
     await pc.getByRole('button', { name: 'Finish session', exact: true }).click();
@@ -853,6 +861,7 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
   await authenticate(context);
   // Neural transport is mocked with a delayed silent body; never a paid or audible request.
   const generated: string[] = [];
+  const requestTimes: number[] = [];
   const headers = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': '*',
@@ -862,6 +871,7 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (request.url().includes('/functions/v1/japanese-audio')) {
+      requestTimes.push(performance.now());
       generated.push(request.postDataJSON().text);
       await new Promise((resolve) => setTimeout(resolve, 600));
       return route.fulfill({ headers, contentType: 'audio/mpeg', body: Buffer.alloc(64) });
@@ -944,6 +954,7 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
     { words, session, settings },
   );
   const speech = (i: number) => questions[i].targets[0].reading || questions[i].targets[0].japanese;
+  const opened = performance.now();
   await page.goto(`/practice?session=${session.id}`);
   await page.locator('.question-area').waitFor();
   // The current question first, then the next four, one request each and in order; nothing plays.
@@ -959,7 +970,13 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
   const started = Date.now();
   await answer(0);
   await expect.poll(plays).toBe(1);
-  expect(Date.now() - started).toBeLessThan(600);
+  const warm = Date.now() - started;
+  expect(warm).toBeLessThan(600);
+  if (process.env.KOTOBA_PROFILE_AUDIO)
+    console.log(
+      'Delayed prefetch, navigation to requests and warm answer to observed play (ms)',
+      JSON.stringify({ requests: requestTimes.map((t) => Math.round(t - opened)), warm }),
+    );
   expect(generated).toHaveLength(before);
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect.poll(() => generated, { timeout: 10_000 }).toEqual([0, 1, 2, 3, 4, 5].map(speech));

@@ -108,7 +108,7 @@ import {
 } from './readings';
 import { audioEligibility, audioIsAssistance } from '../pronunciation/policy';
 import {
-  checkpointAnswer,
+  answerCheckpoint,
   sealSession,
   undoScope,
   canUndo,
@@ -1276,7 +1276,7 @@ export async function submitAnswer(
       equivalent,
       ...(q.choices.length && !correct && !options.result ? { distractorId: answer } : {}),
     };
-    await checkpointAnswer(s, attempt.id);
+    const checkpoint = await answerCheckpoint(s, attempt.id);
     await db.attempts.add(attempt);
     const memberships = (await db.words.get(targetId))?.packIds ?? [];
     if (deferredExam(s.config)) await recordPackUnlocks(memberships, targetId);
@@ -1462,21 +1462,24 @@ export async function submitAnswer(
           : s.matchingResults,
       planned: plannedCount(questions),
     };
+    // A partial matching board continues immediately. Persist only its final visible state.
+    const continuingBoard =
+      q.exercise === 'matching' &&
+      options.result !== 'revealed' &&
+      resolved.length < q.targets.length;
+    if (continuingBoard) delete nextSession.feedback;
     await db.sessions.put(nextSession);
     const packId = packSessionId(s);
     if (packId) await touchPackActivity([packId]);
-    // A completed matching board keeps its last attempt as feedback so the learner sees the
-    // board and continues explicitly; deferred exams still advance atomically.
-    if (
-      deferredExam(s.config) ||
-      (q.exercise === 'matching' &&
-        options.result !== 'revealed' &&
-        resolved.length < q.targets.length) ||
-      q.exercise === 'mental' ||
-      q.exercise === 'introduction'
-    )
-      await advanceSaved(nextSession);
-    await sealSession(nextSession);
+    const immediate =
+      !continuingBoard &&
+      (deferredExam(s.config) || q.exercise === 'mental' || q.exercise === 'introduction');
+    const saved = immediate ? await advanceSaved(nextSession) : nextSession;
+    if (checkpoint)
+      await db.undoCheckpoints.put({
+        ...checkpoint,
+        expectedSession: saved ?? (await db.sessions.get(s.id)),
+      });
     return attempt;
   });
 }
@@ -1485,8 +1488,8 @@ export async function advance(sessionId: string, feedbackId?: string) {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || !s.feedback) return;
     if (feedbackId && feedbackId !== s.feedback.id) return;
-    await advanceSaved(s);
-    await sealSession(s);
+    const saved = await advanceSaved(s);
+    await sealSession(s, saved);
   });
 }
 /** Leaves the resolved current question: the next one, the next batch or the results. */
@@ -1520,7 +1523,7 @@ export async function advanceSaved(s: Session) {
       const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
       const members = new Map(packWords.map((word) => [word.id, word]));
       const eligible = packExerciseEligibility(fullPack);
-      const available = packExerciseEligibility(packWords);
+      const available = packWords === fullPack ? eligible : packExerciseEligibility(packWords);
       const matchingWords = packWords.filter((word) => savedPackWordIds.has(word.id));
       const credits = await readCredits(db.metadata);
       const prefix = questions.slice(0, s.index + 1);
@@ -1536,6 +1539,7 @@ export async function advanceSaved(s: Session) {
           db.examples.where('vocabularyIds').anyOf(ids).distinct().toArray(),
         ]);
         const grouped = groupAttempts(attempts);
+        const authored = availablePackExamples(examples, fullPack, packWords);
         const entries = ids.flatMap((id) => {
           const word = members.get(id);
           if (!word) return [];
@@ -1546,7 +1550,6 @@ export async function advanceSaved(s: Session) {
             eligible,
             creditFor(credits, id),
           );
-          const authored = availablePackExamples(examples, fullPack, packWords);
           const remaining = [...progress.remaining, ...progress.optional].filter(
             (id) =>
               available(id, word, authored) &&
@@ -1667,7 +1670,9 @@ export async function advanceSaved(s: Session) {
               words,
             ),
             // The same answer pool as the session's initial questions (AUD-12).
-            await sessionAnswerWords(s.config, await libraryWords()),
+            chosen === 'reading' || chosen === 'ja-en-choice' || chosen === 'sentence-completion'
+              ? words
+              : await sessionAnswerWords(s.config, await libraryWords()),
             scope?.examples,
           );
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
@@ -1677,17 +1682,20 @@ export async function advanceSaved(s: Session) {
         }
       }
     }
-    await db.sessions.update(s.id, {
+    // All callers already hold the complete current session in this write transaction.
+    // Avoid update's extra read and use this very snapshot to seal Undo.
+    const saved: Session = {
+      ...s,
       questions,
-      ...(s.recovery ? { recovery: s.recovery } : {}),
       planned: plannedCount(questions),
       index: s.index + 1,
       resolved: [],
       matchingChosenIds: [],
       matchingResults: {},
-      feedback: undefined,
-    });
-    return;
+    };
+    delete saved.feedback;
+    await db.sessions.put(saved);
+    return saved;
   }
   if (s.config.unlimited) {
     const [words, attempts, examples, credits, dismissals] = await Promise.all([

@@ -5,6 +5,8 @@ import { chromium } from '@playwright/test';
 import { build, preview } from 'vite';
 import { mkdir, writeFile } from 'node:fs/promises';
 const label = process.argv[2] || 'current';
+// Same full reconciliation scenarios on a medium library when comparing builds.
+const [words, sessions] = process.argv.includes('--medium') ? [2000, 120] : [5000, 500];
 const outDir = 'artifacts/sync-bench-dist';
 await mkdir('artifacts/sync-bench', { recursive: true });
 await writeFile(
@@ -28,13 +30,17 @@ try {
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:4179/artifacts/sync-bench/index.html');
   await page.waitForFunction(() => 'runSyncBenchmark' in window);
-  const results = await page.evaluate(() => window.runSyncBenchmark(), undefined, {
-    timeout: 0,
-  });
+  const results = await page.evaluate(
+    ([w, s]) => window.runSyncBenchmark(w, s),
+    [words, sessions],
+    {
+      timeout: 0,
+    },
+  );
   const report = {
     label,
     browser: browser.version(),
-    fixture: 'Synthetic: 5,000 words, 500 completed 100-question sessions (50,000 attempts)',
+    fixture: `Synthetic: ${words} generated words plus template, ${sessions} completed 100-question sessions (${sessions * 100} attempts)`,
     results,
   };
   await writeFile(`artifacts/sync-benchmark-${label}.json`, JSON.stringify(report, null, 2));

@@ -110,12 +110,17 @@ function hashGuard(source: string) {
   }
   return `${source.length}:${hash >>> 0}:${second >>> 0}`;
 }
-export async function checkpointAnswer(s: Session, attemptId: string) {
+/** Capture the pre-answer state before unlocks change. The caller stores the sealed checkpoint
+ * alongside the attempt, in the same transaction, once the new session state is available. */
+export async function answerCheckpoint(
+  s: Session,
+  attemptId: string,
+): Promise<UndoCheckpoint | undefined> {
   if (!undoAllowed(s)) {
     await db.undoCheckpoints.delete(undoScope(s));
     return;
   }
-  const checkpoint: UndoCheckpoint = {
+  return {
     scope: undoScope(s),
     session: s,
     attemptId,
@@ -123,12 +128,11 @@ export async function checkpointAnswer(s: Session, attemptId: string) {
     guard: await readUndoGuard(),
     createdSessions: [],
   };
-  await db.undoCheckpoints.put(checkpoint);
 }
-export async function sealSession(s: Session) {
+export async function sealSession(s: Session, saved?: Session) {
   const c = await db.undoCheckpoints.get(undoScope(s));
   if (c?.session?.id === s.id)
-    await db.undoCheckpoints.put({ ...c, expectedSession: await db.sessions.get(s.id) });
+    await db.undoCheckpoints.put({ ...c, expectedSession: saved ?? (await db.sessions.get(s.id)) });
 }
 /** Called only by the idempotent guided coordinator, in its existing transaction. */
 export async function sealLearning(packId: string, before: unknown) {

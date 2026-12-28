@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { canBuild } from '../domain/characters';
 import {
   defaultConfig,
@@ -27,7 +27,7 @@ import {
   submitAnswer,
 } from './engine';
 import { resumeLegacyPractice } from './resumeLegacyPractice';
-import { checkpointAnswer, sealSession, undoAnswer } from './undo';
+import { answerCheckpoint, sealSession, undoAnswer } from './undo';
 import { bindings, canCaptureBinding, conflictingActions } from './shortcutPolicy';
 import { canShowReading } from './readings';
 import { audioEligibility } from '../pronunciation/policy';
@@ -178,6 +178,28 @@ describe('saved construction and typing', () => {
     await db.words.add(w);
   });
 
+  it('seals one checkpoint per submission and aborts the whole answer on a failed seal', async () => {
+    const s = await startSession({ ...config, count: 2 });
+    const write = vi.spyOn(db.undoCheckpoints, 'put');
+    try {
+      write.mockRejectedValueOnce(new Error('storage full'));
+      await expect(submitAnswer(s.id, w.id, w.japanese, options)).rejects.toThrow('storage full');
+      expect(await db.attempts.count()).toBe(0);
+      expect(await db.sessions.get(s.id)).toEqual(s);
+      write.mockClear();
+      const answer = await submitAnswer(s.id, w.id, w.japanese, options);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write.mock.calls[0][0].expectedSession).toEqual(await db.sessions.get(s.id));
+      await advance(s.id, answer!.id);
+      expect(write).toHaveBeenCalledTimes(2);
+      expect(write.mock.calls[1][0].expectedSession).toEqual(await db.sessions.get(s.id));
+      expect(await undoAnswer('practice')).toBe(true);
+      expect(await db.attempts.count()).toBe(0);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('round-trips an interrupted tile board through backup and sync validation', async () => {
     const s = await startSession(config);
     const backup = await createBackup();
@@ -291,7 +313,7 @@ describe('saved construction and typing', () => {
     expect(content(backup)).toBe(content(old));
     await restoreBackup(old);
     expect((await db.sessions.get(s.id))?.questions).toEqual(questions);
-    await checkpointAnswer(legacy, feedback.id);
+    await db.undoCheckpoints.put((await answerCheckpoint(legacy, feedback.id))!);
     await sealSession(answered);
 
     await resumeLegacyPractice(s.id);
