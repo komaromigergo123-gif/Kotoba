@@ -126,3 +126,22 @@ describe('sentence furigana from authored readings', () => {
     expect(performance.now() - start).toBeLessThan(1000);
   });
 });
+
+it('only aligns readings with a matching first kanji, including kana-prefixed words', () => {
+  let reads = 0;
+  const entries = Array.from({ length: 2000 }, (_, i) => ({
+    id: String(i),
+    japanese: '青空',
+    get reading() {
+      reads++;
+      return 'あおぞら';
+    },
+  }));
+  const tea = word('tea', 'お茶', 'おちゃ');
+  expect(show(annotate('お茶', [...entries, tea]))).toEqual(show(annotate('お茶', [tea])));
+  expect(reads).toBe(0);
+  expect(show(annotate('青空', entries))).toContain('あおぞら');
+  expect(reads).toBe(entries.length);
+  annotate('青空', [...entries, tea]);
+  expect(reads).toBe(entries.length);
+});

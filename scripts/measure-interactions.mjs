@@ -27,18 +27,20 @@ const sizes = {
   large: { words: 2000, sessions: 600, perSession: 20 },
 };
 const fixtures = option('fixture', 'small,large').split(',');
-const audit = args.includes('--audit');
+const introduction = args.includes('--introduction');
+const guided = introduction || args.includes('--guided');
+const audit = guided || args.includes('--audit');
 const samples = Number(option('samples', '5'));
 // Planned questions of the measured session: its saved row grows with them (AUD-03).
 const questions = option('questions', '50');
 
-function seed({ words, sessions, perSession }) {
+function seed({ words, sessions, perSession, guided, introduction }) {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('kotoba');
     request.onsuccess = () => {
       const database = request.result;
       const tx = database.transaction(
-        ['words', 'packs', 'examples', 'sessions', 'attempts'],
+        ['words', 'packs', 'examples', 'sessions', 'attempts', 'packLearning'],
         'readwrite',
       );
       const store = (name) => tx.objectStore(name);
@@ -56,7 +58,7 @@ function seed({ words, sessions, perSession }) {
         readings: [],
         acceptedJapanese: [],
         tags: ['benchmark'],
-        packIds: [`bench-pack-${Math.floor(i / 100)}`],
+        packIds: [`bench-pack-${guided ? 0 : Math.floor(i / 100)}`],
         notes: '',
         source: '',
         archived: false,
@@ -64,7 +66,7 @@ function seed({ words, sessions, perSession }) {
         updatedAt: createdAt,
       }));
       for (const word of list) store('words').put(word);
-      for (let p = 0; p * 100 < words; p++)
+      for (let p = 0; p * 100 < (guided ? 1 : words); p++)
         store('packs').put({
           id: `bench-pack-${p}`,
           name: `Benchmark pack ${p}`,
@@ -99,6 +101,66 @@ function seed({ words, sessions, perSession }) {
         feedbackMode: 'immediate',
         adaptive: false,
       };
+      if (guided) {
+        // A resumed introduction practice in one large pack, all future words still locked.
+        const packId = 'bench-pack-0',
+          groupId = 'first',
+          sessionId = 'current';
+        const targets = list.slice(0, 10);
+        store('packLearning').put({
+          version: 1,
+          packId,
+          preferences: {
+            groupSize: 10,
+            retrieval: 'typed',
+            objective: 'balanced',
+            includePrevious: false,
+          },
+          completedCollection: false,
+          packDeleted: false,
+          deletedVocabularyIds: [],
+          groups: [
+            {
+              id: groupId,
+              phase: introduction ? 'discover' : 'practice',
+              wordIds: targets.map((w) => w.id),
+              sessionIds: introduction ? [] : [sessionId],
+              introduced: introduction
+                ? {}
+                : Object.fromEntries(
+                    targets.map((w) => [w.id, { source: 'discovered', familiarity: 'unfamiliar' }]),
+                  ),
+              checkSkipped: false,
+              finishedEarly: false,
+            },
+          ],
+        });
+        if (!introduction)
+          store('sessions').put({
+            id: sessionId,
+            status: 'active',
+            guided: { packId, groupId, phase: 'practice' },
+            config: { ...config, count: targets.length, packIds: [packId], maxRetries: 0 },
+            seed: 1,
+            startedAt: new Date().toISOString(),
+            index: 0,
+            planned: targets.length,
+            resolved: [],
+            hintedQuestionIds: [],
+            questions: targets.map((word, i) => ({
+              id: 'current-' + i,
+              exercise: 'ja-en-type',
+              skill: 'meaning',
+              targets: [word],
+              prompt: word.japanese,
+              expected: word.meanings,
+              choices: [],
+              acceptKana: true,
+              phase: 'initial',
+              example: examples[i],
+            })),
+          });
+      }
       let n = 0;
       for (let s = 0; s < sessions; s++) {
         const started = origin + s * ((58 * day) / sessions);
@@ -212,9 +274,14 @@ function instrument() {
         // The app's CSP forbids evaluating strings, so the awaited states are named.
         const feedback = !!document.querySelector('.feedback');
         const done =
-          ready === 'feedback'
-            ? feedback
-            : !feedback && !!document.querySelector('[data-practice-answer]:not(:disabled)');
+          ready === 'reveal'
+            ? !!document.querySelector('.recall-ratings button:enabled')
+            : ready === 'newWord'
+              ? !!document.querySelector('.discovery-question') &&
+                !!document.querySelector('button[data-practice-primary]:enabled')
+              : ready === 'feedback'
+                ? feedback
+                : !feedback && !!document.querySelector('[data-practice-answer]:not(:disabled)');
         if (!done) return;
         observer.disconnect();
         await painted();
@@ -256,7 +323,7 @@ async function measure(browser, build, size, cpu) {
   try {
     await page.goto(origin);
     await page.getByRole('button', { name: 'Add starter collection', exact: true }).waitFor();
-    await page.evaluate(seed, sizes[size]);
+    await page.evaluate(seed, { ...sizes[size], guided, introduction });
     const cdp = await context.newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
     let start = performance.now();
@@ -277,20 +344,45 @@ async function measure(browser, build, size, cpu) {
       });
     };
     // Practice: typed answers over the whole library.
-    await page.goto(`${origin}/practice?activity=custom`);
     const setup = page.getByRole('dialog', { name: 'Custom practice' });
-    await setup.waitFor();
     const details = setup.locator('.setup-exercises-details');
-    await details.waitFor();
-    if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
     const checked = setup.locator('.setup-exercises input:checked');
-    await setup.locator('.setup-exercises input').first().waitFor();
-    while (await checked.count()) await checked.first().uncheck();
-    await setup.getByLabel('Type the meaning', { exact: true }).check();
-    await setup.getByLabel('Choose exercises adaptively').uncheck();
-    await setup.getByLabel('Question count').fill(questions);
-    start = performance.now();
-    await setup.getByRole('button', { name: 'Start practice' }).click();
+    if (guided) {
+      start = performance.now();
+      await page.goto(origin + '/packs/bench-pack-0/learn');
+    } else {
+      await page.goto(`${origin}/practice?activity=custom`);
+      await setup.waitFor();
+      await details.waitFor();
+      if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
+      await setup.locator('.setup-exercises input').first().waitFor();
+      while (await checked.count()) await checked.first().uncheck();
+      await setup.getByLabel('Type the meaning', { exact: true }).check();
+      await setup.getByLabel('Choose exercises adaptively').uncheck();
+      await setup.getByLabel('Question count').fill(questions);
+      start = performance.now();
+      await setup.getByRole('button', { name: 'Start practice' }).click();
+    }
+    if (introduction) {
+      await page.locator('.discovery-question').waitFor();
+      result.resume = [performance.now() - start];
+      result.reveal = [];
+      result.rate = [];
+      await page.waitForTimeout(500 * cpu);
+      for (let i = 0; i < Math.min(9, samples); i++) {
+        result.reveal.push(
+          await page.evaluate(() =>
+            window.benchAct('button[data-practice-primary]:enabled', 'reveal'),
+          ),
+        );
+        await page.waitForTimeout(200 * cpu);
+        result.rate.push(
+          await page.evaluate(() => window.benchAct('.recall-ratings button:enabled', 'newWord')),
+        );
+        await page.waitForTimeout(300 * cpu);
+      }
+      return result;
+    }
     const answer = page.locator('[data-practice-answer]');
     await answer.waitFor();
     result.generate = [performance.now() - start];
@@ -326,6 +418,7 @@ async function measure(browser, build, size, cpu) {
       );
       await page.waitForTimeout(150 * cpu);
     }
+    if (guided) return result;
     if (audit) {
       result.heap = [];
       result.results = [];

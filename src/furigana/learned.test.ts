@@ -35,6 +35,19 @@ const all = (word: Word, changes: Partial<Attempt> = {}) =>
   packExercises.map((id) => success(word, id, changes));
 
 describe('fully learned words for sentence furigana (v0.14.11)', () => {
+  it('skips pool eligibility until there is evidence for the always-required Flashcard', () => {
+    const evidence = groupAttempts(all(first).filter((a) => a.exercise !== 'mental'));
+    const untouched = {
+      ...first,
+      get meanings(): string[] {
+        throw new Error('unnecessary pool scan');
+      },
+    };
+    expect(registry.mental.eligible(first, [first], [])).toBe(true);
+    expect(learnedWords([untouched], [], evidence).size).toBe(0);
+    expect(learnedWords([first], [], groupAttempts(all(first))).has(first.id)).toBe(true);
+  });
+
   it('requires 100% individual progression', () => {
     const attempts = [...all(first), success(second, 'mental')];
     const learned = learnedWords(fixture.words, [], groupAttempts(attempts));

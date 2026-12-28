@@ -201,3 +201,7 @@ An older format-15 build strips timing when parsing a session and can submit wit
 ### v0.17.4
 
 No new SQL, credentials, storage migration or hosted feature flag. Keep incremental history disabled under its existing deployment conditions. Update clients together after verification. An older client can strip optional fields when saving a session or settings and interprets customized grants as the original fixed credit. Close outdated tabs before changing Already familiar choices. Timestamp-only grants retain their original meaning. Folder pickers require directory support. Multiple files and the destination selector remain available without that API.
+
+### Updating to v0.17.5
+
+No SQL, secrets, database version or manual data conversion changes. Before updating, sync each device and download a full backup. Close older tabs and update all devices before saving new sense-specific Japanese alternatives or manually accepting equivalents. Older clients may strip the new optional fields on write. Historical grants, explicit preferences and earlier attempts are preserved. Previously stored Include previously introduced words values remain as saved. Turn it off in Pack settings for older packs where desired. See [safe sentence enrichment](examples/KOTOBA-PACK-FORMAT.md#add-sentences-to-words-you-already-study).

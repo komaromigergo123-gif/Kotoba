@@ -113,7 +113,7 @@ describe('questions per readiness practice session (D34)', () => {
 
   it('keeps the value through a backup round trip and older backups without it', async () => {
     await load(4);
-    await saveGuidedPreferences(packId, { questionCount: 25 });
+    await saveGuidedPreferences(packId, { questionCount: 25, includePrevious: true });
     const backup = await createBackup();
     expect(backup.packLearning[0].preferences.questionCount).toBe(25);
     await saveGuidedPreferences(packId, { questionCount: 7 });
@@ -149,7 +149,7 @@ describe('questions per readiness practice session (D34)', () => {
     const saved = packLearningSchema.parse({
       version: 1,
       packId,
-      preferences: { groupSize: 5, questionCount: 30 },
+      preferences: { groupSize: 5, questionCount: 30, includePrevious: true },
       groups: [],
     });
     const parsed = older.parse(saved.preferences);

@@ -9,12 +9,26 @@ import type { UndoCheckpoint } from './undoModels';
 export const undoScope = (s: Session) => (s.guided ? `guided:${s.guided.packId}` : 'practice');
 export const undoAllowed = (s: Session) =>
   (!s.config.mode || s.config.mode === 'practice') && !s.config.guidedCheck;
-const stable = (value: unknown): string | undefined =>
-  JSON.stringify(value, (_key, item: unknown) =>
-    item && typeof item === 'object' && !Array.isArray(item)
-      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
-      : item,
-  );
+/** Preserve the original locale-sorted JSON for existing checkpoints. Most rows share a
+ * shape. Sort that shape once per table read, then let native JSON encode the ordered data. */
+function stable(value: unknown) {
+  const layouts = new Map<string, string[]>();
+  function ordered(item: unknown): unknown {
+    if (!item || typeof item !== 'object') return item;
+    if (Array.isArray(item)) return item.map(ordered);
+    const keys = Object.keys(item);
+    const layout = JSON.stringify(keys);
+    let sorted = layouts.get(layout);
+    if (!sorted) {
+      sorted = keys.sort((a, b) => a.localeCompare(b));
+      layouts.set(layout, sorted);
+    }
+    const result: Record<string, unknown> = Object.create(null);
+    for (const key of sorted) result[key] = ordered((item as Record<string, unknown>)[key]);
+    return result;
+  }
+  return JSON.stringify(ordered(value));
+}
 /**
  * Whether two saved records are the same, ignoring field order, absent fields and retired word
  * fields. Compared in place (v0.17.0): a long session is large, and Undo is checked per answer.

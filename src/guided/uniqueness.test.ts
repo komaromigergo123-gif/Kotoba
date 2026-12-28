@@ -16,7 +16,13 @@ import { preparationConfig } from '../progression/policy';
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type GuidedPreferences } from './models';
 import { guidedConfig, planGuidedQuestions } from './policy';
-import { rateIntroduction, revealIntroduction, startLearning, syncLearning } from './service';
+import {
+  rateIntroduction,
+  revealIntroduction,
+  saveGuidedPreferences,
+  startLearning,
+  syncLearning,
+} from './service';
 import { attempt } from '../test-fixtures';
 
 const packId = 'guided-pack';
@@ -297,6 +303,8 @@ describe('introduction practice, then the next pack practice (v0.16.3)', () => {
           await db.packs.bulkPut(f.packs);
           await db.examples.bulkPut(f.examples);
           await db.settings.put(defaultSettings);
+          // Keep this a preparation journey even when the new familiarity credit clears 40%.
+          await saveGuidedPreferences(packId, { groupSize: size === 15 ? 15 : 10 });
           await startLearning(packId);
           await db.packLearning.update(packId, { 'preferences.retrieval': retrieval });
           for (;;) {

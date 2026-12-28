@@ -1,6 +1,6 @@
 import { RecoveryChanges } from '../progression/DifficultWords';
 import { usePackLaunch } from './PackLaunch';
-import { EXAM_READINESS_LABEL, packProgression } from './progression';
+import { EXAM_READINESS_LABEL, guidedActivity, packProgression } from './progression';
 import { touchPackActivity } from './activity';
 import { useFreshActivity } from '../practice/useFreshActivity';
 import { freshness } from '../sync/service';
@@ -47,52 +47,45 @@ import {
 
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
-  const { packs, sessions, ready, run, credits } = useApp();
-  const { attemptsByWord, attemptsBySession } = useAttemptHistory();
+  const { packs, words, examples, sessions, ready, run, credits } = useApp();
   const navigate = useNavigate();
   const { launchPack, conflictDialog, busy: launching } = usePackLaunch();
   const data = useLiveQuery(
-    () =>
-      db.transaction('r', [db.packLearning, db.words, db.examples], async () => {
-        const [saved, words, examples] = await Promise.all([
-          db.packLearning.get(packId),
-          db.words.where('packIds').equals(packId).toArray(),
-          db.examples.toArray(),
-        ]);
-        return { packId, saved, words, examples };
-      }),
+    async () => ({ packId, saved: await db.packLearning.get(packId) }),
     [packId],
   );
   const pack = packs.find((p) => p.id === packId);
   const loaded = data?.packId === packId;
   const members = useMemo(
-    () => orderedMembers(loaded ? data.words : [], packId, pack?.wordOrder),
-    [loaded, data, packId, pack?.wordOrder],
+    () => orderedMembers(words, packId, pack?.wordOrder),
+    [words, packId, pack?.wordOrder],
   );
-  const examples = loaded ? data.examples : [];
+  const activity = loaded ? guidedActivity(packId, members, data.saved, sessions) : undefined;
+  const { attemptsByWord, attemptsBySession } = useAttemptHistory(!activity);
   const attempts = useMemo(
-    () => members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
+    () => (attemptsByWord.size ? members.flatMap((word) => attemptsByWord.get(word.id) ?? []) : []),
     [members, attemptsByWord],
   );
-  const stage = loaded
-    ? packProgression(
-        packId,
-        members,
-        data.saved,
-        sessions,
-        attempts,
-        examples,
-        attemptsBySession,
-        credits,
-      )
-    : undefined;
-  const group = stage?.group;
+  const stage =
+    loaded && !activity
+      ? packProgression(
+          packId,
+          members,
+          data.saved,
+          sessions,
+          attempts,
+          examples,
+          attemptsBySession,
+          credits,
+        )
+      : undefined;
+  const group = activity?.group ?? stage?.group;
   const current = group?.wordIds.flatMap((id) => members.find((w) => w.id === id) ?? []) ?? [];
   const pending = current.filter((word) => !group?.introduced[word.id]);
   const discovery = pending[0];
   const finalIntroduction = pending.length === 1;
   const introduced = current.length - pending.length;
-  const active = stage?.active?.guided ? stage.active : undefined;
+  const active = activity?.active;
   const introducing = group?.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId;
   useImmersiveLearning(!!introducing && !active);
   useFreshActivity();
@@ -122,7 +115,8 @@ export function GuidedLearningPage() {
     [resultGroup],
   );
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
-  const discoveryExample = examples.find((e) => e.vocabularyIds.includes(discovery?.id ?? ''));
+  const discoveryExample =
+    discovery && examples.find((e) => e.vocabularyIds.includes(discovery.id));
   // The example's readings are prepared before the answer is revealed (v0.14.11).
   const discoverySentence = discoveryExample?.japanese;
   useEffect(() => {
@@ -158,7 +152,10 @@ export function GuidedLearningPage() {
     }
   }
   const groupState = group && `${group.id}:${group.phase}:${!!discovery}`;
-  const memberState = members.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|');
+  const memberState = useMemo(
+    () => members.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|'),
+    [members],
+  );
   const phaseState = sessions
     .filter((session) => session.guided?.packId === packId)
     .map((session) => `${session.id}:${session.status}`)
@@ -213,7 +210,7 @@ export function GuidedLearningPage() {
         <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
-  const coverage = stage?.allowed.length ?? 0;
+  const coverage = activity?.coverage ?? stage?.allowed.length ?? 0;
   const leave = () =>
     void work(async () => {
       await touchPackActivity([packId]);
@@ -323,11 +320,11 @@ export function GuidedLearningPage() {
           }),
       });
   };
-  if (group && stage) {
+  if (group && activity) {
     const details = {
       packName: pack.name,
       coverage: { introduced: coverage, total: members.length },
-      group: { number: stage.groupNumber, introduced, total: current.length },
+      group: { number: activity.groupNumber, introduced, total: current.length },
     };
     if (active)
       return (
@@ -348,7 +345,7 @@ export function GuidedLearningPage() {
       return (
         <div className="practice-active">
           <ExerciseHeader
-            activity={`Group ${stage.groupNumber}`}
+            activity={`Group ${activity.groupNumber}`}
             details={details}
             step="introduction"
             busy={busy || editing}

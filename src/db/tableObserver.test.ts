@@ -3,7 +3,7 @@ import { starterWords } from '../domain/starter';
 import type { Word } from '../domain/models';
 import { readUndoGuard, sameSaved, undoGuard } from '../practice/undo';
 import { db, KotobaDB } from './database';
-import { observeRows } from './tableObserver';
+import { mergeRows, observeRows } from './tableObserver';
 
 let cleanup: (() => void) | undefined;
 afterEach(async () => {
@@ -133,4 +133,38 @@ it('compares saved records like their canonical text (v0.17.0)', () => {
   different({ a: 1 }, undefined);
   different({ a: 1 }, null);
   different({ a: { b: 1 } }, { a: { b: 1, c: 2 } });
+});
+
+it('locates a single changed attempt without inspecting the whole ordered history', () => {
+  let reads = 0;
+  const rows = Array.from({ length: 50000 }, (_, i) => ({
+    get id() {
+      reads++;
+      return String(2 * i).padStart(6, '0');
+    },
+  }));
+  for (const id of ['000000', '000003', '073812', '100000']) {
+    const replacement = { id };
+    const updated = mergeRows(rows, new Set([id]), [replacement]);
+    const index = Math.ceil(Number(id) / 2);
+    expect(updated.rows[index]).toBe(replacement);
+    expect(updated.removed.length).toBe(Number(id) % 2 === 0 && index < rows.length ? 1 : 0);
+    expect(mergeRows(updated.rows, new Set([id]), []).removed[0]).toBe(replacement);
+    expect(rows.length).toBe(50000);
+  }
+  expect(reads).toBeLessThan(160);
+});
+
+it('matches a v0.17.4 Undo checkpoint with nested optional fields and pack activity', () => {
+  const word = {
+    id: '水',
+    notes: undefined,
+    meanings: ['water'],
+    reading: 'みず',
+    meaningDetails: [{ meaning: 'water', id: 'one', acceptedAnswers: [] }],
+  };
+  const packs = [{ name: 'Words', id: 'pack', lastLearningAt: '2026-01-02' }];
+  expect(undoGuard([word as Word], packs as Parameters<typeof undoGuard>[1], [])).toBe(
+    '155:4859062:2425367822',
+  );
 });

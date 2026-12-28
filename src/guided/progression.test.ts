@@ -1,4 +1,4 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { archiveWords, db } from '../db/database';
 import { type Session } from '../domain/models';
 import {
@@ -21,6 +21,7 @@ import {
 } from './service';
 import {
   canIntroduceNext,
+  guidedActivity,
   groupPreparation,
   groupPreparationPercent,
   packProgression,
@@ -80,6 +81,52 @@ async function finishIntroduction() {
   });
   expect(await db.sessions.where('status').equals('active').count()).toBe(0);
 }
+
+it('uses the same group, live questions and coverage in the exercise and the full report', async () => {
+  await startLearning(packId);
+  async function check() {
+    const saved = await journey();
+    const sessions = await db.sessions.toArray();
+    const activity = guidedActivity(packId, fixture.words, saved, sessions);
+    const report = packProgression(packId, fixture.words, saved, sessions, [], fixture.examples);
+    expect(activity).toEqual({
+      group: report.group,
+      groupNumber: report.groupNumber,
+      active: report.active,
+      coverage: report.allowed.length,
+    });
+    return activity!;
+  }
+  const { group } = await check();
+  for (const id of group.wordIds) {
+    await revealIntroduction(packId, group.id, id);
+    await rateIntroduction(packId, group.id, id, 'unfamiliar');
+  }
+  const { active } = await check();
+  expect(active?.guided?.groupId).toBe(group.id);
+  const oldAttempts = vi.spyOn(db.attempts, 'toArray');
+  try {
+    await syncLearning(packId);
+    expect(oldAttempts).not.toHaveBeenCalled();
+  } finally {
+    oldAttempts.mockRestore();
+  }
+  const saved = await journey();
+  const removed = active!.questions[0].targets[0].id;
+  expect(
+    guidedActivity(
+      packId,
+      fixture.words.filter((w) => w.id !== removed),
+      saved,
+      [active!],
+    ),
+  ).toBeUndefined();
+  await finishSession(active!.id);
+  await syncLearning(packId);
+  expect(
+    guidedActivity(packId, fixture.words, await journey(), await db.sessions.toArray()),
+  ).toBeUndefined();
+});
 
 it('alternates introductions and scoped preparation, keeps a saved activity intact and persists access after undo and restore', async () => {
   await saveGuidedPreferences(packId, { groupSize: 5, retrieval: 'typed' });

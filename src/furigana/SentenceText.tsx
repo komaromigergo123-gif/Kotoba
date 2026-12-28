@@ -138,8 +138,9 @@ export function SentenceText({
   readingShown?: readonly IdentityWord[];
 }) {
   const { words } = useApp();
-  const learned = useLearnedWords();
   const mode = useFuriganaMode();
+  // Only adaptive readings need the library's preparation and history.
+  const learned = useLearnedWords(mode === 'unlearned');
   const owner = `${useId()}\u0000${text}`;
   const tapped = useSyncExternalStore(subscribeRevealed, readRevealed, readRevealed);
   const [hovered, setHovered] = useState<{ text: string; group: number }>();

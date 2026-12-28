@@ -51,7 +51,9 @@ export function learnedWords(
   const learned = new Set<string>();
   for (const word of active) {
     const evidence = attemptsByWord.get(word.id) ?? noAttempts;
-    if (!evidence.length) continue;
+    // Flashcards always apply. No other exercise (including retired IDs) can complete
+    // this skill. Full eligibility is unnecessary until the word has a recall attempt.
+    if (!evidence.some((a) => a.exercise === 'mental')) continue;
     const done = (word.packIds.length ? word.packIds : ['']).some((pack) => {
       const eligible = eligibility(pack);
       let byEligibility = results.get(examples);
@@ -81,11 +83,13 @@ let last:
     }
   | undefined;
 
+const none = new Set<string>();
 /** The IDs of fully learned words, following answers, edits, restores and synchronization. */
-export function useLearnedWords(): ReadonlySet<string> {
+export function useLearnedWords(enabled: boolean): ReadonlySet<string> {
   const { words, examples } = useApp();
-  const { attemptsByWord } = useAttemptHistory();
+  const { attemptsByWord } = useAttemptHistory(enabled);
   return useMemo(() => {
+    if (!enabled) return none;
     if (last?.words !== words || last.examples !== examples || last.attempts !== attemptsByWord)
       last = {
         words,
@@ -94,7 +98,7 @@ export function useLearnedWords(): ReadonlySet<string> {
         learned: learnedWords(words, examples, attemptsByWord),
       };
     return last.learned;
-  }, [words, examples, attemptsByWord]);
+  }, [enabled, words, examples, attemptsByWord]);
 }
 
 /**

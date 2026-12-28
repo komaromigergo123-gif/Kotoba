@@ -6,6 +6,20 @@ export const byId = (a: Row, b: Row) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** Rows in primary-key order after the rows named by `ids` became `added` (or were deleted). */
 export function mergeRows<T extends Row>(rows: T[], ids: Set<string>, added: T[]) {
+  // An answer usually changes one key. Locate its slot without visiting every old attempt.
+  if (ids.size === 1) {
+    const [id] = ids;
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (rows[mid].id < id) low = mid + 1;
+      else high = mid;
+    }
+    const next = rows.slice();
+    const removed = next.splice(low, rows[low]?.id === id ? 1 : 0, ...added);
+    return { rows: next, removed };
+  }
   const next: T[] = [];
   const removed: T[] = [];
   const replacements = [...added].sort(byId);

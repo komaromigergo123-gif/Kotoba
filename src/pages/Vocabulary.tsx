@@ -8,7 +8,7 @@ import { WordEditorDialog } from '../components/WordEditor';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { useState, useMemo } from 'react';
+import { memo, useState, useMemo, type Dispatch, type SetStateAction } from 'react';
 import {
   Plus,
   Search,
@@ -113,7 +113,9 @@ export function VocabularyPage() {
     const empty = wordMetrics([]);
     return new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? empty]));
   }, [words, savedMetrics]);
-  const filtered = useMemo(
+  // Text changes cannot affect the relative order of results. Keep the expensive
+  // Japanese collation and all non-text filters independent of the search input.
+  const sorted = useMemo(
     () =>
       words
         .filter(
@@ -125,8 +127,7 @@ export function VocabularyPage() {
             (!status ||
               (status === 'Difficult'
                 ? effectiveDifficulty(w, metrics.get(w.id))
-                : wordStatus(metrics.get(w.id)) === status)) &&
-            matchesQuery(index.get(w.id)!, query),
+                : wordStatus(metrics.get(w.id)) === status)),
         )
         .sort((a, b) => {
           const ma = metrics.get(a.id)!,
@@ -143,19 +144,11 @@ export function VocabularyPage() {
                     ? (mb.last ?? '').localeCompare(ma.last ?? '')
                     : japaneseOrder.compare(a.japanese, b.japanese);
         }),
-    [
-      words,
-      archived,
-      showExcluded,
-      excludedFrom,
-      pack,
-      activeTag,
-      status,
-      query,
-      index,
-      sort,
-      metrics,
-    ],
+    [words, archived, showExcluded, excludedFrom, pack, activeTag, status, sort, metrics],
+  );
+  const filtered = useMemo(
+    () => (query.text ? sorted.filter((w) => matchesQuery(index.get(w.id)!, query)) : sorted),
+    [query, index, sorted],
   );
   const pageKey = JSON.stringify([search, pack, tag, status, sort, archived, showExcluded]);
   const [lastPageKey, setLastPageKey] = useState(pageKey);
@@ -436,141 +429,20 @@ export function VocabularyPage() {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((w) => {
-                  const m = metrics.get(w.id)!;
-                  return (
-                    <tr key={w.id}>
-                      <td className="vocab-select">
-                        <label>
-                          <input
-                            type="checkbox"
-                            aria-label={`Select ${w.japanese}`}
-                            checked={selected.includes(w.id)}
-                            onChange={(e) =>
-                              setSelected(
-                                e.target.checked
-                                  ? [...selected, w.id]
-                                  : selected.filter((id) => id !== w.id),
-                              )
-                            }
-                          />
-                        </label>
-                      </td>
-                      <td className="vocab-japanese">
-                        <button className="word-link" onClick={() => setDetail(w)} lang="ja">
-                          {w.japanese}
-                          {/* A reading equal to the written form is not repeated (PA-29). */}
-                          {w.reading !== w.japanese && <small>{w.reading}</small>}
-                        </button>
-                        <PronunciationButton
-                          text={vocabularySpeech(w)}
-                          source={{ text: w.japanese, reading: w.reading }}
-                        />
-                      </td>
-                      <td className="vocab-meaning">
-                        {w.meanings.join(' / ')}
-                        {showExcluded && (
-                          <small className="excluded-note">
-                            Excluded from{' '}
-                            {(excludedFrom.get(w.id) ?? [])
-                              .map((id) => packs.find((p) => p.id === id)?.name)
-                              .join(', ')}
-                          </small>
-                        )}
-                        {!!w.tags.length && (
-                          <div className="tag-chips compact">
-                            {uniqueTags(w.tags)
-                              .slice(0, 3)
-                              .map((tag) => (
-                                <span className="tag-chip" key={tag}>
-                                  {tag}
-                                </span>
-                              ))}
-                            {uniqueTags(w.tags).length > 3 && (
-                              <small>+{uniqueTags(w.tags).length - 3}</small>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="vocab-status">
-                        <WordStatus word={w} metrics={m} />
-                      </td>
-                      <td className="vocab-accuracy">
-                        {m.accuracy === null ? (
-                          <span className="muted" aria-label="No checked answers">
-                            —
-                          </span>
-                        ) : (
-                          percent(m.accuracy)
-                        )}
-                      </td>
-                      <td className="vocab-actions">
-                        <div className="row-actions">
-                          {showExcluded && (
-                            <IconButton
-                              tooltip="Restore to practice"
-                              aria-label={`Restore ${w.japanese} to practice`}
-                              onClick={() =>
-                                void run(async () => {
-                                  for (const id of excludedFrom.get(w.id) ?? [])
-                                    await restoreToPack(w.id, id);
-                                  notify(`${w.japanese} is back in practice.`);
-                                })
-                              }
-                            >
-                              <RotateCcw size={16} />
-                            </IconButton>
-                          )}
-                          <DifficultyButton wordId={w.id} />
-                          <IconButton
-                            tooltip="Edit word"
-                            aria-label={`Edit ${w.japanese}`}
-                            onClick={() => setForm(w)}
-                          >
-                            <Pencil size={16} />
-                          </IconButton>
-                          {!showExcluded && (
-                            <IconButton
-                              tooltip={w.archived ? 'Restore word' : 'Archive word'}
-                              aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
-                              onClick={() =>
-                                void confirm({
-                                  title: `${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`,
-                                  confirmLabel: w.archived ? 'Restore' : 'Archive',
-                                  action: () => run(() => archiveWords([w.id], !w.archived)),
-                                })
-                              }
-                            >
-                              <Archive size={16} />
-                            </IconButton>
-                          )}
-                          <IconButton
-                            tooltip="Permanently delete word"
-                            aria-label={`Permanently delete ${w.japanese}`}
-                            onClick={() =>
-                              void confirm({
-                                title: `Permanently delete ${w.japanese}?`,
-                                message: deletionConsequences,
-                                confirmLabel: 'Permanently delete',
-                                destructive: true,
-                                action: () =>
-                                  run(async () => {
-                                    await deleteWord(w.id);
-                                    setSelected((ids) => ids.filter((id) => id !== w.id));
-                                    notify(
-                                      'Vocabulary permanently deleted. Historical results retained.',
-                                    );
-                                  }),
-                              })
-                            }
-                          >
-                            <Trash2 size={16} />
-                          </IconButton>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {visible.map((w) => (
+                  <VocabularyRow
+                    key={w.id}
+                    w={w}
+                    m={metrics.get(w.id)!}
+                    checked={selected.includes(w.id)}
+                    setSelected={setSelected}
+                    setForm={setForm}
+                    setDetail={setDetail}
+                    showExcluded={showExcluded}
+                    excludedFrom={excludedFrom}
+                    confirm={confirm}
+                  />
+                ))}
               </tbody>
             </table>
           </div>
@@ -861,3 +733,151 @@ export function VocabularyPage() {
     </>
   );
 }
+
+// A narrower search often retains most of the same visible rows and audio controls.
+const VocabularyRow = memo(function VocabularyRow({
+  w,
+  m,
+  checked,
+  setSelected,
+  setForm,
+  setDetail,
+  showExcluded,
+  excludedFrom,
+  confirm,
+}: {
+  w: Word;
+  m: ReturnType<typeof wordMetrics>;
+  checked: boolean;
+  setSelected: Dispatch<SetStateAction<string[]>>;
+  setForm: (word: Word) => void;
+  setDetail: (word: Word) => void;
+  showExcluded: boolean;
+  excludedFrom: Map<string, string[]>;
+  confirm: ReturnType<typeof useConfirm>[0];
+}) {
+  const { packs, run, notify } = useApp();
+  return (
+    <tr>
+      <td className="vocab-select">
+        <label>
+          <input
+            type="checkbox"
+            aria-label={`Select ${w.japanese}`}
+            checked={checked}
+            onChange={() =>
+              setSelected((ids) => (checked ? ids.filter((id) => id !== w.id) : [...ids, w.id]))
+            }
+          />
+        </label>
+      </td>
+      <td className="vocab-japanese">
+        <button className="word-link" onClick={() => setDetail(w)} lang="ja">
+          {w.japanese}
+          {/* A reading equal to the written form is not repeated (PA-29). */}
+          {w.reading !== w.japanese && <small>{w.reading}</small>}
+        </button>
+        <PronunciationButton
+          text={vocabularySpeech(w)}
+          source={{ text: w.japanese, reading: w.reading }}
+        />
+      </td>
+      <td className="vocab-meaning">
+        {w.meanings.join(' / ')}
+        {showExcluded && (
+          <small className="excluded-note">
+            Excluded from{' '}
+            {(excludedFrom.get(w.id) ?? [])
+              .map((id) => packs.find((p) => p.id === id)?.name)
+              .join(', ')}
+          </small>
+        )}
+        {!!w.tags.length && (
+          <div className="tag-chips compact">
+            {uniqueTags(w.tags)
+              .slice(0, 3)
+              .map((tag) => (
+                <span className="tag-chip" key={tag}>
+                  {tag}
+                </span>
+              ))}
+            {uniqueTags(w.tags).length > 3 && <small>+{uniqueTags(w.tags).length - 3}</small>}
+          </div>
+        )}
+      </td>
+      <td className="vocab-status">
+        <WordStatus word={w} metrics={m} />
+      </td>
+      <td className="vocab-accuracy">
+        {m.accuracy === null ? (
+          <span className="muted" aria-label="No checked answers">
+            —
+          </span>
+        ) : (
+          percent(m.accuracy)
+        )}
+      </td>
+      <td className="vocab-actions">
+        <div className="row-actions">
+          {showExcluded && (
+            <IconButton
+              tooltip="Restore to practice"
+              aria-label={`Restore ${w.japanese} to practice`}
+              onClick={() =>
+                void run(async () => {
+                  for (const id of excludedFrom.get(w.id) ?? []) await restoreToPack(w.id, id);
+                  notify(`${w.japanese} is back in practice.`);
+                })
+              }
+            >
+              <RotateCcw size={16} />
+            </IconButton>
+          )}
+          <DifficultyButton wordId={w.id} />
+          <IconButton
+            tooltip="Edit word"
+            aria-label={`Edit ${w.japanese}`}
+            onClick={() => setForm(w)}
+          >
+            <Pencil size={16} />
+          </IconButton>
+          {!showExcluded && (
+            <IconButton
+              tooltip={w.archived ? 'Restore word' : 'Archive word'}
+              aria-label={`${w.archived ? 'Restore' : 'Archive'} ${w.japanese}`}
+              onClick={() =>
+                void confirm({
+                  title: `${w.archived ? 'Restore' : 'Archive'} ${w.japanese}?`,
+                  confirmLabel: w.archived ? 'Restore' : 'Archive',
+                  action: () => run(() => archiveWords([w.id], !w.archived)),
+                })
+              }
+            >
+              <Archive size={16} />
+            </IconButton>
+          )}
+          <IconButton
+            tooltip="Permanently delete word"
+            aria-label={`Permanently delete ${w.japanese}`}
+            onClick={() =>
+              void confirm({
+                title: `Permanently delete ${w.japanese}?`,
+                message: deletionConsequences,
+                confirmLabel: 'Permanently delete',
+                destructive: true,
+                action: () =>
+                  run(async () => {
+                    await deleteWord(w.id);
+                    setSelected((ids) => ids.filter((id) => id !== w.id));
+                    notify('Vocabulary permanently deleted. Historical results retained.');
+                  }),
+              })
+            }
+          >
+            <Trash2 size={16} />
+          </IconButton>
+        </div>
+      </td>
+    </tr>
+  );
+});

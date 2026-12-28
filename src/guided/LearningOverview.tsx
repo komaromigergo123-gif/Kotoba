@@ -82,7 +82,7 @@ export function LearningOverviewPage() {
     () => orderedMembers(words, packId, pack?.wordOrder),
     [words, packId, pack?.wordOrder],
   );
-  const stage = useMemo(() => {
+  const projection = useMemo(() => {
     if (!pack) return;
     const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
     return packProgression(
@@ -107,12 +107,13 @@ export function LearningOverviewPage() {
     credits,
   ]);
   const edit = useCallback((id: string) => setEditor({ id, open: true }), []);
-  if (!pack || !stage)
+  if (!pack || !projection)
     return (
       <Empty title="Pack unavailable">
         <Link to="/packs">Return to Packs</Link>
       </Empty>
     );
+  const stage = projection;
   // Words excluded from this pack's practice (D38), restorable here.
   const excluded = exclusions
     .filter((row) => row.packId === packId)

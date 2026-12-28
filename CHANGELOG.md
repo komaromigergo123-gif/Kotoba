@@ -2,6 +2,14 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.5 — Candidate, pending verification and approval
+
+- Custom practice opens at ten questions every time. Quick keeps its saved length. Try real exercises from setup and Study preferences without recording answers.
+- See conflicting vocabulary before answering an ambiguous English cue. Manually credit a legitimate equivalent when appropriate. Keep feedback examples tied to the meaning asked and use the quieter Retry counter.
+- Apply Word building credit and recheck to newly familiar words by default. Previous groups are opt-in for new introductions. Preserve saved choices and existing grants.
+- Inspect groups in place, search all active words independently and return to the same folder and search. Add explicit Back controls for nested pages and editors.
+- Reduce repeated history calculations, startup reads, intermediate practice writes and repeated import work. See the [audit](docs/audit/v0.17.5.md).
+
 ## v0.17.4 — Sync retries, focused practice, group previews and batch imports (2026-12-28)
 
 - Retry transient token refresh failures and avoid redundant snapshot work. Keep keystrokes local to the answer field.

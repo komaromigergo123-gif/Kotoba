@@ -12,15 +12,7 @@ import { db } from '../db/database';
 import { defaultPolicy, creditKey, readCredits } from '../progression/credit';
 import { readDismissals } from '../progression/dismissals';
 import { readUndoGuard, sealLearning } from '../practice/undo';
-import {
-  now,
-  plannedCount,
-  uid,
-  type Attempt,
-  type Example,
-  type Session,
-  type Word,
-} from '../domain/models';
+import { now, plannedCount, uid, type Session, type Word } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
 import {
   guidedPreferencesSchema,
@@ -69,10 +61,26 @@ export async function saveGuidedPreferences(
     });
   });
 }
+// recoverLearning only consults historical rows to restore saved pauses and retired checks.
+// Never deserialize every completed session just to reveal or rate one word.
+async function learningSessions(saved?: PackLearning) {
+  const active = await db.sessions.where('status').equals('active').toArray();
+  const ids = new Set(
+    saved?.groups.flatMap((g) => [
+      ...(g.finishedEarly ? g.sessionIds : []),
+      ...(g.resumeSessionId ? [g.resumeSessionId] : []),
+    ]),
+  );
+  for (const session of active) ids.delete(session.id);
+  if (!ids.size) return active;
+  const referenced = await db.sessions.bulkGet([...ids]);
+  return [...active, ...referenced.filter((s): s is Session => !!s)];
+}
+
 async function learningContext(packId: string, includeEvidence = true) {
   const { words, learning: saved } = await context(packId);
   const [sessions, attempts, examples, credits] = await Promise.all([
-    db.sessions.toArray(),
+    learningSessions(saved),
     includeEvidence ? db.attempts.toArray() : [],
     includeEvidence ? db.examples.toArray() : [],
     readCredits(db.metadata),
@@ -281,14 +289,7 @@ async function endInvalidSession(session: Session) {
     revision: (session.revision ?? 0) + 1,
   });
 }
-async function sync(
-  learning: PackLearning,
-  words: Word[],
-  group: LearningGroup,
-  attempts: Attempt[],
-  allExamples: Example[],
-  credits: ReadonlySet<string>,
-) {
+async function sync(learning: PackLearning, words: Word[], group: LearningGroup) {
   if (group.finishedEarly || group.resumeSessionId) return;
   const liveIds = new Set(words.map((w) => w.id));
   const current = group.wordIds.flatMap((id) => words.find((word) => word.id === id) ?? []);
@@ -300,27 +301,35 @@ async function sync(
     if (guidedQuestionsWithin(active, allowed)) return;
     await endInvalidSession(active);
   }
+  if (group.phase !== 'complete') {
+    if (!current.length) {
+      group.phase = 'complete';
+      await db.packLearning.put(learning);
+      return;
+    }
+    if (current.some((word) => !group.introduced[word.id])) group.phase = 'discover';
+    if (group.phase === 'discover') {
+      const next = group.wordIds.find((id) => liveIds.has(id) && !group.introduced[id]);
+      if (next) {
+        if (group.revealedWordId !== next) group.revealedWordId = undefined;
+        await db.packLearning.put(learning);
+        return;
+      }
+      group.phase = 'practice';
+    }
+  }
+  // Existing practice and intermediate reveals need no history or example scans.
+  const [attempts, allExamples, credits] = await Promise.all([
+    db.attempts.toArray(),
+    db.examples.toArray(),
+    readCredits(db.metadata),
+  ]);
   if (group.phase === 'complete') {
     const completed = completedIds(learning, attempts);
     if (words.every((w) => completed.has(w.id))) learning.completedCollection = true;
     await recordGroupUnlock(learning, words, allExamples, attempts);
     await db.packLearning.put(learning);
     return;
-  }
-  if (!current.length) {
-    group.phase = 'complete';
-    await db.packLearning.put(learning);
-    return;
-  }
-  if (current.some((word) => !group.introduced[word.id])) group.phase = 'discover';
-  if (group.phase === 'discover') {
-    const next = group.wordIds.find((id) => liveIds.has(id) && !group.introduced[id]);
-    if (next) {
-      if (group.revealedWordId !== next) group.revealedWordId = undefined;
-      await db.packLearning.put(learning);
-      return;
-    }
-    group.phase = 'practice';
   }
   const examples = availablePackExamples(
     allExamples,
@@ -379,8 +388,7 @@ async function sync(
 }
 export async function syncLearning(packId: string) {
   await transaction(async () => {
-    const { saved, learning, words, frontier, sessions, attempts, examples, credits } =
-      await learningContext(packId);
+    const { saved, learning, words, frontier, sessions } = await learningContext(packId, false);
     if (!learning) return;
     const before = structuredClone(saved);
     const retired = sessions.map((session): Session =>
@@ -416,7 +424,7 @@ export async function syncLearning(packId: string) {
       )
     )
       await db.packLearning.put(learning);
-    await sync(learning, words, group, attempts, examples, credits);
+    await sync(learning, words, group);
     await sealLearning(packId, before);
   });
 }
@@ -427,8 +435,7 @@ export async function finishGroup(
   phase?: LearningGroup['phase'],
 ) {
   await transaction(async () => {
-    const { learning, words, frontier, attempts, examples, credits } =
-      await learningContext(packId);
+    const { learning, words, frontier } = await learningContext(packId, false);
     const group = frontier?.group;
     if (!learning || !group || group.phase === 'complete') return;
     if ((groupId && groupId !== group.id) || (phase && phase !== group.phase)) return;
@@ -438,7 +445,7 @@ export async function finishGroup(
         (session) => session?.guided?.phase === group.phase && session?.status === 'completed',
       )
     ) {
-      await sync(learning, words, group, attempts, examples, credits);
+      await sync(learning, words, group);
       return;
     }
     for (const session of phaseSessions)

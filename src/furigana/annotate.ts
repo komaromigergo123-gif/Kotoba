@@ -53,29 +53,42 @@ export function alignReading(japanese: string, reading: string): Piece[] | undef
 }
 
 type Candidate = { pieces: Piece[]; preferred: boolean };
-type Indexed = { id: string; pieces: Piece[] };
-
-// Aligned library words by their first kanji, built once per library array.
-const indexes = new WeakMap<readonly ReadingWord[], Map<string, Indexed[]>>();
+// Index by the first kanji cheaply. Only align words that could actually occur in this
+// sentence. Reuse an unchanged word's alignment across library edits and pack projections.
+const indexes = new WeakMap<readonly ReadingWord[], Map<string, ReadingWord[]>>();
+const alignments = new WeakMap<ReadingWord, Piece[] | null>();
 function index(words: readonly ReadingWord[]) {
   let byFirst = indexes.get(words);
   if (byFirst) return byFirst;
   byFirst = new Map();
   for (const word of words) {
-    const pieces = alignReading(word.japanese.trim(), word.reading.trim());
-    const head = pieces?.find((p) => p.kanji);
-    if (!pieces || !head) continue;
-    const list = byFirst.get(head.text[0]) ?? [];
-    list.push({ id: word.id, pieces });
-    byFirst.set(head.text[0], list);
+    const first = kanji.exec(word.japanese)?.[0];
+    if (!first) continue;
+    const list = byFirst.get(first) ?? [];
+    list.push(word);
+    byFirst.set(first, list);
   }
   indexes.set(words, byFirst);
   return byFirst;
 }
 function candidates(words: readonly ReadingWord[], referenced: ReadonlySet<string>) {
+  const resolved = new Map<string, Candidate[]>();
   return {
-    get: (first: string): Candidate[] =>
-      (index(words).get(first) ?? []).map((c) => ({ ...c, preferred: referenced.has(c.id) })),
+    get(first: string): Candidate[] {
+      const known = resolved.get(first);
+      if (known) return known;
+      const matches: Candidate[] = [];
+      for (const word of index(words).get(first) ?? []) {
+        let pieces = alignments.get(word);
+        if (pieces === undefined) {
+          pieces = alignReading(word.japanese.trim(), word.reading.trim()) ?? null;
+          alignments.set(word, pieces);
+        }
+        if (pieces) matches.push({ pieces, preferred: referenced.has(word.id) });
+      }
+      resolved.set(first, matches);
+      return matches;
+    },
   };
 }
 

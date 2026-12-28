@@ -146,13 +146,7 @@ export function introducedThrough(learning: PackLearning, group: LearningGroup) 
   );
 }
 
-/** Choose the first incomplete activity or unmet gate in saved group order. */
-export function groupFrontier(
-  learning: PackLearning | undefined,
-  members: Word[],
-  examples: Example[],
-  preparation: () => Preparation,
-) {
+function groupPosition(learning: PackLearning | undefined, members: Word[]) {
   const live = new Set(members.map((word) => word.id));
   const groups = learning?.groups.filter((group) => group.wordIds.some((id) => live.has(id))) ?? [];
   if (!learning || !groups.length) return undefined;
@@ -160,13 +154,79 @@ export function groupFrontier(
   const current = incomplete < 0 ? groups.at(-1)! : groups[incomplete];
   const previous = incomplete > 0 ? groups[incomplete - 1] : undefined;
 
+  return {
+    live,
+    current,
+    previous: previous && (!previous.nextGroupUnlocked || current.deferred) ? previous : undefined,
+  };
+}
+
+function currentSession(
+  packId: string,
+  sessions: Session[],
+  group: LearningGroup | undefined,
+  activeScope: Set<string>,
+) {
+  return sessions.find(
+    (session) =>
+      session.status === 'active' &&
+      packSessionId(session) === packId &&
+      (!session.guided ||
+        (session.guided.phase !== 'check' &&
+          session.guided.groupId === group?.id &&
+          (group.phase !== 'complete' || session.guided.phase === 'difficult') &&
+          guidedQuestionsWithin(session, activeScope))),
+  );
+}
+
+/** A learner answering a question needs the live scope, never a full exam and readiness report.
+ * Keep the same recovery, gate and question checks as packProgression. */
+export function guidedActivity(
+  packId: string,
+  members: Word[],
+  saved: PackLearning | undefined,
+  sessions: Session[],
+) {
+  const learning = recoverLearning(saved, members, sessions);
+  const position = groupPosition(learning, members);
+  if (!learning || !position) return;
+  const group = position.previous ?? position.current;
+  const scope = introducedThrough(learning, group);
+  const active = currentSession(
+    packId,
+    sessions,
+    group,
+    new Set([...scope].filter((id) => position.live.has(id))),
+  );
+  const discovering = group.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId;
+  if (!active?.guided && !discovering) return;
+  const introduced = introducedIds(learning);
+  return {
+    active: active?.guided ? active : undefined,
+    group,
+    groupNumber: learning.groups.indexOf(group) + 1,
+    coverage: members.reduce((n, w) => n + Number(introduced.has(w.id)), 0),
+  };
+}
+
+/** Choose the first incomplete activity or unmet gate in saved group order. */
+export function groupFrontier(
+  learning: PackLearning | undefined,
+  members: Word[],
+  examples: Example[],
+  preparation: () => Preparation,
+) {
+  const position = groupPosition(learning, members);
+  if (!learning || !position) return;
+  const { live, current, previous } = position;
+
   function scope(group: LearningGroup) {
     const introduced = introducedThrough(learning!, group);
     const allowed = members.filter((word) => introduced.has(word.id));
     return { group, allowed, availableExamples: availablePackExamples(examples, members, allowed) };
   }
 
-  if (previous && (!previous.nextGroupUnlocked || current.deferred)) {
+  if (previous) {
     const frontier = scope(previous);
     return {
       ...frontier,
@@ -262,16 +322,11 @@ export function packProgression(
     allIntroduced,
     preparation.ready,
   );
-  const activeScope = new Set(frontier?.allowed.map((word) => word.id));
-  const active = sessions.find(
-    (session) =>
-      session.status === 'active' &&
-      packSessionId(session) === packId &&
-      (!session.guided ||
-        (session.guided.phase !== 'check' &&
-          session.guided.groupId === group?.id &&
-          (group.phase !== 'complete' || session.guided.phase === 'difficult') &&
-          guidedQuestionsWithin(session, activeScope))),
+  const active = currentSession(
+    packId,
+    sessions,
+    group,
+    new Set(frontier?.allowed.map((w) => w.id)),
   );
   const availableExamples = frontier?.availableExamples ?? examples;
   const groupNumber = group && learning ? learning.groups.indexOf(group) + 1 : 0;
