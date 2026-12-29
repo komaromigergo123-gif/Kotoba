@@ -208,3 +208,40 @@ it('a guard prepared between questions equals one read whole, and never outlives
   expect(await readUndoGuard()).not.toBe(guard);
   read.mockRestore();
 });
+
+it('an answer during the preparation finishes it instead of starting over (v0.17.6)', async () => {
+  await db.words.bulkPut(
+    Array.from({ length: 700 }, (_, i) => ({ ...starterWords()[0], id: `part-${i}` })),
+  );
+  // Each idle slice is released by hand and is over at once, so the work stops in any phase.
+  const slices: (() => void)[] = [];
+  vi.stubGlobal('requestIdleCallback', (run: () => void) => slices.push(run));
+  const clock = vi.spyOn(performance, 'now');
+  let time = 0;
+  clock.mockImplementation(() => (time += 100));
+  try {
+    for (const pauses of [2, 6, 31, 34]) {
+      await db.words.update('part-1', { notes: `n${pauses}` });
+      const whole = undoGuard(
+        await db.words.toArray(),
+        await db.packs.toArray(),
+        await db.examples.toArray(),
+      );
+      const read = vi.spyOn(db.words, 'toArray');
+      const running = warmUndoGuard();
+      for (let i = 0; i < pauses; i++) {
+        await vi.waitFor(() => expect(slices.length).toBeGreaterThan(0));
+        slices.shift()!();
+      }
+      expect(await readUndoGuard()).toBe(whole);
+      expect(read).toHaveBeenCalledTimes(1);
+      read.mockRestore();
+      const drain = setInterval(() => slices.shift()?.(), 0);
+      await running;
+      clearInterval(drain);
+      expect(await readUndoGuard()).toBe(whole);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

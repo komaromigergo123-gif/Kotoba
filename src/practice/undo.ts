@@ -76,14 +76,39 @@ const guardSource = (table: GuardTable, rows: Word[] | Pack[] | Example[]) =>
       ? (rows as Pack[]).map(({ lastLearningAt: _activity, ...pack }) => pack)
       : rows,
   )!;
+const WARM_ROWS = 25;
+const WARM_TEXT = 50_000;
+/** Canonical content of a table in the making; the pieces join to exactly guardSource's text. */
+const encoding = (table: GuardTable, version: string, rows: Word[]) => ({
+  version,
+  parts: [] as string[],
+  at: 0,
+  done() {
+    return this.at >= rows.length;
+  },
+  step() {
+    const piece = guardSource(table, rows.slice(this.at, this.at + WARM_ROWS));
+    this.parts.push(piece.slice(1, -1));
+    this.at += WARM_ROWS;
+  },
+});
+const encodings = new Map<GuardTable, ReturnType<typeof encoding>>();
+function finishEncoding(work: ReturnType<typeof encoding>) {
+  while (!work.done()) work.step();
+  return `[${work.parts.join(',')}]`;
+}
 const sources = new Map<GuardTable, { version: string; text: string }>();
 /** A table's canonical content, reused while its version shows that nothing changed (v0.17.0). */
 async function readSource(table: GuardTable, fresh: boolean) {
   const version = tableVersion(table);
   const kept = sources.get(table);
   if (!fresh && version && kept?.version === version) return kept.text;
-  const rows = await db[table].toArray();
-  const text = guardSource(table, rows);
+  const started = encodings.get(table);
+  // An answer during the preparation finishes the rest instead of starting over.
+  const text =
+    !fresh && version && started?.version === version
+      ? finishEncoding(started)
+      : guardSource(table, await db[table].toArray());
   if (version && tableVersion(table) === version) {
     // Equal content keeps its text, so an unchanged guard is recognized by identity.
     sources.set(table, { version, text: kept?.text === text ? kept.text : text });
@@ -93,8 +118,6 @@ async function readSource(table: GuardTable, fresh: boolean) {
 }
 /** The longest uninterrupted piece of preparation, so a tap or a frame never waits for it. */
 const WARM_SLICE_MS = 10;
-const WARM_ROWS = 25;
-const WARM_TEXT = 50_000;
 /** Resolves in idle time with the moment by which this slice should end. */
 const idle = () =>
   new Promise<number>((resolve) => {
@@ -122,36 +145,55 @@ export async function warmUndoGuard() {
       if (!version) return;
       const kept = sources.get(table);
       if (kept?.version === version) continue;
-      const rows = (await db[table].toArray()) as Word[];
+      const work = encoding(table, version, (await db[table].toArray()) as Word[]);
+      encodings.set(table, work);
       until = await idle();
-      const parts: string[] = [];
-      for (let i = 0; i < rows.length; i += WARM_ROWS) {
-        parts.push(guardSource(table, rows.slice(i, i + WARM_ROWS)).slice(1, -1));
+      while (!work.done()) {
+        work.step();
         await rest();
       }
       if (tableVersion(table) !== version) return;
-      const text = `[${parts.join(',')}]`;
+      const text = finishEncoding(work);
       sources.set(table, { version, text: kept?.text === text ? kept.text : text });
     }
     const current = tables.map((table) => sources.get(table)!.text);
     if (sameSources(current)) return;
-    // The same text as hashGuard's, fed in pieces instead of joined first.
-    const hash = hasher();
-    for (const [index, text] of current.entries()) {
-      hash.add(index ? ',' : '[');
-      for (let i = 0; i < text.length; i += WARM_TEXT) {
-        hash.add(text.slice(i, i + WARM_TEXT));
-        await rest();
-      }
+    hashing = guardHash(current);
+    const work = hashing;
+    while (!work.done()) {
+      work.step();
+      await rest();
     }
-    hash.add(']');
-    lastGuard = { sources: current, guard: hash.result() };
+    lastGuard = { sources: current, guard: work.result() };
   } catch {
     // The answer reads what it needs itself, and reports its own errors.
   } finally {
+    encodings.clear();
+    hashing = undefined;
     warming = false;
   }
 }
+/** The hash of the three sources, taken in pieces; equal to hashGuard of the joined text. */
+function guardHash(parts: string[]) {
+  const pieces = ['[', parts[0], ',', parts[1], ',', parts[2], ']'];
+  const hash = hasher();
+  let piece = 0;
+  let at = 0;
+  return {
+    parts,
+    done: () => piece >= pieces.length,
+    step() {
+      hash.add(pieces[piece].slice(at, at + WARM_TEXT));
+      at += WARM_TEXT;
+      if (at >= pieces[piece].length) {
+        piece++;
+        at = 0;
+      }
+    },
+    result: hash.result,
+  };
+}
+let hashing: ReturnType<typeof guardHash> | undefined;
 let lastGuard: { sources: string[]; guard: string } | undefined;
 const sameSources = (parts: string[]) =>
   !!lastGuard && lastGuard.sources.every((text, i) => text === parts[i]);
@@ -163,8 +205,11 @@ export async function readUndoGuard(fresh = false) {
   const parts = await Promise.all(
     (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh)),
   );
-  if (!lastGuard || !sameSources(parts))
-    lastGuard = { sources: parts, guard: hashGuard(`[${parts.join(',')}]`) };
+  if (!lastGuard || !sameSources(parts)) {
+    const work = hashing?.parts.every((text, i) => text === parts[i]) ? hashing : guardHash(parts);
+    while (!work.done()) work.step();
+    lastGuard = { sources: parts, guard: work.result() };
+  }
   return lastGuard.guard;
 }
 export const undoGuard = (words: Word[], packs: Pack[], examples: Example[]) =>
@@ -177,10 +222,16 @@ function hasher() {
   let length = 0;
   return {
     add(source: string) {
+      // Locals keep the loop fast; it runs over the whole library's text.
+      let a = hash;
+      let b = second;
       for (let i = 0; i < source.length; i++) {
-        hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
-        second = Math.imul(second, 33) ^ source.charCodeAt(i);
+        const code = source.charCodeAt(i);
+        a = Math.imul(a ^ code, 16777619);
+        b = Math.imul(b, 33) ^ code;
       }
+      hash = a;
+      second = b;
       length += source.length;
     },
     result: () => `${length}:${hash >>> 0}:${second >>> 0}`,

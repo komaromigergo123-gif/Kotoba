@@ -96,6 +96,15 @@ Start with affected unit and browser tests. Before an ordinary release run the m
 
 Record command, revision, cases actually run, passed, failed, skipped with reasons, and environment limitations. Investigate every unexpected failure. Link genuine defects and acceptance decisions to their evidence. Distinguish browser-emulated viewports, synthetic IME events and mocked services from real devices, real keyboards and hosted service checks. Reserve owner acceptance for subjective learning experience, visual quality and physical one-handed/keyboard behavior. Release verification includes reviewing the complete diff, checking migrations when applicable and verifying the remote release SHA and successful deployment.
 
+### v0.17.6 candidate (D52)
+
+See the [audit](docs/audit/v0.17.6.md). Full gates as for v0.17.5, with `--v0175-only` for both PWA scripts.
+
+- **Measure with a connected account.** `node scripts/measure-connected.mjs base=<checkout> cand=<checkout> --cpu=4 --fixture=large --samples=12 --runs=3 --out=<name>` signs in to a synthetic cloud (`scripts/synthetic-cloud.mjs`) and practices while answers synchronize. It reports median, p95, p99, worst, steps over 200 ms and long tasks. A benchmark without an account cannot show synchronization cost; run both kinds. `--fixture=synced` is close to the 48 MiB upload limit. Each checkout needs its own `dist/`.
+- Run nothing else on the machine while measuring, and interleave base and candidate (the scripts do). CPU throttling applies to the page, not to the synchronization worker; say so with every result.
+- `npm run check-pack -- <file>` lists missing examples and doubtful blanks in a pack without importing it.
+- Screenshots of examples, captions and the pressed choice: `artifacts/v0176`; speed measurement: `artifacts/v0170-sync`.
+
 ### v0.17.5 candidate (D51)
 
 See the [work log](docs/audit/v0.17.5.md). Use the same synthetic production build and full gates as v0.17.4, with `--v0174-only` for both PWA scripts. For the phone interaction runs add `--cpu=4` to `scripts/measure-interactions.mjs` with `--audit`, `--guided` or `--introduction`. The latter two resume a group within one large pack. Use `--fixture=large --questions=10 --samples=6 --runs=1` and distinct `--out` labels. For background comparison run `node scripts/measure-sync.mjs candidate --medium` on both revisions with the same harness. Use `KOTOBA_PROFILE_AUDIO=1` for the two-device and prefetch cases in e2e/mobile-sync.spec.ts. Timing output is diagnostic. Single-key history access, reading work, transaction rollback, scope checks, and serializer compatibility have deterministic tests.
