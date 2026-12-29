@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.7 candidate — Unpublished
+## v0.17.7 — Export and correct packs in one ZIP, faster with a large library (2026-12-29)
 
 - Export all packs, a folder or a selection as one ZIP with readable folders. Import a ZIP directly, with one review for all its packs and one Undo.
 - Correct exported vocabulary outside Kotoba and import it again: your words are updated in place and keep their progress, difficulty and history. The review shows each change before and after, and asks when something is ambiguous. Importing the same ZIP again changes nothing.
