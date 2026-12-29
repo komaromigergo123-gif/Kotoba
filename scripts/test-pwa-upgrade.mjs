@@ -199,7 +199,7 @@ async function snapshot(page) {
  * whose categories open as pages; earlier releases had an Application button (none before v0.9.1).
  */
 const listSettings = (release) =>
-  ['candidate', '0.17.3', '0.17.2', '0.17.1', '0.17.0', '0.16.9'].includes(release);
+  ['candidate', '0.17.4', '0.17.3', '0.17.2', '0.17.1', '0.17.0', '0.16.9'].includes(release);
 async function openAbout(page, release) {
   if (listSettings(release)) {
     await page.goto(url + '#/settings?section=app');
