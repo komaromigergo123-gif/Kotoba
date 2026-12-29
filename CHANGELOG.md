@@ -4,8 +4,10 @@ Published application changes, newest first. Commit details contain the original
 
 ## v0.17.7 candidate — Unpublished
 
-- Export all packs, a folder or a selection to one ZIP. Review it directly in Import pack. Shared words keep their links, and native files can carry sense-specific Japanese answers.
-- Start and stop local speed measurements in Settings → About Kotoba → Performance diagnostics. Problem reports remain separate.
+- Export all packs, a folder or a selection as one ZIP with readable folders. Import a ZIP directly, with one review for all its packs and one Undo.
+- Correct exported vocabulary outside Kotoba and import it again: your words are updated in place and keep their progress, difficulty and history. The review shows each change before and after, and asks when something is ambiguous. Importing the same ZIP again changes nothing.
+- Shared packs keep the Japanese answers of each meaning, whole-word English answers and sources.
+- Start and stop speed measurements in Settings → About Kotoba → Performance diagnostics. Problem reports remain separate.
 - Reuse saved history between starts, track edits transactionally and recover from unresponsive synchronization workers. Local storage upgrades to version 15. Existing servers continue using snapshots. Row synchronization needs a separately approved server rollout.
 
 ## v0.17.6 — Practice that keeps up while syncing

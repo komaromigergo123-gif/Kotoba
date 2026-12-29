@@ -394,6 +394,23 @@ describe('correcting this library from its own export', () => {
     expect((await db.examples.get('problem'))?.meaningId).toBe('cause-sense');
   });
 
+  it('never leaves a word without a meaning when each side removed another one', async () => {
+    const original = await archive();
+    await db.words.update('wake', {
+      meanings: ['to wake someone up'],
+      meaningDetails: [wake.meaningDetails![0]],
+    });
+    await db.examples.where('id').equals('problem').delete();
+    const item = await load(
+      await edited(original, 'Course/Basics.kotoba.json', (pack) => {
+        pack.vocabulary.find((entry) => entry.japanese === '起こす')!.meanings.shift();
+      }),
+    );
+    expect(rowOf(item, '起こす').status).not.toBe('invalid');
+    await run(item);
+    expect((await db.words.get('wake'))!.meanings).toEqual(['to wake someone up']);
+  });
+
   it('takes a correction made in one of the packs a word is in, never two different ones', async () => {
     const correct = (translation: string) => (pack: NativePack) => {
       pack.vocabulary.find(

@@ -239,6 +239,11 @@ export function planCorrection(original: Word, entry: PackEntry, saved: Example[
   for (const key of Object.keys(ref.meanings)) {
     const sense = stated.has(key) ? undefined : senses[find(key)];
     if (!sense || kept.has(sense)) continue;
+    // A word keeps a meaning, also when the file's other ones were removed here since.
+    if (senses.length - dropped.size === 1) {
+      omitted++;
+      continue;
+    }
     dropped.add(sense);
     changes.push({ what: 'Meaning', before: sense.meaning });
     review.add(reasons.removed);
