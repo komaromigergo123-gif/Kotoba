@@ -13,6 +13,8 @@ import { usePhoneFooter } from '../practice/ExerciseFooter';
 import { PracticeEditor } from '../practice/PracticeEditor';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
 import { vocabularySpeech } from '../pronunciation/policy';
+import { speech } from '../pronunciation/speech';
+import { stepShown, stepStarted } from '../diagnostics/speed';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -166,12 +168,18 @@ export function GuidedLearningPage() {
     if (loaded && pack) void run(() => syncLearning(packId));
   }, [packId, pack?.id, loaded, memberState, groupState, phaseState]);
   const rate = (i: 0 | 1 | 2) => {
-    if (group && discovery)
-      void work(() => rateIntroduction(packId, group.id, discovery.id, familiarities[i]));
+    if (!group || !discovery || busy) return;
+    stepStarted('rate', 'introduction', 'introduction', { audio: !!speech.snapshot().active });
+    void work(() => rateIntroduction(packId, group.id, discovery.id, familiarities[i]));
   };
   const reveal = () => {
-    if (group && discovery) void work(() => revealIntroduction(packId, group.id, discovery.id));
+    if (!group || !discovery || busy) return;
+    stepStarted('show-answer', 'introduction', 'introduction', {
+      audio: !!speech.snapshot().active,
+    });
+    void work(() => revealIntroduction(packId, group.id, discovery.id));
   };
+  useEffect(() => stepShown(), [discovery?.id, revealed]);
   const discovering =
     group?.phase === 'discover' &&
     !!discovery &&

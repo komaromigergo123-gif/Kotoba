@@ -202,6 +202,12 @@ An older format-15 build strips timing when parsing a session and can submit wit
 
 No new SQL, credentials, storage migration or hosted feature flag. Keep incremental history disabled under its existing deployment conditions. Update clients together after verification. An older client can strip optional fields when saving a session or settings and interprets customized grants as the original fixed credit. Close outdated tabs before changing Already familiar choices. Timestamp-only grants retain their original meaning. Folder pickers require directory support. Multiple files and the destination selector remain available without that API.
 
+### Updating to v0.17.6
+
+No SQL, secrets, hosted configuration, database version or format change. Sync each device and download a full backup first, then update every device. v0.17.5 and v0.17.6 can share an account; an older tab keeps the earlier behavior until it reloads. Going back to v0.17.5 needs no conversion: the extra device record it leaves behind is ignored. Whole-library uploads keep their existing 48 MiB limit, about 5,000 words with 30,000 to 40,000 answers. Only the held incremental history sync removes it.
+
+To measure a slow device, open Settings → About Kotoba → Report a problem → **Measure speed**, practice as usual, then return there and choose **Download report**.
+
 ### Updating to v0.17.5
 
 No SQL, secrets, database version or manual data conversion changes. Before updating, sync each device and download a full backup. Close older tabs and update all devices before saving new sense-specific Japanese alternatives or manually accepting equivalents. Older clients may strip the new optional fields on write. Historical grants, explicit preferences and earlier attempts are preserved. Previously stored Include previously introduced words values remain as saved. Turn it off in Pack settings for older packs where desired. See [safe sentence enrichment](examples/KOTOBA-PACK-FORMAT.md#add-sentences-to-words-you-already-study).

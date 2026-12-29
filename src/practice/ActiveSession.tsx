@@ -17,7 +17,7 @@ import { useApp } from '../app/context';
 import { useSettling, useShortcuts } from './shortcuts';
 import { ShortcutKey } from './ShortcutKey';
 import { UndoButton } from './UndoButton';
-import { undoAllowed, undoScope } from './undo';
+import { undoAllowed, undoScope, warmUndoGuard } from './undo';
 import { PracticeEditor } from './PracticeEditor';
 import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -72,6 +72,14 @@ import { FooterSlot, usePhoneFooter } from './ExerciseFooter';
 import { useExerciseKeyboard } from './useExerciseKeyboard';
 import { useFreshActivity } from './useFreshActivity';
 import { freshness } from '../sync/service';
+import {
+  stepFailed,
+  stepSaved,
+  stepShown,
+  stepStarted,
+  type SpeedAction,
+} from '../diagnostics/speed';
+import { analyzerBusy } from '../furigana/analyzer';
 type SessionProps = {
   session: Session;
   groupActivity?: {
@@ -191,6 +199,15 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     pair?.questionId === q.id && q.targets.some(({ id }) => id === pair.id) ? pair.id : '';
   const setLeft = (id: string) => setPair({ questionId: q.id, id });
   const audio = useSessionAudio(s, left);
+  /** The choice just pressed, shown at once while its answer is being saved (v0.17.6). */
+  const [pressed, setPressed] = useState<{ questionId: string; id: string }>();
+  const step = (action: SpeedAction) =>
+    stepStarted(
+      action,
+      q.exercise,
+      exam ? 'exam' : isolated ? 'difficult' : packId ? 'preparation' : 'practice',
+      { audio: !!speech.snapshot().active, readings: analyzerBusy() },
+    );
   const [busy, setBusy] = useState(false);
   /** The session revision an accepted answer creates, until this view receives it (R15). */
   const awaitingRevision = useRef<{ sessionId: string; revision: number } | undefined>(undefined);
@@ -306,6 +323,16 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     const timer = setTimeout(() => setMatchFlash(undefined), 450);
     return () => clearTimeout(timer);
   }, [matchFlash?.id]);
+  // Undo compares the library with the state before the answer. Preparing that between questions
+  // keeps the first answer of a session as quick as the others (v0.17.6).
+  const canWarm = undoAllowed(s);
+  useEffect(() => {
+    if (canWarm) void warmUndoGuard();
+  }, [canWarm, s.id]);
+  useEffect(
+    () => stepShown(),
+    [q.id, feedback?.id, mentalRevealed, introductionRevealed, s.resolved.length],
+  );
   async function submit(
     value: string,
     id = target.id,
@@ -314,6 +341,18 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
     known?: boolean,
   ) {
     if (lock.current || feedback) return;
+    step(
+      result
+        ? 'reveal'
+        : selfAssessment || known !== undefined
+          ? 'rate'
+          : exercise.render === 'choice'
+            ? 'choose'
+            : exercise.render === 'matching'
+              ? 'pair'
+              : 'check',
+    );
+    if (exercise.render === 'choice' && !result) setPressed({ questionId: q.id, id: value });
     speech.cancel();
     input.current?.blur();
     lock.current = true;
@@ -337,6 +376,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       // The saved feedback reaches this view only with the next live session. Until then, do not
       // return focus to the answer: it would be disabled under the feedback while still holding
       // focus, and a prompt Continue keypress would reach it as typing and be ignored (R15).
+      if (saved) stepSaved();
+      else stepFailed();
       if (saved) awaitingRevision.current = { sessionId: s.id, revision: (s.revision ?? 0) + 1 };
       if (saved && exercise.render === 'matching') {
         if (!deferred) setMatchFlash(saved);
@@ -344,16 +385,21 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         started.current = performance.now();
       }
     } finally {
+      setPressed(undefined);
       setBusy(false);
       lock.current = false;
     }
   }
   async function next() {
     if (lock.current) return;
+    step('continue');
     speech.cancel();
     lock.current = true;
     setBusy(true);
-    if (await current()) await run(() => advance(s.id, feedback?.id));
+    if (await current()) {
+      await run(() => advance(s.id, feedback?.id));
+      stepSaved();
+    } else stepFailed();
     setLeft('');
     setBusy(false);
     lock.current = false;
@@ -377,7 +423,12 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   }, [feedback?.id, s.config.autoAdvanceMs, editing]);
   const rateIntroduction = (rating: 0 | 1 | 2) =>
     void submit('', target.id, undefined, undefined, rating === 2);
-  const revealMental = () =>
+  const revealIntroduction = () => {
+    step('show-answer');
+    setRevealedIntroduction(q.id);
+  };
+  const revealMental = () => {
+    step('show-answer');
     void run(async () => {
       if (!(await current())) return;
       await db.transaction('rw', db.sessions, async () => {
@@ -393,7 +444,9 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           mentalRevealedIds: [...(saved.mentalRevealedIds ?? []), q.id],
         });
       });
+      stepSaved();
     });
+  };
   /**
    * Confirm saving a rejected answer as an accepted alternative. Meaning recall saves it as one of
    * the word's other accepted answers without adding a meaning (v0.16.7), and warns when the
@@ -461,7 +514,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           : available && exercise.render === 'mental' && !mentalRevealed
             ? revealMental
             : available && exercise.render === 'introduction' && !introductionRevealed
-              ? () => setRevealedIntroduction(q.id)
+              ? revealIntroduction
               : undefined,
       submit: !available
         ? undefined
@@ -748,7 +801,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                   }
                   revealed={introductionRevealed}
                   busy={busy}
-                  onReveal={() => setRevealedIntroduction(q.id)}
+                  onReveal={revealIntroduction}
                   onRate={rateIntroduction}
                 />
               </div>
@@ -844,6 +897,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     mode={mode}
                     answered={!!feedback}
                     chosen={feedback?.distractorId}
+                    pressed={!feedback && pressed?.questionId === q.id ? pressed.id : undefined}
                     disabled={busy || !!feedback}
                     onChoose={(id) => void submit(id)}
                     shortcut={(index) => shortcut(`choice${index + 1}`)}

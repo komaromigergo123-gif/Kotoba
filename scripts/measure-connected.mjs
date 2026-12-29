@@ -38,6 +38,7 @@ const describe = (values) => ({
   n: values.length,
   p50: percentile(values, 0.5),
   p95: percentile(values, 0.95),
+  p99: percentile(values, 0.99),
   max: percentile(values, 1),
   over200: values.filter((v) => v > 200).length,
 });

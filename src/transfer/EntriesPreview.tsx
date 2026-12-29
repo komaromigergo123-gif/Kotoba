@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { packHints } from './packQuality';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { FolderOptions } from '../components/FolderOptions';
@@ -83,6 +84,15 @@ export function EntriesPreview({
   const labels = useMemo(() => packLabels(packs, folders), [packs, folders]);
   const target = packs.find((pack) => pack.id === destination);
   const summary = packSummary(preview);
+  // Meanings the file leaves without a sentence; a note for the author, never a blocker (v0.17.6).
+  const bare = useMemo(() => {
+    const active = preview.rows.filter((row) => row.entry && !row.excluded);
+    return new Set(
+      packHints(active.map((row) => row.entry))
+        .filter(({ kind }) => kind === 'missing' || kind === 'missing-meaning')
+        .map(({ entry }) => preview.rows.indexOf(active[entry - 1])),
+    );
+  }, [preview.rows]);
   const show = (value: string) => {
     setFilter(value);
     setPage(0);
@@ -124,11 +134,13 @@ export function EntriesPreview({
   const rows = preview.rows
     .map((row, i) => ({ row, i }))
     .filter(
-      ({ row }) =>
+      ({ row, i }) =>
         filter === 'all' ||
         (filter === 'undecided'
           ? !row.excluded && row.action === 'skip' && !['existing', 'invalid'].includes(row.status)
-          : filter === row.status),
+          : filter === 'no-example'
+            ? bare.has(i)
+            : filter === row.status),
     );
   const pageSize = 25;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
@@ -219,6 +231,14 @@ export function EntriesPreview({
               words
             </li>
           )}
+          {bare.size > 0 && (
+            <li>
+              {words(bare.size)} without an example for every meaning{' '}
+              <Button variant="ghost" onClick={() => show('no-example')}>
+                Show
+              </Button>
+            </li>
+          )}
           {summary.undecided > 0 && (
             <li>
               {summary.undecided} left out until you choose an action{' '}
@@ -297,6 +317,7 @@ export function EntriesPreview({
         >
           <option value="all">All entries</option>
           <option value="undecided">Waiting for a choice</option>
+          <option value="no-example">Without an example</option>
           {Object.entries(statuses).map(([key, label]) => (
             <option key={key} value={key}>
               {label}

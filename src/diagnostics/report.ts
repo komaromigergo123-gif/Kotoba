@@ -7,6 +7,7 @@ import { readSyncState } from '../sync/engine';
 import { recoveryUsage } from '../sync/recovery';
 import { syncSnapshot } from '../sync/service';
 import { recentProblems } from './problems';
+import { speedReport } from './speed';
 
 /**
  * The report behind Report a problem (v0.17.0, issue #22 decision 82). It is built only when the
@@ -152,6 +153,7 @@ export async function diagnosticReport() {
       savedCopies: usage.count,
       savedCopiesMB: megabytes(usage.bytes),
     },
+    speed: speedReport(),
     problems: recentProblems(),
   };
 }

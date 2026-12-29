@@ -466,12 +466,16 @@ for (const [width, height] of [
     expect(before.gap).toBeGreaterThanOrEqual(0);
     expect(before.gap).toBeLessThan(40);
     expect(before.top).toBeGreaterThan(before.prompt);
+    // The prompt stays with its choices instead of the top of a tall screen (v0.17.6).
+    expect(before.top - before.prompt).toBeLessThan(120);
     await page.locator('.answer-card').first().click();
     await expect(page.locator('.feedback')).toBeVisible();
     await expect(page.getByRole('button', { name: /^Continue/ })).toBeInViewport();
     await shot(page, info, `choices-feedback-${width}`);
     const feedback = (await page.locator('.feedback').boundingBox())!;
-    expect(feedback.y).toBeGreaterThan((await edges()).top);
+    const after = await edges();
+    expect(feedback.y).toBeGreaterThan(after.top);
+    expect(after.top - after.prompt).toBeLessThan(120);
     await expect(page.getByText('Kotoba could not open')).toBeHidden();
     expect(errors).toEqual([]);
     expect(await overflow(page)).toBeLessThanOrEqual(1);

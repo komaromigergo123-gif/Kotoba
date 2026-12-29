@@ -207,6 +207,7 @@ export function ChoiceOptions({
   mode,
   answered,
   chosen,
+  pressed,
   disabled,
   onChoose,
   shortcut,
@@ -217,6 +218,8 @@ export function ChoiceOptions({
   answered: boolean;
   /** The wrong option the learner chose, after answering. */
   chosen?: string;
+  /** The option pressed a moment ago, until its result is known. */
+  pressed?: string;
   disabled: boolean;
   onChoose: (id: string) => void;
   shortcut?: (index: number) => ReactNode;
@@ -226,12 +229,12 @@ export function ChoiceOptions({
   const target = q.targets[0];
   const japanese = q.exercise === 'en-ja-choice' || q.exercise === 'sentence-choice';
   return (
-    <div className="answer-options">
+    <div className="answer-options" data-pressed={pressed ? '' : undefined}>
       {q.choices.map((choice, index) => (
         <div className="choice-item" key={choice.id}>
           <button
             type="button"
-            className={`answer-card ${outcome && answered && choice.id === target.id ? 'correct-choice' : ''} ${outcome && answered && chosen === choice.id ? 'incorrect-choice' : ''}`}
+            className={`answer-card ${outcome && answered && choice.id === target.id ? 'correct-choice' : ''} ${outcome && answered && chosen === choice.id ? 'incorrect-choice' : ''} ${pressed === choice.id ? 'pressed-choice' : ''}`}
             disabled={disabled}
             onClick={() => onChoose(choice.id)}
           >

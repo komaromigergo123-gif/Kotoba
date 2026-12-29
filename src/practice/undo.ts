@@ -78,15 +78,11 @@ const guardSource = (table: GuardTable, rows: Word[] | Pack[] | Example[]) =>
   )!;
 const sources = new Map<GuardTable, { version: string; text: string }>();
 /** A table's canonical content, reused while its version shows that nothing changed (v0.17.0). */
-async function readSource(
-  table: GuardTable,
-  fresh: boolean,
-  snapshot?: { words: Word[]; examples: Example[] },
-) {
+async function readSource(table: GuardTable, fresh: boolean) {
   const version = tableVersion(table);
   const kept = sources.get(table);
   if (!fresh && version && kept?.version === version) return kept.text;
-  const rows = snapshot && table !== 'packs' ? snapshot[table] : await db[table].toArray();
+  const rows = await db[table].toArray();
   const text = guardSource(table, rows);
   if (version && tableVersion(table) === version) {
     // Equal content keeps its text, so an unchanged guard is recognized by identity.
@@ -95,19 +91,79 @@ async function readSource(
   }
   return text;
 }
+/** The longest uninterrupted piece of preparation, so a tap or a frame never waits for it. */
+const WARM_SLICE_MS = 10;
+const WARM_ROWS = 25;
+const WARM_TEXT = 50_000;
+/** Resolves in idle time with the moment by which this slice should end. */
+const idle = () =>
+  new Promise<number>((resolve) => {
+    const start = () => resolve(performance.now() + WARM_SLICE_MS);
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(start, { timeout: 100 });
+    else setTimeout(start, 5);
+  });
+let warming = false;
+/**
+ * Prepares the guard in idle time (v0.17.6), so the first answer of a session does not read and
+ * encode the whole library inside its own transaction. Purely a head start: a table that changes
+ * meanwhile is simply read when the answer needs it.
+ */
+export async function warmUndoGuard() {
+  if (warming) return;
+  warming = true;
+  try {
+    let until = await idle();
+    const rest = async () => {
+      if (performance.now() >= until) until = await idle();
+    };
+    const tables = ['words', 'packs', 'examples'] as const;
+    for (const table of tables) {
+      const version = tableVersion(table);
+      if (!version) return;
+      const kept = sources.get(table);
+      if (kept?.version === version) continue;
+      const rows = (await db[table].toArray()) as Word[];
+      until = await idle();
+      const parts: string[] = [];
+      for (let i = 0; i < rows.length; i += WARM_ROWS) {
+        parts.push(guardSource(table, rows.slice(i, i + WARM_ROWS)).slice(1, -1));
+        await rest();
+      }
+      if (tableVersion(table) !== version) return;
+      const text = `[${parts.join(',')}]`;
+      sources.set(table, { version, text: kept?.text === text ? kept.text : text });
+    }
+    const current = tables.map((table) => sources.get(table)!.text);
+    if (sameSources(current)) return;
+    // The same text as hashGuard's, fed in pieces instead of joined first.
+    const hash = hasher();
+    for (const [index, text] of current.entries()) {
+      hash.add(index ? ',' : '[');
+      for (let i = 0; i < text.length; i += WARM_TEXT) {
+        hash.add(text.slice(i, i + WARM_TEXT));
+        await rest();
+      }
+    }
+    hash.add(']');
+    lastGuard = { sources: current, guard: hash.result() };
+  } catch {
+    // The answer reads what it needs itself, and reports its own errors.
+  } finally {
+    warming = false;
+  }
+}
 let lastGuard: { sources: string[]; guard: string } | undefined;
+const sameSources = (parts: string[]) =>
+  !!lastGuard && lastGuard.sources.every((text, i) => text === parts[i]);
 /**
  * Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
  * `fresh` reads everything again: Undo itself never relies on a remembered version.
  */
-export async function readUndoGuard(
-  fresh = false,
-  snapshot?: { words: Word[]; examples: Example[] },
-) {
+export async function readUndoGuard(fresh = false) {
   const parts = await Promise.all(
-    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh, snapshot)),
+    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh)),
   );
-  if (!lastGuard?.sources.every((text, i) => text === parts[i]))
+  if (!lastGuard || !sameSources(parts))
     lastGuard = { sources: parts, guard: hashGuard(`[${parts.join(',')}]`) };
   return lastGuard.guard;
 }
@@ -115,14 +171,25 @@ export const undoGuard = (words: Word[], packs: Pack[], examples: Example[]) =>
   hashGuard(
     `[${guardSource('words', words)},${guardSource('packs', packs)},${guardSource('examples', examples)}]`,
   );
-function hashGuard(source: string) {
+function hasher() {
   let hash = 2166136261;
   let second = 5381;
-  for (let i = 0; i < source.length; i++) {
-    hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
-    second = Math.imul(second, 33) ^ source.charCodeAt(i);
-  }
-  return `${source.length}:${hash >>> 0}:${second >>> 0}`;
+  let length = 0;
+  return {
+    add(source: string) {
+      for (let i = 0; i < source.length; i++) {
+        hash = Math.imul(hash ^ source.charCodeAt(i), 16777619);
+        second = Math.imul(second, 33) ^ source.charCodeAt(i);
+      }
+      length += source.length;
+    },
+    result: () => `${length}:${hash >>> 0}:${second >>> 0}`,
+  };
+}
+function hashGuard(source: string) {
+  const hash = hasher();
+  hash.add(source);
+  return hash.result();
 }
 /** Capture the pre-answer state before unlocks change. The caller stores the sealed checkpoint
  * alongside the attempt, in the same transaction, once the new session state is available. */

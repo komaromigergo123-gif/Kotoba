@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Word } from '../domain/models';
-import { readUndoGuard, sameSaved, undoGuard } from '../practice/undo';
+import { readUndoGuard, sameSaved, undoGuard, warmUndoGuard } from '../practice/undo';
 import { db, KotobaDB } from './database';
 import { mergeRows, observeRows } from './tableObserver';
 
@@ -183,4 +183,28 @@ it('matches a v0.17.4 Undo checkpoint with nested optional fields and pack activ
     },
   ];
   expect(undoGuard([word], packs, [])).toBe('378:3820719095:1842116857');
+});
+
+it('a guard prepared between questions equals one read whole, and never outlives a change', async () => {
+  await db.words.clear();
+  await db.words.bulkPut(
+    Array.from({ length: 700 }, (_, i) => ({ ...starterWords()[0], id: `warm-${i}` })),
+  );
+  const whole = async () =>
+    undoGuard(await db.words.toArray(), await db.packs.toArray(), await db.examples.toArray());
+  const read = vi.spyOn(db.words, 'toArray');
+  await warmUndoGuard();
+  expect(read).toHaveBeenCalledTimes(1);
+  // The answer's own guard needs no further read of the library.
+  const guard = await readUndoGuard();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(guard).toBe(await whole());
+  // A change while it is being prepared, and one afterwards, are both seen.
+  await db.words.update('warm-4', { notes: 'earlier' });
+  const running = warmUndoGuard();
+  await db.words.update('warm-3', { notes: 'changed' });
+  await running;
+  expect(await readUndoGuard()).toBe(await whole());
+  expect(await readUndoGuard()).not.toBe(guard);
+  read.mockRestore();
 });

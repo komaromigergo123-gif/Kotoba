@@ -6,6 +6,7 @@ import { executeSync, SyncJobError, syncSummary } from './port';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
+import { duringSync } from '../diagnostics/speed';
 import { checkRefresh, RetryableSyncError, retryDelay } from './errors';
 import { RecoveryCapacityError } from './recovery';
 import { createFreshness } from './freshness';
@@ -155,12 +156,14 @@ export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncCo
           message: status.retryable && status.owner === session.user.id ? status.message : '',
         });
         const state = await timed('background-sync', () =>
-          executeSync(
-            { owner: session.user.id, action, confirmation },
-            {
-              stage: (stage) => update({ stage }),
-              current: () => freshness.confirmed(from),
-            },
+          duringSync(() =>
+            executeSync(
+              { owner: session.user.id, action, confirmation },
+              {
+                stage: (stage) => update({ stage }),
+                current: () => freshness.confirmed(from),
+              },
+            ),
           ),
         );
         clearRetry();

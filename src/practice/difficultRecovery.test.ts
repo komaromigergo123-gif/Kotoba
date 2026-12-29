@@ -479,3 +479,164 @@ it('records a second wrong form once, then rotates the sentence without advancin
   expect(next.questions[0].example!.id).not.toEqual(first.questions[0].example!.id);
   expect(next.questions[0].phase).toBe('initial');
 });
+
+/**
+ * An independent account of the recovery rules, written from PRODUCT_SPEC.md rather than from the
+ * metrics: it follows every answer of whole synthetic sessions and must agree after each one.
+ */
+class Ledger {
+  private skills = new Map<string, { streak: number; recent: boolean[]; missed: ExerciseId[] }>();
+  weak = new Set<string>();
+  constructor(start: [Word, Skill][]) {
+    for (const [word, skill] of start) {
+      this.weak.add(`${word.id}:${skill}`);
+      this.skills.set(`${word.id}:${skill}`, {
+        streak: 0,
+        recent: [true, true],
+        missed: [exerciseOf[skill]!, exerciseOf[skill]!],
+      });
+    }
+  }
+  copy() {
+    const copy = new Ledger([]);
+    copy.weak = new Set(this.weak);
+    copy.skills = structuredClone(this.skills);
+    return copy;
+  }
+  record(word: string, exercise: ExerciseId, skill: Skill, correct: boolean) {
+    this.observe(`${word}:${skill}`, exercise, correct);
+    const recognition = this.skills.get(`${word}:recognition`);
+    if (!correct || skill === 'recognition' || !this.weak.has(`${word}:recognition`)) return;
+    // A harder answer covers recognition only for what was actually missed.
+    const covers: Partial<Record<ExerciseId, ExerciseId[]>> = {
+      'ja-en-type': ['matching', 'ja-en-choice'],
+      'word-building': ['en-ja-choice'],
+    };
+    if (recognition!.missed.every((id) => covers[exercise]?.includes(id)))
+      this.observe(`${word}:recognition`, exercise, true);
+  }
+  private observe(key: string, exercise: ExerciseId, correct: boolean) {
+    const state = this.skills.get(key) ?? { streak: 0, recent: [], missed: [] };
+    this.skills.set(key, state);
+    state.recent = [...state.recent, !correct].slice(-5);
+    state.streak = correct ? state.streak + 1 : 0;
+    if (!correct) state.missed = [...state.missed, exercise].slice(-5);
+    if (state.streak >= 3) {
+      this.weak.delete(key);
+      Object.assign(state, { recent: [], missed: [], streak: 2 });
+    } else if (state.recent.filter(Boolean).length >= 2) this.weak.add(key);
+  }
+  streaks(word: string) {
+    return Object.fromEntries(
+      [...this.weak]
+        .filter((key) => key.startsWith(`${word}:`))
+        .map((key) => [key.slice(word.length + 1), this.skills.get(key)!.streak]),
+    );
+  }
+}
+
+describe('whole sessions against an independent account of the rules (v0.17.6)', () => {
+  it.each([1, 2, 3, 4])('agrees after every answer, retry, reveal and Undo (%i)', async (seed) => {
+    const f = await library();
+    const start: [Word, Skill][] = [
+      [f.words[0], 'recognition'],
+      [f.words[0], 'meaning'],
+      [f.words[1], 'meaning'],
+      [f.words[1], 'construction'],
+      [f.words[2], 'reading'],
+      [f.words[3], 'construction'],
+      [f.words[4], 'recognition'],
+      [f.words[5], 'contextual'],
+      [f.words[5], 'reading'],
+    ];
+    await db.examples.put(sentence(f.words[5]));
+    await db.attempts.bulkPut(start.flatMap(([word, skill]) => weak(word, skill)));
+    const random = seeded(seed);
+    vi.spyOn(Math, 'random').mockImplementation(random);
+    let ledger = new Ledger(start);
+    const packs = JSON.stringify(await db.packLearning.toArray());
+    let [scoredAnswers, retries, undone, sessions] = [0, 0, 0, 0];
+    while (ledger.weak.size && sessions < 40) {
+      const before = ledger.copy();
+      const session = await startSession(globalDifficultConfig(f.settings.config));
+      sessions++;
+      expect(session.recovery).toBe('targeted');
+      const ownFirst = new Set<string>();
+      for (let i = 0; i < 200; i++) {
+        const s = (await db.sessions.get(session.id))!;
+        if (s.status !== 'active') break;
+        if (s.feedback) {
+          await advance(s.id, s.feedback.id);
+          continue;
+        }
+        const q = s.questions[s.index];
+        const target = q.targets.find((word) => !s.resolved.includes(word.id))!;
+        const skill = registry[q.exercise].skill;
+        const first = q.phase !== 'corrective' && scoredTargets(q).some((w) => w.id === target.id);
+        if (first) {
+          // Every scored first question works on something still difficult, once per session.
+          expect(ledger.weak.has(`${target.id}:${skill}`) || q.exercise === 'ja-en-type').toBe(
+            true,
+          );
+          const pair = `${target.id}:${q.exercise}`;
+          if (q.exercise !== 'matching') expect(ownFirst.has(pair)).toBe(false);
+          ownFirst.add(pair);
+        }
+        const roll = random();
+        const outcome = roll < 0.72 ? 'right' : roll < 0.9 ? 'wrong' : 'reveal';
+        const previous = ledger.copy();
+        tick();
+        const saved = await submitAnswer(
+          s.id,
+          target.id,
+          outcome === 'right'
+            ? q.choices.length
+              ? target.id
+              : q.expected[0]
+            : outcome === 'reveal'
+              ? ''
+              : (q.choices.find((c) => c.id !== target.id && !s.resolved.includes(c.id))?.id ??
+                'wrong'),
+          {
+            hint: false,
+            durationMs: 100,
+            result: outcome === 'reveal' ? 'revealed' : undefined,
+            questionId: q.id,
+            revision: s.revision ?? 0,
+          },
+        );
+        // Form guidance asks once more without recording anything; the last pair has no wrong one.
+        if (!saved) continue;
+        if (saved.phase === 'initial' && !saved.preparationSupport) {
+          scoredAnswers++;
+          ledger.record(target.id, q.exercise, skill, outcome === 'right');
+        } else retries++;
+        for (const word of f.words)
+          expect((await metricsOf(word)).recoveryStreaks).toEqual(ledger.streaks(word.id));
+        if (random() < 0.12 && (await undoAnswer('practice'))) {
+          undone++;
+          ledger = previous;
+          if (first) ownFirst.delete(`${target.id}:${q.exercise}`);
+          expect((await metricsOf(target)).recoveryStreaks).toEqual(ledger.streaks(target.id));
+        }
+      }
+      const done = (await db.sessions.get(session.id))!;
+      expect(done.status).toBe('completed');
+      // The saved result names exactly the skills that recovered, and nothing else as recovered.
+      const recovered = [...before.weak].filter((key) => !ledger.weak.has(key)).sort();
+      expect(
+        (done.difficultyChanges ?? [])
+          .flatMap(({ word, steps }) =>
+            steps.flatMap(({ reason, status }) =>
+              status === 'recovered' ? `${word.id}:${reason}` : [],
+            ),
+          )
+          .sort(),
+      ).toEqual(recovered);
+    }
+    expect(ledger.weak.size).toBe(0);
+    expect([scoredAnswers, retries, undone].every((count) => count > 0)).toBe(true);
+    // Difficult-word practice never touches pack preparation or unlocks.
+    expect(JSON.stringify(await db.packLearning.toArray())).toBe(packs);
+  });
+});

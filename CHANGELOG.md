@@ -2,6 +2,16 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.6 — Practice that keeps up while syncing (candidate, not released)
+
+- Studying with a connected account no longer stalls. Synchronization runs beside the page, reads only what changed and sends answers in batches, instead of rereading the whole library after every answer.
+- Every word shows its example again. When a sentence shows another meaning than the one asked, a short note names that meaning.
+- On phones the question sits directly above its answer choices, and a tapped choice is highlighted at once.
+- Returning to Kotoba holds the first answer for at most one second while other devices are checked.
+- Report a problem can measure speed on your device for a day, on request. The report contains times and exercise types, never study content.
+- The import preview shows which words lack an example. Pack authors get clearer guidance and a local check with `npm run check-pack`.
+- See the [audit](docs/audit/v0.17.6.md) and [performance report](docs/audit/v0.17.6-performance.md).
+
 ## v0.17.5 — Faster practice, clearer prompts and group inspection (2026-12-29)
 
 - Custom practice opens at ten questions every time. Quick keeps its saved length. Try real exercises from setup and Study preferences without recording answers.

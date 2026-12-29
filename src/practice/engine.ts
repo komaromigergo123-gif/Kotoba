@@ -906,10 +906,6 @@ async function planSession(
     readDismissals(db.metadata),
   ]);
   const words = snapshot.practice;
-  // Seed the existing versioned guard from the complete, ordered transaction reads.
-  // Submission still checks its versions. Undo itself always reads the database again.
-  if (!officialExam && !protectedAnswers(config))
-    await readUndoGuard(false, { words: snapshot.all, examples });
   if (officialExam) {
     const members = words.filter((w) => !w.archived && w.packIds.includes(officialExam.packId));
     const learning = await db.packLearning.get(officialExam.packId);

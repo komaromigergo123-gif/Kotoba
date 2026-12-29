@@ -370,6 +370,62 @@ test('Report a problem shows and saves only counts, states and versions (82)', a
   await shoot(page, 'report-phone');
 });
 
+test('speed is measured only on request, across a reload, and reports times without content (v0.17.6)', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Home', exact: true })).toBeVisible();
+  await write(page, 'words', library);
+  const report = async () => {
+    await page.goto('/settings?section=app');
+    await page.getByRole('button', { name: 'Report a problem', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Report a problem' });
+    return { dialog, text: (await dialog.getByLabel('Report contents').textContent())! };
+  };
+  const first = await report();
+  expect(JSON.parse(first.text).speed).toMatchObject({ measured: false });
+  await first.dialog.getByRole('button', { name: 'Measure speed' }).click();
+  await expect(first.dialog).toContainText('Measuring. Practice as usual');
+  await shoot(page, 'speed-desktop');
+  await page.setViewportSize(phoneSize);
+  await shoot(page, 'speed-phone');
+  // The measurement continues after Kotoba is closed and opened again.
+  await page.goto('/practice?activity=custom');
+  const setup = page.getByRole('dialog', { name: 'Custom practice' });
+  const details = setup.locator('.setup-exercises-details');
+  if (!(await details.evaluate((node: HTMLDetailsElement) => node.open)))
+    await details.locator('summary').click();
+  const checked = setup.locator('.setup-exercises input:checked');
+  while (await checked.count()) await checked.first().uncheck();
+  await setup.getByLabel('Type the meaning', { exact: true }).check();
+  await setup.getByRole('button', { name: 'Start practice' }).click();
+  // New words are introduced first; those steps are measured as well.
+  const answer = page.locator('[data-practice-answer]');
+  const familiar = page.getByRole('button', { name: /^Already familiar/ });
+  const primary = page.locator('[data-practice-primary]').first();
+  for (let i = 0; i < 6 && !(await answer.isVisible()); i++) {
+    await primary.click();
+    await familiar.click();
+    await expect(familiar).toHaveCount(0);
+  }
+  await answer.fill('canary-answer');
+  await page.getByRole('button', { name: /^Check answer/ }).click();
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  const second = await report();
+  const { speed } = JSON.parse(second.text);
+  expect(speed).toMatchObject({ measured: true, all: { over500: expect.any(Number) } });
+  expect(speed.steps.map((step: { action: string }) => step.action).sort()).toEqual([
+    'check',
+    'continue',
+    'rate',
+    'show-answer',
+  ]);
+  expect(second.text).not.toMatch(/canary|みず|@|https?:/);
+  await second.dialog.getByRole('button', { name: 'Stop measuring' }).click();
+  await expect(second.dialog.getByRole('button', { name: 'Measure speed' })).toBeVisible();
+});
+
 test('automatic backups show the folder’s real access after it is revoked and after a restore (43)', async ({
   page,
 }) => {

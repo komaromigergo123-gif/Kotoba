@@ -2,6 +2,8 @@
 // inside the page (Playwright serializes them), so each must stay self-contained.
 export const sizes = {
   history: { words: 5000, sessions: 2500, perSession: 20 },
+  // About the most history a whole-library upload can hold (48 MiB).
+  synced: { words: 5000, sessions: 1500, perSession: 20 },
   small: { words: 100, sessions: 20, perSession: 20 },
   stress: { words: 10000, sessions: 5000, perSession: 20 },
   large: { words: 2000, sessions: 600, perSession: 20 },

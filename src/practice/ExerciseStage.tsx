@@ -5,6 +5,9 @@ import { FooterContext, PHONE_FOOTER, type FooterSlots } from './ExerciseFooter'
 const DESKTOP = '(min-width: 1000px)';
 /** The smallest space kept above the question when feedback lifts it (styles.css). */
 const MIN_TOP = 12;
+/** The most free space a phone leaves between the prompt and its choices, and below them. */
+const MAX_GAP = 40;
+const MAX_BELOW = 16;
 
 /**
  * The exercise block below the session header: the question, its answering control and the
@@ -26,9 +29,11 @@ const MIN_TOP = 12;
  * Below the desktop breakpoint the stage has no box (`display: contents`); the lift applies to
  * the question area's top spacing (`--stage-lift`).
  *
- * On phones the answer choices sit closer to the thumb when there is room (v0.17.0, 73A): the free
- * space above the footer goes between the prompt and the choices (`--thumb-offset`). It is the
- * first space given back when a reading or feedback needs it, before the lift.
+ * On phones the answer choices sit closer to the thumb when there is room (v0.17.0, 73A), and the
+ * prompt sits with them (v0.17.6): most of the free space above the footer goes above the question
+ * (`--stage-drop`), a little between the prompt and the choices (`--thumb-offset`) and a little
+ * below them. It is the first space given back when a reading or feedback needs it, before the
+ * lift, so the prompt and its choices move together.
  *
  * The stage also provides the phone action footer's slots (ExerciseFooter.tsx).
  */
@@ -46,8 +51,9 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
     let base = 0;
     let spacing = 0;
     let lift = 0;
-    /** Phone choices: the space moved above them, and how much of it is in use. */
-    let thumb = 0;
+    /** Phone choices: the free space moved above the question, and between it and the choices. */
+    let drop = 0;
+    let gap = 0;
     const area = () => node.querySelector<HTMLElement>(':scope > .question-area');
     const fit = () => {
       const desktop = matchMedia(DESKTOP).matches;
@@ -56,7 +62,7 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
       if (phone && actions) node.style.setProperty('--footer-height', `${actions.offsetHeight}px`);
       let next = 0;
       const feedback = !!node.querySelector('.feedback');
-      if (feedback || thumb) {
+      if (feedback || drop || gap) {
         const footer = phone ? actions : null;
         const main = node.closest('.main');
         const padding = main ? parseFloat(getComputedStyle(main).paddingBottom) : 0;
@@ -72,21 +78,27 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
           ...parts.map((part) => (part ? part.getBoundingClientRect().bottom + scrollY : 0)),
         );
         const room = !feedback ? 0 : desktop ? base : Math.max(0, spacing - MIN_TOP);
-        next = Math.min(thumb + room, Math.max(0, Math.ceil(bottom + lift - allowed)));
+        next = Math.min(drop + gap + room, Math.max(0, Math.ceil(bottom + lift - allowed)));
       }
       if (next === lift) return;
       lift = next;
       if (desktop) node.style.setProperty('--stage-offset', `${base - lift}px`);
       else {
-        node.style.setProperty('--thumb-offset', `${Math.max(0, thumb - lift)}px`);
-        node.style.setProperty('--stage-lift', `${Math.max(0, lift - thumb)}px`);
+        node.style.setProperty('--stage-drop', `${Math.max(0, drop - lift)}px`);
+        node.style.setProperty(
+          '--thumb-offset',
+          `${Math.max(0, Math.min(gap, drop + gap - lift))}px`,
+        );
+        node.style.setProperty('--stage-lift', `${Math.max(0, lift - drop - gap)}px`);
       }
     };
     const place = () => {
       node.style.removeProperty('--stage-lift');
+      node.style.removeProperty('--stage-drop');
       node.style.removeProperty('--thumb-offset');
       lift = 0;
-      thumb = 0;
+      drop = 0;
+      gap = 0;
       if (!matchMedia(DESKTOP).matches) {
         node.style.removeProperty('--stage-offset');
         const question = area();
@@ -99,8 +111,11 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
           !node.querySelector('.feedback')
         ) {
           const end = question.getBoundingClientRect().bottom + scrollY;
-          thumb = Math.max(0, Math.floor(innerHeight - footer.offsetHeight - end));
-          node.style.setProperty('--thumb-offset', `${thumb}px`);
+          const free = Math.max(0, innerHeight - footer.offsetHeight - end);
+          gap = Math.floor(Math.min(MAX_GAP, free * 0.16));
+          drop = Math.floor(free - gap - Math.min(MAX_BELOW, free * 0.08));
+          node.style.setProperty('--stage-drop', `${drop}px`);
+          node.style.setProperty('--thumb-offset', `${gap}px`);
         }
         fit();
         return;

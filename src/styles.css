@@ -913,6 +913,15 @@ kbd {
   font-family: inherit;
   display: inline-block;
 }
+/* The pressed choice answers the tap at once; the others wait without dimming (v0.17.6). */
+.answer-options[data-pressed] .answer-card:disabled {
+  opacity: 1;
+}
+.answer-card.pressed-choice {
+  background: var(--accent-dim);
+  border-color: var(--accent);
+  transition: none;
+}
 .answer-card.correct-choice {
   border-color: var(--green);
   background: var(--success-tint);
@@ -4442,7 +4451,10 @@ progress::-moz-progress-bar {
     --study-topbar-height: 0px;
   }
   .practice-active .question-area {
-    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px)));
+    padding-top: calc(
+      max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px))) +
+        var(--stage-drop, 0px)
+    );
   }
   .practice-active .question-area[data-renderer='matching'] {
     padding-top: max(12px, calc(clamp(12px, calc(14dvh - 59px), 58px) - var(--stage-lift, 0px)));
@@ -7721,8 +7733,20 @@ mark.practiced {
   margin: 48px auto;
   padding: 0 16px;
 }
+.speed-measurement {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.speed-measurement h3,
+.speed-measurement p {
+  margin: 0;
+}
 .report-problem pre {
-  max-height: 40vh;
+  max-height: 28vh;
   margin: 0;
   padding: 12px;
   overflow: auto;
@@ -7862,7 +7886,8 @@ mark.practiced {
   min-width: min(100%, 240px);
 }
 @media (max-width: 600px) {
-  /* Answer choices move toward the thumb by the free space ExerciseStage measures (73A). */
+  /* Answer choices sit near the thumb with their prompt (73A): ExerciseStage shares the free
+     space between the question's top (`--stage-drop`) and this gap. */
   .practice-active .question-area[data-renderer='choice'] .answer-options {
     margin-top: calc(var(--choice-gap, 14px) + var(--thumb-offset, 0px));
   }

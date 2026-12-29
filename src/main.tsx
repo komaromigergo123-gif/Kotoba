@@ -12,6 +12,7 @@ import App from './app/App';
 import { AppProvider } from './app/context';
 import { initialize } from './db/database';
 import { recordProblem } from './diagnostics/problems';
+import { resumeSpeed } from './diagnostics/speed';
 import { PageProblem, RuntimeProblems } from './diagnostics/RuntimeProblems';
 import { OutdatedTab } from './pwa/OutdatedTab';
 import './styles.css';
@@ -38,6 +39,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { fai
     report('react-render', error);
   }
 }
+resumeSpeed();
 timed('database-initialize', initialize)
   .then(() =>
     ReactDOM.createRoot(document.getElementById('root')!).render(

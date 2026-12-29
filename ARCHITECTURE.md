@@ -1,5 +1,17 @@
 # Kotoba architecture
 
+## v0.17.6 implementation constraints (D52)
+
+- **Synchronization runs in a worker.** `src/sync/service.ts` keeps the sign-in, schedule, status and Web Lock on the page and calls `executeSync` (`port.ts`), which runs `runSyncJob` (`job.ts`) in `sync.worker.ts` with its own Dexie connection. The worker never holds a refresh token: it asks the page for a session per request (`session.ts`). Without module workers the same job runs on the page. The worker stops when idle, and its failures reach the page as the same error classes.
+- **Incremental local reads.** `src/db/changes.ts` records written keys per table with a sequence. `createLocalReader` (`localReader.ts`) keeps each row's canonical text, rereads only written rows, and accepts a result only when the sequence did not move while reading; after five rounds it takes one consistent read. It rereads everything after five minutes, on a manual sync and when the tracker missed anything. `engine.ts` still compares the complete library inside the transaction that applies or acknowledges a remote change. Add a table to the portable set and the reader covers it; never write portable rows outside Dexie.
+- **Library transactions.** Use `db.library` for transactions over learning data. It leaves out `deviceState`, so a study write never waits for synchronization records. Only sync, restore, reset and import may lock `db.tables`.
+- **Order of work.** Ask the account's revision before reading the library. A matching revision ends the return hold (`freshness.confirmed`) even while an upload is prepared. Apply a remote library as row differences. `sync-binding` in `deviceState` names the bound owner without loading the acknowledged base; `readBinding` derives it when absent.
+- **Undo guard.** `warmUndoGuard` prepares the versioned guard in idle slices after a question appears. It is only a head start: every read checks the table version, and Undo itself always reads the database.
+- **Examples.** `src/practice/wordExample.ts` owns the choice (`exampleFor`, `attachExample`) and the caption (`exampleCaption`). `useShownQuestion` fills a saved question without an example for display only. Never write a second selection rule in a renderer.
+- **Phone choices.** `ExerciseStage` shares free space as `--stage-drop` (above the question) and `--thumb-offset` (between prompt and choices) and gives both back before the lift.
+- **Speed measurement.** `src/diagnostics/speed.ts` holds bounded buffers in local storage (`kotoba-speed`), off by default. Call sites return at once while it is off. `speedReport` copies only numbers, booleans and known identifiers; keep it that way when adding fields.
+- **Pack hints.** `src/transfer/packQuality.ts` serves both the import preview and `npm run check-pack`. Validity stays in `packFormat.ts`.
+
 ## v0.17.5 implementation constraints
 
 - **Practice writes.** Prepare the Undo snapshot before any unlock changes. Persist its expected session and the attempt together in the existing write transaction. An incomplete matching board stores the continuing state directly. A standard advance already owns the complete current row. Reuse that written snapshot for sealing. Paths that finish or extend the session can reread. A rejected write aborts the transaction. Versioned guard warmup may reuse complete, key-ordered transaction reads. Undo still validates current database content.
@@ -8,7 +20,7 @@
 - **Preferences and history.** Absent familiarity policy selects the new defaults. Write a complete policy with every new grant. Timestamp-only grants retain their four historical exercises. Preserve saved policy and every stored group boolean. A stored true cannot be distinguished from an old default. A fresh Custom draft replaces only length and Unlimited, leaving the Quick row untouched. Packs uses owner-scoped local storage for folder identity, router state for search and visible limit and a bounded in-memory scroll history. The group dialog and previews use the shared Back-layer manager.
 
 - **Mobile practice.** Use the live guided scope while answering. Resolve the full stage for reports, launch and gates. Only adaptive furigana needs a learned-word projection. Preserve immutable word objects for reading caches. Ordered row notifications locate single edits by binary search and keep old arrays immutable.
-- **Background sync.** Canonical keys remain lexicographic. Background sync may yield between rows only after the local read transaction. Use synchronous serialization for transactional checks. Keep version, content, retry and conflict rules identical.
+- **Background sync.** Canonical keys remain lexicographic. Use synchronous serialization for transactional checks. Keep version, content, retry and conflict rules identical. (The yielding serializer was superseded by the worker in v0.17.6.)
 
 ## Runtime and UI
 

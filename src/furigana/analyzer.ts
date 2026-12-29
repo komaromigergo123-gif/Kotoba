@@ -47,6 +47,8 @@ export function subscribeAnalyzer(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 export const analyzerState = () => state;
+/** Whether readings are being worked out right now (speed measurement). */
+export const analyzerBusy = () => sent.size > 0;
 /** The last load's measurements (time, files downloaded, WebAssembly memory), for diagnostics. */
 export const analyzerLoad = () => lastLoad;
 export const analyzedTokens = (text: string) => results.get(text);
