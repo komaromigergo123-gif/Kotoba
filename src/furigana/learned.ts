@@ -7,24 +7,24 @@
 import { useMemo } from 'react';
 import { useApp, useAttemptHistory } from '../app/context';
 import type { Attempt, Example, Word } from '../domain/models';
+import type { ObservedSkills } from '../progression/observedSkills';
 import { packExerciseEligibility, preparationSkills } from '../progression/skills';
 import type { IdentityWord } from './identity';
 
+/** A word's answers, or the skills its saved history already derived from them (v0.17.7). */
+type Evidence = Attempt[] | ObservedSkills;
 type Eligibility = ReturnType<typeof packExerciseEligibility>;
 
 // Eligibility per pool, built once per words array, and each word's result per evidence array, so
 // an answer recomputes only the words whose attempts changed.
 const pools = new WeakMap<readonly Word[], Map<string, Eligibility>>();
-const results = new WeakMap<
-  readonly Example[],
-  WeakMap<Eligibility, WeakMap<Attempt[], boolean>>
->();
+const results = new WeakMap<readonly Example[], WeakMap<Eligibility, WeakMap<Evidence, boolean>>>();
 const noAttempts: Attempt[] = [];
 
 export function learnedWords(
   words: readonly Word[],
   examples: readonly Example[],
-  attemptsByWord: ReadonlyMap<string, Attempt[]>,
+  evidenceByWord: Pick<ReadonlyMap<string, Evidence>, 'get'>,
 ): Set<string> {
   let byPool = pools.get(words);
   if (!byPool) pools.set(words, (byPool = new Map()));
@@ -50,10 +50,15 @@ export function learnedWords(
     }
   const learned = new Set<string>();
   for (const word of active) {
-    const evidence = attemptsByWord.get(word.id) ?? noAttempts;
+    const evidence = evidenceByWord.get(word.id) ?? noAttempts;
     // Flashcards always apply. No other exercise (including retired IDs) can complete
     // this skill. Full eligibility is unnecessary until the word has a recall attempt.
-    if (!evidence.some((a) => a.exercise === 'mental')) continue;
+    if (
+      Array.isArray(evidence)
+        ? !evidence.some((a) => a.exercise === 'mental')
+        : !evidence.completed.includes('mental')
+    )
+      continue;
     const done = (word.packIds.length ? word.packIds : ['']).some((pack) => {
       const eligible = eligibility(pack);
       let byEligibility = results.get(examples);
@@ -62,7 +67,12 @@ export function learnedWords(
       if (!byEvidence) byEligibility.set(eligible, (byEvidence = new WeakMap()));
       let complete = byEvidence.get(evidence);
       if (complete === undefined) {
-        const progress = preparationSkills(word, evidence, authored.get(word.id) ?? [], eligible);
+        const progress = preparationSkills(
+          word,
+          Array.isArray(evidence) ? evidence : { skills: evidence },
+          authored.get(word.id) ?? [],
+          eligible,
+        );
         complete = progress.applicable > 0 && progress.percent >= 100;
         byEvidence.set(evidence, complete);
       }
@@ -78,7 +88,7 @@ let last:
   | {
       words: readonly Word[];
       examples: readonly Example[];
-      attempts: ReadonlyMap<string, Attempt[]>;
+      skills: ReadonlyMap<string, ObservedSkills>;
       learned: Set<string>;
     }
   | undefined;
@@ -87,18 +97,18 @@ const none = new Set<string>();
 /** The IDs of fully learned words, following answers, edits, restores and synchronization. */
 export function useLearnedWords(enabled: boolean): ReadonlySet<string> {
   const { words, examples } = useApp();
-  const { attemptsByWord } = useAttemptHistory(enabled);
+  const { skills } = useAttemptHistory(enabled);
   return useMemo(() => {
     if (!enabled) return none;
-    if (last?.words !== words || last.examples !== examples || last.attempts !== attemptsByWord)
+    if (last?.words !== words || last.examples !== examples || last.skills !== skills)
       last = {
         words,
         examples,
-        attempts: attemptsByWord,
-        learned: learnedWords(words, examples, attemptsByWord),
+        skills,
+        learned: learnedWords(words, examples, skills),
       };
     return last.learned;
-  }, [enabled, words, examples, attemptsByWord]);
+  }, [enabled, words, examples, skills]);
 }
 
 /**

@@ -2529,6 +2529,26 @@ progress::-moz-progress-bar {
   overflow-wrap: anywhere;
   padding: 8px 12px;
 }
+.import-corrections {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.import-corrections li {
+  display: grid;
+  gap: 4px;
+}
+.import-corrections del {
+  color: var(--muted);
+}
+.import-corrections ins {
+  text-decoration: none;
+}
 .archive-list .check-line {
   min-height: 44px;
 }
@@ -8165,6 +8185,10 @@ mark.practiced {
   gap: 6px 12px;
   min-height: var(--touch-min);
   margin-bottom: 10px;
+}
+.folder-summary > .muted,
+.folder-summary > .row-actions {
+  margin-block: 0;
 }
 .packs-more {
   display: flex;

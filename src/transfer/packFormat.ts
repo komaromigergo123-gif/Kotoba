@@ -10,6 +10,7 @@ import {
   translationKey,
   wordAnswers,
 } from '../domain/meanings';
+import { rowHash } from '../sync/rowHash';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
 import { download } from './download';
 import { MAX_IMPORT_BYTES, checkImportEntries, checkImportText } from './limits';
@@ -30,6 +31,7 @@ export const packExampleSchema = z
     japaneseOnly: z.boolean().optional(),
     explanation: text.optional(),
     explanationHidden: z.boolean().optional(),
+    ref: text.optional(),
   })
   .superRefine((item, ctx) => {
     const segments = item.segments ?? [];
@@ -73,7 +75,21 @@ const meaning = z.strictObject({
   acceptedAnswers: answers.optional(),
   acceptedJapanese: answers.optional(),
   examples: z.array(packExampleSchema).optional(),
+  ref: text.optional(),
 });
+const baseline = z.record(z.string(), text);
+/**
+ * Where an exported entry came from (version 3, ZIP exports only): an opaque key of the word and
+ * the hash of everything as it was exported. A file corrected outside Kotoba then updates the same
+ * word, and content edited in Kotoba since the export is recognized instead of overwritten.
+ */
+const entryReference = z.strictObject({
+  id: text,
+  word: text,
+  meanings: baseline,
+  examples: baseline,
+});
+
 const activePackEntrySchema = z.strictObject({
   japanese: text,
   reading: text,
@@ -86,6 +102,7 @@ const activePackEntrySchema = z.strictObject({
   examples: z.array(packExampleSchema).optional(),
   notes: text.optional(),
   notesHidden: z.boolean().optional(),
+  ref: entryReference.optional(),
 });
 export const packEntrySchema = z.preprocess((value) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -100,7 +117,9 @@ export const packEntrySchema = z.preprocess((value) => {
 /**
  * Version 2 (v0.17.0) adds word notes, Hide note choices and separate entries that share a written
  * form and reading. A pack that needs none of them is still written as version 1, so v0.16.9 and
- * earlier can read it; they refuse version 2 before any change. Version 3 preserves separate word and sense answer scopes.
+ * earlier can read it; they refuse version 2 before any change. Version 3
+ * (v0.17.7) preserves separate word and sense answer scopes, a source and, in ZIP archives, references
+ * to the exported content. A pack is written in the earliest version that holds it.
  */
 export const packEnvelopeSchema = z.strictObject({
   format: z.literal('kotoba-pack'),
@@ -171,10 +190,65 @@ function sharedNote(
   return { note: shown, hidden: hidden === false && !derived ? false : undefined };
 }
 
+/** Canonical text of authored content: key order, absent values and empty lists do not matter. */
+export function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .sort()
+      .filter((k) => {
+        const v = record[k];
+        return v !== undefined && !(Array.isArray(v) && !v.length);
+      })
+      .map((k) => `${JSON.stringify(k)}:${stable(record[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** The word a ZIP export describes, without stating its ID. Starter words share IDs, not dates. */
+export const wordReference = (word: Pick<Word, 'id' | 'createdAt'>) =>
+  rowHash(word.id, word.createdAt);
+
+/** Hashes of an entry's independent parts: its own fields, each meaning and each sentence. */
+export function entryParts(entry: PackEntry) {
+  const { meanings, examples = [], ref: _ref, ...own } = entry;
+  const part = (value: unknown) => rowHash('', stable(value));
+  const sentence = ({ ref: _, ...item }: PackExample, sense: string) =>
+    part({ ...item, sense: sense || undefined });
+  const linked = new Map<string, string>();
+  for (const item of examples) if (item.ref) linked.set(item.ref, sentence(item, ''));
+  const senses = new Map<string, string>();
+  for (const { examples: own = [], ref, ...sense } of meanings) {
+    if (ref) senses.set(ref, part(sense));
+    for (const item of own)
+      if (item.ref) linked.set(item.ref, sentence(item, ref ?? sense.meaning));
+  }
+  return { word: part(own), meanings: senses, examples: linked };
+}
+
+/** Whether an entry of an archive was edited after its export. */
+export function correctedEntry(entry: PackEntry) {
+  if (!entry.ref) return true;
+  const parts = entryParts(entry);
+  const sentences = [
+    ...(entry.examples ?? []),
+    ...entry.meanings.flatMap((sense) => sense.examples ?? []),
+  ];
+  return (
+    parts.word !== entry.ref.word ||
+    entry.meanings.some((sense) => !sense.ref) ||
+    sentences.some((item) => !item.ref) ||
+    JSON.stringify([...parts.meanings]) !== JSON.stringify(Object.entries(entry.ref.meanings)) ||
+    stable(Object.fromEntries(parts.examples)) !== stable(entry.ref.examples)
+  );
+}
+
 export function toPackEntry(
   word: Word,
   examples: Example[],
-  { hiddenNotes = true }: { hiddenNotes?: boolean } = {},
+  { hiddenNotes = true, refs = false }: { hiddenNotes?: boolean; refs?: boolean } = {},
 ): PackEntry {
   const shareExample = (example: Example, contextual: boolean): PackExample => {
     const {
@@ -189,13 +263,12 @@ export function toPackEntry(
       legacyDefinitions(word, example),
       hiddenNotes,
     );
-    return note
-      ? {
-          ...item,
-          explanation: note,
-          ...(hidden === undefined ? {} : { explanationHidden: hidden }),
-        }
-      : item;
+    return {
+      ...item,
+      ...(note ? { explanation: note } : {}),
+      ...(note && hidden !== undefined ? { explanationHidden: hidden } : {}),
+      ...(refs ? { ref: example.id } : {}),
+    };
   };
   const wordNote = sharedNote(
     word.notes,
@@ -214,7 +287,7 @@ export function toPackEntry(
     );
     if (matches.length === 1) return matches[0].meaning;
   };
-  return {
+  const entry: PackEntry = {
     japanese: word.japanese,
     reading: word.reading,
     readings: word.readings,
@@ -222,7 +295,7 @@ export function toPackEntry(
     acceptedJapanese: word.acceptedJapanese,
     ...(word.tags.length ? { tags: word.tags } : {}),
     ...(wordAnswers(word).length ? { wordAnswers: wordAnswers(word) } : {}),
-    meanings: senses.map((sense) => ({
+    meanings: senses.map((sense, index) => ({
       meaning: sense.meaning,
       acceptedAnswers: sense.acceptedAnswers,
       acceptedJapanese: senseDetails(word).find((detail) => detail.id === sense.id)
@@ -230,12 +303,24 @@ export function toPackEntry(
       examples: references
         .filter((example) => linkedMeaning(example) === sense.meaning)
         .map((example) => shareExample(example, true)),
+      ...(refs ? { ref: sense.id ?? `#${index}` } : {}),
     })),
     examples: references
       .filter((example) => !linkedMeaning(example))
       .map((example) => shareExample(example, example.targetVocabularyId === word.id)),
     ...(wordNote.note ? { notes: wordNote.note } : {}),
     ...(wordNote.hidden === undefined ? {} : { notesHidden: wordNote.hidden }),
+  };
+  if (!refs) return entry;
+  const parts = entryParts(entry);
+  return {
+    ...entry,
+    ref: {
+      id: wordReference(word),
+      word: parts.word,
+      meanings: Object.fromEntries(parts.meanings),
+      examples: Object.fromEntries(parts.examples),
+    },
   };
 }
 
@@ -298,6 +383,8 @@ export interface PackExportOptions {
   hiddenNotes?: boolean;
   /** Include archived words and words excluded from this pack. Off by default. */
   inactive?: boolean;
+  /** State which word, meanings and sentences these are, so that corrections find them (D54). */
+  refs?: boolean;
 }
 
 async function packMembers(id: string) {
@@ -339,7 +426,7 @@ export async function packExportSummary(id: string) {
 
 export async function makeNativePack(
   id: string,
-  { hiddenNotes: shareHidden = false, inactive = false }: PackExportOptions = {},
+  { hiddenNotes: shareHidden = false, inactive = false, refs = false }: PackExportOptions = {},
   onMember?: (id: string) => void,
 ): Promise<NativePack> {
   return db.transaction('r', [db.packs, db.words, db.examples, db.metadata], async () => {
@@ -351,7 +438,8 @@ export async function makeNativePack(
       ...(inactive ? [...members.archived, ...members.excluded] : []),
     ];
     const order = new Map((pack.wordOrder ?? []).map((wordId, i) => [wordId, i]));
-    words.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+    const at = (word: Word) => order.get(word.id) ?? order.size;
+    words.sort((a, b) => at(a) - at(b));
     if (onMember) for (const word of words) onMember(word.id);
     const examples = await db.examples
       .where('vocabularyIds')
@@ -367,7 +455,7 @@ export async function makeNativePack(
       }
     // Separately authored entries stay separate, each with its own meanings and sentences.
     const vocabulary = words.map((word) =>
-      toPackEntry(word, byWord.get(word.id) ?? [], { hiddenNotes: shareHidden }),
+      toPackEntry(word, byWord.get(word.id) ?? [], { hiddenNotes: shareHidden, refs }),
     );
     return nativePackSchema.parse({
       format: 'kotoba-pack',
@@ -383,6 +471,7 @@ function packVersion(vocabulary: PackEntry[]) {
   if (
     vocabulary.some(
       (entry) =>
+        entry.ref ||
         entry.source ||
         entry.wordAnswers?.length ||
         entry.meanings.some((sense) => sense.acceptedJapanese !== undefined),
@@ -410,13 +499,21 @@ const PACK_FILE_STEM_LIMIT = 80;
  * meaningful; separators and characters reserved by file systems become hyphens; the stem is
  * capped (in code points) so the `.kotoba.json` extension always survives the platform limit.
  */
-export function packFileName(name: string) {
-  const stem = [...name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')]
+export const packFileName = (name: string) => `${fileStem(name) || 'pack'}.kotoba.json`;
+export function fileStem(name: string) {
+  return [...name.normalize('NFC').replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')]
     .slice(0, PACK_FILE_STEM_LIMIT)
     .join('')
     .replace(/^-+|-+$/g, '');
-  return `${stem || 'pack'}.kotoba.json`;
 }
+
+/** `kotoba-packs-2026-12-29.zip`, or named after the only folder it holds. */
+export const archiveFileName = (folder: string, date = new Date()) =>
+  `${fileStem(folder) || 'kotoba-packs'}-${[
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, '0'),
+    String(date.getDate()).padStart(2, '0'),
+  ].join('-')}.zip`;
 
 /**
  * Downloads a native pack. Readable indented JSON is used while it fits the import budget;

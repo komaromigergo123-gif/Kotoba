@@ -87,8 +87,15 @@ interface InflateStream {
   pause(): InflateStream;
   resume(): InflateStream;
 }
-/** Inflates one entry, counting actual bytes and stopping as soon as a budget is exceeded. */
-function measure(entry: JSZip.JSZipObject, remaining: number) {
+/**
+ * Inflates one entry, handing on each chunk and stopping at once when `accept` refuses the bytes
+ * so far: the declared size of an entry is not trusted.
+ */
+export function inflate(
+  entry: JSZip.JSZipObject,
+  accept: (bytes: number) => Error | undefined,
+  chunk?: (data: Uint8Array) => void,
+) {
   return new Promise<number>((resolve, reject) => {
     let bytes = 0;
     // JSZip 3's internal stream is untyped; it inflates incrementally so counting can stop early.
@@ -96,18 +103,25 @@ function measure(entry: JSZip.JSZipObject, remaining: number) {
       entry as unknown as { internalStream(type: 'uint8array'): InflateStream }
     ).internalStream('uint8array');
     stream
-      .on('data', (chunk: Uint8Array) => {
-        bytes += chunk.length;
-        if (bytes > XLSX_LIMITS.entryBytes || bytes > remaining) {
+      .on('data', (data: Uint8Array) => {
+        bytes += data.length;
+        const refusal = accept(bytes);
+        if (refusal) {
           stream.pause();
-          reject(new WorkbookLimitError('This workbook expands beyond the import limit.'));
-        }
+          reject(refusal);
+        } else chunk?.(data);
       })
       .on('error', reject)
       .on('end', () => resolve(bytes))
       .resume();
   });
 }
+const measure = (entry: JSZip.JSZipObject, remaining: number) =>
+  inflate(entry, (bytes) =>
+    bytes > XLSX_LIMITS.entryBytes || bytes > remaining
+      ? new WorkbookLimitError('This workbook expands beyond the import limit.')
+      : undefined,
+  );
 
 /** Rejects archives whose entry count or actual inflated size exceeds the workbook budget. */
 export async function checkWorkbookArchive(zip: JSZip) {

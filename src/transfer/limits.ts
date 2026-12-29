@@ -22,3 +22,14 @@ export function checkImportEntries(count: number) {
   if (count > MAX_IMPORT_ENTRIES)
     throw new Error('Import limit: 10,000 vocabulary entries. Nothing was imported.');
 }
+
+/** ZIP archives of packs (v0.17.7), counted against actual inflated bytes while reading. */
+export const ZIP_LIMITS = {
+  bytes: 32 * 1024 * 1024,
+  totalBytes: 64 * 1024 * 1024,
+  packs: 256,
+  words: 50_000,
+  /** Pack text compresses about ten times; far more is a file made to exhaust memory. */
+  ratio: 200,
+  ratioFrom: 1024 * 1024,
+};

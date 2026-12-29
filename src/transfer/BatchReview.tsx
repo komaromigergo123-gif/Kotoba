@@ -117,8 +117,10 @@ export function BatchReview({
           )}
           {items.some((item) => item.archive) && where !== 'pack' && (
             <p>
-              ZIP packs with the same name in the destination folder are updated. Existing progress
-              and exclusions stay in place. Shared words are reviewed once.
+              {where === 'archive'
+                ? 'Packs you already have are updated in place.'
+                : 'Packs with the same name in this folder are updated.'}{' '}
+              Your progress and exclusions stay as they are.
               {where === 'archive' && items.some((item) => !item.archive)
                 ? ' Other files go to Unfiled packs.'
                 : ''}
@@ -195,7 +197,7 @@ export function BatchReview({
                       <li key={index}>
                         {pack.folder === null
                           ? 'Unfiled packs'
-                          : item.archive!.folders[pack.folder]}{' '}
+                          : item.archive!.folders[pack.folder].name}{' '}
                         / {pack.name} · {pack.words.length}{' '}
                         {pack.words.length === 1 ? 'word' : 'words'}
                       </li>
@@ -205,6 +207,7 @@ export function BatchReview({
                 {!item.updateLibrary &&
                   item.packs.map((p, j) => {
                     const links = p.rows.filter((r) => r.action === 'link').length;
+                    const corrections = p.rows.filter((r) => r.action === 'update').length;
                     const repeated = p.rows.filter(
                       (r) => r.entry && (shared.get(packIdentity(r.entry))?.size ?? 0) > 1,
                     ).length;
@@ -212,6 +215,7 @@ export function BatchReview({
                       <div key={j}>
                         {p.name} · {p.rows.length} {p.rows.length === 1 ? 'word' : 'words'}
                         {links > 0 && <span> · {links} linked</span>}
+                        {corrections > 0 && <span> · {corrections} updated</span>}
                         {repeated > 0 && <span> · {repeated} also in other files</span>}
                         {!item.duplicate && p.rows.length > 0 && (
                           <Button variant="ghost" onClick={() => inspect({ index: i, pack: j })}>

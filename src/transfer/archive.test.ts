@@ -1,9 +1,8 @@
-import JSZip from 'jszip';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { db, initialize } from '../db/database';
 import { wordAnswersDetail, wordAnswers } from '../domain/meanings';
 import { attempt } from '../test-fixtures';
-import { makeArchive, readArchive, MAX_ARCHIVE_BYTES } from './archive';
+import { makeArchive, readArchive } from './archive';
 import { importBatch, preflight } from './batch';
 import { makeNativePack } from './packFormat';
 import { undoImport } from './rollback';
@@ -85,9 +84,9 @@ it('round trips shared entries, folder assignments, same names and separate sens
   const file = asFile(await makeArchive(ids, {}));
   const content = await readArchive(file);
   expect(content.packs.map((p) => [p.name, p.folder])).toEqual([
+    ['Empty', 0],
     ['水 / A', 0],
     ['水 / A', null],
-    ['Empty', 0],
   ]);
   expect(content.vocabulary).toHaveLength(2);
   expect(await file.text()).not.toMatch(
@@ -126,6 +125,9 @@ it('round trips shared entries, folder assignments, same names and separate sens
 
 it('enriches studied words in place, protects private notes and restores the entire ZIP on Undo', async () => {
   const file = asFile(await makeArchive(ids, { hiddenNotes: true }));
+  // Another library with the same words: its own export would not restore what was removed here.
+  for (const word of await db.words.toArray())
+    await db.words.update(word.id, { createdAt: '2020-02-02T00:00:00.000Z' });
   const original = await db.words.get('private-word');
   const progress = await db.attempts.toArray();
   await db.words.update('private-word', {
@@ -169,25 +171,4 @@ it('rolls back every pack, folder, example and word on a failed write, then supp
   expect(await importBatch(items, { newFolder: 'All' })).toEqual(['Imported']);
   const [folder] = await db.folders.toArray();
   expect(await db.packs.where('folderId').equals(folder.id).count()).toBe(3);
-});
-it('rejects unsafe paths, duplicates, corruption, expansion and oversized archives before review', async () => {
-  const bytes = await makeArchive(ids, {});
-  const zip = await JSZip.loadAsync(bytes);
-  const deflated = await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
-  await expect(readArchive(asFile(deflated))).rejects.toThrow();
-  zip.file('../escape', 'anything');
-  await expect(
-    readArchive(asFile(await zip.generateAsync({ type: 'arraybuffer' }))),
-  ).rejects.toThrow();
-  const duplicate = new Uint8Array(bytes);
-  const name = new TextEncoder().encode('002-');
-  for (let i = 0; i < duplicate.length; i++)
-    if (name.every((c, j) => duplicate[i + j] === c)) duplicate[i + 2] = 49;
-  await expect(readArchive(asFile(bytes))).rejects.toThrow();
-  duplicate[100] ^= 1;
-  await expect(readArchive(asFile(bytes))).rejects.toThrow();
-  await expect(readArchive(asFile(new ArrayBuffer(MAX_ARCHIVE_BYTES + 1)))).rejects.toThrow(
-    /32 MB/,
-  );
-  expect((await preview(asFile(new ArrayBuffer(4))))[0].selected).toBe(false);
 });

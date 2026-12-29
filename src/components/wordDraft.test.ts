@@ -195,9 +195,6 @@ describe('word draft (v0.16.7)', () => {
     const saved = build(addAnswers(draftFromWord(sukuu), ['rescue (someone)']), sukuu);
     const entry = toPackEntry(saved, []);
     expect(entry.wordAnswers).toEqual(['rescue (someone)']);
-    expect(entry.meanings.map((m) => m.acceptedAnswers)).toEqual([
-      ['save'],
-      ['save', 'to save'],
-    ]);
+    expect(entry.meanings.map((m) => m.acceptedAnswers)).toEqual([['save'], ['save', 'to save']]);
   });
 });

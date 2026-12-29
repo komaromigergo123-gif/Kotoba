@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AttemptHistory } from '../analytics/attemptHistory';
 import { groupAttempts } from '../analytics/metrics';
 import type { Attempt, Word } from '../domain/models';
 import { guidedFixture } from '../guided/fixture';
@@ -57,6 +58,16 @@ describe('fully learned words for sentence furigana (v0.14.11)', () => {
     expect(learnedWords(fixture.words, [], groupAttempts(more)).has(second.id)).toBe(true);
     // Undo or deletion of the evidence takes the status back.
     expect(learnedWords(fixture.words, [], groupAttempts(attempts.slice(1))).size).toBe(0);
+  });
+
+  it('reads the saved skills of a history without decoding its answers', () => {
+    const attempts = [...all(first), success(second, 'mental')];
+    const history = AttemptHistory.of(attempts);
+    expect(learnedWords(fixture.words, [], history.skills)).toEqual(
+      learnedWords(fixture.words, [], groupAttempts(attempts)),
+    );
+    const saved = new Map([...history.words].map(([id, entry]) => [id, entry.skills.value]));
+    expect([...learnedWords(fixture.words, [], saved)]).toEqual([first.id]);
   });
 
   it('holds across packs, independent of the pack studied and its exam', () => {

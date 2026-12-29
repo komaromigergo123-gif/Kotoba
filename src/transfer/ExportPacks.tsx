@@ -4,6 +4,7 @@ import type { Pack, PackFolder } from '../domain/models';
 import { packLabels, unfiledName } from '../domain/packLabels';
 import { archiveJob } from './archiveJob';
 import { download } from './download';
+import { archiveFileName } from './packFormat';
 
 export function ExportPacks({
   packs,
@@ -45,7 +46,8 @@ export function ExportPacks({
         controller.signal,
       );
       if (controller.signal.aborted) return;
-      download(bytes, 'kotoba-packs.zip', 'application/zip');
+      const name = scope === 'folder' ? (current?.name ?? unfiledName) : '';
+      download(bytes, archiveFileName(name), 'application/zip');
       close();
     } catch (e) {
       if (!controller.signal.aborted)

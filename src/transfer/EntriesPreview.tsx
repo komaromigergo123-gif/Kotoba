@@ -6,6 +6,7 @@ import { FolderOptions } from '../components/FolderOptions';
 import { Button, Field } from '../components/ui';
 import { db } from '../db/database';
 import { packLabels } from '../domain/packLabels';
+import type { Correction } from './corrections';
 import {
   canAddMeaning,
   combineNewRows,
@@ -51,6 +52,21 @@ function ReadingField({ label, onApply }: { label: string; onApply: (reading: st
         Use reading
       </Button>
     </div>
+  );
+}
+
+/** What a corrected file changes in one word, before and after. */
+function Corrections({ correction }: { correction: Correction }) {
+  return (
+    <ul className="import-corrections">
+      {correction.changes.map((change, i) => (
+        <li key={i}>
+          <span className="muted">{change.what}</span>
+          {change.before && <del>{change.before}</del>}
+          {change.after ? <ins>{change.after}</ins> : <span className="muted">Removed</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -142,9 +158,11 @@ export function EntriesPreview({
         filter === 'all' ||
         (filter === 'undecided'
           ? !row.excluded && row.action === 'skip' && !['existing', 'invalid'].includes(row.status)
-          : filter === 'no-example'
-            ? bare.has(i)
-            : filter === row.status),
+          : filter === 'update'
+            ? !!row.correction && !row.excluded
+            : filter === 'no-example'
+              ? bare.has(i)
+              : filter === row.status),
     );
   const pageSize = 25;
   const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / pageSize) - 1));
@@ -225,6 +243,14 @@ export function EntriesPreview({
               {words(summary.linked)} linked to your library
               {summary.exact > 0 &&
                 ` · ${summary.exact} exact ${summary.exact === 1 ? 'match' : 'matches'}`}
+            </li>
+          )}
+          {summary.corrected > 0 && (
+            <li>
+              {words(summary.corrected)} updated from the file{' '}
+              <Button variant="ghost" onClick={() => show('update')}>
+                Show
+              </Button>
             </li>
           )}
           {summary.updated > 0 && <li>{words(summary.updated)} gain a meaning without linking</li>}
@@ -323,6 +349,7 @@ export function EntriesPreview({
         >
           <option value="all">All entries</option>
           <option value="undecided">Waiting for a choice</option>
+          <option value="update">Updated words</option>
           <option value="no-example">Without an example</option>
           {Object.entries(statuses).map(([key, label]) => (
             <option key={key} value={key}>
@@ -361,11 +388,14 @@ export function EntriesPreview({
                   onChange={(event) => change(i, { action: event.target.value as ImportAction })}
                 >
                   <option value="skip">Skip</option>
+                  {row.correction && <option value="update">Update this word</option>}
                   {(row.status === 'new' || (row.status === 'review' && !row.withinFile)) && (
                     <option value="create">Create entry</option>
                   )}
                   {!!row.candidates.length && !row.withinFile && (
-                    <option value="link">Link existing entry</option>
+                    <option value="link">
+                      {row.own ? 'Keep your version' : 'Link existing entry'}
+                    </option>
                   )}
                   {!row.withinFile && row.candidates.some((word) => canAddMeaning(row, word)) && (
                     <>
@@ -376,7 +406,10 @@ export function EntriesPreview({
                 </select>
               </Field>
             )}
-            {!row.excluded && ['link', 'add', 'add-and-link'].includes(row.action) && (
+            {!row.excluded && row.correction && row.action !== 'link' && (
+              <Corrections correction={row.correction} />
+            )}
+            {!row.excluded && !row.own && ['link', 'add', 'add-and-link'].includes(row.action) && (
               <Field label={`Existing entry for row ${i + 1}`}>
                 <select
                   value={row.targetId ?? ''}

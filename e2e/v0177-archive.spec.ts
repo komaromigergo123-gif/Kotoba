@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import JSZip from 'jszip';
 import { test, expect, readTable } from './fixtures';
 
 for (const phone of [true, false])
@@ -67,11 +68,13 @@ for (const phone of [true, false])
       const buffer = await readFile(await file.path());
       const before = await readTable(page, 'words');
       const packs = await readTable(page, 'packs');
-      const upload = async () => {
+      const upload = async (content: Buffer = buffer) => {
         await button('Import').click();
-        await dialog
-          .getByLabel('Import file', { exact: true })
-          .setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/zip', buffer });
+        await dialog.getByLabel('Import file', { exact: true }).setInputFiles({
+          name: file.suggestedFilename(),
+          mimeType: 'application/zip',
+          buffer: content,
+        });
         await expect(dialog.getByLabel('Destination', { exact: true })).toHaveValue('archive');
         await expect(dialog).toContainText('Japanese lessons');
       };
@@ -90,6 +93,44 @@ for (const phone of [true, false])
       expect(await readTable(page, 'packs')).toHaveLength(packs.length);
       expect(await readTable(page, 'words')).toHaveLength(before.length);
       await button('Done').click();
+
+      // The same ZIP, corrected and zipped again by another tool: the words are updated in place.
+      const zip = await JSZip.loadAsync(buffer);
+      const path = Object.keys(zip.files).find((name) => /^Japanese-lessons\/.+json$/.test(name))!;
+      const pack = JSON.parse(await zip.file(path)!.async('string'));
+      const [meaning] = pack.vocabulary[0].meanings;
+      meaning.acceptedAnswers = [...(meaning.acceptedAnswers ?? []), 'a corrected answer'];
+      meaning.examples = [
+        ...(meaning.examples ?? []),
+        {
+          japanese: `${pack.vocabulary[0].japanese}です。`,
+          translation: 'A corrected example.',
+          targetSurface: pack.vocabulary[0].japanese,
+        },
+      ];
+      zip.file(path, JSON.stringify(pack));
+      const examples = await readTable(page, 'examples');
+      await upload(await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+      await expect(dialog).toContainText('1 updated');
+      await button('Review words').click();
+      await dialog.getByLabel('Filter pack preview').selectOption('update');
+      await expect(dialog.locator('.import-corrections')).toContainText('A corrected example.');
+      await dialog.locator('.import-corrections').scrollIntoViewIfNeeded();
+      await shot('corrections');
+      await button('Save choices').click();
+      await button('Import 1 file').click();
+      await expect(dialog).toContainText('Imported');
+      await button('Done').click();
+      const corrected = await readTable(page, 'words');
+      const ids = (rows: unknown[]) => rows.map((row) => (row as { id: string }).id);
+      expect(ids(corrected)).toEqual(ids(before));
+      expect(JSON.stringify(corrected)).toContain('a corrected answer');
+      expect(await readTable(page, 'examples')).toHaveLength(examples.length + 1);
+      await button('Import').click();
+      await button('Undo import').click();
+      await button('Undo import').last().click();
+      await expect.poll(() => readTable(page, 'words')).toEqual(before);
+      expect(await readTable(page, 'examples')).toHaveLength(examples.length);
       await page.goto('/settings?section=app');
       await button('Start measuring').click();
       await button('Stop measuring').scrollIntoViewIfNeeded();

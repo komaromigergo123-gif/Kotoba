@@ -10,9 +10,24 @@ Individual packs contain authored vocabulary and examples. They exclude account 
 
 ## Multiple packs
 
-In Packs, choose **Export** for the whole collection, a folder or a selection. The ZIP contains numbered native files and `manifest.json` with format `kotoba-packs`, version 1. Each pack lists its file, a zero-based folder index or null, and one integer per vocabulary entry. Equal integers link the same word within this archive. File names and numbers are local to the ZIP. Keep the original ZIP intact for direct import. Kotoba accepts its own uncompressed ZIPs only, up to 32 MiB, 256 packs and 50,000 word occurrences, with each pack limited to 10 MiB and 10,000 entries. Hidden notes and inactive vocabulary are optional. Review visible notes, source and folder names before sharing.
+In Packs, choose **Export** for the whole collection, a folder or a selection. The ZIP holds one native file per pack, in a directory per folder, and `kotoba-packs.json` with the exact folder names. Hidden notes and inactive vocabulary are optional. Review visible notes, sources and folder names before sharing. A ZIP can be up to 32 MiB, 256 packs, 50,000 entries and 64 MiB of text, with each pack limited to 10 MiB and 10,000 entries.
 
-For corrections, edit a copy of an individual native file and import it into the existing pack. Match the original spelling, reading and sense label. Review proposed links and additions before confirming. Replacing the spelling or meaning may require manually selecting or editing the original word. Enrichment adds missing content and preserves study progress. It does not erase existing answers omitted from the new file.
+A ZIP without `kotoba-packs.json` also imports: each file's directory becomes its folder. Only pack files may be inside.
+
+### Correcting exported packs
+
+Entries in a ZIP carry `ref` fields. They let the same library recognize its own words, meanings and sentences, and hold no database ID, progress or date of a word. To correct vocabulary, edit the files, zip them again with any tool and import the ZIP.
+
+- **Keep every `ref` as it is** on entries, meanings and examples you change. Change any other field: the word is updated in place and keeps its progress, packs, difficulty and history.
+- **To add** a meaning or an example, write it without a `ref`. **To remove** one, delete it.
+- Content you do not touch is left alone, also when it was edited or removed in Kotoba after the export.
+- Kotoba asks before it changes a spelling or reading, replaces a meaning by one without a shared answer, removes a meaning, or overrides something edited in Kotoba since the export.
+- A word in several packs is in each of their files. Correct it in one of them, or identically in all.
+- A sentence listed under a second word follows its target word. Correct it there.
+- Deleting an entry or a file from the ZIP removes nothing from the library.
+- Importing the same ZIP again changes nothing. **Undo import** restores everything the last import changed, including removed sentences.
+
+In another library the `ref` fields match nothing, and the packs import as shared vocabulary.
 
 In Packs, select **Import pack** to choose or drop a file, or paste its JSON. The preview flags potential duplicates and archives. Link an existing word to share its identity and history across packs, or explicitly add a distinct meaning to it. Excel and CSV can be used as pack sources. Choose **Import workbook with library metadata** for the original spreadsheet workflow, including stable IDs and workbook pack assignments.
 

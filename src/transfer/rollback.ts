@@ -9,7 +9,9 @@ import { sameRecord } from '../domain/sameRecord';
  * and removed with the account's other local data.
  */
 const KEY = 'import-rollback';
-type Change<T> = { before: T | null; after: T };
+/** `after` is null for a record the import removed. */
+type Change<T> = { before: T | null; after: T | null };
+const idOf = <T extends { id: string }>({ before, after }: Change<T>) => (after ?? before)!.id;
 export interface ImportRollback {
   at: string;
   label: string;
@@ -39,12 +41,12 @@ export async function recordRollback(
     read: (ids: string[]) => Promise<(T | undefined)[]>,
   ) => {
     const old = new Map(saved.map((row) => [row.id, row]));
-    const rows = await read([...new Set(ids)]);
-    return rows.flatMap((after) =>
-      after && !sameRecord(old.get(after.id), after)
-        ? [{ before: old.get(after.id) ?? null, after }]
-        : [],
-    );
+    const touched = [...new Set(ids)];
+    const rows = await read(touched);
+    return touched.flatMap((id, i) => {
+      const change = { before: old.get(id) ?? null, after: rows[i] ?? null };
+      return sameRecord(change.before, change.after) ? [] : [change];
+    });
   };
   const value: ImportRollback = {
     at: now(),
@@ -80,8 +82,8 @@ export async function undoImport() {
       changes: Change<T>[],
       read: (ids: string[]) => Promise<(T | undefined)[]>,
     ) => {
-      const live = await read(changes.map(({ after }) => after.id));
-      if (changes.some(({ after }, i) => !sameRecord(after, live[i])))
+      const live = await read(changes.map(idOf));
+      if (changes.some(({ after }, i) => !sameRecord(after, live[i] ?? null)))
         throw new Error(
           'The imported content changed after the import, so it was left as it is. Nothing was undone.',
         );
@@ -89,8 +91,8 @@ export async function undoImport() {
     await check(saved.words, (ids) => db.words.bulkGet(ids));
     await check(saved.examples, (ids) => db.examples.bulkGet(ids));
     // A pack's activity date and word order can move on without affecting the undo.
-    const createdWords = saved.words.flatMap((c) => (c.before ? [] : [c.after.id]));
-    const createdPacks = saved.packs.flatMap((c) => (c.before ? [] : [c.after.id]));
+    const createdWords = saved.words.flatMap((c) => (c.before ? [] : [idOf(c)]));
+    const createdPacks = saved.packs.flatMap((c) => (c.before ? [] : [idOf(c)]));
     const created = new Set(createdWords);
     const used =
       (createdWords.length &&
@@ -112,7 +114,7 @@ export async function undoImport() {
       throw new Error(
         'Imported words were already practiced, so the import can’t be undone. Remove words in Vocabulary instead.',
       );
-    const imported = new Set(saved.examples.map((c) => c.after.id));
+    const imported = new Set(saved.examples.map(idOf));
     const later =
       createdWords.length &&
       (await db.examples
@@ -126,14 +128,14 @@ export async function undoImport() {
       const others = await db.words
         .where('packIds')
         .anyOf(createdPacks)
-        .filter((word) => !saved.words.some((c) => c.after.id === word.id))
+        .filter((word) => !saved.words.some((c) => idOf(c) === word.id))
         .count();
       if (others)
         throw new Error(
           'Other words were added to the imported pack, so the import can’t be undone.',
         );
     }
-    await db.examples.bulkDelete(saved.examples.flatMap((c) => (c.before ? [] : [c.after.id])));
+    await db.examples.bulkDelete(saved.examples.flatMap((c) => (c.before ? [] : [idOf(c)])));
     await db.words.bulkDelete(createdWords);
     await db.packs.bulkDelete(createdPacks);
     for (const folder of saved.folders ?? []) {
@@ -156,7 +158,7 @@ export async function undoImport() {
       const live = before && (await db.packs.get(before.id));
       if (!before || !live) continue;
       const kept = new Set(before.wordOrder);
-      const added = new Set((after.wordOrder ?? []).filter((id) => !kept.has(id)));
+      const added = new Set((after?.wordOrder ?? []).filter((id) => !kept.has(id)));
       const wordOrder = (live.wordOrder ?? []).filter((id) => !added.has(id));
       await db.packs.update(before.id, {
         wordOrder: wordOrder.length || before.wordOrder ? wordOrder : undefined,
