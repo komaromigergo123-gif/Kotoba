@@ -9,6 +9,7 @@ import { useImmersiveLearning } from '../practice/useImmersiveLearning';
 import { ShortcutKey } from '../practice/ShortcutKey';
 import { useSettling, useShortcuts } from '../practice/shortcuts';
 import { UndoButton } from '../practice/UndoButton';
+import { warmUndoGuard } from '../practice/undo';
 import { usePhoneFooter } from '../practice/ExerciseFooter';
 import { PracticeEditor } from '../practice/PracticeEditor';
 import { useIntroductionAudio } from '../pronunciation/useIntroductionAudio';
@@ -71,7 +72,11 @@ export function GuidedLearningPage() {
     () => orderedMembers(words, packId, pack?.wordOrder),
     [words, packId, pack?.wordOrder],
   );
-  const activity = loaded ? guidedActivity(packId, members, data.saved, sessions) : undefined;
+  const saved = data?.saved;
+  const activity = useMemo(
+    () => (loaded ? guidedActivity(packId, members, saved, sessions) : undefined),
+    [loaded, packId, members, saved, sessions],
+  );
   const attempts = useAttemptHistory(!activity);
   const { attemptsBySession } = attempts;
   const stage =
@@ -96,6 +101,10 @@ export function GuidedLearningPage() {
   const active = activity?.active;
   const introducing = group?.phase === 'discover' && !group.finishedEarly && !group.resumeSessionId;
   useImmersiveLearning(!!introducing && !active);
+  // The first rating finds its Undo guard prepared, like the first answer of a session (v0.17.7).
+  useEffect(() => {
+    if (introducing) void warmUndoGuard();
+  }, [introducing]);
   useFreshActivity();
   useEffect(() => {
     if (introducing && discovery && matchMedia('(max-width: 640px)').matches)
@@ -123,7 +132,16 @@ export function GuidedLearningPage() {
     [resultGroup],
   );
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
-  const discoveryExample = discovery && exampleFor(discovery, examples);
+  // Only the words shown next need examples, so a rating never searches the library's (v0.17.7).
+  const shownIds = pending.slice(0, 5).map(({ id }) => id);
+  const shownExamples = useMemo(() => {
+    const shown = new Set(shownIds);
+    return examples.filter(
+      ({ targetVocabularyId, vocabularyIds }) =>
+        shown.has(targetVocabularyId ?? '') || vocabularyIds.some((id) => shown.has(id)),
+    );
+  }, [examples, shownIds.join()]);
+  const discoveryExample = discovery && exampleFor(discovery, shownExamples);
   // The example's readings are prepared before the answer is revealed (v0.14.11).
   const discoverySentence = discoveryExample?.japanese;
   useEffect(() => {
@@ -141,7 +159,7 @@ export function GuidedLearningPage() {
       example: discoveryExample,
       upcoming: pending.slice(1, 5).map((word) => ({
         word,
-        example: exampleFor(word, examples),
+        example: exampleFor(word, shownExamples),
       })),
     },
   );

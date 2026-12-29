@@ -1,7 +1,7 @@
 import { LibraryPreview } from './LibraryPreview';
 import { EntriesPreview } from './EntriesPreview';
 import { importSummary } from './duplicates';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { Button, Field } from '../components/ui';
@@ -44,6 +44,7 @@ export function BatchReview({
   const [rows, update] = useState(items);
   const [results, setResults] = useState<string[]>();
   const [detail, inspect] = useState<{ index: number; pack?: number }>();
+  const shared = useMemo(() => sharedWords(rows), [rows]);
   if (detail) {
     const { index, pack } = detail;
     const item = rows[index];
@@ -78,7 +79,6 @@ export function BatchReview({
       </>
     );
   }
-  const shared = sharedWords(rows);
   const selected = rows.filter((x) => x.selected);
   const usesDestination = rows.some((x) => x.packs.length && !x.updateLibrary && !x.duplicate);
   const sameName = folders.find((f) => f.name === folder.trim());

@@ -104,14 +104,18 @@ export async function placeArchive(
   if (existing.length) await recordPackUnlocks(existing);
   await db.folders.bulkAdd(created);
   await db.packs.bulkPut(written);
-  await db.words.bulkPut(
-    [...changed.values()].filter((word) => !sameRecord(word, saved.get(word.id))),
-  );
+  const updated = [...changed.values()].filter((word) => !sameRecord(word, saved.get(word.id)));
+  await db.words.bulkPut(updated);
   if (existing.length) await recordPackUnlocks(existing);
   const count = archive.packs.length;
   return recordRollback(
     `${count} ${count === 1 ? 'pack' : 'packs'}`,
     { ...before, packs },
-    { words: changed.keys(), examples: exampleIds, packs: touched, folders: created },
+    {
+      words: updated.map((word) => word.id),
+      examples: exampleIds,
+      packs: touched,
+      folders: created,
+    },
   );
 }

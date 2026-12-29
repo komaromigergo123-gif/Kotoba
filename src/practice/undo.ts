@@ -1,7 +1,10 @@
+import Dexie, { type Table } from 'dexie';
 import { creditKey } from '../progression/credit';
 import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
 import { tableVersion } from '../db/changes';
+import { allRows } from '../db/tableObserver';
+import { rowHash } from '../sync/rowHash';
 import { discardLegacyWordFields, ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { now, type Session, type Word, type Pack, type Example } from '../domain/models';
 import type { UndoCheckpoint } from './undoModels';
@@ -9,10 +12,10 @@ import type { UndoCheckpoint } from './undoModels';
 export const undoScope = (s: Session) => (s.guided ? `guided:${s.guided.packId}` : 'practice');
 export const undoAllowed = (s: Session) =>
   (!s.config.mode || s.config.mode === 'practice') && !s.config.guidedCheck;
+const layouts = new Map<string, string[]>();
 /** Preserve the original locale-sorted JSON for existing checkpoints. Most rows share a
- * shape. Sort that shape once per table read, then let native JSON encode the ordered data. */
+ * shape. Sort that shape once, then let native JSON encode the ordered data. */
 function stable(value: unknown) {
-  const layouts = new Map<string, string[]>();
   function ordered(item: unknown): unknown {
     if (!item || typeof item !== 'object') return item;
     if (Array.isArray(item)) return item.map(ordered);
@@ -76,48 +79,51 @@ const guardSource = (table: GuardTable, rows: Word[] | Pack[] | Example[]) =>
       ? (rows as Pack[]).map(({ lastLearningAt: _activity, ...pack }) => pack)
       : rows,
   )!;
-const WARM_ROWS = 25;
-const WARM_TEXT = 50_000;
-/** Canonical content of a table in the making; the pieces join to exactly guardSource's text. */
-const encoding = (table: GuardTable, version: string, rows: Word[]) => ({
-  version,
-  parts: [] as string[],
-  at: 0,
-  done() {
-    return this.at >= rows.length;
-  },
-  step() {
-    const piece = guardSource(table, rows.slice(this.at, this.at + WARM_ROWS));
-    this.parts.push(piece.slice(1, -1));
-    this.at += WARM_ROWS;
-  },
-});
-const encodings = new Map<GuardTable, ReturnType<typeof encoding>>();
-function finishEncoding(work: ReturnType<typeof encoding>) {
-  while (!work.done()) work.step();
-  return `[${work.parts.join(',')}]`;
-}
-const sources = new Map<GuardTable, { version: string; text: string }>();
-/** A table's canonical content, reused while its version shows that nothing changed (v0.17.0). */
-async function readSource(table: GuardTable, fresh: boolean) {
-  const version = tableVersion(table);
-  const kept = sources.get(table);
-  if (!fresh && version && kept?.version === version) return kept.text;
-  const started = encodings.get(table);
-  // An answer during the preparation finishes the rest instead of starting over.
-  const text =
-    !fresh && version && started?.version === version
-      ? finishEncoding(started)
-      : guardSource(table, await db[table].toArray());
-  if (version && tableVersion(table) === version) {
-    // Equal content keeps its text, so an unchanged guard is recognized by identity.
-    sources.set(table, { version, text: kept?.text === text ? kept.text : text });
-    return sources.get(table)!.text;
+const guardTables = ['words', 'packs', 'examples'] as const;
+type GuardedRow = Word | Pack | Example;
+/**
+ * One row's part of the guard (v0.17.7). Rows the page holds are never modified and a changed one
+ * is a new object, so a rating or an edit hashes only the row it changed, not the whole library.
+ */
+const rowParts = new WeakMap<GuardedRow, readonly [number, number]>();
+function rowPart(table: GuardTable, row: GuardedRow) {
+  let part = rowParts.get(row);
+  if (!part) {
+    const hash = rowHash(`${table}/${row.id}`, guardSource(table, [row] as Word[]));
+    part = [parseInt(hash.slice(0, 8), 16), parseInt(hash.slice(8), 16)];
+    rowParts.set(row, part);
   }
-  return text;
+  return part;
+}
+function tableDigest(table: GuardTable, rows: readonly GuardedRow[]) {
+  let a = 0;
+  let b = 0;
+  for (const row of rows) {
+    const part = rowPart(table, row);
+    a ^= part[0];
+    b ^= part[1];
+  }
+  return `${rows.length}.${(a >>> 0).toString(36)}.${(b >>> 0).toString(36)}`;
+}
+const digests = new Map<GuardTable, { version: string; digest: string }>();
+/** The rows as the current transaction sees them; outside one, as they are saved now. */
+const guardedRows = (table: GuardTable): PromiseLike<GuardedRow[]> => {
+  const rows = () => allRows<GuardedRow>(db[table] as unknown as Table<GuardedRow, string>);
+  return Dexie.currentTransaction ? rows() : db.transaction('r', [db[table], db.changeLog], rows);
+};
+/** A table's digest, reused while its version shows that nothing changed (v0.17.0). */
+async function readDigest(table: GuardTable, fresh: boolean) {
+  if (fresh) return tableDigest(table, await db[table].toArray());
+  const version = tableVersion(table);
+  const kept = digests.get(table);
+  if (version && kept?.version === version) return kept.digest;
+  const digest = tableDigest(table, await guardedRows(table));
+  if (version && tableVersion(table) === version) digests.set(table, { version, digest });
+  return digest;
 }
 /** The longest uninterrupted piece of preparation, so a tap or a frame never waits for it. */
 const WARM_SLICE_MS = 10;
+const WARM_ROWS = 25;
 /** Resolves in idle time with the moment by which this slice should end. */
 const idle = () =>
   new Promise<number>((resolve) => {
@@ -127,120 +133,66 @@ const idle = () =>
   });
 let warming = false;
 /**
- * Prepares the guard in idle time (v0.17.6), so the first answer of a session does not read and
- * encode the whole library inside its own transaction. Purely a head start: a table that changes
- * meanwhile is simply read when the answer needs it.
+ * Prepares the guard in idle time (v0.17.6), so the first answer of a session does not encode the
+ * whole library inside its own transaction. Purely a head start: an answer meanwhile computes only
+ * the rows that are left, and a table that changes is read when the answer needs it.
  */
 export async function warmUndoGuard() {
   if (warming) return;
   warming = true;
   try {
     let until = await idle();
-    const rest = async () => {
-      if (performance.now() >= until) until = await idle();
-    };
-    const tables = ['words', 'packs', 'examples'] as const;
-    for (const table of tables) {
+    for (const table of guardTables) {
       const version = tableVersion(table);
       if (!version) return;
-      const kept = sources.get(table);
-      if (kept?.version === version) continue;
-      const work = encoding(table, version, (await db[table].toArray()) as Word[]);
-      encodings.set(table, work);
-      until = await idle();
-      while (!work.done()) {
-        work.step();
-        await rest();
+      if (digests.get(table)?.version === version) continue;
+      const rows = await guardedRows(table);
+      for (let at = 0; at < rows.length; at += WARM_ROWS) {
+        if (performance.now() >= until) until = await idle();
+        for (const row of rows.slice(at, at + WARM_ROWS)) rowPart(table, row);
       }
       if (tableVersion(table) !== version) return;
-      const text = finishEncoding(work);
-      sources.set(table, { version, text: kept?.text === text ? kept.text : text });
+      digests.set(table, { version, digest: tableDigest(table, rows) });
     }
-    const current = tables.map((table) => sources.get(table)!.text);
-    if (sameSources(current)) return;
-    hashing = guardHash(current);
-    const work = hashing;
-    while (!work.done()) {
-      work.step();
-      await rest();
-    }
-    lastGuard = { sources: current, guard: work.result() };
   } catch {
     // The answer reads what it needs itself, and reports its own errors.
   } finally {
-    encodings.clear();
-    hashing = undefined;
     warming = false;
   }
 }
-/** The hash of the three sources, taken in pieces; equal to hashGuard of the joined text. */
-function guardHash(parts: string[]) {
-  const pieces = ['[', parts[0], ',', parts[1], ',', parts[2], ']'];
-  const hash = hasher();
-  let piece = 0;
-  let at = 0;
-  return {
-    parts,
-    done: () => piece >= pieces.length,
-    step() {
-      hash.add(pieces[piece].slice(at, at + WARM_TEXT));
-      at += WARM_TEXT;
-      if (at >= pieces[piece].length) {
-        piece++;
-        at = 0;
-      }
-    },
-    result: hash.result,
-  };
-}
-let hashing: ReturnType<typeof guardHash> | undefined;
-let lastGuard: { sources: string[]; guard: string } | undefined;
-const sameSources = (parts: string[]) =>
-  !!lastGuard && lastGuard.sources.every((text, i) => text === parts[i]);
+const ROW_GUARD = 'rows:';
 /**
  * Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
  * `fresh` reads everything again: Undo itself never relies on a remembered version.
  */
 export async function readUndoGuard(fresh = false) {
-  const parts = await Promise.all(
-    (['words', 'packs', 'examples'] as const).map((table) => readSource(table, fresh)),
-  );
-  if (!lastGuard || !sameSources(parts)) {
-    const work = hashing?.parts.every((text, i) => text === parts[i]) ? hashing : guardHash(parts);
-    while (!work.done()) work.step();
-    lastGuard = { sources: parts, guard: work.result() };
-  }
-  return lastGuard.guard;
+  const parts = await Promise.all(guardTables.map((table) => readDigest(table, fresh)));
+  return ROW_GUARD + parts.join(':');
 }
+/** Whether the library is still the one a checkpoint was saved for, by any version of Kotoba. */
+export async function guardStands(guard: string, fresh = false) {
+  if (guard.startsWith(ROW_GUARD)) return guard === (await readUndoGuard(fresh));
+  const [words, packs, examples] = await Promise.all([
+    db.words.toArray(),
+    db.packs.toArray(),
+    db.examples.toArray(),
+  ]);
+  return guard === undoGuard(words, packs, examples);
+}
+/** The guard of versions before v0.17.7, still found in saved checkpoints and backups. */
 export const undoGuard = (words: Word[], packs: Pack[], examples: Example[]) =>
   hashGuard(
     `[${guardSource('words', words)},${guardSource('packs', packs)},${guardSource('examples', examples)}]`,
   );
-function hasher() {
+function hashGuard(source: string) {
   let hash = 2166136261;
   let second = 5381;
-  let length = 0;
-  return {
-    add(source: string) {
-      // Locals keep the loop fast; it runs over the whole library's text.
-      let a = hash;
-      let b = second;
-      for (let i = 0; i < source.length; i++) {
-        const code = source.charCodeAt(i);
-        a = Math.imul(a ^ code, 16777619);
-        b = Math.imul(b, 33) ^ code;
-      }
-      hash = a;
-      second = b;
-      length += source.length;
-    },
-    result: () => `${length}:${hash >>> 0}:${second >>> 0}`,
-  };
-}
-function hashGuard(source: string) {
-  const hash = hasher();
-  hash.add(source);
-  return hash.result();
+  for (let i = 0; i < source.length; i++) {
+    const code = source.charCodeAt(i);
+    hash = Math.imul(hash ^ code, 16777619);
+    second = Math.imul(second, 33) ^ code;
+  }
+  return `${source.length}:${hash >>> 0}:${second >>> 0}`;
 }
 /** Capture the pre-answer state before unlocks change. The caller stores the sealed checkpoint
  * alongside the attempt, in the same transaction, once the new session state is available. */
@@ -282,7 +234,7 @@ export async function sealLearning(packId: string, before: unknown) {
   await db.undoCheckpoints.update(scope, { expectedLearning: learning, createdSessions });
 }
 export async function canUndo(c: UndoCheckpoint, fresh = false) {
-  if (c.guard !== (await readUndoGuard(fresh))) return false;
+  if (!(await guardStands(c.guard, fresh))) return false;
   if (
     c.session &&
     (!undoAllowed(c.session) ||

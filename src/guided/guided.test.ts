@@ -1,11 +1,13 @@
 import { packLearningSchema } from './models';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import Dexie from 'dexie';
+import Dexie, { type Table } from 'dexie';
 import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '../db/database';
 import { plannedCount, type Session, type Word } from '../domain/models';
 import { advance, startSession, submitAnswer } from '../practice/engine';
 import { commitImport, previewRows } from '../transfer/files';
 import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { allRows, observeRows, type Row } from '../db/tableObserver';
+import { canUndo, undoAnswer, warmUndoGuard } from '../practice/undo';
 import { guidedFixture } from './fixture';
 import { guidedPreferencesSchema, type PackLearning } from './models';
 import { packProgression } from './progression';
@@ -416,6 +418,41 @@ describe('guided pack acquisition', () => {
     expect((await state()).packDeleted).toBe(true);
     expect(await db.words.count()).toBe(12);
     expect(validateBackup(await createBackup()).packLearning).toHaveLength(1);
+  });
+
+  it('rates a new word without rereading the library, and Undo still notices any edit (v0.17.7)', async () => {
+    const f = await seed(5, false);
+    await startLearning(packId);
+    const stops = [db.words, db.packs, db.examples].map((table) =>
+      observeRows(table as Table<Row, string>, vi.fn(), vi.fn()),
+    );
+    try {
+      await warmUndoGuard();
+      await vi.waitFor(async () => {
+        const whole = vi.spyOn(db.words, 'toArray');
+        await db.transaction('r', db.library, () => allRows(db.words));
+        expect(whole).not.toHaveBeenCalled();
+      });
+      const g = (await state()).groups[0];
+      const [first, second] = g.wordIds;
+      const reads = [db.words, db.packs, db.examples].map((table) => vi.spyOn(table, 'toArray'));
+      await revealIntroduction(packId, g.id, first);
+      await rateIntroduction(packId, g.id, first, 'unfamiliar');
+      for (const read of reads) expect(read).not.toHaveBeenCalled();
+      const checkpoint = async () => (await db.undoCheckpoints.get(`guided:${packId}`))!;
+      expect(await canUndo(await checkpoint())).toBe(true);
+      expect(await canUndo(await checkpoint(), true)).toBe(true);
+      const { notes } = f.words.at(-1)!;
+      await db.words.update(f.words.at(-1)!.id, { notes: 'edited' });
+      expect(await canUndo(await checkpoint())).toBe(false);
+      await db.words.update(f.words.at(-1)!.id, { notes });
+      expect(await undoAnswer(`guided:${packId}`)).toBeTruthy();
+      expect((await state()).groups[0].introduced[first]).toBeUndefined();
+      expect((await state()).groups[0].introduced[second]).toBeUndefined();
+    } finally {
+      vi.restoreAllMocks();
+      for (const stop of stops) stop();
+    }
   });
 
   it('leaves unintroduced/unpracticed early finishes available and shares encounters across packs without attempts', async () => {

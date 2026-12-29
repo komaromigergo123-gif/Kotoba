@@ -5,6 +5,7 @@ import { readExclusions } from '../vocabulary/exclusionRows';
 import { uniqueTags } from '../domain/tags';
 import { recordRollback } from './rollback';
 import { db } from '../db/database';
+import { allRows } from '../db/tableObserver';
 import { sameRecord } from '../domain/sameRecord';
 import { refreshFutureQuestions } from '../practice/editing';
 import {
@@ -96,17 +97,45 @@ function indexLibrary(library: Word[]) {
   return index;
 }
 
+interface PackSource {
+  name: string;
+  description?: string;
+  vocabulary: unknown[];
+  version?: number;
+  separateEntries?: boolean;
+}
 export function reviewPack(
-  source: {
-    name: string;
-    description?: string;
-    vocabulary: unknown[];
-    version?: number;
-    separateEntries?: boolean;
-  },
+  source: PackSource,
   library: Word[],
   examples: Example[] = [],
 ): PackPreview {
+  const { preview, review } = packReview(source, library, examples);
+  preview.rows = source.vocabulary.map(review);
+  return preview;
+}
+/** The longest uninterrupted piece of a review. */
+const REVIEW_SLICE_MS = 30;
+/** The same review in short pieces, so the page stays responsive with a large file (v0.17.7). */
+export async function reviewPackInSlices(
+  source: PackSource,
+  library: Word[],
+  examples: Example[] = [],
+  signal?: AbortSignal,
+): Promise<PackPreview> {
+  const { preview, review } = packReview(source, library, examples);
+  let until = performance.now() + REVIEW_SLICE_MS;
+  for (const raw of source.vocabulary) {
+    if (performance.now() >= until) {
+      await new Promise((resolve) => setTimeout(resolve));
+      signal?.throwIfAborted();
+      until = performance.now() + REVIEW_SLICE_MS;
+    }
+    preview.rows.push(review(raw));
+  }
+  return preview;
+}
+/** Reviews entries one by one, in the order of the file: each depends on the earlier ones. */
+function packReview(source: PackSource, library: Word[], examples: Example[]) {
   const { byForm, byReference } = indexLibrary(library);
   const separateEntries = source.separateEntries ?? (source.version ?? 1) >= 2;
   const seen = new Map<string, Set<string>>();
@@ -114,13 +143,17 @@ export function reviewPack(
   const referenced = new Set<string>();
   // Library entries an earlier row of this file already stands for.
   const claimed = new Set<string>();
-  return {
+  const preview: PackPreview = {
     name: source.name,
     description: source.description ?? '',
     separateEntries,
     library,
     examples,
-    rows: source.vocabulary.map((raw): ImportRow => {
+    rows: [],
+  };
+  return {
+    preview,
+    review: (raw: unknown): ImportRow => {
       const row = { raw, candidates: [], action: 'skip' } as const;
       const parsed = packEntrySchema.safeParse(raw);
       if (!parsed.success)
@@ -297,7 +330,7 @@ export function reviewPack(
             ? 'Check whether the English translations describe the same meaning.'
             : undefined,
       };
-    }),
+    },
   };
 }
 
@@ -684,20 +717,25 @@ export async function importPackWithReceipt(
       throw new Error('This folder was removed. Choose another destination.');
     const active = preview.rows;
     const entries = active.map((row) => row.raw);
-    const library = await db.words.toArray();
+    const library = await allRows(db.words);
     const stable = new Map(library.map((word) => [word.id, word]));
     // A create-only import needs no existing sentences. Share one immutable snapshot between
     // receipt verification and linking, and index additions separately for repeated targets.
     const liveExamples = active.some(
       (row) => !row.excluded && row.action !== 'skip' && row.action !== 'create',
     )
-      ? await db.examples.toArray()
+      ? await allRows(db.examples)
       : [];
-    const rechecked = reviewPack(
-      { name, vocabulary: entries, separateEntries: preview.separateEntries },
-      library,
-      liveExamples,
-    ).rows;
+    // The page's rows are the very same while nothing changed, so the review still stands (v0.17.7).
+    const reviewStands =
+      library === preview.library && (!liveExamples.length || liveExamples === preview.examples);
+    const rechecked = reviewStands
+      ? active
+      : reviewPack(
+          { name, vocabulary: entries, separateEntries: preview.separateEntries },
+          library,
+          liveExamples,
+        ).rows;
     const appended = new Map<string, Example[]>();
     // An exact repeat of a still-valid earlier import into the same destination reuses its pack.
     const stored = key ? await db.metadata.get(key) : undefined;
@@ -751,13 +789,14 @@ export async function importPackWithReceipt(
     const resolved: (string | null)[] = active.map(() => null);
     for (const [i, row] of active.entries()) {
       if (row.action === 'skip' || row.excluded) continue;
-      const entry = packEntrySchema.parse(entries[i]);
       const live = rechecked[i];
+      const entry = live.entry ?? packEntrySchema.parse(entries[i]);
       if (
         live.status !== row.status ||
         live.withinFile ||
-        JSON.stringify(live.candidates.map(signature).sort()) !==
-          JSON.stringify(row.candidates.map(signature).sort())
+        (live !== row &&
+          JSON.stringify(live.candidates.map(signature).sort()) !==
+            JSON.stringify(row.candidates.map(signature).sort()))
       )
         throw new Error('The library or import selection changed. Review the pack again.');
       if (row.action === 'create') {
@@ -820,7 +859,7 @@ export async function importPackWithReceipt(
         );
       let plan: Pick<MergePlan, 'word' | 'examples'> = { word, examples: [] };
       if (row.action === 'update') {
-        if (!entry.ref || live.targetId !== original.id || word !== original)
+        if (entry.ref?.id !== wordReference(original) || word !== original)
           throw new Error('The library or import selection changed. Review the pack again.');
         const correction = planCorrection(word, entry, examplesFor(liveExamples, word.id));
         correction.remove.forEach((id) => removed.add(id));

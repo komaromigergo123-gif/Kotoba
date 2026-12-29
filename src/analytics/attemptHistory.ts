@@ -1,6 +1,7 @@
 import type { KotobaDB } from '../db/database';
 import { isolatedSessionId, type Attempt, type ExerciseId } from '../domain/models';
 import { eligibleIndependent } from '../domain/models';
+import { LayeredMap } from '../domain/layeredMap';
 import { Lazy, LazyMap } from '../domain/lazyMap';
 import { byId, heldInTransaction, observeTable, type Held, type View } from '../db/tableObserver';
 import { observedSkills, type ObservedSkills } from '../progression/observedSkills';
@@ -146,12 +147,12 @@ export class AttemptHistory {
   /** The same history with these words' metrics replaced. */
   withMetrics(changed: ReadonlyMap<string, WordMetrics>) {
     if (!changed.size) return this;
-    const words = new Map(this.words);
+    const words = new Map<string, WordEntry>();
     for (const [id, metrics] of changed) {
-      const entry = words.get(id);
+      const entry = this.words.get(id);
       if (entry) words.set(id, { ...entry, metrics: Lazy.of(metrics) });
     }
-    return new AttemptHistory(words, this.sessions);
+    return new AttemptHistory(LayeredMap.with(this.words, words), this.sessions);
   }
   /** The words that hold these attempts, without decoding any. */
   locate(ids: ReadonlySet<string>) {
@@ -188,23 +189,24 @@ export function updateHistory(history: AttemptHistory, ids: Set<string>, added: 
     ...(elsewhere.size ? history.locate(elsewhere) : []),
   ]);
   const affectedSessions = new Set(bySession.keys());
-  const words = new Map(history.words);
-  const sessions = new Map(history.sessions);
+  const words = new Map<string, WordEntry | undefined>();
+  const sessions = new Map<string, SessionEntry | undefined>();
   for (const id of affectedWords) {
-    const before = words.get(id)?.attempts.value ?? [];
+    const before = history.words.get(id)?.attempts.value ?? [];
     for (const a of before) if (ids.has(a.id)) affectedSessions.add(a.sessionId);
     const group = before.filter((a) => !ids.has(a.id));
     group.push(...(byWord.get(id) ?? []));
-    if (group.length) words.set(id, wordEntry(group.sort(byId)));
-    else words.delete(id);
+    words.set(id, group.length ? wordEntry(group.sort(byId)) : undefined);
   }
   for (const id of affectedSessions) {
-    const group = (sessions.get(id)?.attempts.value ?? []).filter((a) => !ids.has(a.id));
+    const group = (history.sessions.get(id)?.attempts.value ?? []).filter((a) => !ids.has(a.id));
     group.push(...(bySession.get(id) ?? []));
-    if (group.length) sessions.set(id, sessionEntry(group.sort(byId)));
-    else sessions.delete(id);
+    sessions.set(id, group.length ? sessionEntry(group.sort(byId)) : undefined);
   }
-  return new AttemptHistory(words, sessions);
+  return new AttemptHistory(
+    LayeredMap.with(history.words, words),
+    LayeredMap.with(history.sessions, sessions),
+  );
 }
 
 const view = (db: KotobaDB): View<Attempt, AttemptHistory> => ({

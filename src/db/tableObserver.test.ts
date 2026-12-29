@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { starterWords } from '../domain/starter';
 import type { Word } from '../domain/models';
-import { readUndoGuard, sameSaved, undoGuard, warmUndoGuard } from '../practice/undo';
+import { guardStands, readUndoGuard, sameSaved, undoGuard, warmUndoGuard } from '../practice/undo';
 import { db, KotobaDB } from './database';
 import { mergeRows, observeRows } from './tableObserver';
 
@@ -58,12 +58,8 @@ it('keeps the rows of a table equal to a full read without reading it again (v0.
 
 it('reuses the Undo guard only while its content is unchanged and committed (v0.17.0)', async () => {
   await db.words.bulkPut(words);
-  const authoritative = async () =>
-    undoGuard(
-      await db.words.toCollection().toArray(),
-      await db.packs.toCollection().toArray(),
-      await db.examples.toCollection().toArray(),
-    );
+  // Reads and encodes every row again.
+  const authoritative = () => readUndoGuard(true);
   const agrees = async () => {
     const expected = await authoritative();
     expect(await readUndoGuard()).toBe(expected);
@@ -185,34 +181,99 @@ it('matches a v0.17.4 Undo checkpoint with nested optional fields and pack activ
   expect(undoGuard([word], packs, [])).toBe('378:3820719095:1842116857');
 });
 
+it('a rating or an edit encodes only the word it changed, at any library size (v0.17.7)', async () => {
+  await db.words.bulkPut(
+    Array.from({ length: 700 }, (_, i) => ({ ...starterWords()[0], id: `row-${i}` })),
+  );
+  let rows: Word[] = [];
+  cleanup = observeRows(db.words, (next) => (rows = next), vi.fn());
+  await vi.waitFor(() => expect(rows).toHaveLength(700));
+  const before = await readUndoGuard();
+  const encoded = vi.spyOn(JSON, 'stringify');
+  const texts = () =>
+    new Set(encoded.mock.results.flatMap(({ value }) => String(value).match(/row-\d+/g) ?? []));
+  const whole = vi.spyOn(db.words, 'toArray');
+  // Inside the rating's own transaction, before it commits.
+  await db.transaction('rw', db.library, async () => {
+    await db.words.update('row-5', { familiarity: 'familiar' });
+    expect(await readUndoGuard()).not.toBe(before);
+  });
+  await vi.waitFor(() => expect(rows.find((row) => row.id === 'row-5')!.familiarity).toBeTruthy());
+  const after = await readUndoGuard();
+  expect(texts()).toEqual(new Set(['row-5']));
+  expect(whole).not.toHaveBeenCalled();
+  encoded.mockRestore();
+  expect(after).toBe(await readUndoGuard(true));
+  // Taking the change back, field order aside, is the same library again.
+  await db.words.put({ ...rows.find((row) => row.id === 'row-5')!, familiarity: undefined });
+  expect(await readUndoGuard()).toBe(before);
+});
+
+it('a guard notices swapped content, added and removed rows, and each table apart', async () => {
+  const [a, b] = words;
+  await db.words.bulkPut([a, b]);
+  const seen = new Set([await readUndoGuard()]);
+  const next = async (change: () => Promise<unknown>) => {
+    await change();
+    const guard = await readUndoGuard();
+    expect(guard).toBe(await readUndoGuard(true));
+    expect(seen.has(guard)).toBe(false);
+    seen.add(guard);
+  };
+  await next(() =>
+    db.words.bulkPut([
+      { ...b, id: a.id },
+      { ...a, id: b.id },
+    ]),
+  );
+  await next(() => db.words.put({ ...a, id: 'copy' }));
+  await next(() => db.words.delete(b.id));
+  await next(() => db.words.clear());
+  await next(() => db.packs.put({ id: 'p', name: 'Pack', description: '', starter: false }));
+});
+
+it('an Undo record of an earlier version stays usable until something changes (v0.17.7)', async () => {
+  await db.words.bulkPut(words);
+  const earlier = undoGuard(
+    await db.words.toArray(),
+    await db.packs.toArray(),
+    await db.examples.toArray(),
+  );
+  expect(await guardStands(earlier)).toBe(true);
+  expect(await guardStands(earlier, true)).toBe(true);
+  await db.words.update(words[0].id, { notes: 'edited' });
+  expect(await guardStands(earlier)).toBe(false);
+});
+
 it('a guard prepared between questions equals one read whole, and never outlives a change', async () => {
   await db.words.clear();
   await db.words.bulkPut(
     Array.from({ length: 700 }, (_, i) => ({ ...starterWords()[0], id: `warm-${i}` })),
   );
-  const whole = async () =>
-    undoGuard(await db.words.toArray(), await db.packs.toArray(), await db.examples.toArray());
   const read = vi.spyOn(db.words, 'toArray');
   await warmUndoGuard();
   expect(read).toHaveBeenCalledTimes(1);
   // The answer's own guard needs no further read of the library.
   const guard = await readUndoGuard();
   expect(read).toHaveBeenCalledTimes(1);
-  expect(guard).toBe(await whole());
+  expect(guard).toBe(await readUndoGuard(true));
   // A change while it is being prepared, and one afterwards, are both seen.
   await db.words.update('warm-4', { notes: 'earlier' });
   const running = warmUndoGuard();
   await db.words.update('warm-3', { notes: 'changed' });
   await running;
-  expect(await readUndoGuard()).toBe(await whole());
+  expect(await readUndoGuard()).toBe(await readUndoGuard(true));
   expect(await readUndoGuard()).not.toBe(guard);
   read.mockRestore();
 });
 
-it('an answer during the preparation finishes it instead of starting over (v0.17.6)', async () => {
+it('an answer during the preparation computes only what is left (v0.17.6)', async () => {
   await db.words.bulkPut(
     Array.from({ length: 700 }, (_, i) => ({ ...starterWords()[0], id: `part-${i}` })),
   );
+  let rows: Word[] = [];
+  cleanup = observeRows(db.words, (next) => (rows = next), vi.fn());
+  await vi.waitFor(() => expect(rows).toHaveLength(700));
   // Each idle slice is released by hand and is over at once, so the work stops in any phase.
   const slices: (() => void)[] = [];
   vi.stubGlobal('requestIdleCallback', (run: () => void) => slices.push(run));
@@ -220,27 +281,25 @@ it('an answer during the preparation finishes it instead of starting over (v0.17
   let time = 0;
   clock.mockImplementation(() => (time += 100));
   try {
-    for (const pauses of [2, 6, 31, 34]) {
-      await db.words.update('part-1', { notes: `n${pauses}` });
-      const whole = undoGuard(
-        await db.words.toArray(),
-        await db.packs.toArray(),
-        await db.examples.toArray(),
-      );
-      const read = vi.spyOn(db.words, 'toArray');
-      const running = warmUndoGuard();
-      for (let i = 0; i < pauses; i++) {
-        await vi.waitFor(() => expect(slices.length).toBeGreaterThan(0));
-        slices.shift()!();
-      }
-      expect(await readUndoGuard()).toBe(whole);
-      expect(read).toHaveBeenCalledTimes(1);
-      read.mockRestore();
-      const drain = setInterval(() => slices.shift()?.(), 0);
-      await running;
-      clearInterval(drain);
-      expect(await readUndoGuard()).toBe(whole);
+    const running = warmUndoGuard();
+    for (let i = 0; i < 8; i++) {
+      await vi.waitFor(() => expect(slices.length).toBeGreaterThan(0));
+      slices.shift()!();
     }
+    await vi.waitFor(() => expect(slices.length).toBeGreaterThan(0));
+    const encoded = vi.spyOn(JSON, 'stringify');
+    const guard = await readUndoGuard();
+    const left = new Set(
+      encoded.mock.results.flatMap(({ value }) => String(value).match(/part-\d+/g) ?? []),
+    );
+    encoded.mockRestore();
+    expect(left.size).toBeGreaterThan(0);
+    expect(left.size).toBeLessThan(700);
+    const drain = setInterval(() => slices.shift()?.(), 0);
+    await running;
+    clearInterval(drain);
+    expect(await readUndoGuard()).toBe(guard);
+    expect(await readUndoGuard(true)).toBe(guard);
   } finally {
     vi.unstubAllGlobals();
   }

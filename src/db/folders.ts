@@ -1,6 +1,7 @@
 import { db } from './database';
 import { packFolderSchema, uid } from '../domain/models';
-import { readUndoGuard } from '../practice/undo';
+import { guardStands, readUndoGuard } from '../practice/undo';
+import type { UndoCheckpoint } from '../practice/undoModels';
 
 export async function saveFolder(name: string, id: string = uid()) {
   await db.folders.put(packFolderSchema.parse({ id, name }));
@@ -11,14 +12,13 @@ const assignmentTables = [db.packs, db.folders, db.words, db.examples, db.undoCh
 // Folder assignment changes neither the answered question nor the pack's study content.
 async function updateAssignment(change: () => Promise<void>) {
   await db.transaction('rw', assignmentTables, async () => {
-    const checkpoints = await db.undoCheckpoints.toArray();
-    const before = checkpoints.length ? await readUndoGuard() : undefined;
+    const valid: UndoCheckpoint[] = [];
+    for (const checkpoint of await db.undoCheckpoints.toArray())
+      if (await guardStands(checkpoint.guard)) valid.push(checkpoint);
     await change();
-    const valid = checkpoints.filter((checkpoint) => checkpoint.guard === before);
     if (!valid.length) return;
     const guard = await readUndoGuard();
-    if (guard !== before)
-      await db.undoCheckpoints.bulkPut(valid.map((checkpoint) => ({ ...checkpoint, guard })));
+    await db.undoCheckpoints.bulkPut(valid.map((checkpoint) => ({ ...checkpoint, guard })));
   });
 }
 

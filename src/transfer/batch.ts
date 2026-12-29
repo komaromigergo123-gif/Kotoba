@@ -1,6 +1,7 @@
 import type { ArchiveContents } from './archive';
 import { archiveJob } from './archiveJob';
 import { db } from '../db/database';
+import { allRows } from '../db/tableObserver';
 import { saveFolder } from '../db/folders';
 import { uid } from '../domain/models';
 import { detectFile } from './detectImport';
@@ -11,6 +12,7 @@ import { listEntries, mappingProblem, type WordList } from './plainList';
 import { packIdentity } from './packFormat';
 import {
   reviewPack,
+  reviewPackInSlices,
   packFromSpreadsheet,
   importPackWithReceipt,
   type PackPreview,
@@ -65,8 +67,9 @@ export async function droppedFiles(data: DataTransfer): Promise<Source[]> {
 }
 
 export async function preflight(sources: Source[], library = false, signal?: AbortSignal) {
-  const words = await db.words.toArray(),
-    examples = await db.examples.toArray();
+  const [words, examples] = await db.transaction('r', db.library, () =>
+    Promise.all([allRows(db.words), allRows(db.examples)]),
+  );
   const seen = new Map<string, string>();
   const items: BatchItem[] = [];
   for (const source of sources) {
@@ -81,10 +84,11 @@ export async function preflight(sources: Source[], library = false, signal?: Abo
             : await archiveJob({ file }, signal);
         item.archive = archive;
         item.packs = [
-          reviewPack(
+          await reviewPackInSlices(
             { name: 'Archive vocabulary', vocabulary, separateEntries: true },
             words,
             examples,
+            signal,
           ),
         ];
         const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -122,7 +126,7 @@ export async function preflight(sources: Source[], library = false, signal?: Abo
             : detected.kind === 'pack'
               ? detected.pack
               : detected;
-        item.packs = [reviewPack(pack, words, examples)];
+        item.packs = [await reviewPackInSlices(pack, words, examples, signal)];
       }
       item.selected = !item.duplicate && !batchProblem(item);
     } catch (e) {
@@ -208,8 +212,8 @@ export async function importBatch(items: BatchItem[], destination: Destination) 
           // Earlier files in this batch may have created exact matches. Re-resolve inside the write lock.
           const next = reviewPack(
             { ...pack, vocabulary: pack.rows.map((row) => row.raw) },
-            await db.words.toArray(),
-            await db.examples.toArray(),
+            await allRows(db.words),
+            await allRows(db.examples),
           );
           // Retain the reviewed candidates for importPack's normal stale-library check.
           // Only a new exact match made by a preceding pack may change from create to link.

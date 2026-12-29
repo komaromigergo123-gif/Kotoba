@@ -7,15 +7,22 @@
 export function rowHash(key: string, text: string) {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
-  const mix = (code: number) => {
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
+  // One loop over plain locals: this runs over every synchronized row and every guarded word.
+  for (let part = 0; part < 2; part++) {
+    const source = part ? text : key;
+    for (let i = 0; i < source.length; i++) {
+      const code = source.charCodeAt(i);
+      a = Math.imul(a ^ code, 2654435761);
+      b = Math.imul(b ^ code, 1597334677);
+      a = (a << 13) | (a >>> 19);
+      b = (b << 17) | (b >>> 15);
+    }
+    if (part) break;
+    a = Math.imul(a ^ 0x10000, 2654435761);
+    b = Math.imul(b ^ 0x10000, 1597334677);
     a = (a << 13) | (a >>> 19);
     b = (b << 17) | (b >>> 15);
-  };
-  for (let i = 0; i < key.length; i++) mix(key.charCodeAt(i));
-  mix(0x10000);
-  for (let i = 0; i < text.length; i++) mix(text.charCodeAt(i));
+  }
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
   return hex(b) + hex(a);

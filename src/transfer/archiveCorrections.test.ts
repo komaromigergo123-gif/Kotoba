@@ -1,13 +1,21 @@
 import JSZip from 'jszip';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { Table } from 'dexie';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../db/database';
+import { allRows, observeRows, type Row } from '../db/tableObserver';
 import { WORD_ANSWERS_ID, wordAnswersDetail } from '../domain/meanings';
 import { defaultSettings, type Example, type Word } from '../domain/models';
 import { excludeFromPack } from '../vocabulary/exclusions';
 import { makeArchive } from './archive';
 import { importBatch, preflight, type BatchItem } from './batch';
-import { archiveFileName, makeNativePack, type NativePack } from './packFormat';
-import { importPack, previewPackText } from './packImport';
+import { archiveFileName, makeNativePack, packEntrySchema, type NativePack } from './packFormat';
+import {
+  importPack,
+  previewPackText,
+  reviewPack,
+  reviewPackInSlices,
+  type ImportRow,
+} from './packImport';
 import { undoImport } from './rollback';
 
 // v0.17.7 (D54): several packs in one ZIP, and corrections that keep what was learned.
@@ -338,6 +346,89 @@ describe('correcting this library from its own export', () => {
     expect(new Set(rows(again).map((item) => item.action))).toEqual(new Set(['link']));
     expect(await run(again)).toBe('Already imported');
     expect(await snapshot()).toEqual(settled);
+  });
+
+  it('checks a large file in pieces and again only when the library changed since (v0.17.7)', async () => {
+    const stops = [db.words, db.packs, db.examples].map((table) =>
+      observeRows(table as Table<Row, string>, vi.fn(), vi.fn()),
+    );
+    try {
+      // The page holds the rows, as it always does while the dialog is open.
+      await vi.waitFor(async () => {
+        const held = () => db.transaction('r', db.library, () => allRows(db.words));
+        expect(await held()).toBe(await held());
+      });
+      const file = await edited(await archive(), 'Course/Basics.kotoba.json', (pack) => {
+        pack.vocabulary.find((item) => item.japanese === '起こす')!.meanings[1].meaning =
+          'to cause (trouble)';
+        pack.vocabulary[0].tags = ['corrected'];
+      });
+      const item = await load(file);
+      const preview = item.packs[0];
+      const whole = reviewPack(
+        { name: preview.name, vocabulary: rows(item).map((row) => row.raw), separateEntries: true },
+        preview.library,
+        preview.examples,
+      );
+      const outcome = (list: ImportRow[]) =>
+        list.map(({ status, action, targetId, note, correction }) => [
+          status,
+          action,
+          targetId,
+          note,
+          correction?.changes,
+        ]);
+      expect(outcome(whole.rows)).toEqual(outcome(preview.rows));
+      const decided = { ...item, reviewed: [preview], approved: true };
+      for (const row of preview.rows) if (row.correction) row.action = 'update';
+
+      const parse = vi.spyOn(packEntrySchema, 'safeParse');
+      // An edit after the review makes the import check everything again and refuse.
+      await db.words.update('wake', { reading: 'おこすす' });
+      expect(await run({ ...decided, selected: true })).toMatch(/changed\. Review the pack again/);
+      expect(parse).toHaveBeenCalled();
+      expect((await db.words.get('wake'))!.meanings).toEqual(wake.meanings);
+      // Unchanged since a new review, the import relies on it.
+      const again = await load(file);
+      for (const row of rows(again)) if (row.correction) row.action = 'update';
+      parse.mockClear();
+      const full = vi.spyOn(db.words, 'toArray');
+      expect(await run({ ...again, reviewed: again.packs, approved: true, selected: true })).toBe(
+        'Imported',
+      );
+      expect(parse).not.toHaveBeenCalled();
+      expect(full).not.toHaveBeenCalled();
+      expect((await db.words.get('wake'))!.meanings[1]).toBe('to cause (trouble)');
+    } finally {
+      vi.restoreAllMocks();
+      for (const stop of stops) stop();
+    }
+  });
+
+  it('gives way to the page while it reviews, and stops when it is cancelled (v0.17.7)', async () => {
+    const vocabulary = Array.from({ length: 400 }, (_, i) => ({
+      japanese: `語${i}`,
+      reading: 'ご',
+      meanings: [{ meaning: `word ${i}` }],
+    }));
+    const clock = vi.spyOn(performance, 'now');
+    let time = 0;
+    clock.mockImplementation(() => (time += 1));
+    try {
+      let turns = 0;
+      const timer = setInterval(() => turns++, 0);
+      const preview = await reviewPackInSlices({ name: 'Large', vocabulary }, []);
+      clearInterval(timer);
+      expect(turns).toBeGreaterThan(5);
+      expect(preview.rows).toHaveLength(400);
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), 0);
+      await expect(
+        reviewPackInSlices({ name: 'Large', vocabulary }, [], [], controller.signal),
+      ).rejects.toThrow(/abort/i);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('undoes corrections exactly, with removed sentences', async () => {
