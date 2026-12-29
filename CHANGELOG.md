@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.6 — Practice that keeps up while syncing (candidate, not released)
+## v0.17.6 — Practice that keeps up while syncing
 
 - Studying with a connected account no longer stalls. Synchronization runs beside the page, reads only what changed and sends answers in batches, instead of rereading the whole library after every answer.
 - Every word shows its example again. When a sentence shows another meaning than the one asked, a short note names that meaning.
