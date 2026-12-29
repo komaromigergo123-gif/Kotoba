@@ -97,8 +97,9 @@ for (const { width, height, touch } of layouts)
       );
       await page.goto('/packs/synthetic-pack');
       await page.getByRole('button', { name: 'Start learning' }).first().click();
-      const discovery = page.locator('.discovery-question');
-      await discovery.getByRole('button', { name: 'Continue', exact: true }).click();
+      await expect(page.locator('.discovery-question')).toBeVisible();
+      // On phones Continue is in the persistent footer outside the question.
+      await page.getByRole('button', { name: 'Continue', exact: true }).click();
       await settled(page, '.discovery-question');
       await capture(page, 'introduction', width);
     });

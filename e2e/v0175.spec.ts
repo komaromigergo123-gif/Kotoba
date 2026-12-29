@@ -140,6 +140,8 @@ test.describe('Short touch screens', () => {
     await seedPack(page, guidedFixture(43, false));
     await page.goto('/packs/guided-pack');
     for (const screen of ['pack', 'overview']) {
+      // Both routes have the same controls. Wait for the destination before reading either.
+      if (screen === 'overview') await expect(page.locator('.overview-page')).toBeVisible();
       const back = page.locator('.page-back');
       await expect(back).toBeVisible();
       const bounds = (await back.boundingBox())!;
