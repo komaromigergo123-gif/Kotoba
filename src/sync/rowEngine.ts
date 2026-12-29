@@ -528,14 +528,14 @@ export class RowEngine {
   /** Whole copies while the library fits one; a larger one saves the part that is at stake. */
   private async versions(sides: Sides, updates: readonly BaseUpdate[], bytes: number) {
     if (bytes > MAX_SYNC_BYTES)
-      return { local: library(sides.local), remote: library(sides.remote) };
+      return { partial: true, local: library(sides.local), remote: library(sides.remote) };
     const texts: Texts = new Map(
       (await db.syncRows.toArray()).map(({ key, text }) => [key, text] as const),
     );
     for (const { key, text } of updates)
       if (text === null) texts.delete(key);
       else texts.set(key, text);
-    return { local: await createBackup(), remote: library(texts) };
+    return { partial: false, local: await createBackup(), remote: library(texts) };
   }
 
   private next(state: SyncState, remote: RemoteChanges) {
@@ -625,15 +625,15 @@ export class RowEngine {
     const copies = await this.versions(sides, updates, remote.head.bytes);
     if (result.status === 'merged') {
       await saveRecovery(this.owner, [
-        { label: 'local-merge', snapshot: copies.local },
-        { label: 'remote-merge', snapshot: copies.remote },
+        { label: 'local-merge', snapshot: copies.local, partial: copies.partial },
+        { label: 'remote-merge', snapshot: copies.remote, partial: copies.partial },
       ]);
       await this.applyMerged(state, remote, updates, local.seq, sides, result.merged);
       return true;
     }
     await this.preserve(state, remote, updates, [
-      { label: 'local-conflict', snapshot: copies.local },
-      { label: 'remote-conflict', snapshot: copies.remote },
+      { label: 'local-conflict', snapshot: copies.local, partial: copies.partial },
+      { label: 'remote-conflict', snapshot: copies.remote, partial: copies.partial },
     ]);
     throw new Error('Conflicting offline changes. Both versions are preserved in Settings.');
   }
@@ -877,7 +877,7 @@ export class RowEngine {
         remote.head.bytes,
       );
       await this.preserve(open, remote, updates, [
-        { label: 'remote-conflict', snapshot: copies.remote },
+        { label: 'remote-conflict', snapshot: copies.remote, partial: copies.partial },
       ]);
       throw new Error('The remote library changed. Review the conflict again.');
     }
@@ -894,8 +894,8 @@ export class RowEngine {
     // The pair is stored (or found already stored) before anything is replaced (A16).
     const kind = result ? 'merge' : 'conflict';
     await saveRecovery(this.owner, [
-      { label: `local-${kind}`, snapshot: copies.local },
-      { label: `remote-${kind}`, snapshot: copies.remote },
+      { label: `local-${kind}`, snapshot: copies.local, partial: copies.partial },
+      { label: `remote-${kind}`, snapshot: copies.remote, partial: copies.partial },
     ]);
     if (result) await this.applyMerged(open, remote, updates, local.seq, sides, result.merged);
     else if (choice === 'remote') await this.adoptRemote(open, remote, updates, local);

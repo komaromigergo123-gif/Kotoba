@@ -18,6 +18,8 @@ export type RecoveryLabel =
 type StoredCopy = {
   owner: string;
   snapshot: Backup;
+  /** Large libraries preserve the records involved in the merge, not all history. */
+  partial?: boolean;
   /** Absent on copies saved before v0.14.0; filled in on first use. */
   hash?: string;
   bytes?: number;
@@ -34,7 +36,8 @@ type StoredCopy = {
    */
   resolvedAt?: string;
 };
-export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion' | 'resolvedAt'>> & {
+export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion' | 'resolvedAt' | 'partial'>> & {
+  partial?: boolean;
   resolvedAt?: string;
   key: string;
   label: string;
@@ -53,8 +56,8 @@ export async function sha256(text: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function measure(snapshot: Backup) {
-  const text = content(snapshot);
+async function measure(snapshot: Backup, partial = false) {
+  const text = (partial ? 'partial:' : '') + content(snapshot);
   return {
     hash: await sha256(text),
     bytes: new TextEncoder().encode(text).length,
@@ -72,7 +75,7 @@ export async function recoveryCopies(owner: string): Promise<RecoveryCopy[]> {
   for (const row of await ownRows(owner)) {
     const value = row.value as StoredCopy;
     if (value.hashVersion !== 2 || value.bytes === undefined || value.savedAt === undefined) {
-      const measured = await measure(value.snapshot);
+      const measured = await measure(value.snapshot, value.partial);
       Object.assign(value, {
         hash: measured.hash,
         hashVersion: measured.hashVersion,
@@ -161,7 +164,7 @@ async function rotateSettled(owner: string, count: number, bytes: number) {
   if (!full()) return;
   const pinned = await pinnedRecovery(owner);
   const verified = async (copy: RecoveryCopy) =>
-    (await measure(copy.snapshot).catch(() => undefined))?.hash === copy.hash;
+    (await measure(copy.snapshot, copy.partial).catch(() => undefined))?.hash === copy.hash;
   for (const copy of copies) if (pinned.has(copy.key) && !(await verified(copy))) return;
   for (const copy of copies) {
     if (!full()) return;
@@ -180,12 +183,12 @@ async function rotateSettled(owner: string, count: number, bytes: number) {
  */
 export async function saveRecovery<T>(
   owner: string,
-  entries: { label: RecoveryLabel; snapshot: Backup }[],
+  entries: { label: RecoveryLabel; snapshot: Backup; partial?: boolean }[],
   then?: (keys: string[]) => Promise<T>,
 ): Promise<T | undefined> {
   await recoveryCopies(owner); // describes older copies first
   const measured = await Promise.all(
-    entries.map(async (entry) => ({ ...entry, ...(await measure(entry.snapshot)) })),
+    entries.map(async (entry) => ({ ...entry, ...(await measure(entry.snapshot, entry.partial)) })),
   );
   const known = new Set((await recoveryCopies(owner)).map((copy) => copy.hash));
   const added = [
@@ -242,6 +245,7 @@ export async function saveRecovery<T>(
         value: {
           owner,
           snapshot: entry.snapshot,
+          ...(entry.partial ? { partial: true } : {}),
           hash: entry.hash,
           bytes: entry.bytes,
           hashVersion: 2,

@@ -138,7 +138,8 @@ export async function localChanges(state: SyncState, thorough = false): Promise<
           ? null
           : new Set([...(log!.tables.get(name) ?? []), ...(suspected?.get(name) ?? [])]);
         if (ids && !ids.size && !always.includes(name)) continue;
-        changes.push(...(await compareRows(name, ids)));
+        // A restore can change more rows than the engine permits call arguments.
+        for (const change of await compareRows(name, ids)) changes.push(change);
       }
       return {
         seq: force ? await lastChange(db.changeLog) : log!.seq,

@@ -2,7 +2,8 @@ import { db } from '../db/database';
 import { readSyncState, SyncEngine } from './engine';
 import { RetryableSyncError } from './errors';
 import type { SyncConfirmation, SyncAction, SyncProgress } from './job';
-import { RowEngine } from './rowEngine';
+import { MAX_SYNC_BYTES, setSyncLimit } from './snapshot';
+import { MAX_ACCOUNT_BYTES, RowEngine } from './rowEngine';
 import { createRowRemote, type RowRemote } from './rowRemote';
 import { createTransport } from './transport';
 
@@ -35,6 +36,10 @@ export async function runSync(
   stage('Reading remote library');
   let changes = await remote.pull(state?.revision ?? 0);
   const keepsRows = changes && changes.head.rows !== null;
+  // The worker may have served a different account on its previous job.
+  setSyncLimit(
+    keepsRows || (changes && !changes.head.revision && !state) ? MAX_ACCOUNT_BYTES : MAX_SYNC_BYTES,
+  );
 
   if (!state) {
     if (changes && (keepsRows || !changes.head.revision))

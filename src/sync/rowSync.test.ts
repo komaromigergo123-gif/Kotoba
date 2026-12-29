@@ -1,7 +1,10 @@
 import { PGlite } from '@electric-sql/pglite';
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBackup } from '../backup/snapshot';
+import { copyLabel, recoveryFile } from './savedCopies';
+import { MAX_ACCOUNT_BYTES } from './rowEngine';
+import { syncLimit } from './snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
 import { db, initialize } from '../db/database';
 import { now, type Settings } from '../domain/models';
 import { starterWords } from '../domain/starter';
@@ -211,6 +214,7 @@ describe('uploads and downloads', () => {
   it('uploads a first library in parts and gives another device the same one', async () => {
     await run('upload');
     expect(count('put_learning_part_v177')).toBeGreaterThan(3);
+    expect(syncLimit()).toBe(MAX_ACCOUNT_BYTES);
     expect(await serverLibrary()).toBe(await library());
     await expectSound();
     const before = await library();
@@ -364,13 +368,14 @@ describe('two devices', () => {
   });
 
   /** Both devices renamed one word; the first one's name is in the account. */
-  async function conflicting() {
+  async function conflicting(large = false) {
     await run('upload');
     const other = await dumpDevice();
     await edit(0, { meanings: ['first'] });
     await edit(1, { notes: 'Only here' });
     await run();
     await loadDevice(other);
+    if (large) await admin('update public.learning_row_heads set bytes=60000000');
     await edit(0, { meanings: ['second'] });
     await edit(2, { notes: 'Only there' });
     await db.attempts.put(attempt(3));
@@ -380,6 +385,21 @@ describe('two devices', () => {
     expect(review.conflicts?.length).toBeGreaterThan(0);
     return { library: await libraryIdentity(binding), conflictRevision: review.revision, review };
   }
+  it('never presents a projected conflict as a restorable library', async () => {
+    await conflicting(true);
+    const copies = await recoveryCopies(A);
+    const extracts = copies.filter((c) => c.partial);
+    expect(extracts).toHaveLength(2);
+    for (const copy of extracts) {
+      expect(copyLabel(copy)).toContain('Partial history');
+      const file = recoveryFile(copy);
+      expect(file.name).toMatch(/^kotoba-changes-/);
+      expect(file.data.format).toBe('kotoba-sync-extract');
+      expect(() => validateBackup(file.data)).toThrow();
+    }
+    const original = copies.find((c) => c.label === 'migration')!;
+    expect(recoveryFile(original).data).toEqual(original.snapshot);
+  });
   it('a conflict keeps both versions and combines by choice', async () => {
     const { review, ...confirmation } = await conflicting();
     await expect(run()).rejects.toThrow('Resolve them in Settings');
@@ -820,6 +840,38 @@ describe('boundaries', () => {
     );
   });
 
+  it('rolls back changes beyond the live account limit and keeps unsent work', async () => {
+    await run('upload');
+    // Simulate the head at the byte ceiling without allocating a full-size library.
+    await admin('update public.learning_row_heads set bytes=201326592');
+    const before = await serverLibrary();
+    await edit(0, { notes: 'A new local note over the byte limit' });
+    await expect(run()).rejects.toThrow('192 MiB account limit');
+    expect(await serverLibrary()).toEqual(before);
+    expect((await db.words.get(words[0].id))?.notes).toContain('new local note');
+    expect(await rows('select revision::int from public.learning_row_heads')).toEqual([
+      { revision: 1 },
+    ]);
+  });
+  it('bounds pending uploads across operations, allows replacement and reclaims stale parts', async () => {
+    const id = crypto.randomUUID();
+    // Repeated text compresses in TOAST. The limit covers logical UTF-8 bytes.
+    await admin(`insert into public.learning_upload_parts(user_id,operation_id,part,payload_text,content_hash)
+      select '${A}','${id}', n, repeat('x',8388608), 'old' from generate_series(0,31) n`);
+    await asUser(A);
+    const put = (op: string, part: number) =>
+      pgOf().query(
+        "select public.put_learning_part_v177($1,$2,'x',encode(sha256(convert_to('x','UTF8')),'hex'))",
+        [op, part],
+      );
+    await expect(put(crypto.randomUUID(), 0)).rejects.toThrow('staging limit');
+    await put(id, 0);
+    await put(crypto.randomUUID(), 0);
+    await admin("update public.learning_upload_parts set created_at=now()-interval '2 days'");
+    await asUser(A);
+    await put(crypto.randomUUID(), 0);
+    expect(await rows('select part from public.learning_upload_parts')).toEqual([{ part: 0 }]);
+  });
   it('refuses a wrong revision, wrong totals and malformed changes without a partial write', async () => {
     await run('upload');
     await asUser(A);

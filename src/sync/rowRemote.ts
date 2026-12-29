@@ -55,6 +55,14 @@ async function call<T>(owner: string, name: string, args: object, operation: str
   const { data, error, status } = await cloud!
     .rpc(name, args)
     .setHeader('Authorization', await checkOwner(owner));
+  if (error?.code === '54000') {
+    if (error.message === 'Pending uploads exceed the staging limit')
+      throw new Error(
+        'Pending uploads are full. Finish synchronization on other devices or retry in a day. Local data is preserved.',
+      );
+    if (error.message === 'Library exceeds the account limit')
+      throw new Error('This library exceeds the 192 MiB account limit. Local data is preserved.');
+  }
   if (error)
     throw Object.assign(remoteError(error, status, operation), { code: error.code, status });
   return data as T;

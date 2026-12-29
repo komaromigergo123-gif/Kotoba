@@ -3,7 +3,7 @@
 -- and rollback: SETUP.md.
 --
 -- The library is stored as one row per record with the revision that last changed it. A device
--- exchanges only the records that changed, and no request reads, parses or rewrites a library.
+-- exchanges only the records that changed, with a paginated pull and a single atomic commit.
 -- Nothing changes for an account until a client that supports this commits for the first time
 -- (adoption). Its format-16 snapshot stays where it is, frozen, as the copy to return to; earlier
 -- clients are refused with the existing "Update Kotoba" code.
@@ -136,7 +136,7 @@ create function public.put_learning_part_v177(
 returns void language plpgsql security definer set search_path = '' as $$
 declare uid uuid := kotoba_private.require_account();
 begin
-  if payload_text is null or octet_length(payload_text) > 8388608 or part not between 0 and 255 then
+  if operation_id is null or part is null or payload_text is null or octet_length(payload_text) > 8388608 or part not between 0 and 255 then
     raise exception 'Invalid or oversized part' using errcode = '22023';
   end if;
   if content_hash is distinct from encode(sha256(convert_to(payload_text, 'UTF8')), 'hex') then
@@ -151,6 +151,14 @@ begin
         or p.operation_id not in (select k.operation_id from public.learning_upload_parts k
           where k.user_id = uid and k.operation_id <> put_learning_part_v177.operation_id
           group by k.operation_id order by max(k.created_at) desc limit 3));
+  -- The live library limit alone does not bound abandoned uploads. Count bytes across
+  -- devices, excluding the part being replaced. The owner lock above covers this check.
+  if (select coalesce(sum(octet_length(p.payload_text)), 0) from public.learning_upload_parts p
+        where p.user_id = uid and (p.operation_id, p.part) <>
+          (put_learning_part_v177.operation_id, put_learning_part_v177.part))
+      + octet_length(payload_text) > 268435456 then
+    raise exception 'Pending uploads exceed the staging limit' using errcode = '54000';
+  end if;
   insert into public.learning_upload_parts(user_id, operation_id, part, payload_text, content_hash)
     values(uid, put_learning_part_v177.operation_id, put_learning_part_v177.part,
       put_learning_part_v177.payload_text, put_learning_part_v177.content_hash)
@@ -182,7 +190,7 @@ create function public.commit_learning_rows_v177(
 )
 returns bigint language plpgsql security definer set search_path = ''
   -- PostgREST applies this to the request. A first upload of years of history needs more than the
-  -- 8 seconds an ordinary request has; the gateway's own limit is above it.
+  -- ordinary request timeout. Verify gateway and role limits before deployment.
   set statement_timeout = '55s' as $$
 declare
   uid uuid := kotoba_private.require_account();

@@ -21,8 +21,18 @@ const copyDescriptions: Record<string, string> = {
   'local-merge': 'Saved before changes from two devices were combined',
   'remote-merge': 'Saved before changes from two devices were combined',
 };
-export const copyLabel = (copy: Pick<RecoveryCopy, 'label'>) =>
-  copyLabels[copy.label] ?? 'Saved library';
+export const copyLabel = (copy: Pick<RecoveryCopy, 'label' | 'partial'>) =>
+  (copyLabels[copy.label] ?? 'Saved library') +
+  (copy.partial ? ' · Partial history, for review only' : '');
+// Never offer a subset of history as a restorable backup.
+export function recoveryFile(copy: Pick<RecoveryCopy, 'partial' | 'snapshot' | 'key'>) {
+  if (!copy.partial) return { name: `kotoba-backup-${copy.key}.json`, data: copy.snapshot };
+  const { format: _format, version: _version, ...records } = copy.snapshot;
+  return {
+    name: `kotoba-changes-${copy.key}.json`,
+    data: { format: 'kotoba-sync-extract', version: 1, records },
+  };
+}
 export const copyDescription = (copy: Pick<RecoveryCopy, 'label'>) =>
   copyDescriptions[copy.label] ?? 'Saved automatically before sync';
 
@@ -43,8 +53,10 @@ export async function downloadRecoveryCopies(owner: string | undefined, only?: R
     const current = (await prepareFullBackup()).backup;
     offer(() => current, 'kotoba-backup-current.json');
   }
-  for (const copy of only ?? (owner ? await recoveryCopies(owner) : []))
-    offer(() => copy.snapshot, `kotoba-backup-${copy.key}.json`);
+  for (const copy of only ?? (owner ? await recoveryCopies(owner) : [])) {
+    const file = recoveryFile(copy);
+    offer(() => file.data, file.name);
+  }
   // Builds before v0.14.0 held the conflicting remote library in the state.
   const conflict = only ? undefined : (await readSyncState())?.conflict?.snapshot;
   if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
