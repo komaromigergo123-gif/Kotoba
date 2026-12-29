@@ -24,6 +24,7 @@ export function VocabularyFeedback({
   showSentence = true,
   showTranslation = true,
   readOnly = false,
+  exampleCaption,
 }: {
   word: Word;
   example?: Example;
@@ -42,6 +43,8 @@ export function VocabularyFeedback({
   showTranslation?: boolean;
   /** Read-only views (Session history) omit the difficulty control. */
   readOnly?: boolean;
+  /** Says which meaning the example shows when it is not the tested one (`exampleCaption`). */
+  exampleCaption?: string;
 }) {
   // The definition is always the word's own meanings, in order (v0.16.9, D44): never a
   // sentence's stored context meanings, a linked sense's answers or accepted-only answers.
@@ -79,6 +82,7 @@ export function VocabularyFeedback({
       {!!extraAnswers?.length && <p>Accepted answers: {extraAnswers.join(' / ')}</p>}
       {example && (showSentence || showTranslation) && (
         <blockquote>
+          {exampleCaption && <p className="example-caption">{exampleCaption}</p>}
           {showSentence && (
             <p className="learning-sentence" lang="ja">
               {/* The word's reading is shown above, so its sentence never repeats it; without

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { mentalRatingLabels } from '../domain/labels';
 import { manuallyAccepted, type Attempt, type Question, type Word } from '../domain/models';
 import { contextualQuestion } from './exerciseMode';
+import { exampleCaption } from './wordExample';
 import { VocabularyFeedback } from './VocabularyFeedback';
 
 /** What feedback shows of an answer: a saved attempt, or a preview's unsaved result (77B). */
@@ -85,6 +86,7 @@ export function PracticeFeedback({
         <VocabularyFeedback
           word={word}
           example={question.example}
+          exampleCaption={exampleCaption(question, word, question.example)}
           otherMeanings={question.otherMeanings}
           contextual={contextualQuestion(question)}
           prompt={question.prompt}

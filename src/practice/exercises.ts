@@ -21,6 +21,7 @@ import {
 import { shuffle, type Random } from './random';
 import { canBuild } from '../domain/characters';
 import { wordTiles } from './wordBuilding';
+import { exampleFor } from './wordExample';
 export { seeded, shuffle, type Random } from './random';
 import { hasSentenceChoices, orderedChoices, singleBlank, wrongChoices } from './sentenceChoices';
 export const replacementExercise = (id: ExerciseId): ExerciseId =>
@@ -46,22 +47,6 @@ export function currentExercises(config: Config): Config {
   };
 }
 
-// Only explicit links, authored context glosses or a single possible sense are reliable.
-// Never assign another sense's sentence just because it mentions the same word.
-function cueExample(word: Word, sense: ReturnType<typeof meaningsOf>[number], examples: Example[]) {
-  const own = examples.filter(
-    (e) =>
-      e.targetVocabularyId === word.id ||
-      (!e.targetVocabularyId && e.vocabularyIds.includes(word.id)),
-  );
-  const linked = sense.id && own.find((e) => e.meaningId === sense.id);
-  if (linked) return linked;
-  const general = own.filter((e) => !e.meaningId);
-  return (
-    general.find((e) => e.contextMeanings?.some((m) => english(m) === english(sense.meaning))) ??
-    (word.meanings.length === 1 ? general.find((e) => !e.contextMeanings?.length) : undefined)
-  );
-}
 const answerKeys = (word: Word) => new Set(meaningAnswers(word).map(translationReviewKey));
 const shareKey = (a: Set<string>, b: Set<string>) => {
   for (const key of b) if (a.has(key)) return true;
@@ -324,7 +309,7 @@ function create(
         ? {
             ...(sense.id ? { meaningId: sense.id } : {}),
             ...(notWords.length ? { disambiguation: { notWords } } : {}),
-            example: structuredClone(cueExample(w, sense, examples)),
+            example: structuredClone(exampleFor(w, examples, sense)),
           }
         : {};
       if (id === 'matching') {

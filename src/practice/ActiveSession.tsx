@@ -45,6 +45,8 @@ import { hasLegacyPracticeQuestions, resumeLegacyPractice } from './resumeLegacy
 import { automaticReading, canShowReading, readingKey } from './readings';
 import { deferredExam } from './assessmentPolicy';
 import { PracticeFeedback } from './PracticeFeedback';
+import { useShownQuestion } from './useShownQuestion';
+import { exampleCaption } from './wordExample';
 import { WordBuilding } from './WordBuilding';
 import { constructibleEquivalents } from './wordBuilding';
 import { wordTileActions } from './shortcutPolicy';
@@ -163,7 +165,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   const [editing, setEditing] = useState(false);
   const phoneFooter = usePhoneFooter();
   const keyboardOpen = useExerciseKeyboard();
-  const q = s.questions[s.index];
+  const q = useShownQuestion(s.questions[s.index]);
   // Sentence readings for this question's prompt and feedback and the next two (v0.14.11).
   useEffect(() => prepareSentences(s.questions.slice(s.index, s.index + 3)), [s.id, s.index]);
   useStudyTime(
@@ -793,6 +795,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                     word={target}
                     direction={q.recallDirection}
                     example={q.example}
+                    exampleCaption={exampleCaption(q, target, q.example)}
                     expected={q.expected}
                     equivalents={q.equivalents}
                     otherMeanings={q.otherMeanings}

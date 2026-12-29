@@ -1,3 +1,4 @@
+import { exampleFor } from '../practice/wordExample';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight, Layers, NotebookPen, Pencil, Plus, Type } from 'lucide-react';
 import { useApp } from '../app/context';
@@ -253,9 +254,7 @@ export function WordEditor({
     ],
     [examples, changes],
   );
-  const feedbackExample = livePreview
-    ? library.find((example) => example.vocabularyIds.includes(livePreview.id))
-    : undefined;
+  const feedbackExample = livePreview ? exampleFor(livePreview, library) : undefined;
   const sentenceView = typeof view === 'object' ? view.sentence : undefined;
   // After answering shows from focusing the note until another field is focused (v0.16.9).
   const [noteEditing, setNoteEditing] = useState(false);

@@ -121,6 +121,41 @@ describe('AUD-01: adaptive practice chooses among the selected exercises', () =>
     }
     expect([...seen]).toEqual(['reading']);
   });
+
+  it('a question replaced while practising still shows its word’s example (v0.17.6)', async () => {
+    await db.words.bulkAdd(kanji);
+    await db.attempts.bulkAdd(practiced(kanji, 'reading'));
+    await db.examples.bulkAdd(
+      kanji.map((word) => ({
+        id: `example-${word.id}`,
+        japanese: word.japanese,
+        translation: 'Synthetic example.',
+        vocabularyIds: [word.id],
+        segments: [],
+      })),
+    );
+    const session = await startSession({
+      ...defaultConfig,
+      exercises: ['reading', 'ja-en-type', 'ja-en-choice', 'word-building'],
+      count: 12,
+      maxRetries: 0,
+    });
+    const planned = new Map(session.questions.map((q) => [q.id, q.exercise]));
+    let replaced = 0;
+    for (let i = 0; i < 100; i++) {
+      const s = (await db.sessions.get(session.id))!;
+      if (s.status !== 'active') break;
+      if (s.feedback) {
+        await advance(s.id, s.feedback.id);
+        continue;
+      }
+      const q = s.questions[s.index];
+      if (!planned.has(q.id)) replaced++;
+      expect(q.example?.vocabularyIds).toEqual([q.targets[0].id]);
+      await submitAnswer(s.id, q.targets[0].id, 'wrong', { hint: false, durationMs: 100 });
+    }
+    expect(replaced).toBeGreaterThan(0);
+  });
 });
 
 describe('AUD-06: guided practice schedules only questions that can earn preparation', () => {

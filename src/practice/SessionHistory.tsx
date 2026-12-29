@@ -6,6 +6,8 @@ import { db } from '../db/database';
 import type { Word } from '../domain/models';
 import { Button, Dialog, IconButton } from '../components/ui';
 import { speech } from '../pronunciation/speech';
+import { useShownQuestion } from './useShownQuestion';
+import { exampleCaption, exampleFor } from './wordExample';
 import { VocabularyFeedback } from './VocabularyFeedback';
 import {
   attemptOutcome,
@@ -270,7 +272,8 @@ function HistoryDetail({
 
 function IntroductionDetail({ word }: { word: Word }) {
   const example = useLiveQuery(
-    () => db.examples.where('vocabularyIds').equals(word.id).first(),
+    async () =>
+      exampleFor(word, await db.examples.where('vocabularyIds').equals(word.id).toArray()),
     [word.id],
   );
   return (
@@ -286,10 +289,10 @@ function IntroductionDetail({ word }: { word: Word }) {
 const englishAnswer = ['ja-en-type', 'ja-en-choice', 'context-meaning', 'matching'];
 
 function ExerciseDetail({ entry }: { entry: SessionHistoryEntry }) {
-  const { question } = entry;
   const attempt = entry.attempts[0];
   const word =
-    question.targets.find((target) => target.id === attempt.vocabularyId) ?? entry.words[0];
+    entry.question.targets.find((target) => target.id === attempt.vocabularyId) ?? entry.words[0];
+  const question = useShownQuestion(entry.question, word);
   const contextual = ['context-meaning', 'sentence-completion', 'sentence-choice'].includes(
     question.exercise,
   );
@@ -346,6 +349,7 @@ function ExerciseDetail({ entry }: { entry: SessionHistoryEntry }) {
         <VocabularyFeedback
           word={word}
           example={question.example}
+          exampleCaption={exampleCaption(question, word, question.example)}
           otherMeanings={question.otherMeanings}
           contextual={contextual}
           prompt={question.prompt}

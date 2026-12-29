@@ -3,6 +3,7 @@ import { defaultConfig, type Example } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { registry, seeded } from './exercises';
 import { generateQuestions } from './engine';
+import { exampleCaption } from './wordExample';
 
 const [base, one, two, three] = starterWords();
 const word = {
@@ -96,7 +97,7 @@ it.each(['word-building', 'en-ja-choice', 'mental'] as const)(
   },
 );
 
-it('keeps uncovered senses in circulation without borrowing unrelated examples', () => {
+it('keeps uncovered senses in circulation and names what a borrowed example shows (v0.17.6)', () => {
   const seen = new Set<string>();
   for (let seed = 1; seed < 60; seed++) {
     const [q] = generateQuestions(
@@ -107,7 +108,11 @@ it('keeps uncovered senses in circulation without borrowing unrelated examples',
       { examples: [examples[0]] },
     );
     seen.add(q.prompt);
-    expect(q.example?.id).toBe(q.meaningId === 'hang' ? 'hang-example' : undefined);
+    // v0.17.5 left the other senses without any sentence.
+    expect(q.example?.id).toBe('hang-example');
+    expect(exampleCaption(q, word, q.example)).toBe(
+      q.meaningId === 'hang' ? undefined : 'Example for “to hang”',
+    );
   }
   expect(seen).toEqual(new Set(word.meanings));
 });

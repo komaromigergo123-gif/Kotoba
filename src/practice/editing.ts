@@ -1,4 +1,5 @@
 import { englishPrompt } from './exerciseMode';
+import { attachExample } from './wordExample';
 import { availablePackExamples, introducedInPacks, recordPackUnlocks } from '../guided/progression';
 import { isPackPractice } from '../progression/skills';
 import { introducedIds } from '../guided/policy';
@@ -269,7 +270,7 @@ export async function refreshFutureQuestions() {
           const other = create(s.seed + i + n * 7919);
           if (other.prompt === q.prompt) fresh = other;
         }
-        if (!englishPrompt(fresh)) fresh.example ??= structuredClone(own[0] ?? authored[0]);
+        attachExample(fresh, target, own.length ? own : authored);
         const next = refreshedQuestion(q, fresh, target, poolById, choices);
         // An untouched question stays the very same record.
         return sameRecord(q, next) ? q : next;

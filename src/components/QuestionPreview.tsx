@@ -6,6 +6,7 @@ import { registry } from '../practice/exercises';
 import { FooterContext } from '../practice/ExerciseFooter';
 import { ShortcutHints } from '../practice/ShortcutKey';
 import { RecallCard } from '../practice/RecallCard';
+import { exampleCaption } from '../practice/wordExample';
 import { WordBuilding } from '../practice/WordBuilding';
 import { VocabularyFeedback } from '../practice/VocabularyFeedback';
 import { PracticeFeedback, type Observation } from '../practice/PracticeFeedback';
@@ -431,6 +432,7 @@ function PreviewQuestion({
           discovery={exercise.render === 'introduction'}
           word={target}
           example={q.example}
+          exampleCaption={exampleCaption(q, target, q.example)}
           direction={q.recallDirection}
           expected={q.expected}
           equivalents={q.equivalents}

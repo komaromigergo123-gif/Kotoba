@@ -1,3 +1,4 @@
+import { exampleFor } from '../practice/wordExample';
 import { RecoveryChanges } from '../progression/DifficultWords';
 import { usePackLaunch } from './PackLaunch';
 import { EXAM_READINESS_LABEL, guidedActivity, packProgression } from './progression';
@@ -115,8 +116,7 @@ export function GuidedLearningPage() {
     [resultGroup],
   );
   const revealed = !!discovery && group?.revealedWordId === discovery.id;
-  const discoveryExample =
-    discovery && examples.find((e) => e.vocabularyIds.includes(discovery.id));
+  const discoveryExample = discovery && exampleFor(discovery, examples);
   // The example's readings are prepared before the answer is revealed (v0.14.11).
   const discoverySentence = discoveryExample?.japanese;
   useEffect(() => {
@@ -134,7 +134,7 @@ export function GuidedLearningPage() {
       example: discoveryExample,
       upcoming: pending.slice(1, 5).map((word) => ({
         word,
-        example: examples.find((e) => e.vocabularyIds.includes(word.id)),
+        example: exampleFor(word, examples),
       })),
     },
   );

@@ -23,6 +23,7 @@ const twoChoices = [0, 2] as const;
 export function RecallCard({
   word,
   example,
+  exampleCaption,
   revealed,
   onReveal,
   onRate,
@@ -39,6 +40,7 @@ export function RecallCard({
 }: {
   word: Word;
   example?: Example;
+  exampleCaption?: string;
   revealed: boolean;
   onReveal: () => void;
   onRate: (rating: 0 | 1 | 2) => void;
@@ -82,6 +84,7 @@ export function RecallCard({
             showWritten={!discovery}
             wordAudio={!discovery && audio?.(vocabularySpeech(word), 'word')}
             example={example}
+            exampleCaption={exampleCaption}
             otherMeanings={otherMeanings}
             expected={
               direction === 'production'

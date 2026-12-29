@@ -1,4 +1,4 @@
-import { englishPrompt } from '../practice/exerciseMode';
+import { attachExample } from '../practice/wordExample';
 import {
   defaultConfig,
   japanese,
@@ -123,9 +123,7 @@ function generate(
     context,
   );
   // Like a session, a question without its own sentence shows one of the word's examples.
-  if (!question.example && id !== 'matching' && !englishPrompt(question))
-    question.example = examples.find((example) => example.vocabularyIds.includes(word.id));
-  return question;
+  return attachExample(question, word, examples);
 }
 
 function wordReason(id: ExerciseId, word: Word, examples: Example[]) {

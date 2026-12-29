@@ -1,3 +1,4 @@
+import { attachExample } from './wordExample';
 import { englishPrompt } from './exerciseMode';
 import { correction } from './conjugation';
 import { creditFor } from '../progression/credit';
@@ -371,9 +372,8 @@ export function generateQuestions(
         examples,
       );
       question.phase = 'initial';
-      if (!englishPrompt(question))
-        question.example ??= structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
-      return question;
+      const turn = question.example || englishPrompt(question) ? 0 : rng();
+      return attachExample(question, word, wordExamples, (count) => Math.floor(turn * count));
     });
   }
   // A scored pair is spent once, even when re-planning after a recovery.
@@ -711,8 +711,15 @@ export function generateQuestions(
       );
     q.phase = id === 'introduction' ? 'introduction' : 'initial';
     if (id === 'introduction') introduced.add(w.id);
-    if (!q.example && id !== 'matching' && !englishPrompt(q))
-      q.example = structuredClone(wordExamples[Math.floor(rng() * wordExamples.length)]);
+    // A meaning with several sentences shows another one each time it is planned. The random
+    // stream is read exactly as before, so a saved seed keeps planning the same exercises.
+    const turn = englishPrompt(q)
+      ? (questions.length * 0.618) % 1
+      : q.example || id === 'matching'
+        ? 0
+        : rng();
+    if (englishPrompt(q)) delete q.example;
+    attachExample(q, w, wordExamples, (count) => Math.floor(turn * count));
     if (q.example && contextualExercise(q.exercise)) {
       const key = plannedContextKey(w.id, q.example);
       plannedContexts.set(key, (plannedContexts.get(key) ?? 0) + 1);
@@ -1345,7 +1352,7 @@ export async function submitAnswer(
             1,
           );
         if (followup) {
-          if (!englishPrompt(followup)) followup.example = structuredClone(q.example);
+          attachExample(followup, followup.targets[0], q.example ? [q.example] : []);
           followup.phase = 'followup';
           followup.retryOf = q.id;
           questions = [...questions.slice(0, position), followup, ...questions.slice(position)];
@@ -1675,6 +1682,7 @@ export async function advanceSaved(s: Session) {
               : await sessionAnswerWords(s.config, await libraryWords()),
             scope?.examples,
           );
+          attachExample(replacement, target, examples);
           replacement.phase = next.phase === 'followup' ? 'followup' : 'initial';
           replacement.retryOf = next.retryOf;
           questions = [...questions];
