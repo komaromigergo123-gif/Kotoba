@@ -104,11 +104,15 @@ for (const objective of ['comprehension', 'production', 'balanced'])
     await expect(setup.getByLabel('Choose exercises adaptively')).toBeChecked();
     // Custom practice starts from the saved Quick practice objective.
     await expect(setup.getByRole('radio', { name: new RegExp(`^${focus}`, 'i') })).toBeChecked();
+    // D51: the fixture's saved five-question Quick preference sets no Custom length.
+    await expect(setup.getByLabel('Question count')).toHaveValue('10');
+    await setup.getByLabel('Question count').fill('5');
     await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
     let checked = 0;
     while (true) {
       const s = await active(page);
       if (!s) break;
+      expect(s.config.count).toBe(5);
       expect(checked++).toBeLessThan(10);
       const q = s.questions[s.index];
       if (objective === 'comprehension') expect(q.skill).not.toBe('production');

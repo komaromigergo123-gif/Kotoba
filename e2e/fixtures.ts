@@ -406,10 +406,12 @@ export const badgeContrast = (badge: Locator) =>
     while (surface && !filled(surface)) surface = surface.parentElement;
     const { backgroundColor } = getComputedStyle(surface ?? document.body);
     const luminance = (value: string) => {
+      // Computed color-mix(in srgb, …) uses color(srgb 0…1), unlike rgb(0…255).
+      const scale = value.startsWith('color(srgb ') ? 1 : 255;
       const [r, g, b] = value
         .match(/[\d.]+/g)!
         .slice(0, 3)
-        .map((n) => Number(n) / 255)
+        .map((n) => Number(n) / scale)
         .map((n) => (n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4));
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };

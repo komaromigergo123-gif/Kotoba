@@ -8521,3 +8521,19 @@ mark.practiced {
     display: none;
   }
 }
+
+/* Keep room for the nested title when the on-screen keyboard shortens the editor. */
+@media (max-width: 440px) {
+  .editor-dialog .dialog-header:has(.editor-back) {
+    gap: 8px;
+  }
+  .editor-dialog .dialog-header:has(.editor-back) .preview-toggle,
+  .editor-dialog .editor-back {
+    width: var(--touch-min);
+    min-width: var(--touch-min);
+    padding-inline: 0;
+  }
+  .editor-dialog .dialog-header:has(.editor-back) .preview-toggle span {
+    display: none;
+  }
+}

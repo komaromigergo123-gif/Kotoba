@@ -823,6 +823,17 @@ test('36A 37A a hidden note is drafted live from its first letter, on phones abo
       // The keyboard opens: a shorter window.
       await page.setViewportSize({ width, height: keyboard });
       await note.pressSequentially('Tip');
+      if (kind === 'sentence') {
+        const heading = editor.getByRole('heading', { name: 'Add sentence', exact: true });
+        await expect(heading).toBeVisible();
+        expect(
+          await heading.evaluate(
+            (node) =>
+              node.getBoundingClientRect().height / parseFloat(getComputedStyle(node).lineHeight),
+          ),
+        ).toBeLessThanOrEqual(2.1);
+        await expect(editor.getByRole('button', { name: 'Preview', exact: true })).toBeVisible();
+      }
       const draft = editor.locator('.feedback-preview .draft-note');
       await expect(draft).toHaveText('Tip');
       await expect(editor.locator('.note-hidden-cue')).toHaveText('Note hidden in practice');

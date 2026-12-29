@@ -288,6 +288,14 @@ test('Packs lists every pack, filters by folder and tells same-name packs apart 
     .getByRole('link', { name: 'Packs' })
     .click();
   const cards = page.locator('.pack-card');
+  // The main navigation retains Course two after visiting its pack details.
+  const folderNav = page.getByRole('navigation', { name: 'Folders' });
+  await expect(folderNav.getByRole('link', { name: 'Course two', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  );
+  await expect(cards).toHaveCount(1);
+  await folderNav.getByRole('link', { name: 'All packs', exact: true }).click();
   await expect(cards).toHaveCount(2);
   await expect(page.getByText('Course one · 0 words')).toBeVisible();
   await page.getByLabel('Search packs').fill('course two');

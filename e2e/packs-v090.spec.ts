@@ -182,8 +182,14 @@ test('folder navigation, default and explicit destinations, and transfers', asyn
   const nav = page.getByRole('navigation', { name: 'Main navigation' });
   await nav.getByRole('link', { name: 'Vocabulary' }).click();
   await page.reload();
-  // Packs always opens on all packs; the folder keeps its own address and history entry.
+  // D51: the device remembers the folder across a different route and reload.
   await nav.getByRole('link', { name: 'Packs' }).click();
+  await expect(page).toHaveURL(folderUrl);
+  await expect(studyLink).toHaveAttribute('aria-current', 'page');
+  await expect(pack).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeHidden();
+  // Explicit All packs is still an addressable history entry.
+  await allPacks.click();
   await expect(page).toHaveURL(/\/packs$/);
   await expect(page.getByRole('heading', { name: 'Linked copy' })).toBeVisible();
   await expect(pack).toBeVisible();

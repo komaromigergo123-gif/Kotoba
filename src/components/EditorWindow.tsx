@@ -214,11 +214,12 @@ function WindowSession({
             type="button"
             variant="ghost"
             className="preview-toggle"
+            aria-label="Preview"
             aria-pressed={previewOpen}
             onClick={() => setPreviewOpen(!previewOpen)}
           >
             {previewOpen ? <EyeOff size={17} /> : <Eye size={17} />}
-            Preview
+            <span>Preview</span>
           </Button>
         )
       }

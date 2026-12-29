@@ -179,13 +179,18 @@ test('the idle hero practices a custom selection again and never reruns a scored
   const setup = page.getByRole('dialog', { name: 'Custom practice' });
   await setup.getByLabel('Question count').fill('1');
   await setup.getByRole('button', { name: /^Start/ }).click();
+  await page.locator('.question-area').first().waitFor();
+  const [custom] = await activeSessions(page);
+  expect(custom.config.count).toBe(1);
   await answerOne(page);
   await expect(page.locator('.session-results')).toBeVisible();
   // A custom practice repeats with circular arrows.
   await expect(page.locator('[data-practice-primary] svg.lucide-rotate-ccw')).toHaveCount(1);
-  const finished = (await rows<Session>(page, 'sessions')).find(
-    (s) => s.status === 'completed' && !s.config.packIds.length && !s.config.packActivity,
-  )!;
+  // A seeded evidence session also has no pack IDs. Primary-key order is not recency.
+  const finished = (await rows<Session>(page, 'sessions')).find((s) => s.id === custom.id)!;
+  expect(finished.status).toBe('completed');
+  expect(finished.config.packIds).toEqual([]);
+  expect(finished.config.packActivity).toBeFalsy();
   await page.goto('/');
   await expect(hero(page)).toHaveAttribute('data-activity', 'last');
   await expect(hero(page).getByRole('heading', { level: 3 })).toHaveText('Custom practice');
