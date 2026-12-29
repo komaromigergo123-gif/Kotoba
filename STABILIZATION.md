@@ -6,7 +6,7 @@ The persistent register for the v0.14.0 stabilization project. Every requirement
 **V160 · v0.17.7 release (2026-12-29).** The owner reviewed the candidate report and approved promotion of the application to `main` from `claude/tender-shannon-w4tp2e` over `df5a879` (v0.17.6). It contains the Codex work up to `3947301`, reviewed and kept except where D54 replaces it, and supersedes the work queued in V155–V159 (their evidence is in the [audit](docs/audit/v0.17.7.md#implementation-and-review)). Application code: `4ae5f03`; everything after it is documents only. Local storage upgrades to IndexedDB version 15; backup format 16 is unchanged. No SQL and no hosted configuration change. Verification: [V160](#verification-evidence); measurements: [performance report](docs/audit/v0.17.7-performance.md).
 
 **Next:**
-1. Confirm the [Pages workflow](https://github.com/komaromigergo123-gif/kotoba/actions/workflows/pages.yml) for the released commit.
+1. Done 2026-12-29: `main` is `518431e`, Pages run 52598702997 built and deployed it. The live site was opened in a fresh browser without an account: version 0.17.7, storage version 15, no errors, export, and a repeated import that changes nothing. Not checked: the owner's devices and account.
 2. The owner exports their folders for the vocabulary audit (D53, a content task). It needs no further application update unless it finds a defect.
 3. Only with separate owner approval: the row synchronization rollout on the production project, after the verified backup in [SETUP.md](SETUP.md#updating-to-v0177-and-holding-the-server-migration). The hosted rehearsal passed on the non-production project. Until then A127 stays open and `supabase/pending` unapplied.
 
