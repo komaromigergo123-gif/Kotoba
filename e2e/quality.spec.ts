@@ -927,10 +927,15 @@ test.describe('mobile exercise polish', () => {
         expect(await primary.boundingBox()).toEqual(start);
       } else if (exercise === 'sentence-choice') {
         const prompt = page.locator('.question-prompt');
-        const top = (await prompt.boundingBox())!.y;
+        // v0.17.6: prompt and choices make room for the feedback together.
+        const gap = async () =>
+          (await page.locator('.answer-options').boundingBox())!.y -
+          (await prompt.boundingBox())!.y;
+        const asked = await gap();
         await page.locator('.answer-card').nth(choiceIndex).tap();
         await expect(page.locator('.feedback-correct')).toBeVisible();
-        expect((await prompt.boundingBox())!.y).toBe(top);
+        expect(await gap()).toBeLessThanOrEqual(asked + 1);
+        await expect(prompt).toBeInViewport({ ratio: 1 });
       } else {
         // PA-08: Continue reveals the word, then a familiarity rating records it.
         await primary.tap();

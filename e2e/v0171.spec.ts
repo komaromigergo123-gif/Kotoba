@@ -501,6 +501,15 @@ async function expectWholeRing(page: Page, target: Locator, name: string, motion
       ring.pause();
       ring.currentTime = 350;
     });
+  // The editor scrolls the field into view; on a busy machine that outlasts the wait above.
+  let last = '';
+  await expect
+    .poll(async () => {
+      const before = last;
+      last = JSON.stringify(await box(target));
+      return last === before;
+    })
+    .toBe(true);
   const image = decodePng(await page.screenshot({ path: `${shots}/${name}.png`, scale: 'css' }));
   const rect = await box(target);
   const accent = await target.evaluate((node) => {

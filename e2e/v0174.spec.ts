@@ -35,12 +35,18 @@ for (const width of [360, 1280]) {
       await page.getByRole('link', { name: 'Import', exact: true }).first().click();
       await capture(page, 'choose' + width);
       const input = page.getByLabel('Import folder');
-      await input.setInputFiles(folder);
+      const choose = async () => {
+        // Some Chromium builds never finish a folder upload below about 400 px, also on a blank page.
+        await page.setViewportSize({ width: Math.max(width, 640), height: 820 });
+        await input.setInputFiles(folder);
+        await page.setViewportSize({ width, height: 820 });
+      };
+      await choose();
       await expect(page.getByLabel('Folder name')).toHaveValue('Lessons');
       await capture(page, 'folder' + width);
       await page.getByRole('button', { name: 'Back', exact: true }).click();
       expect(await readTable(page, 'folders')).toHaveLength(0);
-      await input.setInputFiles(folder);
+      await choose();
       const submit = page.getByRole('button', { name: 'Import 2 files' });
       if (width === 360) await submit.tap();
       else await submit.click();
