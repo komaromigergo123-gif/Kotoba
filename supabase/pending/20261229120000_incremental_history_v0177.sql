@@ -142,6 +142,8 @@ begin
   if content_hash is distinct from encode(sha256(convert_to(payload_text, 'UTF8')), 'hex') then
     raise exception 'Content hash does not match the payload' using errcode = '22023';
   end if;
+  -- Serialize part replacement with commit's separate hash and payload reads.
+  perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
   -- One device uploads at a time in practice; what others abandoned does not accumulate.
   delete from public.learning_upload_parts p
     where p.user_id = uid and p.operation_id <> put_learning_part_v177.operation_id
@@ -205,6 +207,10 @@ declare
   change record;
 begin
   perform pg_advisory_xact_lock(hashtextextended(uid::text, 0));
+  if expected_revision is null or expected_rows is null or replace_generation is null
+      or part_count is null or operation_id is null or content_hash is null then
+    raise exception 'Missing commit fields' using errcode = '22023';
+  end if;
   select * into receipt from public.learning_snapshot_receipts r
     where r.user_id = uid and r.operation_id = commit_learning_rows_v177.operation_id;
   if found then

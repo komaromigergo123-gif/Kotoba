@@ -141,6 +141,16 @@ it('starts from the saved history and rereads only what changed since', async ()
 
 it.each([
   ['a damaged word', () => db.wordHistory.update('w3', { attempts: '{"k":[' })],
+  ['a missing session', () => db.sessionHistory.clear()],
+  [
+    'a gap inside the log',
+    async () => {
+      await db.attempts.delete(attempts[0].id);
+      const gap = await lastChange(db.changeLog);
+      await db.attempts.put(attempts[1]);
+      await db.changeLog.delete(gap);
+    },
+  ],
   ['a missing word', () => db.wordHistory.delete('w3')],
   ['an unfinished save', () => db.derivedState.update('history', { complete: undefined })],
   ['another format', () => db.derivedState.update('history', { format: 99 })],
@@ -311,4 +321,37 @@ it('keeps ended sessions as outlines and ongoing ones whole', async () => {
   await second.saver.flush();
   expect(await db.sessionIndex.toCollection().primaryKeys()).toEqual(['b']);
   expect(whole).not.toHaveBeenCalled();
+});
+
+it('aborts even a caught write if IndexedDB reports a log insertion failure', async () => {
+  await db.attempts.add(attempts[0]);
+  const add = IDBObjectStore.prototype.add;
+  vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    ...args
+  ) {
+    // Give the log entry an already used key to force an asynchronous request error.
+    return add.call(this, this.name === 'changeLog' ? { ...value, seq: 1 } : value, ...args);
+  });
+  await expect(
+    db.transaction('rw', db.attempts, async () => {
+      await db.attempts.put(attempts[1]).catch(() => undefined);
+    }),
+  ).rejects.toThrow();
+  expect(await db.attempts.count()).toBe(1);
+});
+
+it('tracks imported IDs containing delimiters across a restart and an Undo', async () => {
+  const edited = { ...attempts[0], id: 'legacy,id%2C' };
+  await db.attempts.bulkPut([edited, attempts[1]]);
+  const first = page();
+  await first.current();
+  await first.saver.flush();
+  first.close();
+  const next = page();
+  await next.current();
+  expect(next.startedFromSaved()).toBe(true);
+  await db.attempts.delete(edited.id);
+  await next.current();
 });

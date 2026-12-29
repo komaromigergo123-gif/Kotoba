@@ -777,6 +777,13 @@ describe('adoption, earlier versions and rollback', () => {
 const quiet = () => ({ stage: () => {}, current: () => {} });
 
 describe('boundaries', () => {
+  it('refuses an incompatible account even when the revision has not changed', async () => {
+    await run('upload');
+    const before = await library();
+    await admin('update public.learning_row_heads set format = 17');
+    await expect(run()).rejects.toThrow('Update Kotoba');
+    expect(await library()).toEqual(before);
+  });
   it('one account can neither read, extend nor commit another account’s upload', async () => {
     await run('upload');
     const operation = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -815,6 +822,12 @@ describe('boundaries', () => {
 
   it('refuses a wrong revision, wrong totals and malformed changes without a partial write', async () => {
     await run('upload');
+    await asUser(A);
+    await expect(
+      pgOf().query(
+        "select public.commit_learning_rows_v177(1, gen_random_uuid(), 'x', null, '0000000000000000')",
+      ),
+    ).rejects.toThrow('Missing commit fields');
     const stored = 'select * from public.learning_rows order by table_name, row_id';
     const before = await rows(stored);
     const row = { ...words[0], notes: 'x' };

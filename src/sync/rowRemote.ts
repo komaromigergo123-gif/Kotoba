@@ -26,7 +26,7 @@ export type RemoteHead = {
   bytes: number;
   digest: string;
 };
-type Page = RemoteHead & { changes: RemoteRow[]; more: boolean };
+type Page = RemoteHead & { format?: number; changes: RemoteRow[]; more: boolean };
 export type RemoteChanges = {
   head: RemoteHead;
   changes: RemoteRow[];
@@ -179,6 +179,9 @@ export function createRowRemote(
           rows.push(...(stored.value as RemoteRow[]));
       progress ??= { owner, since, from: since, until: result.revision, pages: 0 };
       for (;;) {
+        if (result.rows !== null && result.format !== 16)
+          throw new Error('Update Kotoba before synchronizing. Local data is preserved.');
+        if (result.more && !result.changes?.length) throw new IncompleteDownloadError();
         rows.push(...(result.changes ?? []));
         const last = result.changes?.at(-1);
         const ended = !result.more;

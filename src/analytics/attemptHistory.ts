@@ -54,9 +54,12 @@ export const markOf = (a: Attempt): Mark => {
   };
 };
 
+// Imported attempt IDs are arbitrary strings. Keep the compact delimiter index unambiguous.
+const indexId = (id: string) => id.replaceAll('%', '%25').replaceAll(',', '%2C');
+
 export function wordEntry(attempts: Attempt[]): WordEntry {
   return {
-    ids: `,${attempts.map((a) => a.id).join(',')},`,
+    ids: `,${attempts.map((a) => indexId(a.id)).join(',')},`,
     attempts: Lazy.of(attempts),
     metrics: new Lazy(() => wordMetrics(attempts)),
     marks: new Lazy(() => attempts.map(markOf)),
@@ -153,6 +156,7 @@ export class AttemptHistory {
   /** The words that hold these attempts, without decoding any. */
   locate(ids: ReadonlySet<string>) {
     const found = new Set<string>();
+    ids = new Set([...ids].map(indexId));
     if (ids.size <= 4) {
       const wanted = [...ids].map((id) => `,${id},`);
       for (const [word, entry] of this.words)
@@ -177,7 +181,8 @@ export function updateHistory(history: AttemptHistory, ids: Set<string>, added: 
   // An edited attempt normally stays with its word; anything else is looked up.
   const elsewhere = new Set(ids);
   for (const a of added)
-    if (history.words.get(a.vocabularyId)?.ids.includes(`,${a.id},`)) elsewhere.delete(a.id);
+    if (history.words.get(a.vocabularyId)?.ids.includes(`,${indexId(a.id)},`))
+      elsewhere.delete(a.id);
   const affectedWords = new Set([
     ...byWord.keys(),
     ...(elsewhere.size ? history.locate(elsewhere) : []),

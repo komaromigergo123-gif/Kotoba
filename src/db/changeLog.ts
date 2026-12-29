@@ -101,8 +101,18 @@ export function logChanges(db: Dexie) {
               const result = table.mutate(request);
               if (!entry) return result;
               // The write reports its own failure; an unwritable log fails the transaction too.
-              entry.catch(() => undefined);
-              return result.then((response) => entry.then(() => response));
+              const logged = entry
+                .then((record) => {
+                  if (record.numFailures) throw record.failures[0];
+                })
+                .catch((error) => {
+                  // A caller can catch a write error inside the transaction. An unlogged
+                  // write must still never commit, even in that case.
+                  request.trans.abort();
+                  throw error;
+                });
+              logged.catch(() => undefined);
+              return result.then((response) => logged.then(() => response));
             },
           };
         },
@@ -143,7 +153,7 @@ export const changesAfter = (log: LogTable, since: number): PromiseExtended<Chan
         return lastChange(log).then((last) =>
           last === since ? { seq: since, tables: new Map() } : undefined,
         );
-      if (entries[0].seq !== since + 1) return undefined;
+      if (entries.some((entry, i) => entry.seq !== since + 1 + i)) return undefined;
       const tables: Changes['tables'] = new Map();
       for (const { table, keys } of entries) {
         if (!keys) tables.set(table, null);

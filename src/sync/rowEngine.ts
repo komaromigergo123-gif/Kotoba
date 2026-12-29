@@ -165,8 +165,11 @@ async function projections(state: SyncState, updates: readonly BaseUpdate[]) {
     const localIds = new Map<PortableName, string[]>();
     if (!log || [...log.tables.values()].includes(null) || state.rows!.release !== release)
       // The log does not name every change, so the ones the last comparison found are read again.
-      for (const change of (await localChanges(state)).changes)
-        localIds.set(change.table, [...(localIds.get(change.table) ?? []), change.id]);
+      for (const { table, id } of (await localChanges(state)).changes) {
+        const ids = localIds.get(table);
+        if (ids) ids.push(id);
+        else localIds.set(table, [id]);
+      }
     const load = async (name: PortableName, ids: string[]) => {
       const base = await db.syncRows.bulkGet(ids.map((id) => rowKey(name, id)));
       const local = await localTexts(name, ids);
@@ -303,7 +306,9 @@ async function store(
     const grouped = new Map<PortableName, Write[]>();
     for (const write of writes) {
       const { table } = splitKey(write.key);
-      grouped.set(table, [...(grouped.get(table) ?? []), write]);
+      const group = grouped.get(table);
+      if (group) group.push(write);
+      else grouped.set(table, [write]);
     }
     for (const [name, group] of grouped) {
       if (name === 'studyTime') continue;

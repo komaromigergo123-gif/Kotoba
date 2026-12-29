@@ -44,8 +44,9 @@ export type DerivedState = {
   complete?: true;
   /** Which first save is being written, so two tabs never mix theirs. */
   writer: string;
+  counts?: number[];
 };
-const FORMAT = 1;
+const FORMAT = 2;
 
 /** What most pages read of a word's metrics; the rest is measured again on demand. */
 type SavedMetrics = Pick<
@@ -174,6 +175,8 @@ export async function readSavedHistory(db: KotobaDB): Promise<Held<AttemptHistor
     db.wordHistory.toArray(),
     db.sessionHistory.toArray(),
   ]);
+  if (state.counts?.[0] !== wordRows.length || state.counts[1] !== sessionRows.length)
+    return undefined;
   const words = new Map<string, WordEntry>();
   /** Unreadable text is never used again: the next start derives the history from its attempts. */
   const readable = <T>(read: () => T) => {
@@ -222,6 +225,7 @@ export async function readSavedSessions(db: KotobaDB): Promise<Held<SavedSession
     db.sessionIndex.toArray(),
     db.sessions.where('status').equals('active').toArray(),
   ]);
+  if (state.counts?.[0] !== ended.length) return undefined;
   const rows = new Map<string, SavedSession>();
   for (const row of ended) rows.set(row.id, JSON.parse(row.session) as SavedSession);
   for (const session of active as Session[]) rows.set(session.id, session);
@@ -321,9 +325,11 @@ function createSaver<State>(db: KotobaDB, part: Part<State>, differ: Differ<Stat
       await db.derivedState.put(state);
       for (const store of stores) await store.clear();
     });
+    const counts: number[] = [];
     for (const { table, rows } of part.tables) {
       const source = rows(next.state);
       const ids = [...source.keys()];
+      counts.push(ids.length);
       for (let at = 0; at < ids.length; at += SLICE) {
         await pause();
         if (stopped) return;
@@ -338,7 +344,7 @@ function createSaver<State>(db: KotobaDB, part: Part<State>, differ: Differ<Stat
     }
     await db.transaction('rw', db.derivedState, async () => {
       if ((await db.derivedState.get(state.key))?.writer === writer)
-        await db.derivedState.put({ ...state, complete: true });
+        await db.derivedState.put({ ...state, counts, complete: true });
     });
     saved = next;
   }
@@ -360,7 +366,8 @@ function createSaver<State>(db: KotobaDB, part: Part<State>, differ: Differ<Stat
           await stores[i].bulkDelete(rows.flatMap(([id, row]) => (row ? [] : [id])));
           await stores[i].bulkPut(rows.flatMap(([, row]) => (row ? [row] : [])));
         }
-        await db.derivedState.put({ ...state, seq: next.seq });
+        const counts = await Promise.all(stores.map((store) => store.count()));
+        await db.derivedState.put({ ...state, counts, seq: next.seq });
       }
       return true;
     });
