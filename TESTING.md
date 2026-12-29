@@ -96,6 +96,16 @@ Start with affected unit and browser tests. Before an ordinary release run the m
 
 Record command, revision, cases actually run, passed, failed, skipped with reasons, and environment limitations. Investigate every unexpected failure. Link genuine defects and acceptance decisions to their evidence. Distinguish browser-emulated viewports, synthetic IME events and mocked services from real devices, real keyboards and hosted service checks. Reserve owner acceptance for subjective learning experience, visual quality and physical one-handed/keyboard behavior. Release verification includes reviewing the complete diff, checking migrations when applicable and verifying the remote release SHA and successful deployment.
 
+### v0.17.7 candidate (D53)
+
+Build released `df5a879` in a separate checkout and the candidate at the root path with the same synthetic settings above. Run the normal gates and include the large fixtures with `KOTOBA_BENCHMARK=v0177 npm test`. Run CPU measurements alone.
+
+- Exercise the new SQL and the recovery script without a live account using `npx vitest run src/sync/rowSync.test.ts`. Check `src/sync/{merge,port}.test.ts` for both protocol variants and worker failures. A PGlite pass says nothing about hosted request ceilings or real JWTs. See SETUP.md for the hosted rehearsal.
+- Run `node scripts/test-storage-upgrade.mjs <released-checkout>` with both root builds available. The fresh browser context uses temporary local servers on ports 4290–4291. It simulates an aborted schema change and opens each real build on the same origin. Then run `node scripts/prepare-pwa-upgrade.mjs --v0176-only` and `node scripts/test-pwa-upgrade.mjs --v0176-only` for the installed Pages-path upgrade.
+- Run `src/transfer/{archive,packSharing,packMerge}.test.ts` and the real browser flows in `e2e/v0177-archive.spec.ts` and `e2e/v0170-sync.spec.ts`. Review captures under `artifacts/v0177` at both widths in both themes. Verify repeated imports, hidden notes, exclusions, cancellation, rollback, protected progress and the separate diagnostic report.
+- Compare `node scripts/measure-interactions.mjs base=<released-checkout> cand=. --cpu=4 --fixture=large --runs=1 --samples=5 --questions=10 --audit --practice-only --saved --out=v177-audit-large`. Repeat for `small`, `history`, `stress` and replace `--audit` with `--guided`, `--introduction` and `--flash` in separate runs. Use unique output names. Record the first Home load, wait for both derived saves on v15, then measure a second navigation. Compare large IndexedDB reads, answer writes, heap after collection and per-action times in the raw arrays.
+- Run the D52 connected comparison and a matching `--offline` control for `small`, `large` and `synced`, with eight answers per run. This synthetic service simulates the current snapshot RPCs. The page alone has 4× CPU throttling. Use a fresh profile for every sample group and never infer real device or hosted performance.
+
 ### v0.17.6 candidate (D52)
 
 See the [audit](docs/audit/v0.17.6.md). Full gates as for v0.17.5, with `--v0175-only` for both PWA scripts.

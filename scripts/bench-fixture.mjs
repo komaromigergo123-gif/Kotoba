@@ -251,12 +251,16 @@ export function instrument() {
         const done =
           ready === 'reveal'
             ? !!document.querySelector('.recall-ratings button:enabled')
-            : ready === 'newWord'
-              ? !!document.querySelector('.discovery-question') &&
+            : ready === 'newCard'
+              ? !!document.querySelector('.recall-answer') &&
+                !document.querySelector('.recall-ratings') &&
                 !!document.querySelector('button[data-practice-primary]:enabled')
-              : ready === 'feedback'
-                ? feedback
-                : !feedback && !!document.querySelector('[data-practice-answer]:not(:disabled)');
+              : ready === 'newWord'
+                ? !!document.querySelector('.discovery-question') &&
+                  !!document.querySelector('button[data-practice-primary]:enabled')
+                : ready === 'feedback'
+                  ? feedback
+                  : !feedback && !!document.querySelector('[data-practice-answer]:not(:disabled)');
         if (!done) return;
         observer.disconnect();
         await painted();
@@ -277,4 +281,38 @@ export function instrument() {
     },
     true,
   );
+}
+
+/** Wait for the values of the IDB requests. A pending promise itself is truthy in
+ * Playwright's waitForFunction predicate. A pre-v15 build has no summaries. */
+export async function awaitSavedHistory(page) {
+  const end = Date.now() + 240000;
+  do {
+    const ready = await page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const db = open.result;
+            if (!db.objectStoreNames.contains('derivedState')) {
+              db.close();
+              return resolve(true);
+            }
+            const read = db.transaction('derivedState').objectStore('derivedState').getAll();
+            read.onerror = () => reject(read.error);
+            read.onsuccess = () =>
+              resolve(
+                ['history', 'sessions'].every((key) =>
+                  read.result.some((row) => row.key === key && row.complete && row.counts?.length),
+                ),
+              );
+            db.close();
+          };
+        }),
+    );
+    if (ready) return;
+    await page.waitForTimeout(1000);
+  } while (Date.now() < end);
+  throw new Error('History and session summaries did not finish saving in four minutes.');
 }

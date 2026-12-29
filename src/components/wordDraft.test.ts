@@ -191,11 +191,12 @@ describe('word draft (v0.16.7)', () => {
     }
   });
 
-  it('pack export carries word-level answers with the first meaning', () => {
+  it('pack export keeps word-wide answers separate from both meanings', () => {
     const saved = build(addAnswers(draftFromWord(sukuu), ['rescue (someone)']), sukuu);
     const entry = toPackEntry(saved, []);
+    expect(entry.wordAnswers).toEqual(['rescue (someone)']);
     expect(entry.meanings.map((m) => m.acceptedAnswers)).toEqual([
-      ['save', 'rescue (someone)'],
+      ['save'],
       ['save', 'to save'],
     ]);
   });

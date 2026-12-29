@@ -2,6 +2,12 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.17.7 candidate — Unpublished
+
+- Export all packs, a folder or a selection to one ZIP. Review it directly in Import pack. Shared words keep their links, and native files can carry sense-specific Japanese answers.
+- Start and stop local speed measurements in Settings → About Kotoba → Performance diagnostics. Problem reports remain separate.
+- Reuse saved history between starts, track edits transactionally and recover from unresponsive synchronization workers. Local storage upgrades to version 15. Existing servers continue using snapshots. Row synchronization needs a separately approved server rollout.
+
 ## v0.17.6 — Practice that keeps up while syncing
 
 - Studying with a connected account no longer stalls. Synchronization runs beside the page, reads only what changed and sends answers in batches, instead of rereading the whole library after every answer.

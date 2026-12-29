@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { loadavg } from 'node:os';
 import path from 'node:path';
-import { instrument, seed, sizes } from './bench-fixture.mjs';
+import { instrument, seed, sizes, awaitSavedHistory } from './bench-fixture.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) =>
@@ -24,8 +24,9 @@ const runs = Number(option('runs', '3'));
 const cpus = option('cpu', '1,4').split(',').map(Number);
 const fixtures = option('fixture', 'small,large').split(',');
 const introduction = args.includes('--introduction');
+const flash = args.includes('--flash');
 const guided = introduction || args.includes('--guided');
-const audit = guided || args.includes('--audit');
+const audit = flash || guided || args.includes('--audit');
 const samples = Number(option('samples', '5'));
 // Planned questions of the measured session: its saved row grows with them (AUD-03).
 const questions = option('questions', '50');
@@ -57,6 +58,17 @@ async function measure(browser, build, size, cpu) {
     await page.goto(origin);
     await page.locator('.learning-hero').waitFor();
     result.openHome = [performance.now() - start];
+    result.homeReads = await page.evaluate(() => window.bench.reads);
+    if (args.includes('--saved')) {
+      // Wait for both background saves. Time only the subsequent cold navigation.
+      await awaitSavedHistory(page);
+      result.prepare = [performance.now() - start - result.openHome[0]];
+      start = performance.now();
+      await page.goto(origin);
+      await page.locator('.learning-hero').waitFor();
+      result.reopen = [performance.now() - start];
+      result.reopenReads = await page.evaluate(() => window.bench.reads);
+    }
     const typing = async (locator, text) => {
       await locator.click();
       await page.evaluate(() => (window.bench.keys = []));
@@ -84,14 +96,14 @@ async function measure(browser, build, size, cpu) {
       if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
       await setup.locator('.setup-exercises input').first().waitFor();
       while (await checked.count()) await checked.first().uncheck();
-      await setup.getByLabel('Type the meaning', { exact: true }).check();
+      await setup.getByLabel(flash ? 'Flashcards' : 'Type the meaning', { exact: true }).check();
       await setup.getByLabel('Choose exercises adaptively').uncheck();
       await setup.getByLabel('Question count').fill(questions);
       start = performance.now();
       await setup.getByRole('button', { name: 'Start practice' }).click();
     }
-    if (introduction) {
-      await page.locator('.discovery-question').waitFor();
+    if (flash || introduction) {
+      await page.locator(flash ? '.recall-answer' : '.discovery-question').waitFor();
       result.resume = [performance.now() - start];
       result.reveal = [];
       result.rate = [];
@@ -104,7 +116,11 @@ async function measure(browser, build, size, cpu) {
         );
         await page.waitForTimeout(200 * cpu);
         result.rate.push(
-          await page.evaluate(() => window.benchAct('.recall-ratings button:enabled', 'newWord')),
+          await page.evaluate(
+            (isFlash) =>
+              window.benchAct('.recall-ratings button:enabled', isFlash ? 'newCard' : 'newWord'),
+            flash,
+          ),
         );
         await page.waitForTimeout(300 * cpu);
       }
@@ -147,6 +163,13 @@ async function measure(browser, build, size, cpu) {
     }
     if (guided) return result;
     if (audit) {
+      start = performance.now();
+      await page.getByRole('button', { name: 'Session history', exact: true }).click();
+      await page.locator('.session-history-row').first().waitFor();
+      result.history = [performance.now() - start];
+      await page.keyboard.press('Escape');
+    }
+    if (audit) {
       result.heap = [];
       result.results = [];
       const finish = async () => {
@@ -178,8 +201,16 @@ async function measure(browser, build, size, cpu) {
       result.overview = [performance.now() - start];
     }
     // Word editor from Vocabulary: typing with the preview closed, then open.
+    if (audit) {
+      start = performance.now();
+      await page.goto(origin + '/statistics');
+      await page.locator('.statistics-summary').waitFor();
+      result.statistics = [performance.now() - start];
+    }
+    start = performance.now();
     await page.goto(`${origin}/vocabulary`);
     await page.locator('tbody tr').first().waitFor();
+    result.vocabulary = [performance.now() - start];
     const search = page.getByLabel('Search vocabulary', { exact: true });
     result.searchKey = await typing(search, 'meaning');
     await search.fill('');
@@ -198,6 +229,7 @@ async function measure(browser, build, size, cpu) {
     await editor.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.waitForTimeout(500 * cpu);
     if (!phone) result.editorKeyOpen = await typing(reading, 'abcdefgh');
+    if (args.includes('--practice-only')) return result;
     if (audit) {
       await page.goto(origin + '/packs?import=pack');
       const input = page.getByLabel('Import file', { exact: true });

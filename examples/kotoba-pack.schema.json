@@ -7,8 +7,12 @@
       "const": "kotoba-pack"
     },
     "version": {
-      "type": "number",
-      "const": 1
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3
+      ]
     },
     "name": {
       "type": "string",
@@ -39,7 +43,10 @@
           },
           "tags": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 }
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
           },
           "acceptedJapanese": {
             "type": "array",
@@ -129,6 +136,9 @@
                       "explanation": {
                         "type": "string",
                         "minLength": 1
+                      },
+                      "explanationHidden": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -136,6 +146,13 @@
                       "translation"
                     ],
                     "additionalProperties": false
+                  }
+                },
+                "acceptedJapanese": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
                   }
                 }
               },
@@ -209,6 +226,9 @@
                 "explanation": {
                   "type": "string",
                   "minLength": 1
+                },
+                "explanationHidden": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -217,6 +237,23 @@
               ],
               "additionalProperties": false
             }
+          },
+          "wordAnswers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "source": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "minLength": 1
+          },
+          "notesHidden": {
+            "type": "boolean"
           }
         },
         "required": [

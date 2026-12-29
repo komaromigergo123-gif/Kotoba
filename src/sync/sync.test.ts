@@ -308,6 +308,7 @@ it('syncs deletions, keeps binding through backup restore, and excludes device p
 });
 it.skipIf(!process.env.KOTOBA_BENCHMARK)(
   'measures a labeled synthetic 5,000-word / 50,000-attempt payload and delta size',
+  { timeout: 30000 },
   async () => {
     const base = await createBackup(),
       word = starterWords()[0];
