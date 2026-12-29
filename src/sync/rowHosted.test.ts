@@ -25,7 +25,7 @@ import { createTransport } from './transport';
 
 /**
  * Opt-in rehearsal of row-level synchronization (v0.17.7, D53) on a hosted NON-PRODUCTION project
- * that has the pending SQL. Real sign-in, gateway, role limits and network; one fresh synthetic
+ * that has the row migration. Real sign-in, gateway, role limits and network; one fresh synthetic
  * account per test (a–h), so the accounts are emptied before a repeat. Never use a real account.
  *
  *   KOTOBA_HOSTED_ROWS=1 KOTOBA_HOSTED_ACCOUNTS=<file> NODE_USE_ENV_PROXY=1 \
@@ -35,7 +35,7 @@ import { createTransport } from './transport';
  * The file holds { "a": { "email", "password" }, … }. KOTOBA_HOSTED_LARGE=<words> adds a library with
  * ten answers per word. KOTOBA_HOSTED_ROLLBACK=<directory> adds the rollback rehearsal on account g,
  * and reads a, c, e and h: when `ready` appears there run the recovery SQL and create `reverted`;
- * when `snapshots` appears apply the pending SQL again and create `restored`.
+ * when `snapshots` appears apply the row migration again and create `restored`.
  */
 const enabled = !!process.env.KOTOBA_HOSTED_ROWS;
 type Account = { email: string; password: string };

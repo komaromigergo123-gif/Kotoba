@@ -6,7 +6,7 @@ import { checkOwner, createTransport, remoteError, sha256 } from './transport';
 
 /**
  * The account side of row-level synchronization (v0.17.7, D53): the client of
- * supabase/pending/20261229120000_incremental_history_v0177.sql. A download is the rows changed
+ * supabase/migrations/20261229120000_incremental_history_v0177.sql. A download is the rows changed
  * since a revision, in pages; an upload is the rows this device changed, applied by one atomic
  * commit. Interrupted downloads and large uploads continue where they stopped.
  */

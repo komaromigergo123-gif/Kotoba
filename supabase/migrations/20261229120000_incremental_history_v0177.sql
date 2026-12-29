@@ -1,6 +1,5 @@
--- Row-level synchronization (v0.17.7, D53; replaces the unapplied v0.17.0 draft). NOT ROLLED OUT:
--- it lives in supabase/pending so that no ordinary migration run applies it. Order, confirmation
--- and rollback: SETUP.md.
+-- Row-level synchronization (v0.17.7, D53; replaces the unapplied v0.17.0 draft). Applied
+-- to the production project on 2026-12-29. Order, verification and rollback: SETUP.md.
 --
 -- The library is stored as one row per record with the revision that last changed it. A device
 -- exchanges only the records that changed, with a paginated pull and a single atomic commit.

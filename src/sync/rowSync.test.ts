@@ -116,7 +116,7 @@ import { createTransport } from './transport';
 import { libraryIdentity } from './engine';
 
 const revert = 'supabase/recovery/revert_incremental_history_v0177.sql';
-const pending = 'supabase/pending/20261229120000_incremental_history_v0177.sql';
+const rowMigration = 'supabase/migrations/20261229120000_incremental_history_v0177.sql';
 beforeAll(async () => {
   const pg = new PGlite();
   state.pg = pg;
@@ -129,7 +129,6 @@ beforeAll(async () => {
     grant execute on function auth.uid(), auth.jwt() to authenticated, anon;`);
   for (const name of readdirSync('supabase/migrations').sort())
     await pg.exec(readFileSync(`supabase/migrations/${name}`, 'utf8'));
-  await pg.exec(readFileSync(pending, 'utf8'));
 }, 60000);
 afterAll(async () => {
   await pgOf().close();
@@ -754,7 +753,7 @@ describe('adoption, earlier versions and rollback', () => {
       expect(await revision()).toBe(2);
       expect((await readSyncState())!.rows).toBeUndefined();
     } finally {
-      await admin(readFileSync(pending, 'utf8'));
+      await admin(readFileSync(rowMigration, 'utf8'));
     }
   });
   it('rollback returns the current library to a snapshot, with changes made meanwhile', async () => {
@@ -775,7 +774,7 @@ describe('adoption, earlier versions and rollback', () => {
       expect((await readSyncState())!.rows).toBeUndefined();
       expect(await db.syncRows.count()).toBe(0);
     } finally {
-      await admin(readFileSync(pending, 'utf8'));
+      await admin(readFileSync(rowMigration, 'utf8'));
     }
     // Rolled out again, the account moves over again.
     forgetMissing();

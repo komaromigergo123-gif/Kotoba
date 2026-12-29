@@ -9,7 +9,7 @@ Published application changes, newest first. Commit details contain the original
 - Shared packs keep the Japanese answers of each meaning, whole-word English answers and sources.
 - Start and stop speed measurements in Settings → About Kotoba → Performance diagnostics. Problem reports remain separate.
 - Kotoba opens and starts practice two to four times as fast with a long history. Rating a new word is as quick with 10,000 words as with 100.
-- Reuse saved history between starts, track edits transactionally and recover from unresponsive synchronization workers. Local storage upgrades to version 15. Existing servers continue using snapshots. Row synchronization needs a separately approved server rollout.
+- Reuse saved history between starts, track edits transactionally and recover from unresponsive synchronization workers. Local storage upgrades to version 15. Synchronization can exchange only changed records once the server supports it; the owner's project does since 2026-12-29.
 
 ## v0.17.6 — Practice that keeps up while syncing
 
