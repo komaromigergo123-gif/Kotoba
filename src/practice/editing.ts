@@ -152,7 +152,7 @@ function refreshedQuestion(
  * it is shown.
  */
 export async function refreshFutureQuestions() {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const sessions = (await db.sessions.where('status').equals('active').toArray()).filter(
       (s) => !protectedAnswers(s.config) && !s.officialExam && s.config.mode !== 'exam',
     );
@@ -394,7 +394,7 @@ export async function refreshFutureQuestions() {
   });
 }
 export async function savePracticeWord(word: Word, original?: Word) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const current = await db.words.get(word.id);
     if (!current) throw new Error('This vocabulary entry was removed.');
     if (original && original.updatedAt !== current.updatedAt)

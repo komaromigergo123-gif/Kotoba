@@ -4,7 +4,7 @@ import { Upload } from 'lucide-react';
 import { useApp } from '../app/context';
 import { formatWhen } from '../app/when';
 import { useConfirm } from '../components/ConfirmDialog';
-import { readSyncState } from '../sync/engine';
+import { readBinding } from '../sync/engine';
 import { readBackupFile } from './capacity';
 import { describeRestore, restoreWithRollback } from './rollback';
 import type { Backup } from './snapshot';
@@ -15,7 +15,7 @@ import type { Backup } from './snapshot';
  */
 export function useRestore() {
   const { notify } = useApp();
-  const connected = useLiveQuery(async () => !!(await readSyncState()), [], false);
+  const connected = useLiveQuery(async () => !!(await readBinding()), [], false);
   const [confirm, confirmation] = useConfirm();
   async function restore(backup: Backup) {
     const changes = await describeRestore(backup);

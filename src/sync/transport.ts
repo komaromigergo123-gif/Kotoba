@@ -1,4 +1,5 @@
 import { cloud, takeRetryAfter } from './client';
+import { readSession } from './session';
 import { checkRefresh, RetryableSyncError, retryableStatuses } from './errors';
 import { checkedSnapshot, snapshotDelta } from './snapshot';
 import type { Backup } from '../backup/snapshot';
@@ -17,7 +18,7 @@ let owner: string | undefined;
  * request run as another account: the client only adds its current token when none is set.
  */
 export async function checkOwner(expectedOwner: string) {
-  const result = await cloud!.auth.getSession();
+  const result = await readSession();
   checkRefresh(result.error);
   if (result.error || !result.data.session || result.data.session.user.is_anonymous)
     throw new Error('Authentication expired. Sign in again before synchronizing.');

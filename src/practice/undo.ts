@@ -208,7 +208,7 @@ export async function canUndo(c: UndoCheckpoint, fresh = false) {
   return !c.attemptId || !!(await db.attempts.get(c.attemptId));
 }
 export async function undoAnswer(scope: string) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const c = await db.undoCheckpoints.get(scope);
     if (!c) return false;
     if (!(await canUndo(c, true))) {

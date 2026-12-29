@@ -39,6 +39,11 @@ export const cloud =
         // One bounded, owner-scoped retry schedule lives in the sync service (A38); the client's
         // own GET retry would honour an unbounded Retry-After.
         db: { retry: false },
-        auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+        // Only the page keeps and refreshes the sign-in; the sync worker asks it (session.ts).
+        auth: {
+          persistSession: typeof document !== 'undefined',
+          autoRefreshToken: typeof document !== 'undefined',
+          detectSessionInUrl: false,
+        },
       })
     : null;

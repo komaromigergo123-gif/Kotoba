@@ -5,7 +5,7 @@ import { useApp } from '../app/context';
 import { ConfirmDialog, useConfirm } from '../components/ConfirmDialog';
 import { Button, Field } from '../components/ui';
 import { cloud } from '../sync/client';
-import { readSyncState } from '../sync/engine';
+import { readBinding, readSyncState } from '../sync/engine';
 import { hasPendingChanges } from '../sync/engine';
 import { clearAccountCaches } from '../sync/leaveDevice';
 import { subscribeSync, syncNow, syncSnapshot } from '../sync/service';
@@ -22,7 +22,7 @@ import { downloadCurrentBackup } from './SavedBackups';
 export function ResetSettings() {
   const { run, notify } = useApp();
   const sync = useSyncExternalStore(subscribeSync, syncSnapshot);
-  const connected = useLiveQuery(async () => !!(await readSyncState()), [], false);
+  const connected = useLiveQuery(async () => !!(await readBinding()), [], false);
   const [signOut, signOutConfirmation] = useSignOut();
   const [confirmNothing, nothing] = useConfirm();
   const [open, setOpen] = useState(false);

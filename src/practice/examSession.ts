@@ -212,7 +212,7 @@ export function submitExam(
   revision?: number,
   expiredDeadline?: number,
 ) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const s = await activeExam(sessionId, revision);
     if (!s) return false;
     const t = s.exam.timing;

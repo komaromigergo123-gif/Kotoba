@@ -5,7 +5,7 @@ import { refreshFutureQuestions } from '../practice/editing';
 import { exclusionKey } from './exclusionRows';
 
 export async function excludeFromPack(wordId: string, packId: string) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const [word, pack] = await Promise.all([db.words.get(wordId), db.packs.get(packId)]);
     if (!word) throw new Error('This vocabulary entry was removed.');
     if (!pack) throw new Error('This pack no longer exists.');
@@ -24,7 +24,7 @@ export async function excludeFromPack(wordId: string, packId: string) {
 }
 
 export async function restoreToPack(wordId: string, packId: string) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const [word, pack] = await Promise.all([db.words.get(wordId), db.packs.get(packId)]);
     await db.metadata.delete(exclusionKey(packId, wordId));
     if (!word) throw new Error('This vocabulary entry was removed.');

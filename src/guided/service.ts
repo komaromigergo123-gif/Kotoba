@@ -32,7 +32,7 @@ import {
 } from './policy';
 
 // All mutations read fresh state inside a serialized transaction, including duplicate clicks/tabs.
-const transaction = <T>(work: () => Promise<T>) => db.transaction('rw', db.tables, work);
+const transaction = <T>(work: () => Promise<T>) => db.transaction('rw', db.library, work);
 async function context(packId: string) {
   const pack = await db.packs.get(packId);
   if (!pack) throw new Error('This pack no longer exists.');

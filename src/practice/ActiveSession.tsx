@@ -578,7 +578,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       action: () =>
         run(async () => {
           if (!(await current())) return;
-          await db.transaction('rw', db.tables, async () => {
+          await db.transaction('rw', db.library, async () => {
             if ((await db.sessions.get(s.id))?.status === 'active') await finishSession(s.id);
           });
         }),

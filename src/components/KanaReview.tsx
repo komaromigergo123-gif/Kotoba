@@ -47,7 +47,7 @@ export function acceptKana(example: Example, kana: string) {
     ),
   };
   const save = () =>
-    db.transaction('rw', db.tables, async () => {
+    db.transaction('rw', db.library, async () => {
       if (JSON.stringify(await db.examples.get(example.id)) !== JSON.stringify(example))
         throw new Error('This sentence changed. Close the list and open it again.');
       await db.examples.put(value);

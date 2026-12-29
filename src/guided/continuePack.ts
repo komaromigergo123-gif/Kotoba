@@ -25,7 +25,7 @@ export function startOfficialExam(
 export const examEntranceHref = (packId: string) => `/packs/${packId}/exam`;
 
 export function continuePack(packId: string, resume = true) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const [pack, words, saved, sessions, attempts, examples, settings, credits, dismissals] =
       await Promise.all([
         db.packs.get(packId),

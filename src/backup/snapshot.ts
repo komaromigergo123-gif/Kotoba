@@ -56,9 +56,18 @@ const backupSchema = z.object({
   studyTime: z.array(studyTimeSchema).default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
+/** The saved Undo records that still apply. Call it in the transaction that reads the library. */
+export async function readCheckpoints() {
+  const usable = await Promise.all(
+    (await db.undoCheckpoints.toArray()).map(async (checkpoint) =>
+      (await canUndo(checkpoint)) ? checkpoint : undefined,
+    ),
+  );
+  return usable.flatMap((checkpoint) => (checkpoint ? [cleanCheckpoint(checkpoint)] : []));
+}
 export async function createBackup(): Promise<Backup> {
   return timed('snapshot-read', () =>
-    db.transaction('r', db.tables, async () => ({
+    db.transaction('r', db.library, async () => ({
       format: 'kotoba' as const,
       version: 16 as const,
       exportedAt: now(),
@@ -74,13 +83,7 @@ export async function createBackup(): Promise<Backup> {
       })),
       metadata: await db.metadata.toArray(),
       packLearning: await db.packLearning.toArray(),
-      undoCheckpoints: (
-        await Promise.all(
-          (await db.undoCheckpoints.toArray()).map(async (checkpoint) =>
-            (await canUndo(checkpoint)) ? checkpoint : undefined,
-          ),
-        )
-      ).flatMap((checkpoint) => (checkpoint ? [cleanCheckpoint(checkpoint)] : [])),
+      undoCheckpoints: await readCheckpoints(),
       corrections: (await db.corrections.toArray()).map(cleanCorrection),
       studyTime: await db.studyTime.toArray(),
     })),

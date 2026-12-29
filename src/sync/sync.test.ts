@@ -6,12 +6,14 @@ import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
 import { createBackup, restoreBackup, type Backup } from '../backup/snapshot';
 import {
+  useLocalReader,
   SyncEngine,
   hasPendingChanges,
   readSyncState,
   type AcknowledgedBase,
   type Transport,
 } from './engine';
+import { wholeRead } from './localReader';
 import { RetryableSyncError } from './errors';
 import {
   conflictSnapshot,
@@ -27,7 +29,7 @@ import {
 } from './recovery';
 import {
   assertSnapshot,
-  backgroundContent,
+  contentOfTables,
   canonical,
   checkedSnapshot,
   content,
@@ -100,18 +102,17 @@ it('preserves canonical field order, escaping, optional tables and acknowledgeme
   snapshot.attempts = Array.from({ length: 200 }, (_, i) => attempt(i));
   snapshot.studyTime = [{ id: 'day', day: '2026-12-01', exercise: 'ja-en-type', durationMs: 3456 }];
   const expected = content(snapshot);
-  const pause = vi.fn(async () => {});
-  vi.stubGlobal('document', { hidden: false });
-  vi.stubGlobal('scheduler', { yield: pause });
-  let tick = 0;
-  const clock = vi.spyOn(performance, 'now').mockImplementation(() => tick++);
-  try {
-    expect(await backgroundContent(snapshot)).toBe(expected);
-    expect(pause).toHaveBeenCalled();
-  } finally {
-    clock.mockRestore();
-    vi.unstubAllGlobals();
-  }
+  // The background reader joins rows it serialized earlier (v0.17.6): the same bytes.
+  const joined = (rows: unknown[]) => rows.map(canonical).join(',');
+  expect(
+    contentOfTables(snapshot, {
+      words: joined([...snapshot.words].sort((a, b) => (a.id < b.id ? -1 : 1))),
+      attempts: joined([...snapshot.attempts].sort((a, b) => (a.id < b.id ? -1 : 1))),
+      studyTime: joined(snapshot.studyTime),
+      folders: joined(snapshot.folders),
+      packs: joined(snapshot.packs),
+    }),
+  ).toBe(expected);
 });
 it('accepts a metadata-only unchanged revision without replacing or uploading local evidence', async () => {
   await db.words.put(starterWords()[0]);
@@ -589,11 +590,16 @@ it('reports a local edit during reconciliation as retryable and converges on the
     durationMs: 1000,
   });
   remote.revision++;
-  await db.words.update(word.id, { notes: 'before pull' });
-  afterPull = async () => {
-    afterPull = undefined;
-    await db.words.update(word.id, { notes: 'during pull' });
-  };
+  await db.words.update(word.id, { notes: 'before the read' });
+  // Since v0.17.6 the account is asked first, so only an edit after the local read can collide.
+  useLocalReader({
+    read: async (base) => {
+      const read = await wholeRead(base);
+      useLocalReader({ read: wholeRead });
+      await db.words.update(word.id, { notes: 'after the read' });
+      return read;
+    },
+  });
   const error = await engine()
     .sync()
     .catch((e: unknown) => e);
@@ -602,7 +608,7 @@ it('reports a local edit during reconciliation as retryable and converges on the
   expect(await db.studyTime.count()).toBe(0);
   await engine().sync();
   await engine().sync();
-  expect(remote.snapshot!.words[0].notes).toBe('during pull');
+  expect(remote.snapshot!.words[0].notes).toBe('after the read');
   expect(remote.snapshot!.studyTime).toHaveLength(1);
 });
 

@@ -124,7 +124,7 @@ export function usePackManagement({
                   description: String(f.get('description')),
                 });
                 const id = edit === 'new' ? uid() : edit.id;
-                await db.transaction('rw', db.tables, async () => {
+                await db.transaction('rw', db.library, async () => {
                   if (edit === 'new') await db.packs.add({ id, ...fields, starter: false });
                   else if (!(await db.packs.update(id, fields)))
                     throw new Error('This pack was removed.');

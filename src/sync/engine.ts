@@ -3,7 +3,6 @@ import { db } from '../db/database';
 import { createBackup, validateBackup, type Backup } from '../backup/snapshot';
 import {
   assertSnapshot,
-  backgroundContent,
   canonical,
   checkedSnapshot,
   content,
@@ -11,6 +10,7 @@ import {
   isEmpty,
   lastSnapshotBytes,
   portableTables,
+  rowId,
   withAccountPreferences,
 } from './snapshot';
 import { mergeLibraries, needsRefresh, type Choices, type MergeConflict } from './merge';
@@ -18,6 +18,7 @@ import { recordPackUnlocks } from '../guided/progression';
 import { refreshFutureQuestions } from '../practice/editing';
 import { canUndo } from '../practice/undo';
 import { localChangeMarker } from '../db/changes';
+import { wholeRead, type LocalReader } from './localReader';
 import { mergeStudyTime } from '../study/ledger';
 import { RetryableSyncError } from './errors';
 import {
@@ -108,6 +109,23 @@ const acknowledge = (state: SyncState) =>
   });
 export const readSyncState = async () =>
   (await db.deviceState.get(stateKey))?.value as SyncState | undefined;
+/**
+ * The account this device's library belongs to, without loading the acknowledged library that
+ * `sync-state` carries (v0.17.6). The binding changes only by signing out or deleting the
+ * account, which clears every device record, so a stored one is never out of date. Null when
+ * the device is not connected.
+ */
+const bindingKey = 'sync-binding';
+export async function readBinding(): Promise<string | null> {
+  const [saved, bound] = await db.transaction('r', db.deviceState, () =>
+    Promise.all([
+      db.deviceState.get(bindingKey),
+      db.deviceState.where('key').equals(stateKey).count(),
+    ]),
+  );
+  if (!bound) return null;
+  return (saved?.value as string | undefined) ?? (await readSyncState())?.owner ?? null;
+}
 /** This device's library as it synchronizes: with the account's device preferences (`base`). */
 export const localLibrary = async (base?: string) =>
   withAccountPreferences(await createBackup(), base);
@@ -115,12 +133,16 @@ export const localLibrary = async (base?: string) =>
 let observed: { marker: number; content: string; at: number } | undefined;
 /** Bounds the effect of a change notification that never arrived. */
 const OBSERVATION_MS = 5 * 60_000;
-async function readLocal(base: string, background = false) {
+/** The background worker replaces this with a reader that keeps unchanged rows (v0.17.6). */
+let reader: LocalReader = { read: (base) => wholeRead(base) };
+export const useLocalReader = (next: LocalReader) => {
+  reader = next;
+};
+async function readLocal(base: string, thorough = false) {
   const marker = localChangeMarker();
-  const local = await localLibrary(base);
-  const value = background ? await backgroundContent(local) : content(local);
-  if (localChangeMarker() === marker) observed = { marker, content: value, at: Date.now() };
-  return { local, content: value };
+  const read = await reader.read(base, thorough);
+  if (localChangeMarker() === marker) observed = { marker, content: read.content, at: Date.now() };
+  return read;
 }
 /** No portable write was requested since the local content was recently read as `base`. */
 const unchangedSince = (base: string) =>
@@ -132,11 +154,30 @@ export const hasPendingChanges = async (state: SyncState) =>
   !unchangedSince(state.base) && (await readLocal(state.base)).content !== state.base;
 const writeState = async (state: SyncState) => {
   const bytes = lastSnapshotBytes() ?? state.bytes;
+  if ((await db.deviceState.get(bindingKey))?.value !== state.owner)
+    await db.deviceState.put({ key: bindingKey, value: state.owner });
   await db.deviceState.put({
     key: stateKey,
     value: { ...state, ...(bytes === undefined ? {} : { bytes }) },
   });
 };
+/**
+ * Makes a table hold exactly `rows`, writing only what differs (v0.17.6): another device's few
+ * answers no longer rewrite the library, and pages follow them row by row.
+ */
+async function replaceRows(name: (typeof portableTables)[number], rows: unknown[]) {
+  const table = db.table(name);
+  const stored = new Map<string, unknown>();
+  for (const row of await table.toArray()) stored.set(rowId(row), row);
+  const changed = rows.filter((row) => {
+    const id = rowId(row);
+    const same = stored.has(id) && canonical(stored.get(id)) === canonical(row);
+    stored.delete(id);
+    return !same;
+  });
+  if (stored.size) await table.bulkDelete([...stored.keys()]);
+  if (changed.length) await table.bulkPut(changed);
+}
 /**
  * Recheck library edits under the write lock and retain newer time checkpoints. Study-time rows
  * merge by greatest checkpoint only within the generation `snapshot` carries (A37): the generation
@@ -188,8 +229,7 @@ async function apply(
       return;
     }
     const settings = await db.settings.get('user');
-    for (const name of portableTables) await db.table(name).clear();
-    for (const name of portableTables) await db.table(name).bulkPut(b[name]);
+    for (const name of portableTables) await replaceRows(name, b[name]);
     const incoming = await db.settings.get('user');
     if (incoming && settings)
       await db.settings.update('user', {
@@ -224,7 +264,8 @@ function combine(base: string, local: Backup, remote: Backup, choices?: Choices)
       status: 'unsupported' as const,
       reason: 'This device has no earlier synchronized version to compare with.',
     };
-  const result = mergeLibraries(acknowledged, local, remote, choices);
+  // The reader keeps its rows for the next synchronization, so combining works on a copy.
+  const result = mergeLibraries(acknowledged, structuredClone(local), remote, choices);
   if (result.status !== 'merged') return result;
   try {
     return { status: 'merged' as const, merged: checkedSnapshot(result.merged) };
@@ -268,6 +309,8 @@ export class SyncEngine {
     private transport: Transport,
     private owner: string,
     private stage: (stage: string) => void = () => {},
+    /** Called once the account is known to hold nothing newer than this device acknowledged. */
+    private current: () => void = () => {},
   ) {}
   /**
    * Uploads `content` as one identified operation: the pending write is persisted before
@@ -491,10 +534,8 @@ export class SyncEngine {
     if (current.conflict)
       throw new Error('Conflicting changes are preserved. Resolve them in Settings.');
     const { state, pending } = await this.recoverPending(current);
-    // An idle device skips reading and serializing its library (A15).
-    const idle = !thorough && !pending && unchangedSince(state.base);
-    this.stage('Reading local library');
-    const read = idle ? undefined : await readLocal(state.base, true);
+    // The account is asked first (v0.17.6): when nothing changed there, study may go on at once,
+    // before this device's library is read.
     this.stage('Reading remote library');
     const remote = await this.transport.pull(false, state.revision, {
       revision: state.revision,
@@ -503,11 +544,14 @@ export class SyncEngine {
     });
     if (remote.snapshot) assertSnapshot(remote.snapshot);
     await this.verified();
-    if (idle && remote.revision === state.revision) {
+    if (remote.revision === state.revision) this.current();
+    // An idle device skips reading and serializing its library (A15).
+    if (!thorough && !pending && remote.revision === state.revision && unchangedSince(state.base)) {
       await writeState({ ...state, lastSuccess: new Date().toISOString() });
       return;
     }
-    const { local, content: localContent } = read ?? (await readLocal(state.base, true));
+    this.stage('Reading local library');
+    const { local, content: localContent } = await readLocal(state.base, thorough);
     // Serialized once per cycle (A15).
     const remoteContent = remote.snapshot && content(remote.snapshot);
     if (pending) {

@@ -828,13 +828,13 @@ export async function startSession(
   examPlan?: { seed: number; sections: ExamState['sections'] },
   activity?: Session['activity'],
 ) {
-  return db.transaction('rw', db.tables, () =>
+  return db.transaction('rw', db.library, () =>
     createSession(input, persistPreferences, officialExam, undefined, examPlan, activity),
   );
 }
 
 export function practiceExamMistakes(sessionId: string, offset: number) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const [session, attempts, words, examples, settings] = await Promise.all([
       db.sessions.get(sessionId),
       db.attempts.where('sessionId').equals(sessionId).toArray(),
@@ -1024,7 +1024,7 @@ export function previewOfficialExam(
   contents: string,
 ) {
   const seed = Math.floor(Math.random() * 2 ** 31);
-  return db.transaction('r', db.tables, async () => {
+  return db.transaction('r', db.library, async () => {
     const { questions } = await planSession(
       finalExamConfig(base, packId, members),
       { packId, contents },
@@ -1150,7 +1150,7 @@ export async function submitAnswer(
     revision?: number;
   },
 ): Promise<Attempt | undefined> {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || s.feedback || s.resolved.includes(targetId)) return;
     // Sectioned exams save editable responses instead of attempts (examSession.ts).
@@ -1484,7 +1484,7 @@ export async function submitAnswer(
   });
 }
 export async function advance(sessionId: string, feedbackId?: string) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || s.status !== 'active' || !s.feedback) return;
     if (feedbackId && feedbackId !== s.feedback.id) return;
@@ -1962,7 +1962,7 @@ export function missedPractice(attempts: Attempt[], base: Config): Config {
   };
 }
 export async function finishSession(id: string, status: 'completed' | 'abandoned' = 'completed') {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const s = await db.sessions.get(id);
     if (!s) return;
     const checkpoint =
@@ -2129,7 +2129,7 @@ export async function alternativeOutdatesExam(sessionId: string, alternative: st
 }
 
 export async function acceptManually(sessionId: string, alternative?: string, feedbackId?: string) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const s = await db.sessions.get(sessionId);
     if (!s || !canAcceptManually(s)) return;
     const a = s.feedback;

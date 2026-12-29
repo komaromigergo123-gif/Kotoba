@@ -683,7 +683,7 @@ export function VocabularyPage() {
               event.preventDefault();
               const target = String(new FormData(event.currentTarget).get('pack'));
               void run(async () => {
-                await db.transaction('rw', db.tables, async () => {
+                await db.transaction('rw', db.library, async () => {
                   if (!(await db.packs.get(target))) throw new Error('This pack no longer exists.');
                   await recordPackUnlocks([target]);
                   await db.words

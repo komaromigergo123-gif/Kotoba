@@ -18,7 +18,7 @@ export type CheckOutcome =
   /** The account should be reachable but is not. */
   | 'unreachable';
 
-export const HOLD_MS = 2000;
+export const HOLD_MS = 1000;
 /** Coming back sooner than this after a completed check needs no other one. */
 const RETURN_MS = 3000;
 /** Studying on after this long without a completed check looks again (polling runs every 30 s). */
@@ -33,6 +33,8 @@ export function createFreshness(
   let checkedAt = -Infinity;
   let running = false;
   let held = false;
+  /** When the current hold began: a check of the account started since then settles it. */
+  let heldAt = 0;
   /** A check failed or took too long: actions wait again only after one succeeds. */
   let released = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +64,7 @@ export function createFreshness(
   function confirmed(at = now()) {
     confirmedAt = Math.max(confirmedAt, at);
     released = false;
-    if (!running) release();
+    if (!running || at >= heldAt) release();
   }
   return {
     /** Whether an action would wait now. */
@@ -73,6 +75,7 @@ export function createFreshness(
       begin();
       if (held || released) return;
       held = true;
+      heldAt = now();
       timer = setTimeout(() => {
         released = true;
         release();

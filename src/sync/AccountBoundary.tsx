@@ -1,7 +1,7 @@
 import { createContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { cloud } from './client';
-import { readSyncState } from './engine';
+import { readBinding } from './engine';
 import { AccountLinkDialog } from '../account/AccountAccess';
 import { accountAccessEnabled } from '../account/accountFlows';
 import { clearTabNotes } from './leaveDevice';
@@ -11,7 +11,7 @@ export const LibraryOwner = createContext('local');
 
 /** Cached learning data remains associated with its original account. */
 export function AccountBoundary({ children }: { children: ReactNode }) {
-  const binding = useLiveQuery(async () => (await readSyncState()) ?? null, []);
+  const binding = useLiveQuery(readBinding, []);
   const [identity, setIdentity] = useState<string | null | undefined>(cloud ? undefined : null);
   const [online, setOnline] = useState(navigator.onLine);
   useEffect(() => {
@@ -37,22 +37,20 @@ export function AccountBoundary({ children }: { children: ReactNode }) {
     if (binding === null && bound.current) clearTabNotes();
     if (binding !== undefined) bound.current = !!binding;
   }, [binding]);
-  children = (
-    <LibraryOwner.Provider value={binding?.owner || 'local'}>{children}</LibraryOwner.Provider>
-  );
+  children = <LibraryOwner.Provider value={binding || 'local'}>{children}</LibraryOwner.Provider>;
   if (cloud && accountAccessEnabled && binding !== undefined)
     children = (
       <>
-        <AccountLinkDialog client={cloud} boundOwner={binding?.owner} />
+        <AccountLinkDialog client={cloud} boundOwner={binding ?? undefined} />
         {children}
       </>
     );
   if (!cloud || binding === null) return children;
   const client = cloud;
   // Offline use is device-local; an explicit logout clears the bound data first.
-  if (binding && !online && (!identity || identity === binding.owner)) return children;
+  if (binding && !online && (!identity || identity === binding)) return children;
   if (binding === undefined || identity === undefined) return <p>Opening account…</p>;
-  if (identity !== binding.owner)
+  if (identity !== binding)
     return (
       <main className="main stack">
         <p>Sign into the account connected to this device to open its library.</p>

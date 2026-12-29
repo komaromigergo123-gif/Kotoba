@@ -55,7 +55,7 @@ export function usePackLaunch() {
       const attempt = async (): Promise<{ href: string } | { sessions: Session[] }> => {
         // Read inside the write transaction so a stale subscription or another tab cannot
         // skip the dialog, finish a different session, or leave a failed switch half done.
-        const result = await db.transaction('rw', db.tables, async () => {
+        const result = await db.transaction('rw', db.library, async () => {
           const active = await db.sessions.where('status').equals('active').toArray();
           const blocking = active
             .filter((s) =>

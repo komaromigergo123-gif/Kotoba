@@ -1405,7 +1405,7 @@ function DirectSentence({
       onCancel={onClose}
       onDone={(value) =>
         run(async () => {
-          await db.transaction('rw', db.tables, async () => {
+          await db.transaction('rw', db.library, async () => {
             if (!(await unchanged())) throw new Error(changedElsewhere);
             if (!(await db.words.get(value.targetVocabularyId ?? value.vocabularyIds[0] ?? '')))
               throw new Error('Choose an existing word.');
@@ -1420,7 +1420,7 @@ function DirectSentence({
         stored &&
         (() =>
           run(async () => {
-            await db.transaction('rw', db.tables, async () => {
+            await db.transaction('rw', db.library, async () => {
               if (!(await unchanged())) throw new Error(changedElsewhere);
               const kept = wordId ? detachSentence(stored, wordId) : undefined;
               if (kept) await db.examples.put(kept);

@@ -1,13 +1,13 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
-import { SyncEngine, hasPendingChanges, readSyncState } from './engine';
-import { selectTransport } from './rowTransport';
+import { readBinding } from './engine';
+import type { SyncAction, SyncConfirmation } from './job';
+import { executeSync, SyncJobError, syncSummary } from './port';
 import { portableTables } from './snapshot';
 import { ZodError } from 'zod';
 import { timed } from '../app/startup';
 import { checkRefresh, RetryableSyncError, retryDelay } from './errors';
 import { RecoveryCapacityError } from './recovery';
-import type { Choices } from './merge';
 import { createFreshness } from './freshness';
 
 let status = {
@@ -55,19 +55,13 @@ export function assertSyncAccount(actualOwner: string | undefined, expectedOwner
   if (actualOwner !== expectedOwner) throw new Error('Account changed. Review the action again.');
 }
 
-type SyncConfirmation = {
-  owner: string;
-  library?: string;
-  conflictRevision?: number;
-  choices?: Choices;
-};
 let running: Promise<void> | undefined;
 /** When the last synchronization that completed had started. */
 let completedFrom = -Infinity;
 const checks = createFreshness(async () => {
   if (!navigator.onLine) return 'released';
   // A device without a bound library has no other device's progress to wait for.
-  if (!(await readSyncState())?.owner) return 'released';
+  if (!(await readBinding())) return 'released';
   const from = Date.now();
   // One already running may have read the account before this check was needed.
   for (let i = 0; i < 2 && completedFrom < from; i++) await syncNow();
@@ -97,12 +91,8 @@ function scheduleRetry(owner: string, retryAfterMs?: number) {
     timer: delay === undefined ? undefined : setTimeout(() => void syncNow(), delay),
   };
 }
-export async function syncNow(
-  action: 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' | 'combine' = 'sync',
-  confirmation?: SyncConfirmation,
-) {
+export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncConfirmation) {
   if (!cloud) return;
-  const client = cloud;
   if (running) {
     const previous = running;
     await previous;
@@ -113,6 +103,9 @@ export async function syncNow(
   if (action === 'sync' && status.phase === 'failed' && !status.retryable) return;
   let owner: string | undefined;
   const from = Date.now();
+  startedAt = from;
+  clearTimeout(upload);
+  upload = undefined;
   running = (async () => {
     try {
       if (!navigator.onLine) {
@@ -128,7 +121,7 @@ export async function syncNow(
         const {
           data: { session },
           error: authError,
-        } = await timed('authentication', () => client.auth.getSession());
+        } = await timed('authentication', () => cloud!.auth.getSession());
         // A token refresh that could not reach the server is a network failure, not an expired
         // sign-in (v0.16.3); a refused refresh still asks to sign in again.
         checkRefresh(authError);
@@ -161,22 +154,15 @@ export async function syncNow(
           // A retry keeps the last diagnostic visible until it succeeds.
           message: status.retryable && status.owner === session.user.id ? status.message : '',
         });
-        const engine = new SyncEngine(
-          await selectTransport(session.user.id),
-          session.user.id,
-          (stage) => update({ stage }),
+        const state = await timed('background-sync', () =>
+          executeSync(
+            { owner: session.user.id, action, confirmation },
+            {
+              stage: (stage) => update({ stage }),
+              current: () => freshness.confirmed(from),
+            },
+          ),
         );
-        if (action === 'connect' || action === 'upload')
-          await engine.connect(action === 'upload', confirmation?.library);
-        else if (action === 'local' || action === 'remote' || action === 'combine')
-          await engine.resolve(
-            action,
-            confirmation?.conflictRevision,
-            confirmation?.library,
-            confirmation?.choices,
-          );
-        else await timed('background-sync', () => engine.sync(action === 'retry'));
-        const state = await readSyncState();
         clearRetry();
         if (state?.owner !== session.user.id) {
           update({
@@ -192,7 +178,7 @@ export async function syncNow(
         }
         completedFrom = from;
         freshness.confirmed(from);
-        const pending = await hasPendingChanges(state);
+        const pending = state.pending;
         update({
           phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
           lastSuccess: state.lastSuccess ?? '',
@@ -204,10 +190,12 @@ export async function syncNow(
           connected: true,
           bytes: state.bytes ?? 0,
         });
-        if (pending && !state.conflict) setTimeout(() => void syncNow(), 2500);
+        if (pending && !state.conflict) scheduleUpload();
       });
-    } catch (error) {
-      const state = await readSyncState().catch(() => undefined);
+    } catch (caught) {
+      const failure = caught instanceof SyncJobError ? caught : undefined;
+      const error = failure ? failure.reason : caught;
+      const state = failure?.summary ?? (await syncSummary().catch(() => undefined));
       // A failed token refresh happens before the account is read: retry for the bound account.
       const retryOwner =
         owner ?? (error instanceof RetryableSyncError ? state?.owner || undefined : undefined);
@@ -251,11 +239,24 @@ export async function syncNow(
   });
   return running;
 }
+/**
+ * Automatic uploads: shortly after the last change, and for study progress at most once per
+ * `SPACING_MS` (v0.17.6), so a series of answers is sent together. Leaving the page sends what is waiting at once, so another
+ * device finds it without this one staying open.
+ */
+const SETTLE_MS = 2500;
+const SPACING_MS = 12_000;
+let startedAt = -Infinity;
+let upload: ReturnType<typeof setTimeout> | undefined;
+function scheduleUpload(study = true) {
+  clearTimeout(upload);
+  const spaced = study ? startedAt + SPACING_MS - Date.now() : 0;
+  upload = setTimeout(() => void syncNow(), Math.max(SETTLE_MS, spaced));
+}
 let started = false;
 export function startSync() {
   if (started || !cloud) return;
   started = true;
-  let timer: ReturnType<typeof setTimeout>;
   Dexie.on('storagemutated', (parts) => {
     if (
       !Object.keys(parts).some((key) =>
@@ -265,8 +266,7 @@ export function startSync() {
       return;
     if (!['failed', 'migration', 'conflict', 'syncing'].includes(status.phase))
       update({ phase: navigator.onLine ? 'pending' : 'offline' });
-    clearTimeout(timer);
-    timer = setTimeout(() => void syncNow(), 2500);
+    scheduleUpload(Object.keys(parts).some((key) => /\/(sessions|attempts)\//.test(key)));
   });
   window.addEventListener('online', () => {
     freshness.active();
@@ -276,7 +276,10 @@ export function startSync() {
     if (status.phase !== 'failed') update({ phase: 'offline' });
   });
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) {
+      if (upload !== undefined) void syncNow();
+      return;
+    }
     freshness.returned();
     void syncNow();
   });

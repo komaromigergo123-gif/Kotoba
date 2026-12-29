@@ -1,4 +1,5 @@
-import Dexie, { RangeSet, type ObservabilitySet, type Table } from 'dexie';
+import Dexie, { type ObservabilitySet, type Table } from 'dexie';
+import { changedKeys } from './changes';
 import { timed } from '../app/startup';
 
 export type Row = { id: string };
@@ -35,7 +36,7 @@ export function mergeRows<T extends Row>(rows: T[], ids: Set<string>, added: T[]
   return { rows: next, removed };
 }
 
-const maxIncrementalKeys = 128;
+const maxIncrementalKeys = 1024;
 
 /**
  * Follows a table's committed changes, including other tabs' (the approach of the attempt history,
@@ -97,17 +98,10 @@ export function observeTable<T extends Row, State>(
   const changed = (parts: ObservabilitySet) => {
     const affected = Object.keys(parts).filter((key) => key.startsWith(prefix));
     if (!affected.length) return;
-    const primary = parts[prefix];
-    const deleted = parts[`${prefix}:dels`];
-    if (!primary && !deleted) return rebuild();
-    for (const tree of [primary, deleted]) {
-      if (!tree || !pending) continue;
-      for (const { from, to } of RangeSet(tree)) {
-        if (typeof from !== 'string' || from !== to || pending.size >= maxIncrementalKeys)
-          return rebuild();
-        pending.add(from);
-      }
-    }
+    const keys = changedKeys(parts, prefix);
+    if (!keys) return rebuild();
+    if (pending) keys.forEach((key) => pending!.add(key));
+    if (pending && pending.size > maxIncrementalKeys) return rebuild();
     void refresh();
   };
   Dexie.on.storagemutated.subscribe(changed);

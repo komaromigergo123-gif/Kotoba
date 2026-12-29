@@ -61,7 +61,7 @@ export function hasLegacyPracticeQuestions(s: Session) {
 
 /** Repair local, restored and synchronized ordinary sessions at the same resume boundary. */
 export async function resumeLegacyPractice(id: string) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const s = await db.sessions.get(id);
     if (!s || !hasLegacyPracticeQuestions(s)) return;
     const checkpoint = await db.undoCheckpoints.get(undoScope(s));

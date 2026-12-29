@@ -39,6 +39,14 @@ export class KotobaDB extends Dexie {
   corrections!: Table<Correction, string>;
   studyTime!: Table<StudyTime, string>;
   deviceState!: Table<{ key: string; value: unknown }, string>;
+  /**
+   * Every table of the learning library: all but `deviceState` (v0.17.6). Study writes lock only
+   * these, so an answer never waits for the multi-megabyte records synchronization and backups
+   * keep in `deviceState`.
+   */
+  get library() {
+    return this.tables.filter((table) => table.name !== 'deviceState');
+  }
   constructor(name = 'kotoba') {
     super(name);
     this.version(1).stores({
@@ -156,7 +164,7 @@ export async function initialize() {
   });
 }
 export async function saveWord(word: Word, original?: Word) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const current = await db.words.get(word.id);
     if (original && current?.updatedAt !== original.updatedAt)
       throw new Error('This word changed elsewhere. Close and reopen the editor before saving.');
@@ -187,7 +195,7 @@ export async function deleteWord(id: string) {
   await deleteWords([id]);
 }
 export async function archiveWords(ids: string[], archived = true) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const packIds = [
       ...new Set((await db.words.bulkGet(ids)).flatMap((word) => word?.packIds ?? [])),
     ];
@@ -198,7 +206,7 @@ export async function archiveWords(ids: string[], archived = true) {
   });
 }
 export async function deleteWords(ids: string[]) {
-  await db.transaction('rw', db.tables, async () => {
+  await db.transaction('rw', db.library, async () => {
     const removedWords = (await db.words.bulkGet(ids)).flatMap((word) => (word ? [word] : []));
     const deleted = new Set(removedWords.map((word) => word.id));
     if (!deleted.size) return;

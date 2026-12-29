@@ -29,7 +29,7 @@ export async function saveCapture(
   /** The existing entry as compared, and as it should be saved with the chosen additions. */
   merge?: { compared: Word; merged: Word },
 ) {
-  return db.transaction('rw', db.tables, async () => {
+  return db.transaction('rw', db.library, async () => {
     const chosen = (Array.isArray(destination) ? destination : [destination]).filter(Boolean);
     let created: string | undefined;
     if (newPackName.trim()) {

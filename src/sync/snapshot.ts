@@ -131,36 +131,22 @@ function contentShape(b: Backup, includeStudyTime: boolean): Record<string, unkn
 export const content = (b: Backup, includeStudyTime = true) =>
   timed('snapshot-serialization', () => canonical(contentShape(b, includeStudyTime)));
 
-/** The sync engine owns this detached snapshot. Let foreground input run between batches
- * of rows, after the read transaction and before comparing or acknowledging any bytes. */
-export function backgroundContent(b: Backup) {
-  return timed('snapshot-serialization', async () => {
-    const snapshot = contentShape(b, true);
-    const fields: string[] = [];
-    let start = performance.now();
-    for (const key of Object.keys(snapshot).sort()) {
-      const table = snapshot[key];
-      if (!Array.isArray(table)) {
-        if (table !== undefined) fields.push(field(key) + canonical(table));
-        continue;
-      }
-      const rows: string[] = [];
-      for (const row of table) {
-        rows.push(canonical(row));
-        if (
-          performance.now() - start >= 12 &&
-          typeof document !== 'undefined' &&
-          !document.hidden
-        ) {
-          const { scheduler } = globalThis as { scheduler?: { yield?: () => Promise<void> } };
-          if (scheduler?.yield) await scheduler.yield();
-          else await new Promise((resolve) => setTimeout(resolve, 0));
-          start = performance.now();
-        }
-      }
-      fields.push(field(key) + '[' + rows.join(',') + ']');
-    }
-    return '{' + fields.join(',') + '}';
+/**
+ * `content` for a library whose large tables are already canonical (v0.17.6): `texts` holds each
+ * table's rows, in primary-key order, joined by commas. Tables it does not name are serialized.
+ */
+export function contentOfTables(b: Backup, texts: Partial<Record<string, string>>) {
+  return timed('snapshot-serialization', () => {
+    const rest = { ...b };
+    for (const name in texts) Object.assign(rest, { [name]: [] });
+    const shape = contentShape(rest, true);
+    // Folders and study time are absent from the content while they are empty.
+    for (const name in texts) if (texts[name]) shape[name] ??= [];
+    return `{${Object.keys(shape)
+      .sort()
+      .filter((name) => shape[name] !== undefined)
+      .map((name) => field(name) + (name in texts ? `[${texts[name]}]` : canonical(shape[name])))
+      .join(',')}}`;
   });
 }
 export const isEmpty = (b: Backup) =>

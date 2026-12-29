@@ -550,7 +550,7 @@ export function WordEditor({
             return;
           }
         }
-        const saved = await db.transaction('rw', db.tables, async () => {
+        const saved = await db.transaction('rw', db.library, async () => {
           for (const key of Object.keys(changes)) {
             const before = examples.find((e) => e.id === key);
             if (before && JSON.stringify(await db.examples.get(key)) !== JSON.stringify(before))
