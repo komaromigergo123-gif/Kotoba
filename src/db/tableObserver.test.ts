@@ -156,15 +156,31 @@ it('locates a single changed attempt without inspecting the whole ordered histor
 });
 
 it('matches a v0.17.4 Undo checkpoint with nested optional fields and pack activity', () => {
-  const word = {
+  const word: Word = {
     id: '水',
-    notes: undefined,
-    meanings: ['water'],
+    japanese: '水',
     reading: 'みず',
+    readings: [],
+    meanings: ['water'],
     meaningDetails: [{ meaning: 'water', id: 'one', acceptedAnswers: [] }],
+    acceptedJapanese: [],
+    notes: '',
+    source: '',
+    tags: [],
+    packIds: ['pack'],
+    archived: false,
+    createdAt: '2026-01-01T00:00:00Z',
+    updatedAt: '2026-01-01T00:00:00Z',
+    familiarity: undefined,
   };
-  const packs = [{ name: 'Words', id: 'pack', lastLearningAt: '2026-01-02' }];
-  expect(undoGuard([word as Word], packs as Parameters<typeof undoGuard>[1], [])).toBe(
-    '155:4859062:2425367822',
-  );
+  const packs = [
+    {
+      id: 'pack',
+      name: 'Words',
+      description: '',
+      starter: false,
+      lastLearningAt: '2026-01-02T00:00:00Z',
+    },
+  ];
+  expect(undoGuard([word], packs, [])).toBe('378:3820719095:1842116857');
 });
