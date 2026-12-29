@@ -148,8 +148,12 @@ for (const cpu of [1, 4]) {
       samples.push({ stage: 'undo', elapsedMs: undoMs, ...(await snapshot()) });
     }
     await page.getByRole('button', { name: 'Save & exit' }).click();
-    const reopenedSetup = page.getByRole('dialog', { name: 'Custom practice' });
-    await reopenedSetup.getByRole('button', { name: 'Close' }).click();
+    // Save & exit returns to Practice with a link back to the exact interrupted session.
+    const resume = page.getByRole('link', { name: 'Resume practice', exact: true });
+    await expect(resume).toHaveAttribute(
+      'href',
+      new URL(sessionUrl).pathname + new URL(sessionUrl).search,
+    );
     await clear();
     const statsStart = performance.now();
     await page.getByRole('link', { name: 'Statistics' }).click();

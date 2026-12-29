@@ -4555,6 +4555,10 @@ progress::-moz-progress-bar {
     padding-block: 11px;
     margin-block: -11px;
   }
+  /* Unlike Overview, the pack detail page has no stack gap above the enlarged links. */
+  .page-workspace > .page-back + .folder-breadcrumb {
+    margin-top: 16px;
+  }
   .folder-breadcrumb a {
     min-width: var(--touch-min);
   }

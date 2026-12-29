@@ -132,3 +132,46 @@ for (const width of [1440, 360]) {
     });
   });
 }
+
+test.describe('Short touch screens', () => {
+  test.use({ viewport: { width: 360, height: 640 }, hasTouch: true });
+
+  test('Back and pack breadcrumbs have separate hit areas', async ({ page }) => {
+    await seedPack(page, guidedFixture(43, false));
+    await page.goto('/packs/guided-pack');
+    for (const screen of ['pack', 'overview']) {
+      const back = page.locator('.page-back');
+      await expect(back).toBeVisible();
+      const bounds = (await back.boundingBox())!;
+      const links = page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link');
+      await expect(links).toHaveCount(2);
+      for (const link of await links.all()) {
+        expect((await link.boundingBox())!.y).toBeGreaterThan(bounds.y + bounds.height);
+      }
+      await capture(page, screen);
+      if (screen === 'pack') await page.getByRole('link', { name: 'Overview', exact: true }).tap();
+    }
+  });
+
+  test('the focused count clears the sticky actions and accepts touch edits', async ({ page }) => {
+    await addStarter(page);
+    await page.goto('/practice?activity=custom');
+    const setup = page.getByRole('dialog', { name: 'Custom practice' });
+    await setup.getByRole('button', { name: '50', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    const count = setup.getByLabel('Question count');
+    await expect(count).toBeFocused();
+    await expect(count).toHaveValue('10');
+    await expect
+      .poll(async () => {
+        const field = (await count.boundingBox())!;
+        return (await setup.locator('.dialog-actions').boundingBox())!.y - field.y - field.height;
+      })
+      .toBeGreaterThan(0);
+    await count.tap({ timeout: 3000 });
+    await count.fill('23');
+    await capture(page, 'short-count');
+    await setup.getByRole('button', { name: 'Start practice' }).tap();
+    await expect(page.getByText('1 / 23', { exact: true })).toBeVisible();
+  });
+});
