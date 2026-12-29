@@ -184,6 +184,16 @@ v0.17.3 needs no migration and keeps format 16, the Dexie version and the synchr
 
 #### Hosted row rollout, only with explicit owner approval
 
+**Rehearsed on 2026-12-29** on the non-production test project (free plan, PostgreSQL 17) with `src/sync/rowHosted.test.ts`: every scenario below except Undo, sign-out and reset, which are covered locally. Realistic libraries, ten answers per word with their sessions:
+
+| Words / answers | Library | First upload | of which commit | New device download | One later change | Rollback of all accounts |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1,000 / 10,000 | 10 MB | 14 s | 2.6 s | 6.6 s | 0.3 s | 7 s |
+| 4,000 / 40,000 | 40 MB | 33 s | 11 s | 21 s | 0.2 s | over 1 min (measured with 110,000 small rows) |
+| 10,000 / 100,000 | 101 MB | 101 s | 25 s | 63 s | 1.2 s | not possible above 48 MiB |
+
+The commit time grows with the library and has 55 s, so an adoption far above 100 MB is untested. The database used about 1.1 to 1.2 times the library. A tool that sends the rollback may report a timeout while the transaction continues: check whether `public.learning_rows` still exists before repeating it.
+
 1. Rehearse on an authorized disposable project with the production migration set, two test identities and two devices. Apply the pending file inside one explicit transaction (`BEGIN`, complete file, `COMMIT`, roll back on error). Confirm schema cache refresh and authenticated RPC access. Check anonymous and direct table denials, cross-owner isolation, legacy writer rejection, lost response replay, concurrent revision conflicts, resumed parts, offline edits, Undo, sign-out, reset generation and equality against independent backups. Measure commit latency under actual role, gateway and function timeouts, including the 55 s function setting, maximum body size, CPU, peak database use and egress. Rehearse the server revert and a return to row mode. Stop on any mismatch, permission failure or insufficient headroom.
 2. Verify the approved SQL revision and tested backups again, pause writes and confirm all device updates. Apply the same transaction once. Compare snapshot and receipt counts and permissions. This changes capability for the whole project. There is no per-user rollout switch. Keep all but the first device closed during initial checks.
 3. A missing pull RPC (`PGRST202` or `42883`) keeps snapshot mode for up to ten minutes or until restart. A new empty account can start directly with rows. An existing account first completes a clean snapshot sync. On adoption the full library is committed as rows and the old snapshot is frozen. A refused adoption may pause further attempts for six hours. Check the head, counts and readback after adoption, then open the other devices individually. Verify the same learning records and active question from each. Monitor failures, free space and request latency before resuming study.
