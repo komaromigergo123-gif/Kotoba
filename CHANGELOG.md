@@ -2,7 +2,7 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.17.5 — Verified candidate, pending release approval
+## v0.17.5 — Faster practice, clearer prompts and group inspection (2026-12-29)
 
 - Custom practice opens at ten questions every time. Quick keeps its saved length. Try real exercises from setup and Study preferences without recording answers.
 - See conflicting vocabulary before answering an ambiguous English cue. Manually credit a legitimate equivalent when appropriate. Keep feedback examples tied to the meaning asked and use the quieter Retry counter.
