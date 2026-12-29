@@ -1,11 +1,12 @@
 import type { Session, Word } from '../domain/models';
+import { questionCount, type SavedSession } from '../domain/savedSession';
 import type { LearningGroup, PackLearning } from './models';
 
 /** Read-only compatibility projection. Persist repairs only when learning resumes. */
 export function recoverLearning(
   learning: PackLearning | undefined,
   words: Word[],
-  sessions: Session[],
+  sessions: SavedSession[],
 ) {
   if (!learning) return undefined;
   const live = new Set(words.map((w) => w.id));
@@ -45,7 +46,7 @@ export function recoverLearning(
             (s) =>
               s?.status === 'abandoned' &&
               s.guided?.phase !== 'difficult' &&
-              s.index < s.questions.length,
+              s.index < questionCount(s),
           )
       : undefined;
     if (!missing && !interrupted) return g;

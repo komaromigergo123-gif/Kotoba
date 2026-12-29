@@ -1,4 +1,5 @@
-import type { Attempt, Session } from '../domain/models';
+import type { Attempt } from '../domain/models';
+import type { SavedSession } from '../domain/savedSession';
 import type { PackLearning } from '../guided/models';
 import { localDay, type StudyTime } from './ledger';
 
@@ -23,7 +24,7 @@ export type CompletedSession = { day: string; packIds: readonly string[] };
  *   `introductionTime` holds the ledger's introduction rows of those groups (any day).
  */
 export function completedSessions(
-  sessions: readonly Session[],
+  sessions: readonly SavedSession[],
   attemptsBySession: ReadonlyMap<string, readonly Attempt[]>,
   journeys: readonly PackLearning[],
   introductionTime: readonly StudyTime[],
@@ -38,7 +39,7 @@ export function completedSessions(
   const completed: CompletedSession[] = [];
   for (const session of sessions) {
     if (!session.endedAt) continue;
-    const saved = !!attemptsBySession.get(session.id)?.length;
+    const saved = attemptsBySession.has(session.id);
     if (
       session.status === 'completed'
         ? !!(session.exam || session.officialExam) || saved
@@ -62,7 +63,7 @@ export function completedSessions(
 }
 
 /** The packs a session belongs to, for pack-scoped Statistics. */
-function packsOf(session: Session): readonly string[] {
+function packsOf(session: SavedSession): readonly string[] {
   const owner = session.guided?.packId ?? session.officialExam?.packId;
   return owner ? [owner] : session.config.packIds;
 }

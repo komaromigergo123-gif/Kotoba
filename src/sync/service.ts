@@ -56,6 +56,8 @@ export function assertSyncAccount(actualOwner: string | undefined, expectedOwner
   if (actualOwner !== expectedOwner) throw new Error('Account changed. Review the action again.');
 }
 
+/** Longer than one stalled synchronization of another window is allowed to take. */
+const LOCK_WAIT_MS = 6 * 60_000;
 let running: Promise<void> | undefined;
 /** When the last synchronization that completed had started. */
 let completedFrom = -Infinity;
@@ -92,6 +94,26 @@ function scheduleRetry(owner: string, retryAfterMs?: number) {
     timer: delay === undefined ? undefined : setTimeout(() => void syncNow(), delay),
   };
 }
+/** Reading the sign-in can wait for another window; it never holds synchronization forever. */
+const SESSION_MS = 100_000;
+function bounded<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    work,
+    new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(
+        () =>
+          reject(
+            new RetryableSyncError(
+              'The sign-in could not be read in time. Retrying; local data is preserved.',
+              'network',
+            ),
+          ),
+        SESSION_MS,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncConfirmation) {
   if (!cloud) return;
   if (running) {
@@ -117,84 +139,97 @@ export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncCo
         throw new Error(
           'Safe synchronization requires browser Web Locks support. Update this browser.',
         );
-      await navigator.locks.request('kotoba-sync', async () => {
-        update({ stage: 'Checking authentication' });
-        const {
-          data: { session },
-          error: authError,
-        } = await timed('authentication', () => cloud!.auth.getSession());
-        // A token refresh that could not reach the server is a network failure, not an expired
-        // sign-in (v0.16.3); a refused refresh still asks to sign in again.
-        checkRefresh(authError);
-        if (authError) throw new Error('Unable to read authentication. Sign in again.');
-        if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
-        if (!session) {
-          clearRetry();
+      // Another tab may hold the lock: the wait ends, and the next attempt asks again (v0.17.7).
+      const waiting = new AbortController();
+      const wait = setTimeout(() => waiting.abort(), LOCK_WAIT_MS);
+      await navigator.locks
+        .request('kotoba-sync', { signal: waiting.signal }, async () => {
+          clearTimeout(wait);
+          update({ stage: 'Checking authentication' });
+          const {
+            data: { session },
+            error: authError,
+          } = await timed('authentication', () => bounded(cloud!.auth.getSession()));
+          // A token refresh that could not reach the server is a network failure, not an expired
+          // sign-in (v0.16.3); a refused refresh still asks to sign in again.
+          checkRefresh(authError);
+          if (authError) throw new Error('Unable to read authentication. Sign in again.');
+          if (confirmation) assertSyncAccount(session?.user.id, confirmation.owner);
+          if (!session) {
+            clearRetry();
+            update({
+              phase: 'disconnected',
+              owner: '',
+              email: '',
+              message: '',
+              stage: '',
+              retryable: false,
+              attention: false,
+              storageFull: false,
+              connected: false,
+            });
+            return;
+          }
+          // Retries and their diagnostic belong to one account.
+          if (retry && retry.owner !== session.user.id) clearRetry();
+          if (session.user.is_anonymous || !session.user.email)
+            throw new Error('Email/password authentication is required. Sign in with your email.');
+          owner = session.user.id;
           update({
-            phase: 'disconnected',
-            owner: '',
-            email: '',
-            message: '',
-            stage: '',
-            retryable: false,
-            attention: false,
-            storageFull: false,
-            connected: false,
+            owner: session.user.id,
+            email: session.user.email,
+            phase: 'syncing',
+            // A retry keeps the last diagnostic visible until it succeeds.
+            message: status.retryable && status.owner === session.user.id ? status.message : '',
           });
-          return;
-        }
-        // Retries and their diagnostic belong to one account.
-        if (retry && retry.owner !== session.user.id) clearRetry();
-        if (session.user.is_anonymous || !session.user.email)
-          throw new Error('Email/password authentication is required. Sign in with your email.');
-        owner = session.user.id;
-        update({
-          owner: session.user.id,
-          email: session.user.email,
-          phase: 'syncing',
-          // A retry keeps the last diagnostic visible until it succeeds.
-          message: status.retryable && status.owner === session.user.id ? status.message : '',
-        });
-        const state = await timed('background-sync', () =>
-          duringSync(() =>
-            executeSync(
-              { owner: session.user.id, action, confirmation },
-              {
-                stage: (stage) => update({ stage }),
-                current: () => freshness.confirmed(from),
-              },
+          const state = await timed('background-sync', () =>
+            duringSync(() =>
+              executeSync(
+                { owner: session.user.id, action, confirmation },
+                {
+                  stage: (stage) => update({ stage }),
+                  current: () => freshness.confirmed(from),
+                },
+              ),
             ),
-          ),
-        );
-        clearRetry();
-        if (state?.owner !== session.user.id) {
+          );
+          clearRetry();
+          if (state?.owner !== session.user.id) {
+            update({
+              phase: 'migration',
+              message: 'Connect this device to begin synchronization.',
+              stage: '',
+              retryable: false,
+              attention: false,
+              storageFull: false,
+              connected: false,
+            });
+            return;
+          }
+          completedFrom = from;
+          freshness.confirmed(from);
+          const pending = state.pending;
           update({
-            phase: 'migration',
-            message: 'Connect this device to begin synchronization.',
+            phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
+            lastSuccess: state.lastSuccess ?? '',
             stage: '',
+            message: '',
             retryable: false,
             attention: false,
             storageFull: false,
-            connected: false,
+            connected: true,
+            bytes: state.bytes ?? 0,
           });
-          return;
-        }
-        completedFrom = from;
-        freshness.confirmed(from);
-        const pending = state.pending;
-        update({
-          phase: state.conflict ? 'conflict' : pending ? 'pending' : 'synced',
-          lastSuccess: state.lastSuccess ?? '',
-          stage: '',
-          message: '',
-          retryable: false,
-          attention: false,
-          storageFull: false,
-          connected: true,
-          bytes: state.bytes ?? 0,
-        });
-        if (pending && !state.conflict) scheduleUpload();
-      });
+          if (pending && !state.conflict) scheduleUpload();
+        })
+        .catch((error: unknown) => {
+          if (!waiting.signal.aborted) throw error;
+          throw new RetryableSyncError(
+            'Another Kotoba window is still synchronizing. Retrying; local data is preserved.',
+            'contention',
+          );
+        })
+        .finally(() => clearTimeout(wait));
     } catch (caught) {
       const failure = caught instanceof SyncJobError ? caught : undefined;
       const error = failure ? failure.reason : caught;

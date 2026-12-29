@@ -251,9 +251,13 @@ export function recoveryExercises(word: Word, ids: ExerciseId[], metrics?: Recov
  * (v0.17.0, owner decision 6A). Pack practice asks them first and prefers another exercise. A
  * later session without a miss clears the word; difficult-word practice and retries never count.
  */
-export function missedExercises(groups: ReadonlyMap<string, Attempt[]>) {
+export function missedExercises(
+  groups: Pick<ReadonlyMap<string, Attempt[]>, 'get'>,
+  words: Iterable<string>,
+) {
   const missed = new Map<string, ExerciseId>();
-  for (const [id, attempts] of groups) {
+  for (const id of words) {
+    const attempts = groups.get(id) ?? [];
     let latest: Attempt | undefined;
     let last: Attempt | undefined;
     for (const a of attempts) {

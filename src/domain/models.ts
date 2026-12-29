@@ -508,9 +508,15 @@ export const defaultSettings: Settings = {
 };
 export const uid = () => crypto.randomUUID();
 export const now = () => new Date().toISOString();
+/** Text the normalization below leaves as it is, recognized without normalizing (v0.17.7). */
+const plainEnglish = /^[!-@[-~]+(?: [!-@[-~]+)*$/;
+const plainJapanese = /^[\u3041-\u3096\u30fc\u4e00-\u9fff]+$/;
 export const english = (value: string) =>
-  value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
+  plainEnglish.test(value)
+    ? value
+    : value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('en');
 export const japanese = (value: string, kana = false) => {
+  if (plainJapanese.test(value)) return value;
   const s = value.normalize('NFKC').trim();
   return kana ? s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60)) : s;
 };

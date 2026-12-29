@@ -1,12 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cloud } from './client';
-import { localLibrary, readSyncState } from './engine';
+import { libraryIdentity, readSyncState } from './engine';
 import { subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
-import { content, nearSyncLimit, syncLimit } from './snapshot';
+import { nearSyncLimit, syncLimit } from './snapshot';
 import { db } from '../db/database';
 import { ConflictDecision } from './ConflictDecision';
 import { downloadRecoveryCopies } from './savedCopies';
@@ -130,7 +130,7 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
         throw new Error('Synchronization changed. Review the action again.');
       return {
         owner,
-        library: content(await localLibrary(binding?.base), false),
+        library: await libraryIdentity(binding),
         conflictRevision: binding?.conflict?.revision,
       };
     });

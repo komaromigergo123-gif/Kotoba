@@ -1,6 +1,8 @@
 -- Returns every adopted account to its format-16 snapshot at its current revision, then removes the
--- incremental tables and functions. Run as one transaction. It refuses, changing nothing, when a
--- library no longer fits the snapshot limit (64 MiB): that account cannot go back.
+-- incremental tables and functions. Run as one transaction. The snapshot advances by one revision,
+-- so every device compares its library with it. It refuses, changing nothing, when a library no
+-- longer fits the snapshot limit (48 MiB, what clients accept): that account cannot go back.
+set local statement_timeout = '5min';
 do $$
 declare
   account record;
@@ -20,20 +22,21 @@ begin
         where r.user_id = account.user_id and r.table_name = name and r.data is not null));
     end loop;
     perform kotoba_private.check_snapshot_envelope(result);
-    if octet_length(result::text) > 67108864 then
+    if octet_length(result::text) > 50331648 then
       raise exception 'An account no longer fits the snapshot limit; keep the incremental tables';
     end if;
     insert into public.learning_snapshots(user_id, revision, snapshot)
-      values(account.user_id, account.revision, result)
+      values(account.user_id, account.revision + 1, result)
     on conflict (user_id) do update
       set revision = excluded.revision, snapshot = excluded.snapshot, updated_at = now();
   end loop;
 end $$;
 drop function public.guard_kotoba_incremental_account();
-drop function public.commit_learning_changes_v17(bigint, uuid, integer, text, text, boolean);
-drop function public.learning_parts_v17(uuid);
-drop function public.put_learning_part_v17(uuid, integer, text, text);
-drop function public.pull_learning_rows_v17(bigint, bigint, bigint, text, text, integer, integer);
-drop function public.learning_head_v17();
+drop function public.commit_learning_rows_v177(bigint, uuid, text, bigint, text, text, integer, boolean, text, boolean);
+drop function public.learning_parts_v177(uuid);
+drop function public.put_learning_part_v177(uuid, integer, text, text);
+drop function public.pull_learning_rows_v177(bigint, bigint, bigint, text, text, integer, integer);
 drop function kotoba_private.require_account();
+drop function kotoba_private.row_hash(text);
 drop table public.learning_upload_parts, public.learning_rows, public.learning_row_heads;
+notify pgrst, 'reload schema';

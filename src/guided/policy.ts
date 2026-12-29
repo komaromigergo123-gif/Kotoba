@@ -11,6 +11,7 @@ import {
   type Word,
 } from '../domain/models';
 import { dimension, groupAttempts, effectiveDifficulty, wordMetrics } from '../analytics/metrics';
+import type { Evidence } from '../analytics/attemptHistory';
 import { chooseAdaptive } from '../practice/policy';
 import { skillProgress } from '../progression/skills';
 import { noCredits } from '../progression/credit';
@@ -63,7 +64,7 @@ export function introducedIds(learning?: PackLearning) {
 }
 export function completedIds(
   learning: PackLearning | undefined,
-  attempts: Attempt[],
+  attempts: Evidence,
   sessionAttempts = groupAttempts(attempts, 'sessionId'),
 ) {
   const ids = new Set<string>();
@@ -105,7 +106,7 @@ export function guidedConfig(
 export function planGuidedQuestions(
   current: Word[],
   previous: Word[],
-  attempts: Attempt[],
+  attempts: Evidence,
   examples: Example[],
   preferences: GuidedPreferences,
   config: Config,
@@ -206,7 +207,7 @@ export function planGuidedQuestions(
   // checking across the complete introduced pool, with no future vocabulary.
   const pool = [...current, ...reviews];
   const poolIds = new Set(pool.map((w) => w.id));
-  const poolAttempts = attempts.filter((a) => poolIds.has(a.vocabularyId));
+  const poolAttempts = pool.flatMap((word) => history.get(word.id) ?? []);
   const poolExamples = examples.filter((e) => e.vocabularyIds.some((id) => poolIds.has(id)));
   const questions: Question[] = [];
   const lastExercise = new Map<string, ExerciseId>();

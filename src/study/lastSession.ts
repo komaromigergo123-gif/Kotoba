@@ -5,9 +5,10 @@ import {
   type Attempt,
   type Config,
   type Pack,
-  type Session,
 } from '../domain/models';
 import { packSessionId, sessionHref, sessionResumeAction } from '../guided/activity';
+import { hasPractice, sessionLastAttempt } from '../analytics/sessionEvidence';
+import type { SavedSession } from '../domain/savedSession';
 import type { PackLearning } from '../guided/models';
 import { quickPractice } from '../practice/quickPractice';
 import { examResult, formatScore } from '../progression/policy';
@@ -17,21 +18,21 @@ import { officialExamStatus } from '../progression/examHistory';
 const practiced = (attempts: Attempt[]) =>
   attempts.filter((a) => !a.preparationSupport && a.exercise !== 'introduction');
 
-const lastActivity = (session: Session, attempts: Attempt[]) =>
-  attempts.reduce(
-    (latest, a) => (a.timestamp > latest ? a.timestamp : latest),
-    session.endedAt ?? session.startedAt,
-  );
+/** When a session was last active: its end or start, or a later answer. */
+export function lastActivity(session: SavedSession, attempts: ReadonlyMap<string, Attempt[]>) {
+  const own = session.endedAt ?? session.startedAt;
+  const answered = sessionLastAttempt(attempts, session.id);
+  return answered > own ? answered : own;
+}
 
 /**
  * The session Home shows (v0.16.2): an unfinished session takes priority, otherwise the most
  * recently ended one with answers. Abandoned (retired) sessions and empty finishes are left out.
  */
-export function latestSession(sessions: Session[], attemptsBySession: Map<string, Attempt[]>) {
-  const attemptsOf = (session: Session) => attemptsBySession.get(session.id) ?? [];
-  const newest = (candidates: Session[]) =>
+export function latestSession(sessions: SavedSession[], attemptsBySession: Map<string, Attempt[]>) {
+  const newest = (candidates: SavedSession[]) =>
     candidates
-      .map((session) => ({ session, at: lastActivity(session, attemptsOf(session)) }))
+      .map((session) => ({ session, at: lastActivity(session, attemptsBySession) }))
       .sort((a, b) => b.at.localeCompare(a.at) || b.session.id.localeCompare(a.session.id))[0]
       ?.session;
   const active = newest(
@@ -43,13 +44,13 @@ export function latestSession(sessions: Session[], attemptsBySession: Map<string
       (s) =>
         s.status === 'completed' &&
         !!s.endedAt &&
-        (!!s.officialExam || practiced(attemptsOf(s)).length > 0),
+        (!!s.officialExam || hasPractice(attemptsBySession, s.id)),
     ),
   );
 }
 
 export function sessionTypeName(
-  session: Session,
+  session: SavedSession,
   journeys: PackLearning[] = [],
   /** The saved Quick practice preferences, to name sessions saved before v0.17.1. */
   quick?: Config,
@@ -92,12 +93,12 @@ function quickConfig(config: Config, preferences?: Config) {
  * What a session's Home card leads with (v0.17.1): the pack it studies, otherwise the activity
  * itself. Difficult words, Quick and Custom practice are the activity whatever they draw on.
  */
-export const titledByPack = (session: Session) =>
+export const titledByPack = (session: SavedSession) =>
   !!packSessionId(session) &&
   !isolatedSessionId(session.id) &&
   session.guided?.phase !== 'difficult';
 
-export function sessionScope(session: Session, packs: Pack[]) {
+export function sessionScope(session: SavedSession, packs: Pack[]) {
   const packId = packSessionId(session);
   const ids = packId ? [packId] : session.config.packIds;
   const names = ids.flatMap((id) => packs.find((pack) => pack.id === id)?.name ?? []);
@@ -120,7 +121,7 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 /** The Home card's content, from the saved session and its attempts only. */
 export function sessionSummary(
-  session: Session,
+  session: SavedSession,
   attempts: Attempt[],
   packs: Pack[],
   journeys: PackLearning[] = [],

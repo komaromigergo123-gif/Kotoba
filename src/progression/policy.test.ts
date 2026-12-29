@@ -337,12 +337,12 @@ it('persists pack origin and recency while pack-filtered unrestricted practice s
   const saved = checkedSnapshot(await createBackup());
   await restoreBackup(saved);
   expect(sessionHref((await db.sessions.get(session.id))!)).toContain(`/packs/${packId}/session`);
-  expect(recentPacks(await db.packs.toArray(), [], [], true).map((pack) => pack.id)).toEqual([
-    packId,
-  ]);
+  expect(recentPacks(await db.packs.toArray(), [], new Map(), true).map((pack) => pack.id)).toEqual(
+    [packId],
+  );
   const ordinary = { ...session, config: { ...defaultConfig, packIds: [packId] } };
   expect(sessionHref(ordinary)).toContain('/practice?session=');
-  expect(recentPacks(fixture.packs, [ordinary], [], true)).toEqual([]);
+  expect(recentPacks(fixture.packs, [ordinary], new Map(), true)).toEqual([]);
 });
 
 it('scores all planned targets and never completes an unanswered exam', () => {

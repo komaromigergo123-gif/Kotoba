@@ -13,6 +13,7 @@ import type { Objective } from '../domain/models';
 import type { Word } from '../domain/models';
 import { mentalRatingLabels } from '../domain/labels';
 import type { Dismissals, WordDismissals } from '../progression/dismissals';
+import type { Evidence } from './attemptHistory';
 type DifficultyState = Pick<
   ReturnType<typeof wordMetrics>,
   'weak' | 'recoveryStartedAt' | 'recallSuccesses'
@@ -278,10 +279,14 @@ export function dimension(a: Attempt): Skill {
         : 'context';
   return a.skill;
 }
+const isList = (attempts: Evidence): attempts is readonly Attempt[] => Array.isArray(attempts);
+/** Attempts by word, session or exercise; the indexed history answers without a scan. */
 export function groupAttempts(
-  attempts: Attempt[],
-  key: 'vocabularyId' | 'sessionId' | 'exercise' = 'vocabularyId',
-) {
+  attempts: Evidence,
+  key: 'vocabularyId' | 'sessionId' = 'vocabularyId',
+): Map<string, Attempt[]> {
+  if (!isList(attempts))
+    return key === 'sessionId' ? attempts.attemptsBySession : attempts.attemptsByWord;
   const groups = new Map<string, Attempt[]>();
   for (const a of attempts) {
     const group = groups.get(a[key]);
@@ -290,7 +295,16 @@ export function groupAttempts(
   }
   return groups;
 }
-export function metricsByWord(attempts: Attempt[], dismissals?: Dismissals) {
+export function metricsByWord(attempts: Evidence, dismissals?: Dismissals) {
+  if (!isList(attempts))
+    return attempts.withMetrics(
+      new Map(
+        [...(dismissals ?? [])].flatMap(([id, skills]) => {
+          const own = attempts.attemptsByWord.get(id);
+          return own ? [[id, wordMetrics(own, skills)] as const] : [];
+        }),
+      ),
+    ).metrics;
   return new Map(
     [...groupAttempts(attempts)].map(([id, group]) => [
       id,
@@ -301,6 +315,19 @@ export function metricsByWord(attempts: Attempt[], dismissals?: Dismissals) {
 export function rate(attempts: Attempt[]) {
   const checked = objectiveEvidence(attempts);
   return checked.length ? checked.filter(independent).length / checked.length : null;
+}
+/** Practice attempts per word, without matching filler. */
+export function practicedGroups(
+  attempts: Evidence = [],
+): Pick<Map<string, Attempt[]>, 'get' | 'has'> {
+  if (isList(attempts)) return groupAttempts(attempts.filter((a) => !a.preparationSupport));
+  const { attemptsByWord, metrics } = attempts;
+  const has = (id: string) => (metrics.get(id)?.count ?? 0) > 0;
+  return {
+    has,
+    get: (id) =>
+      has(id) ? attemptsByWord.get(id)?.filter((a) => !a.preparationSupport) : undefined,
+  };
 }
 /** Whole-percent accuracy, rounded down so it never shows a threshold that was not reached. */
 export function percent(n: number | null) {
@@ -313,13 +340,36 @@ export const RECENT_ANSWERS = 30;
  * Preparation progress: preparation is earned coverage and never falls, this follows the latest
  * results. Difficult-word practice and self-ratings are left out, like every accuracy.
  */
-export function recentAccuracy(attempts: Attempt[], limit = RECENT_ANSWERS) {
+export function recentAccuracy(
+  evidence: Evidence,
+  /** Only these words' answers. */
+  words?: readonly string[],
+  limit = RECENT_ANSWERS,
+) {
+  let attempts: readonly Attempt[];
+  if (isList(evidence)) {
+    const own = words && new Set(words);
+    attempts = own ? evidence.filter((a) => own.has(a.vocabularyId)) : evidence;
+  } else {
+    // Only words that hold one of the latest checked answers are decoded.
+    const own = [...(words ?? evidence.marks.keys())];
+    const times: number[] = [];
+    for (const id of own)
+      for (const mark of evidence.marks.get(id) ?? []) if (mark.checked) times.push(mark.at);
+    const from = Float64Array.from(times).sort().at(-limit) ?? -Infinity;
+    attempts = own.flatMap((id) =>
+      evidence.marks.get(id)?.some((mark) => mark.checked && mark.at >= from)
+        ? evidence.attemptsByWord.get(id)!
+        : [],
+    );
+  }
   const checked = objectiveEvidence(attempts)
     .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
     .slice(-limit);
   return { count: checked.length, accuracy: rate(checked) };
 }
-export const objectiveEvidence = (attempts: Attempt[]) => attempts.filter(eligibleIndependent);
+export const objectiveEvidence = (attempts: readonly Attempt[]) =>
+  attempts.filter(eligibleIndependent);
 export const assessmentLabels = mentalRatingLabels;
 export function outcomeLabel(a: Attempt) {
   return a.assessment

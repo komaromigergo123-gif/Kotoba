@@ -27,7 +27,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const { packId, folderId } = useParams();
-  const { attempts } = useAttemptHistory(!packId);
+  const { attemptsBySession } = useAttemptHistory(!packId);
   const [params, setParams] = useSearchParams();
   const folderRows = useLiveQuery(() => db.folders.toArray(), []);
   const folders = useMemo(() => folderRows ?? [], [folderRows]);
@@ -102,7 +102,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
     ? directPack
       ? [directPack]
       : []
-    : recentPacks(packs, sessions, attempts).filter((pack) =>
+    : recentPacks(packs, sessions, attemptsBySession).filter((pack) =>
         query
           ? [pack.name, pack.description, folderOf(pack)?.name ?? ''].some((text) =>
               text.toLocaleLowerCase().includes(query),

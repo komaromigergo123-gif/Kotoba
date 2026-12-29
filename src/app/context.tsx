@@ -17,7 +17,6 @@ import {
   type Word,
   type Pack,
   type Example,
-  type Session,
   type Settings,
 } from '../domain/models';
 import {
@@ -25,6 +24,9 @@ import {
   observeAttemptHistory,
   type AttemptHistory,
 } from '../analytics/attemptHistory';
+import { createHistorySaver, createSessionSaver } from '../analytics/savedHistory';
+import type { SavedSession } from '../domain/savedSession';
+import { observeSessions } from '../analytics/savedSessions';
 import type { Table } from 'dexie';
 import { observeRows, type Row } from '../db/tableObserver';
 import {
@@ -48,7 +50,8 @@ interface Data {
   dismissals: Dismissals;
   packs: Pack[];
   examples: Example[];
-  sessions: Session[];
+  /** Ongoing sessions whole, ended ones as outlines; their results read them whole (v0.17.7). */
+  sessions: SavedSession[];
   settings: Settings;
   ready: boolean;
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
@@ -75,13 +78,14 @@ function historyStore() {
   function apply() {
     if (!recorded || !dismissals) return;
     const { attemptsByWord } = recorded;
-    const changed = [...dismissals].flatMap(([id, skills]) => {
-      const attempts = attemptsByWord.get(id);
-      return attempts ? [[id, wordMetrics(attempts, skills)] as const] : [];
-    });
-    history = changed.length
-      ? { ...recorded, metrics: new Map([...recorded.metrics, ...changed]) }
-      : recorded;
+    history = recorded.withMetrics(
+      new Map(
+        [...dismissals].flatMap(([id, skills]) => {
+          const attempts = attemptsByWord.get(id);
+          return attempts ? [[id, wordMetrics(attempts, skills)] as const] : [];
+        }),
+      ),
+    );
     for (const listener of listeners) listener();
   }
   return {
@@ -131,12 +135,44 @@ function useRows<T extends Row>(table: Table<T, string>) {
   return state.rows;
 }
 
+/** Every session, kept current like the other tables and saved for the next start (v0.17.7). */
+function useSessions() {
+  const [state, setState] = useState<{ rows?: SavedSession[]; error?: unknown }>({});
+  useEffect(() => {
+    const saver = createSessionSaver(db);
+    const stop = observeSessions(
+      db,
+      (rows, seq, from) => {
+        saver.take(rows, seq, from);
+        setState({ rows });
+      },
+      (error) => setState({ error: error ?? new Error('The library could not be read.') }),
+    );
+    const release = saveWhenHidden(saver);
+    return () => {
+      release();
+      stop();
+      saver.stop();
+    };
+  }, []);
+  if (state.error) throw state.error;
+  return state.rows;
+}
+/** A page that is put away saves what it derived, so the next start needs less. */
+function saveWhenHidden(saver: { flush: () => Promise<void> }) {
+  const hidden = () => {
+    if (document.visibilityState === 'hidden') void saver.flush();
+  };
+  document.addEventListener('visibilitychange', hidden);
+  return () => document.removeEventListener('visibilitychange', hidden);
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
   // Kept current by row (v0.17.0): an answer rereads its own session, not the whole library.
   const words = useRows(db.words);
   const packs = useRows(db.packs);
   const examples = useRows(db.examples);
-  const sessions = useRows(db.sessions);
+  const sessions = useSessions();
   const settings = useLiveQuery(async () => (await db.settings.get('user')) ?? defaultSettings, []);
   const exclusionRows = useLiveQuery(() => readExclusions(db.metadata), []);
   const credits = useLiveQuery(() => readCredits(db.metadata), []);
@@ -148,10 +184,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
   const [history] = useState(historyStore);
   const [historyError, setHistoryError] = useState<{ error: unknown }>();
-  useEffect(
-    () => observeAttemptHistory(db, history.publish, (error) => setHistoryError({ error })),
-    [history],
-  );
+  useEffect(() => {
+    const saver = createHistorySaver(db);
+    const stop = observeAttemptHistory(
+      db,
+      (next, seq, from) => {
+        saver.take(next, seq, from);
+        history.publish(next);
+      },
+      (error) => setHistoryError({ error }),
+    );
+    const release = saveWhenHidden(saver);
+    return () => {
+      release();
+      stop();
+      saver.stop();
+    };
+  }, [history]);
   useEffect(() => {
     if (dismissals) history.dismiss(dismissals);
   }, [history, dismissals]);

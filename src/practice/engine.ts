@@ -58,8 +58,12 @@ import {
   type ExerciseId,
   type ExamState,
 } from '../domain/models';
+import { sessionsInTransaction } from '../analytics/savedSessions';
+import { historyInTransaction, type Evidence } from '../analytics/attemptHistory';
+import { allRows } from '../db/tableObserver';
 import {
   groupAttempts,
+  practicedGroups,
   metricsByWord,
   wordMetrics,
   rate,
@@ -126,7 +130,7 @@ import { activeExclusions, practiceLibrary, readExclusions } from '../vocabulary
  */
 async function librarySnapshot() {
   const [words, packs, rows] = await Promise.all([
-    db.words.toArray(),
+    allRows(db.words),
     db.packs.toCollection().primaryKeys(),
     readExclusions(db.metadata),
   ]);
@@ -140,7 +144,7 @@ export async function libraryWords() {
 }
 export function selectPool(
   words: Word[],
-  attempts: Attempt[],
+  attempts: Evidence,
   config: Config,
   savedMetrics?: ReturnType<typeof metricsByWord>,
   dismissals?: Dismissals,
@@ -153,9 +157,7 @@ export function selectPool(
       ? (savedMetrics ?? metricsByWord(attempts, dismissals))
       : new Map<string, ReturnType<typeof wordMetrics>>();
   const practiced =
-    config.selection === 'unpracticed'
-      ? new Set(attempts.filter((a) => !a.preparationSupport).map((a) => a.vocabularyId))
-      : new Set<string>();
+    config.selection === 'unpracticed' ? practicedGroups(attempts) : new Set<string>();
   const ids = config.wordIds ? new Set(config.wordIds) : undefined;
   return words.filter((w) => {
     if (
@@ -187,7 +189,7 @@ export function selectPool(
 export interface GenerationEvidence {
   metrics?: ReturnType<typeof metricsByWord>;
   targetIds?: string[];
-  attempts?: Attempt[];
+  attempts?: Evidence;
   examples?: Example[];
   answerWords?: Word[];
   tileWords?: Word[];
@@ -272,7 +274,7 @@ export function generateQuestions(
   const practice = (!config.mode || config.mode === 'practice') && !config.guidedCheck;
   const packPractice =
     (!config.mode || config.mode === 'practice') && (config.preparation || isPackPractice(config));
-  const groups = groupAttempts(evidence.attempts?.filter((a) => !a.preparationSupport) ?? []);
+  const groups = practicedGroups(evidence.attempts);
   const knownPartners = matchingScope.filter(
     (word) =>
       (evidence.targetExercises && !config.preparation) ||
@@ -405,7 +407,10 @@ export function generateQuestions(
   // Words missed last time come first in pack practice (6A).
   const missed =
     packPractice && !config.isolated && !evidence.targetExercises
-      ? missedExercises(groups)
+      ? missedExercises(
+          groups,
+          usable.map((word) => word.id),
+        )
       : new Map<string, ExerciseId>();
   const rotation = packPractice && rotatesPack(config);
   if (rotation) {
@@ -517,12 +522,15 @@ export function generateQuestions(
   };
   const lastAsked = new Map<string, Map<ExerciseId, string>>();
   if (config.isolated)
-    for (const attempt of evidence.attempts ?? []) {
-      if (!isolatedSessionId(attempt.sessionId) || attempt.preparationSupport) continue;
-      const dates = lastAsked.get(attempt.vocabularyId) ?? new Map<ExerciseId, string>();
-      if ((dates.get(attempt.exercise) ?? '') < attempt.timestamp)
-        dates.set(attempt.exercise, attempt.timestamp);
-      lastAsked.set(attempt.vocabularyId, dates);
+    for (const { id } of usable) {
+      const dates = new Map<ExerciseId, string>();
+      for (const attempt of groups.get(id) ?? [])
+        if (
+          isolatedSessionId(attempt.sessionId) &&
+          (dates.get(attempt.exercise) ?? '') < attempt.timestamp
+        )
+          dates.set(attempt.exercise, attempt.timestamp);
+      lastAsked.set(id, dates);
     }
   const lastUse = (word: Word, id: ExerciseId) => lastAsked.get(word.id)?.get(id) ?? '';
   const oldest = (word: Word, ids: ExerciseId[]) => ids.map((id) => lastUse(word, id)).sort()[0];
@@ -807,7 +815,7 @@ async function choiceScope(s: Session, exercise: ExerciseId, fallback: Word[]) {
     available?: Set<string>;
   };
   if (exercise !== 'sentence-choice') return { words: fallback } as Scope;
-  const [words, examples] = await Promise.all([libraryWords(), db.examples.toArray()]);
+  const [words, examples] = await Promise.all([libraryWords(), allRows(db.examples)]);
   const introduced = await sessionIntroductions(s.config, words);
   const { fullPack, packWords } = sessionCandidates(words, s.config, introduced);
   const scoped =
@@ -845,8 +853,8 @@ export function practiceExamMistakes(sessionId: string, offset: number) {
     const [session, attempts, words, examples, settings] = await Promise.all([
       db.sessions.get(sessionId),
       db.attempts.where('sessionId').equals(sessionId).toArray(),
-      db.words.toArray(),
-      db.examples.toArray(),
+      allRows(db.words),
+      allRows(db.examples),
       db.settings.get('user'),
     ]);
     if (
@@ -900,8 +908,8 @@ async function planSession(
     };
   const [snapshot, attempts, examples, credits, dismissals] = await Promise.all([
     librarySnapshot(),
-    db.attempts.toArray(),
-    db.examples.toArray(),
+    historyInTransaction(db),
+    allRows(db.examples),
     readCredits(db.metadata),
     readDismissals(db.metadata),
   ]);
@@ -915,7 +923,7 @@ async function planSession(
         officialExam.packId,
         members,
         attempts,
-        await db.sessions.toArray(),
+        await sessionsInTransaction(db),
         members.every((w) => introduced.has(w.id)),
         packPreparation(members, attempts, examples, undefined, credits).ready,
       ) ||
@@ -938,12 +946,7 @@ async function planSession(
     generationScope ??
     selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
   // A pack session does not open with the word answered last, when it has others.
-  const latest = isPackPractice(config)
-    ? attempts.reduce<Attempt | undefined>(
-        (last, a) => (last && last.timestamp >= a.timestamp ? last : a),
-        undefined,
-      )
-    : undefined;
+  const latest = isPackPractice(config) ? attempts.latest() : undefined;
   const questions = generateQuestions(pool, config, seed, latest?.vocabularyId, {
     metrics,
     attempts,
@@ -979,8 +982,8 @@ async function difficultCount(
     credits,
     dismissals,
     metrics,
-  }: Omit<Awaited<ReturnType<typeof planSession>>['library'], 'metrics'> &
-    Pick<GenerationEvidence, 'metrics'>,
+  }: Omit<Awaited<ReturnType<typeof planSession>>['library'], 'metrics' | 'attempts'> &
+    Pick<GenerationEvidence, 'metrics'> & { attempts: Evidence },
 ) {
   const { config } = session;
   if (config.mode && config.mode !== 'practice') return undefined;
@@ -995,7 +998,7 @@ async function difficultCount(
           packId,
           members,
           learning,
-          await db.sessions.toArray(),
+          await sessionsInTransaction(db),
           attempts,
           examples,
           undefined,
@@ -1041,7 +1044,7 @@ export function previewOfficialExam(
 /** Whether the planned questions can recover something or only practice the words. */
 function recoveryMode(
   questions: Question[],
-  attempts: Attempt[],
+  attempts: Evidence,
   dismissals: Dismissals,
 ): Session['recovery'] {
   const grouped = groupAttempts(attempts);
@@ -1704,8 +1707,8 @@ export async function advanceSaved(s: Session) {
   if (s.config.unlimited) {
     const [words, attempts, examples, credits, dismissals] = await Promise.all([
       libraryWords(),
-      db.attempts.toArray(),
-      db.examples.toArray(),
+      historyInTransaction(db),
+      allRows(db.examples),
       readCredits(db.metadata),
       readDismissals(db.metadata),
     ]);
@@ -1874,8 +1877,8 @@ async function difficultRefill(
 ) {
   const [words, attempts, examples, credits, dismissals] = await Promise.all([
     libraryWords(),
-    db.attempts.toArray(),
-    db.examples.toArray(),
+    historyInTransaction(db),
+    allRows(db.examples),
     readCredits(db.metadata),
     readDismissals(db.metadata),
   ]);
@@ -1992,7 +1995,7 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
       ];
       const [attempts, dismissals] = await Promise.all([
         s.difficultAtStart !== undefined
-          ? db.attempts.toArray()
+          ? historyInTransaction(db)
           : db.attempts
               .where('vocabularyId')
               .anyOf([...answered])
@@ -2010,7 +2013,7 @@ export async function finishSession(id: string, status: 'completed' | 'abandoned
       if (s.difficultAtStart !== undefined) {
         const [current, examples, credits] = await Promise.all([
           libraryWords(),
-          packSessionId(s) ? db.examples.toArray() : [],
+          packSessionId(s) ? allRows(db.examples) : [],
           packSessionId(s) ? readCredits(db.metadata) : parseCredits([]),
         ]);
         result.difficultAtEnd = await difficultCount(s, {

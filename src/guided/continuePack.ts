@@ -2,6 +2,10 @@ import { readCredits } from '../progression/credit';
 import { readDismissals } from '../progression/dismissals';
 import { db } from '../db/database';
 import { defaultSettings, type Config, type ExamState, type Word } from '../domain/models';
+import { historyInTransaction } from '../analytics/attemptHistory';
+import { allRows } from '../db/tableObserver';
+import { sessionsInTransaction } from '../analytics/savedSessions';
+import { activeSessions } from '../domain/savedSession';
 import { startSession } from '../practice/engine';
 import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progression/policy';
 import { sessionHref } from './activity';
@@ -29,11 +33,11 @@ export function continuePack(packId: string, resume = true) {
     const [pack, words, saved, sessions, attempts, examples, settings, credits, dismissals] =
       await Promise.all([
         db.packs.get(packId),
-        db.words.where('packIds').equals(packId).toArray(),
+        allRows(db.words),
         db.packLearning.get(packId),
-        db.sessions.toArray(),
-        db.attempts.toArray(),
-        db.examples.toArray(),
+        sessionsInTransaction(db),
+        historyInTransaction(db),
+        allRows(db.examples),
         db.settings.get('user'),
         readCredits(db.metadata),
         readDismissals(db.metadata),
@@ -42,13 +46,13 @@ export function continuePack(packId: string, resume = true) {
     const members = orderedMembers(words, packId, pack.wordOrder);
     const hasRecallCheck =
       saved?.groups.some((group) => group.phase === 'check') ||
-      sessions.some((session) => isActiveRecallCheck(session, packId));
+      activeSessions(sessions).some((session) => isActiveRecallCheck(session, packId));
     if (hasRecallCheck) await syncLearning(packId);
     const stage = packProgression(
       packId,
       members,
       hasRecallCheck ? await db.packLearning.get(packId) : saved,
-      hasRecallCheck ? await db.sessions.toArray() : sessions,
+      hasRecallCheck ? await sessionsInTransaction(db) : sessions,
       attempts,
       examples,
       undefined,

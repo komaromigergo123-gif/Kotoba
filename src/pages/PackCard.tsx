@@ -52,16 +52,13 @@ export function PackCard({
   actions: PackActions;
 }) {
   const { words, examples, sessions, settings, credits } = useApp();
-  const { attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
+  const history = useAttemptHistory();
+  const { attemptsBySession, metrics } = history;
   const members = useMemo(
     () => orderedMembers(words, pack.id, pack.wordOrder),
     [words, pack.id, pack.wordOrder],
   );
   const ids = useMemo(() => new Set(members.map((word) => word.id)), [members]);
-  const evidence = useMemo(
-    () => members.flatMap((word) => attemptsByWord.get(word.id) ?? []),
-    [members, attemptsByWord],
-  );
   const authored = useMemo(
     () =>
       examples.filter(
@@ -76,12 +73,12 @@ export function PackCard({
         members,
         journey,
         sessions,
-        evidence,
+        history,
         authored,
         attemptsBySession,
         credits,
       ),
-    [pack.id, members, journey, sessions, evidence, authored, attemptsBySession, credits],
+    [pack.id, members, journey, sessions, history, authored, attemptsBySession, credits],
   );
   const { exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);

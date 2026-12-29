@@ -5,9 +5,10 @@ import {
   type Attempt,
   type Config,
   type Example,
-  type Session,
   type Word,
 } from '../domain/models';
+import type { Evidence } from '../analytics/attemptHistory';
+import type { SavedSession } from '../domain/savedSession';
 import { effectiveDifficulty, groupAttempts, wordMetrics } from '../analytics/metrics';
 import { assessmentPreset } from '../practice/assessmentPolicy';
 import { missedExercises } from '../practice/policy';
@@ -21,10 +22,12 @@ import { registry } from '../practice/exercises';
 
 export function packPreparation(
   words: Word[],
-  attempts: Attempt[],
+  attempts: Evidence,
   examples: Example[] = [],
   activity?: string | { sessionIds: ReadonlySet<string>; through?: string },
   credits: ReadonlySet<string> = noCredits,
+  /** Only these words' entries, against the whole pack's eligibility. */
+  only?: ReadonlySet<string>,
 ) {
   const grouped = groupAttempts(attempts);
   const authored = new Map<string, Example[]>();
@@ -36,12 +39,11 @@ export function packPreparation(
     authored.set(id, entries);
   }
   const eligible = packExerciseEligibility(words);
-  const entries = words.map((word) => {
-    const evidence = grouped.get(word.id) ?? [];
+  const entries = (only ? words.filter((word) => only.has(word.id)) : words).map((word) => {
     const examples = authored.get(word.id) ?? [];
     const progress = preparationSkills(
       word,
-      evidence,
+      'skillEvidence' in attempts ? attempts.skillEvidence(word.id) : (grouped.get(word.id) ?? []),
       examples,
       eligible,
       creditFor(credits, word.id),
@@ -56,7 +58,8 @@ export function packPreparation(
   const byId = activity ? new Map(entries.map((entry) => [entry.word.id, entry])) : undefined;
   const practiced = new Set(
     activity
-      ? attempts
+      ? words
+          .flatMap((word) => grouped.get(word.id) ?? [])
           .filter((a) => inActivity(a) && !a.preparationSupport && a.exercise !== 'introduction')
           .sort((a, b) => a.timestamp.localeCompare(b.timestamp) || a.id.localeCompare(b.id))
           .map((a) => a.vocabularyId)
@@ -105,8 +108,8 @@ export function packPreparation(
 export function packExamUnlocked(
   packId: string,
   words: Word[],
-  attempts: Attempt[],
-  sessions: Session[],
+  attempts: Evidence,
+  sessions: SavedSession[],
   introduced: boolean,
   ready: number,
 ) {
@@ -123,15 +126,20 @@ export function packExamUnlocked(
     )
   )
     return true;
-  const legacy = groupAttempts(attempts.filter((a) => a.progressionPolicy !== 'skills-v1'));
-  return words.every((word) => weightedPreparation(legacy.get(word.id) ?? []).percent === 100);
+  const grouped = groupAttempts(attempts);
+  return words.every(
+    (word) =>
+      weightedPreparation(
+        (grouped.get(word.id) ?? []).filter((a) => a.progressionPolicy !== 'skills-v1'),
+      ).percent === 100,
+  );
 }
 
 export function preparationConfig(
   base: Config,
   packId: string,
   words: Word[],
-  attempts: Attempt[],
+  attempts: Evidence,
   examples: Example[] = [],
   scope?: { allowed: Word[]; newest: ReadonlySet<string>; examples: Example[] },
   /** Readiness practice only (D34); group practice keeps its fixed plan. */
@@ -168,7 +176,10 @@ export function preparationConfig(
       )
       .map(({ word }) => word.id),
   );
-  const missed = missedExercises(grouped);
+  const missed = missedExercises(
+    grouped,
+    entries.map(({ word }) => word.id),
+  );
   entries.sort(
     (a, b) =>
       Number(missed.has(b.word.id)) - Number(missed.has(a.word.id)) ||
@@ -334,7 +345,7 @@ export const examSectionNames: Record<string, string> = {
 };
 
 /** Exams started since v0.14.4 are sectioned and balanced; earlier exams keep their own format. */
-export function currentOfficialExam(session: Session) {
+export function currentOfficialExam(session: SavedSession) {
   return !!session.officialExam && session.exam?.policy === 'sections-v1';
 }
 
@@ -382,7 +393,7 @@ export function formatScore(score: number) {
  * is reported separately; a target without a saved answer (an early finish) or with a revealed
  * answer stays unanswered and keeps the exam incomplete.
  */
-export function examResult(session: Session, attempts: Attempt[]) {
+export function examResult(session: SavedSession, attempts: Attempt[]) {
   const answers = new Map(
     attempts
       .filter((a) => a.sessionId === session.id)

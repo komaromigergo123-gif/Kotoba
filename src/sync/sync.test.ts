@@ -203,7 +203,7 @@ it('retains recent pack ordering on a second device through the existing snapsho
   await initialize();
   await engine().connect();
   expect(
-    recentPacks(await db.packs.toArray(), [], [])
+    recentPacks(await db.packs.toArray(), [], new Map())
       .slice(0, 2)
       .map((p) => p.id),
   ).toEqual(['b', 'a']);

@@ -9,7 +9,7 @@ import { prepareFullBackup, serializeBackup } from './capacity';
 import { useRestore } from './RestoreBackup';
 import { readRollback } from './rollback';
 import { getBackupDevice } from './localBackups';
-import { localLibrary, readSyncState } from '../sync/engine';
+import { hasPendingChanges, localLibrary, readSyncState } from '../sync/engine';
 import { content } from '../sync/snapshot';
 import { MAX_RECOVERY_COPIES, recoveryReview, removeRecovery } from '../sync/recovery';
 import { copyDescription, copyLabel, downloadRecoveryCopies } from '../sync/savedCopies';
@@ -54,7 +54,7 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
     setError('');
     void (async () => {
       const state = await readSyncState();
-      const local = await localLibrary(state?.base);
+      const local = content(await localLibrary(state?.base));
       const who = sync.owner || state?.owner;
       if (!who) {
         if (current) {
@@ -65,8 +65,14 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
       }
       const reviewed = await recoveryReview(
         who,
-        content(local),
-        state?.owner === who && !state.conflict ? state.base : undefined,
+        local,
+        state?.owner !== who || state.conflict
+          ? undefined
+          : !state.rows
+            ? state.base
+            : (await hasPendingChanges(state))
+              ? undefined
+              : local,
       );
       if (!current) return;
       setOwner(who);

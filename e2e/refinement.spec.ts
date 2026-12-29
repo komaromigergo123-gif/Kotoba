@@ -204,6 +204,8 @@ for (const direction of ['meaning', 'production', 'reading'])
     );
     await page.getByRole('button', { name: /Knew it/ }).click();
     await expect.poll(async () => (await active(page))?.index).toBe(1);
+    // The saved position moves first; the keys belong to the card that is shown (R20).
+    await expect(page.getByRole('button', { name: /Check answer/ })).toBeEnabled();
     await bodyFocus(page);
     await page.keyboard.press('Enter');
     await page.getByRole('button', { name: /^Did not know/ }).waitFor();

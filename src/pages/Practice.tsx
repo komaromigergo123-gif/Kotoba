@@ -17,7 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/database';
 import { useShortcuts } from '../practice/shortcuts';
 import { packDifficultConfig, packPreparation } from '../progression/policy';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -52,6 +52,7 @@ import { ActiveSession } from '../practice/ActiveSession';
 import { ResultHistory } from '../practice/SessionHistory';
 import { ExamResults } from '../practice/ExamResults';
 import { ExamSession } from '../practice/ExamSession';
+import { activeSessions } from '../domain/savedSession';
 import { sectionedExam } from '../practice/examSession';
 import { ResultHeading, ResultMetric } from '../practice/ResultSummary';
 import { MixedPreparationNote, NextGroupUnlock } from '../guided/NextGroupUnlock';
@@ -105,23 +106,34 @@ export function PracticePage() {
       // The current link still carries the return route.
     }
   }, [from, origin, requestedId]);
-  const subscribed = sessions.find((s) => s.id === requestedId);
-  // Navigation can precede the app-wide session subscription's next update.
+  const ongoing = activeSessions(sessions);
+  const subscribed = ongoing.find((s) => s.id === requestedId);
+  // Results need the whole session, which the app keeps only while it is ongoing (v0.17.7).
+  // Navigation can also precede the app-wide session subscription's next update.
   const requested = useLiveQuery(
     async () => ({
       id: requestedId,
+      read: !subscribed,
       session: requestedId && !subscribed ? await db.sessions.get(requestedId) : undefined,
     }),
     [requestedId, !!subscribed],
   );
-  const interrupted = sessions.find((s) => s.status === 'active' && !s.guided);
+  // The exercise stays until the finished session is read, so its results follow at once.
+  const lastSubscribed = useRef(subscribed);
+  if (subscribed) lastSubscribed.current = subscribed;
+  const ended =
+    requested?.id === requestedId && requested.read
+      ? requested.session
+      : lastSubscribed.current?.id === requestedId
+        ? lastSubscribed.current
+        : undefined;
+  const interrupted = ongoing.find((s) => !s.guided);
   const session =
     // The Practice navigation always opens the hub; a paused session is resumed from its hero
     // (PA-01). Direct session links keep opening the session.
-    subscribed ?? (requested?.id === requestedId ? requested.session : undefined);
-  const { attempts, attemptsBySession, attemptsByWord, metrics } = useAttemptHistory(
-    session?.status !== 'active',
-  );
+    subscribed ?? ended;
+  const attempts = useAttemptHistory(session?.status !== 'active');
+  const { attemptsBySession, attemptsByWord, metrics } = attempts;
   const [error, setError] = useState('');
   const sessionPackId = session && packSessionId(session);
   const journey = useLiveQuery(
@@ -162,7 +174,8 @@ export function PracticePage() {
       (e) => setError(e instanceof Error ? e.message : 'Could not start session'),
     );
   }
-  if (requestedId && !session && requested?.id !== requestedId) return <p>Opening session…</p>;
+  if (requestedId && !session && (requested?.id !== requestedId || !requested.read))
+    return <p>Opening session…</p>;
   if (session) {
     const href = hrefFor(session);
     if (location.pathname + location.search !== href) return <Navigate to={href} replace />;

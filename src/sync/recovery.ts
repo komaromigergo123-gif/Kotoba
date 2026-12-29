@@ -116,7 +116,7 @@ export async function pinnedRecovery(owner: string) {
  * An unprotected settled copy of exactly `library`, which this device and the account both hold,
  * stores nothing new and is removed.
  */
-export async function markResolved(owner: string, library: string) {
+export async function markResolved(owner: string, library?: string) {
   let fresh = false;
   await db.transaction('rw', db.deviceState, async () => {
     const state = (await db.deviceState.get('sync-state'))?.value as
@@ -135,7 +135,7 @@ export async function markResolved(owner: string, library: string) {
       fresh = true;
     }
   });
-  if (!fresh) return;
+  if (!fresh || !library) return;
   const current = await sha256(library);
   await removeRecovery(
     owner,

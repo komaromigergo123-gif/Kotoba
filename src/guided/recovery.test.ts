@@ -213,12 +213,12 @@ it('orders recent activity across validated synchronization, excludes edits and 
   await db.packs.update(packId, { name: 'A renamed pack' });
   const snapshot = checkedSnapshot(await createBackup());
   await restoreBackup(snapshot);
-  expect(recentPacks(await db.packs.toArray(), [], []).map((p) => p.id)).toEqual([
+  expect(recentPacks(await db.packs.toArray(), [], new Map()).map((p) => p.id)).toEqual([
     'shared-pack',
     packId,
   ]);
   await touchPackActivity([packId]);
-  expect(recentPacks(await db.packs.toArray(), [], [])[0].id).toBe(packId);
+  expect(recentPacks(await db.packs.toArray(), [], new Map())[0].id).toBe(packId);
 });
 
 it('preserves a later active group while recovering history and excludes its words from earlier practice', async () => {

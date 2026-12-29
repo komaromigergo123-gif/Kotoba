@@ -3,6 +3,7 @@ import { attachExample } from './wordExample';
 import { availablePackExamples, introducedInPacks, recordPackUnlocks } from '../guided/progression';
 import { isPackPractice } from '../progression/skills';
 import { introducedIds } from '../guided/policy';
+import { allRows } from '../db/tableObserver';
 import { db } from '../db/database';
 import { canBuild } from '../domain/characters';
 import { sameRecord } from '../domain/sameRecord';
@@ -160,7 +161,7 @@ export async function refreshFutureQuestions() {
     if (!sessions.length) return;
     const words = (await libraryWords()).filter((w) => !w.archived);
     const byId = new Map(words.map((w) => [w.id, w]));
-    const examples = await db.examples.toArray();
+    const examples = await allRows(db.examples);
     const practiced = new Set((await db.attempts.orderBy('vocabularyId').uniqueKeys()).map(String));
     for (const s of sessions) {
       // Difficult-word practice over selected packs keeps their shared scope (D10).

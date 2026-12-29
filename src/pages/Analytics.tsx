@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { db } from '../db/database';
-import { groupAttempts, effectiveDifficulty, percent, summarize } from '../analytics/metrics';
+import { effectiveDifficulty, percent } from '../analytics/metrics';
+import { noAnswers, practiceStatistics } from '../analytics/practiceStatistics';
 import { ActionDialog, Button, Field } from '../components/ui';
 import {
   DifficultCount,
@@ -20,13 +21,13 @@ import { TodayStatistics } from '../study/TodayStatistics';
 import { formatTotalTime, localDay, sumStudyTime } from '../study/ledger';
 import { useLocalDay } from '../study/useLocalDay';
 import { useCompletedSessions } from '../study/useCompletedSessions';
-import { exerciseIds, progressionEvidence } from '../domain/models';
+import { exerciseIds } from '../domain/models';
 import { introducedInPacks } from '../guided/progression';
 import { mentalRatingLabels } from '../domain/labels';
 
 export function StatisticsPage() {
   const { words, packs, settings } = useApp();
-  const { attempts, attemptsByWord, metrics } = useAttemptHistory();
+  const { marks, metrics } = useAttemptHistory();
   const [packId, setPackId] = useState('');
   const [range, setRange] = useState('all');
   const { busy, switchActivity, conflictDialog } = usePackLaunch();
@@ -43,39 +44,22 @@ export function StatisticsPage() {
     () => (packId ? db.studyTime.where('packId').equals(packId).toArray() : db.studyTime.toArray()),
     [packId],
   );
-  const filtered = useMemo(() => {
-    const scoped = packId
-      ? words.flatMap((word) =>
-          word.packIds.includes(packId) ? (attemptsByWord.get(word.id) ?? []) : [],
-        )
-      : attempts;
-    return since
-      ? scoped.filter((attempt) => localDay(Date.parse(attempt.timestamp)) >= since)
-      : scoped;
-  }, [attempts, attemptsByWord, words, packId, since]);
   const evidence = useMemo(() => {
-    // Isolated difficult-word practice is study, not evidence (D10).
-    const qualified = filtered.filter(
-      (attempt) =>
-        attempt.exercise !== 'introduction' &&
-        !attempt.preparationSupport &&
-        progressionEvidence(attempt),
-    );
-    const byExercise = groupAttempts(qualified, 'exercise');
+    const ids = packId
+      ? words.filter((word) => word.packIds.includes(packId)).map((word) => word.id)
+      : marks.keys();
+    const { total, words: practiced, exercises } = practiceStatistics(marks, ids, since);
     return {
-      total: summarize(qualified),
-      words: new Set(qualified.map((attempt) => attempt.vocabularyId)).size,
+      total,
+      words: practiced,
       exercises: exerciseIds
         .filter((id) => !['introduction', 'mental'].includes(id))
-        .map((id) => ({
-          id,
-          result: summarize(byExercise.get(id) ?? []),
-        }))
+        .map((id) => ({ id, result: exercises.get(id) ?? noAnswers }))
         .filter(
           ({ id, result }) => !['en-ja-type', 'context-meaning'].includes(id) || result.total > 0,
         ),
     };
-  }, [filtered]);
+  }, [marks, words, packId, since]);
   const assessed = evidence.exercises.filter(({ result }) => result.objectiveTotal > 0);
   const unassessed = evidence.exercises.filter(({ result }) => !result.objectiveTotal);
   const difficult = active.filter((word) => effectiveDifficulty(word, metrics.get(word.id)));

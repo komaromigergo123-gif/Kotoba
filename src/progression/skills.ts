@@ -1,8 +1,6 @@
 import {
   english,
-  creditedAnswer,
   japanese,
-  progressionEvidence,
   type Attempt,
   type Config,
   type Example,
@@ -10,9 +8,10 @@ import {
   type Word,
 } from '../domain/models';
 import { meaningAnswers, unresolvedSense } from '../domain/meanings';
-import { exercises, registry, replacementExercise } from '../practice/exercises';
+import { exercises, registry } from '../practice/exercises';
 import { manualChoices, singleBlank } from '../practice/sentenceChoices';
 import { wordMetrics } from '../analytics/metrics';
+import { observedSkills, type ObservedSkills } from './observedSkills';
 import { FAMILIARITY_CREDIT, type Credit } from './credit';
 
 export const packExercises = exercises.flatMap(({ id }) =>
@@ -56,60 +55,34 @@ export function packExerciseEligibility(pool: Word[]) {
   };
 }
 
+/** A word's answers, or what its history already derived from them (v0.17.7). */
+export type SkillEvidence =
+  readonly Attempt[] | { skills: ObservedSkills; lastBecameDifficult?: string };
+const isList = (evidence: SkillEvidence): evidence is readonly Attempt[] => Array.isArray(evidence);
+
 /**
  * Exercises the word has completed: independent initial successes, plus the self-reported
  * familiarity credit (D39) when `credited`, which is never an attempt.
  */
-export function skillProgress(attempts: Attempt[], credited: Credit = false) {
-  return observedSkills(attempts, credited).completed;
+export function skillProgress(evidence: SkillEvidence, credited: Credit = false) {
+  return completedSkills(evidence, credited).completed;
 }
 
-function observedSkills(attempts: Attempt[], credited: Credit) {
-  let creditedConstruction = false;
-  const observations = new Set<string>();
+function completedSkills(evidence: SkillEvidence, credited: Credit) {
+  const observed = isList(evidence) ? observedSkills(evidence) : evidence.skills;
   const completed = new Set<ExerciseId>(credited === true ? FAMILIARITY_CREDIT : []);
   if (Array.isArray(credited)) {
     // Derive revocation from the transition in the durable ledger. Recovery doesn't reinstate
     // a grant. Undo and merging offline answers work without a competing metadata write.
     const transition = credited.some((g) => g.recheck.length)
-      ? wordMetrics(attempts).lastBecameDifficult
+      ? (isList(evidence) ? wordMetrics([...evidence]) : evidence).lastBecameDifficult
       : undefined;
     for (const grant of credited)
       for (const id of grant.auto)
         if (!transition || transition <= grant.at || !grant.recheck.includes(id)) completed.add(id);
   }
-  for (const a of [...attempts].sort((a, b) => a.timestamp.localeCompare(b.timestamp))) {
-    if (
-      !progressionEvidence(a) ||
-      a.phase === 'corrective' ||
-      a.phase === 'followup' ||
-      a.phase === 'introduction' ||
-      a.exercise === 'introduction' ||
-      a.exercise === 'context-meaning' ||
-      a.preparationSupport ||
-      (a.exercise === 'mental' && (a.recallDirection ?? 'meaning') !== 'meaning')
-    )
-      continue;
-    const key = JSON.stringify([a.sessionId, a.exercise]);
-    if (observations.has(key)) continue;
-    observations.add(key);
-    if (
-      a.exercise === 'mental'
-        ? a.assessment === 'knew' &&
-          a.readingAssisted === false &&
-          !a.audioAssisted &&
-          !a.hint &&
-          !a.equivalent &&
-          a.known === undefined &&
-          (a.result === 'self-assessed' || a.result === 'revealed')
-        : creditedAnswer(a)
-    ) {
-      const exercise = replacementExercise(a.exercise);
-      completed.add(exercise);
-      if (exercise === 'word-building' && a.creditedEquivalent) creditedConstruction = true;
-    }
-  }
-  return { completed, creditedConstruction };
+  observed.completed.forEach((id) => completed.add(id));
+  return { completed, creditedConstruction: observed.creditedConstruction };
 }
 
 // These weights balance preparation credit. Selection and difficulty have their own policies.
@@ -127,12 +100,12 @@ export const preparationWeights = {
 
 export function preparationSkills(
   word: Word,
-  attempts: Attempt[],
+  evidence: SkillEvidence,
   examples: Example[],
   eligible: ReturnType<typeof packExerciseEligibility>,
   credited: Credit = false,
 ) {
-  const { completed: complete, creditedConstruction } = observedSkills(attempts, credited);
+  const { completed: complete, creditedConstruction } = completedSkills(evidence, credited);
   /**
    * Automatic sentence choices (v0.17.1, D47) are an opportunity, never a requirement: a success
    * adds its weight, and a word prepared before they existed stays prepared. A sentence with its

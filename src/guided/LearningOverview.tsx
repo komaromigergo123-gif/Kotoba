@@ -13,6 +13,7 @@ import { Button, Empty, Dialog, IconButton } from '../components/ui';
 import { matchesQuery, searchIndex, searchQuery } from '../pages/librarySearch';
 import { EditorDialog } from '../practice/PracticeEditor';
 import { restoreToPack } from '../vocabulary/exclusions';
+import { useGrowingList } from '../components/useGrowingList';
 import { ProgressLine } from '../components/LearningSummary';
 import { orderedMembers, plannedGroups } from './policy';
 import {
@@ -36,7 +37,8 @@ import { folderHref } from '../pages/packFolders';
 export function LearningOverviewPage() {
   const { packId = '' } = useParams();
   const { packs, words, examples, sessions, settings, credits, exclusions, run, notify } = useApp();
-  const { attemptsBySession, attemptsByWord, metrics } = useAttemptHistory();
+  const history = useAttemptHistory();
+  const { attemptsBySession, metrics } = history;
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const time = useLiveQuery(() => db.studyTime.where('packId').equals(packId).toArray(), [packId]);
   const folder = useLiveQuery(async () => {
@@ -84,28 +86,17 @@ export function LearningOverviewPage() {
   );
   const projection = useMemo(() => {
     if (!pack) return;
-    const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
     return packProgression(
       packId,
       members,
       saved,
       sessions,
-      evidence,
+      history,
       examples,
       attemptsBySession,
       credits,
     );
-  }, [
-    pack,
-    packId,
-    members,
-    saved,
-    sessions,
-    attemptsByWord,
-    examples,
-    attemptsBySession,
-    credits,
-  ]);
+  }, [pack, packId, members, saved, sessions, history, examples, attemptsBySession, credits]);
   const edit = useCallback((id: string) => setEditor({ id, open: true }), []);
   if (!pack || !projection)
     return (
@@ -265,39 +256,7 @@ export function LearningOverviewPage() {
                 {rows.length > 0 && (
                   <div className="stack">
                     <h2>Groups</h2>
-                    <ul className="group-rows">
-                      {rows.map((row) => (
-                        <li key={row.id}>
-                          <button
-                            type="button"
-                            className="group-row"
-                            aria-haspopup="dialog"
-                            data-current={row.current || undefined}
-
-                            onClick={() => setInspected(row.id)}
-                          >
-                            <span className="group-row-name">
-                              <strong>{row.name}</strong>
-                              <span className="muted">
-                                {row.count} words · {row.status}
-                              </span>
-                            </span>
-                            {row.started ? (
-                              <span className="group-row-progress">
-                                <progress
-                                  max={100}
-                                  value={row.progress.percent}
-                                  aria-label={`${row.name} readiness`}
-                                />
-                                <b>{preparationPercent(row.progress.percent)}</b>
-                              </span>
-                            ) : (
-                              <span />
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    <GroupRows rows={rows} inspect={setInspected} />
                   </div>
                 )}
                 <div className="stack">
@@ -466,6 +425,56 @@ export function LearningOverviewPage() {
   }
 }
 
+type GroupRow = {
+  id: string;
+  name: string;
+  count: number;
+  status: string;
+  progress: ReturnType<typeof groupPreparation>;
+  current: boolean;
+  started: boolean;
+};
+function GroupRows({ rows, inspect }: { rows: GroupRow[]; inspect: (id: string) => void }) {
+  const { shown, end, more } = useGrowingList(rows);
+  return (
+    <>
+      <ul className="group-rows">
+        {shown.map((row) => (
+          <li key={row.id}>
+            <button
+              type="button"
+              className="group-row"
+              aria-haspopup="dialog"
+              data-current={row.current || undefined}
+              onClick={() => inspect(row.id)}
+            >
+              <span className="group-row-name">
+                <strong>{row.name}</strong>
+                <span className="muted">
+                  {row.count} words · {row.status}
+                </span>
+              </span>
+              {row.started ? (
+                <span className="group-row-progress">
+                  <progress
+                    max={100}
+                    value={row.progress.percent}
+                    aria-label={`${row.name} readiness`}
+                  />
+                  <b>{preparationPercent(row.progress.percent)}</b>
+                </span>
+              ) : (
+                <span />
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {more && <div ref={end} />}
+    </>
+  );
+}
+
 const Readiness = memo(function Readiness({
   filterLabel,
   entries: filterEntries,
@@ -533,7 +542,11 @@ const Readiness = memo(function Readiness({
           </Button>
         </div>
       ) : (
-        <WordPreparation progress={{ entries: shownEntries }} onEdit={(word) => edit(word.id)} />
+        <WordPreparation
+          progress={{ entries: shownEntries }}
+          listKey={query.text}
+          onEdit={(word) => edit(word.id)}
+        />
       )}
     </>
   );

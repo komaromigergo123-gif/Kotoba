@@ -29,7 +29,8 @@ type Plan = { seed: number; sections: ExamState['sections']; contents: string };
 export function ExamEntrancePage() {
   const { packId = '' } = useParams();
   const { packs, words, examples, sessions, settings, credits } = useApp();
-  const { attemptsBySession, attemptsByWord, metrics } = useAttemptHistory();
+  const history = useAttemptHistory();
+  const { attemptsBySession, metrics } = history;
   const saved = useLiveQuery(() => db.packLearning.get(packId), [packId]);
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
   // Phones hide the global navigation here like other learning screens; Begin exam and Return to
@@ -44,7 +45,6 @@ export function ExamEntrancePage() {
   const [request, setRequest] = useState(0);
   const pack = packs.find((p) => p.id === packId);
   const members = pack ? orderedMembers(words, packId, pack.wordOrder) : [];
-  const evidence = members.flatMap((word) => attemptsByWord.get(word.id) ?? []);
   const stage =
     pack &&
     packProgression(
@@ -52,7 +52,7 @@ export function ExamEntrancePage() {
       members,
       saved,
       sessions,
-      evidence,
+      history,
       examples,
       attemptsBySession,
       credits,

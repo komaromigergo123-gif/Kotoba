@@ -51,7 +51,8 @@ export function ExamResults({
   fromOverview?: boolean;
 }) {
   const { examples, sessions, settings, words, credits } = useApp();
-  const { attempts, attemptsBySession, metrics } = useAttemptHistory();
+  const attempts = useAttemptHistory();
+  const { attemptsBySession, metrics } = attempts;
   const { busy, conflictDialog, switchActivity } = usePackLaunch();
   const [offset, setOffset] = useState(0);
   const savedAnswers = attemptsBySession.get(session.id) ?? [];

@@ -36,21 +36,20 @@ export function useTodayStudyTime() {
 export function useToday() {
   const day = useLocalDay();
   const time = useTodayStudyTime();
-  const { attempts } = useAttemptHistory();
+  const { sessions, marks } = useAttemptHistory();
   const completed = useCompletedSessions();
   const words = useMemo(
     () =>
       new Set(
-        attempts
-          .filter(
-            (attempt) =>
-              !attempt.preparationSupport &&
-              attempt.exercise !== 'introduction' &&
-              localDay(Date.parse(attempt.timestamp)) === day,
-          )
-          .map((attempt) => attempt.vocabularyId),
+        // Only sessions answered since the day began can hold one of its attempts.
+        [...sessions]
+          .filter(([, { last }]) => localDay(Date.parse(last)) >= day)
+          .flatMap(([, entry]) => entry.words)
+          .filter((id) =>
+            marks.get(id)?.some((mark) => mark.practiced && localDay(mark.at) === day),
+          ),
       ).size,
-    [attempts, day],
+    [sessions, marks, day],
   );
   return {
     ...time,

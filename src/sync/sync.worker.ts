@@ -59,6 +59,7 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
     return;
   }
   const { id, job } = data;
+  const pulse = setInterval(() => post({ type: 'alive' }), 2000);
   try {
     if (!db.isOpen()) await db.open();
     const summary = await runSyncJob(job, {
@@ -73,6 +74,8 @@ self.onmessage = async ({ data }: MessageEvent<ToWorker>) => {
       error: wire(error),
       summary: await syncSummary().catch(() => undefined),
     });
+  } finally {
+    clearInterval(pulse);
   }
 };
 post({ type: 'ready' });

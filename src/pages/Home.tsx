@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, ButtonLink } from '../components/ui';
 import { ProgressLine } from '../components/LearningSummary';
-import { Fragment } from 'react';
+import { Fragment, useMemo } from 'react';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
 import { installStarter } from '../domain/starter';
@@ -25,24 +25,28 @@ type Stage = Extract<HomeActivity, { kind: 'pack' }>['stage'];
  */
 export function HomePage() {
   const { practiceWords: words, packs, examples, sessions, settings, run, credits } = useApp();
-  const { attempts, attemptsByWord, attemptsBySession, metrics } = useAttemptHistory();
+  const history = useAttemptHistory();
   const { busy, launchPack, switchActivity, conflictDialog } = usePackLaunch();
   const { openNew, dialogs: packDialogs } = usePackManagement();
-  const journeys = useLiveQuery(() => db.packLearning.toArray(), []) ?? [];
+  const journeys = useLiveQuery(() => db.packLearning.toArray(), []);
   const folders = useLiveQuery(() => db.folders.toArray(), []) ?? [];
-  const activity = homeActivity({
-    words,
-    packs,
-    examples,
-    sessions,
-    attempts,
-    attemptsByWord,
-    attemptsBySession,
-    metrics,
-    journeys,
-    config: settings.config,
-    credits,
-  });
+  const activity = useMemo(
+    () =>
+      homeActivity({
+        words,
+        packs,
+        examples,
+        sessions,
+        attempts: history,
+        attemptsByWord: history.attemptsByWord,
+        attemptsBySession: history.attemptsBySession,
+        metrics: history.metrics,
+        journeys: journeys ?? [],
+        config: settings.config,
+        credits,
+      }),
+    [words, packs, examples, sessions, history, journeys, settings.config, credits],
+  );
   const available = words.filter((word) => !word.archived);
   const wordCount = (pack: Pack) =>
     available.filter((word) => word.packIds.includes(pack.id)).length;

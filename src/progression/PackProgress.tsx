@@ -1,3 +1,4 @@
+import { useGrowingList } from '../components/useGrowingList';
 import { Link } from 'react-router-dom';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { vocabularySpeech } from '../pronunciation/policy';
@@ -14,43 +15,50 @@ import type { Word } from '../domain/models';
  */
 export function WordPreparation({
   progress,
+  listKey,
   onEdit,
 }: {
   progress: Pick<ReturnType<typeof packPreparation>, 'entries'>;
+  /** Names the listed words, so another search starts at its first word. */
+  listKey?: string;
   onEdit?: (word: Word) => void;
 }) {
+  const { shown, end, more } = useGrowingList(progress.entries, listKey);
   return (
-    <ul className="preparation-list" data-editable={onEdit ? '' : undefined}>
-      {progress.entries.map(({ word, percent }) => (
-        <li key={word.id}>
-          <div>
-            <div className="inline">
-              {onEdit ? (
-                <button
-                  type="button"
-                  className="preparation-edit"
-                  aria-label={`Edit ${word.japanese}`}
-                  onClick={() => onEdit(word)}
-                >
+    <>
+      <ul className="preparation-list" data-editable={onEdit ? '' : undefined}>
+        {shown.map(({ word, percent }) => (
+          <li key={word.id}>
+            <div>
+              <div className="inline">
+                {onEdit ? (
+                  <button
+                    type="button"
+                    className="preparation-edit"
+                    aria-label={`Edit ${word.japanese}`}
+                    onClick={() => onEdit(word)}
+                  >
+                    <strong lang="ja">{word.japanese}</strong>
+                  </button>
+                ) : (
                   <strong lang="ja">{word.japanese}</strong>
-                </button>
-              ) : (
-                <strong lang="ja">{word.japanese}</strong>
-              )}
-              <PronunciationButton
-                text={vocabularySpeech(word)}
-                source={{ text: word.japanese, reading: word.reading }}
-              />
+                )}
+                <PronunciationButton
+                  text={vocabularySpeech(word)}
+                  source={{ text: word.japanese, reading: word.reading }}
+                />
+              </div>
+              <span>{word.meanings.join(' / ')}</span>
             </div>
-            <span>{word.meanings.join(' / ')}</span>
-          </div>
-          <div>
-            <b>{preparationPercent(percent)}</b>
-            <progress aria-label={`${word.japanese} preparation`} max={100} value={percent} />
-          </div>
-        </li>
-      ))}
-    </ul>
+            <div>
+              <b>{preparationPercent(percent)}</b>
+              <progress aria-label={`${word.japanese} preparation`} max={100} value={percent} />
+            </div>
+          </li>
+        ))}
+      </ul>
+      {more && <div ref={end} />}
+    </>
   );
 }
 

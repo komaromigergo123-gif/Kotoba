@@ -14,7 +14,7 @@ import { registry } from '../practice/exercises';
 import { type Config, type Example, type Pack, type Skill, type Word } from '../domain/models';
 import { selectPool, sessionCandidates } from '../practice/engine';
 import { globalDifficultConfig } from '../practice/quickPractice';
-import type { Attempt } from '../domain/models';
+import type { Evidence } from '../analytics/attemptHistory';
 
 import { recoveryLabel, type RecoveryChange } from './sessionRecovery';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
@@ -200,7 +200,7 @@ export function packDifficultPool(
  */
 export function libraryDifficultPool(
   words: Word[],
-  attempts: Attempt[],
+  attempts: Evidence,
   config: Config,
   metrics: Map<string, Metrics>,
 ) {

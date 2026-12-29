@@ -8,7 +8,9 @@ import { refreshFutureQuestions } from '../practice/editing';
 import { upgradeSyncBase } from '../sync/snapshot';
 import Dexie, { type Table } from 'dexie';
 import { trackLocalChanges } from './changes';
+import { isDeviceTable, logChanges, type ChangeEntry } from './changeLog';
 import { refuseOutdatedWrites } from './writer';
+import type { DerivedState, SessionHistoryRow, WordHistoryRow } from '../analytics/savedHistory';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import type { PackLearning } from '../guided/models';
 import type { UndoCheckpoint, Correction } from '../practice/undoModels';
@@ -39,13 +41,26 @@ export class KotobaDB extends Dexie {
   corrections!: Table<Correction, string>;
   studyTime!: Table<StudyTime, string>;
   deviceState!: Table<{ key: string; value: unknown }, string>;
+  /** The rows the account last acknowledged, by `table/id`, as canonical text (v0.17.7). */
+  syncRows!: Table<{ key: string; text: string }, string>;
+  /** Which rows changed, in order (v0.17.7); see `changeLog.ts`. */
+  changeLog!: Table<ChangeEntry, number>;
+  /** Derived from attempts and sessions and rebuilt from them at any time (v0.17.7). */
+  wordHistory!: Table<WordHistoryRow, string>;
+  sessionHistory!: Table<SessionHistoryRow, string>;
+  sessionIndex!: Table<{ id: string; session: string }, string>;
+  derivedState!: Table<DerivedState, string>;
+  /** The tables a backup and synchronization carry: every table but this device's own. */
+  get portable() {
+    return this.tables.filter((table) => !isDeviceTable(table.name));
+  }
   /**
-   * Every table of the learning library: all but `deviceState` (v0.17.6). Study writes lock only
+   * Every table of the learning library (v0.17.6) and its change log. Study writes lock only
    * these, so an answer never waits for the multi-megabyte records synchronization and backups
-   * keep in `deviceState`.
+   * keep in `deviceState`, or for the saved history being brought up to date.
    */
   get library() {
-    return this.tables.filter((table) => table.name !== 'deviceState');
+    return [...this.portable, this.table('changeLog')];
   }
   constructor(name = 'kotoba') {
     super(name);
@@ -142,6 +157,18 @@ export class KotobaDB extends Dexie {
     // Writer barrier for portable format 13 (study-time generations, A37). No data is rewritten;
     // older installed builds cannot open a database another tab or update has upgraded.
     this.version(14).stores({});
+    // The change log and the records derived from the history (v0.17.7). Nothing portable is
+    // rewritten. The version also keeps older tabs, which would write without logging, read-only.
+    this.version(15).stores({
+      changeLog: '++seq',
+      wordHistory: 'id',
+      sessionHistory: 'id',
+      sessionIndex: 'id',
+      derivedState: 'key',
+      syncRows: 'key',
+    });
+    // Every connection logs, so no write of this release can escape the log.
+    logChanges(this);
   }
 }
 export const db = new KotobaDB();

@@ -11,7 +11,7 @@ import { withBackupLock } from './lock';
 export async function resetLibrary() {
   await withBackupLock(() =>
     db.transaction('rw', db.tables, async () => {
-      for (const table of db.tables) if (table.name !== 'deviceState') await table.clear();
+      for (const table of db.portable) await table.clear();
       await db.deviceState.filter((row) => !row.key.startsWith('sync-')).delete();
       await db.metadata.put(freshGeneration());
     }),

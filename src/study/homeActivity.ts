@@ -1,11 +1,12 @@
+import type { Evidence } from '../analytics/attemptHistory';
 import type { wordMetrics } from '../analytics/metrics';
+import type { SavedSession } from '../domain/savedSession';
 import {
   isolatedSessionId,
   type Attempt,
   type Config,
   type Example,
   type Pack,
-  type Session,
   type Word,
 } from '../domain/models';
 import { packSessionId, recentPacks, sessionResumeAction } from '../guided/activity';
@@ -16,6 +17,7 @@ import { difficultPracticeConfig } from '../practice/quickPractice';
 import { packDifficultConfig } from '../progression/policy';
 import { packDifficultPool } from '../progression/DifficultWords';
 import {
+  lastActivity,
   latestSession,
   sessionScope,
   sessionSummary,
@@ -27,8 +29,8 @@ export type HomeLibrary = {
   words: Word[];
   packs: Pack[];
   examples: Example[];
-  sessions: Session[];
-  attempts: Attempt[];
+  sessions: SavedSession[];
+  attempts: Evidence;
   attemptsByWord: Map<string, Attempt[]>;
   attemptsBySession: Map<string, Attempt[]>;
   metrics: Map<string, Metrics>;
@@ -55,7 +57,7 @@ export type HomePractice =
 export type HomeActivity =
   | {
       kind: 'ongoing';
-      session: Session;
+      session: SavedSession;
       type: string;
       scope: string;
       /** The pack's name leads; otherwise the activity does and the scope is secondary. */
@@ -69,7 +71,7 @@ export type HomeActivity =
   | { kind: 'introduction'; pack: Pack; stage: Stage }
   | {
       kind: 'last';
-      session: Session;
+      session: SavedSession;
       summary: ReturnType<typeof sessionSummary>;
       titledByPack: boolean;
       practice: HomePractice;
@@ -88,7 +90,7 @@ function stageOf(library: HomeLibrary, pack: Pack) {
     own,
     library.journeys.find((journey) => journey.packId === pack.id),
     library.sessions,
-    own.flatMap((word) => library.attemptsByWord.get(word.id) ?? []),
+    library.attempts,
     library.examples,
     library.attemptsBySession,
     library.credits,
@@ -96,7 +98,7 @@ function stageOf(library: HomeLibrary, pack: Pack) {
 }
 
 /** The last activity's scope, practiced again the way its own results page would. */
-export function homePractice(session: Session, library: HomeLibrary): HomePractice {
+export function homePractice(session: SavedSession, library: HomeLibrary): HomePractice {
   const { words, attempts, metrics, journeys, config } = library;
   const packId = packSessionId(session);
   const isolated = isolatedSessionId(session.id) || session.guided?.phase === 'difficult';
@@ -147,7 +149,7 @@ export function homePractice(session: Session, library: HomeLibrary): HomePracti
 }
 
 /** Questions answered so far: saved exam responses, otherwise initial answers. */
-function answeredCount(session: Session, attempts: Attempt[]) {
+function answeredCount(session: SavedSession, attempts: Attempt[]) {
   if (session.exam) return Object.keys(session.exam.responses).length;
   return new Set(
     attempts
@@ -161,19 +163,13 @@ function answeredCount(session: Session, attempts: Attempt[]) {
   ).size;
 }
 
-const activityTime = (session: Session, attempts: Attempt[]) =>
-  attempts.reduce(
-    (latest, a) => (a.timestamp > latest ? a.timestamp : latest),
-    session.endedAt ?? session.startedAt,
-  );
-
 /**
  * What Home's Continue learning hero shows (v0.16.3, issue #14): the ongoing activity wherever it
  * is (an unfinished session or a group introduction, the more recent first), otherwise the last
  * study activity with a Practice action for its scope, otherwise the pack journey or first use.
  */
 export function homeActivity(library: HomeLibrary): HomeActivity {
-  const { words, packs, sessions, attempts, attemptsBySession, journeys } = library;
+  const { words, packs, sessions, attemptsBySession, journeys } = library;
   const latest = latestSession(sessions, attemptsBySession);
   const available = words.filter((word) => !word.archived);
   const packIds = new Set(available.flatMap((word) => word.packIds));
@@ -183,7 +179,7 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
       .filter((journey) => !journey.packDeleted && journey.groups.length)
       .map((journey) => journey.packId),
   );
-  const recent = recentPacks(withWords, sessions, attempts, true, journeyPacks)[0];
+  const recent = recentPacks(withWords, sessions, attemptsBySession, true, journeyPacks)[0];
   const recentStage = recent && stageOf(library, recent);
   // A group introduction in progress has no session of its own: the pack's stage tells it.
   const introducing =
@@ -196,7 +192,7 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
       : undefined;
   const ongoing = latest?.status === 'active' ? latest : undefined;
   if (introducing) {
-    const sessionAt = ongoing && activityTime(ongoing, attemptsBySession.get(ongoing.id) ?? []);
+    const sessionAt = ongoing && lastActivity(ongoing, attemptsBySession);
     if (!sessionAt || (introducing.pack.lastLearningAt ?? '') > sessionAt)
       return { kind: 'introduction', ...introducing };
   }
@@ -221,10 +217,10 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
     const packAt = sessions
       .filter((session) => packSessionId(session) === recent.id)
       .reduce((time, session) => {
-        const at = activityTime(session, attemptsBySession.get(session.id) ?? []);
+        const at = lastActivity(session, attemptsBySession);
         return at > time ? at : time;
       }, recent.lastLearningAt ?? '');
-    if (packAt >= activityTime(latest, attemptsBySession.get(latest.id) ?? []))
+    if (packAt >= lastActivity(latest, attemptsBySession))
       return { kind: 'pack', pack: recent, stage: recentStage };
   }
   if (latest)
@@ -243,5 +239,5 @@ export function homeActivity(library: HomeLibrary): HomeActivity {
       practice: homePractice(latest, library),
     };
   if (recent && recentStage) return { kind: 'pack', pack: recent, stage: recentStage };
-  return { kind: 'first', suggested: recentPacks(withWords, sessions, attempts)[0] };
+  return { kind: 'first', suggested: recentPacks(withWords, sessions, attemptsBySession)[0] };
 }

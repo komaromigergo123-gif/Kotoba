@@ -56,6 +56,13 @@ const backupSchema = z.object({
   studyTime: z.array(studyTimeSchema).default([]),
 });
 export type Backup = z.infer<typeof backupSchema>;
+/** The schema of one row of each portable table, for rows that travel by themselves (v0.17.7). */
+export const rowSchemas = Object.fromEntries(
+  Object.entries(backupSchema.shape).flatMap(([name, schema]) => {
+    const list = schema instanceof z.ZodDefault ? schema.unwrap() : schema;
+    return list instanceof z.ZodArray ? [[name, list.element as z.ZodType]] : [];
+  }),
+) as Record<string, z.ZodType>;
 /** The saved Undo records that still apply. Call it in the transaction that reads the library. */
 export async function readCheckpoints() {
   const usable = await Promise.all(
@@ -368,7 +375,7 @@ export async function replaceLibrary(b: Backup, expected?: string, copy?: string
     if (expected !== undefined && content(await createBackup(), false) !== expected)
       throw new LibraryChangedError();
     const own = await db.settings.get('user');
-    for (const t of db.tables) if (t.name !== 'deviceState') await t.clear();
+    for (const t of db.portable) await t.clear();
     // Keep account binding, conflict recovery and the backup folder across portable restores.
     await db.deviceState.filter((row) => !deviceRow(row.key)).delete();
     if (copy)

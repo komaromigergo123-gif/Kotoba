@@ -25,10 +25,10 @@ it('matches a full read after commits, cross-connection edits, deletion, and rep
   async function expectCurrent() {
     const rows = await db.attempts.toCollection().toArray();
     await vi.waitFor(() => {
-      expect(view?.attempts).toEqual(rows);
-      expect(view?.metrics).toEqual(metricsByWord(rows));
-      expect(view?.attemptsByWord).toEqual(groupAttempts(rows));
-      expect(view?.attemptsBySession).toEqual(groupAttempts(rows, 'sessionId'));
+      expect(view?.size).toBe(rows.length);
+      expect(new Map(view?.metrics)).toEqual(metricsByWord(rows));
+      expect(new Map(view?.attemptsByWord)).toEqual(groupAttempts(rows));
+      expect(new Map(view?.attemptsBySession)).toEqual(groupAttempts(rows, 'sessionId'));
       expect(fail).not.toHaveBeenCalled();
     });
   }

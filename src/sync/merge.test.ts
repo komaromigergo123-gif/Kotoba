@@ -27,6 +27,7 @@ import {
   SyncEngine,
   type Transport,
 } from './engine';
+import { createMemoryAccount } from './memoryAccount';
 import { mergeLibraries, mergeOrder, mergeSet, type Choices } from './merge';
 import { recoveryCopies } from './recovery';
 import { content } from './snapshot';
@@ -35,6 +36,7 @@ import { content } from './snapshot';
 // its synchronization state, swapped in and out of the one fake IndexedDB.
 type Device = Map<string, unknown[]>;
 let remote: { revision: number; snapshot: Backup | null };
+const readRemote = () => (overRows ? account.snapshot() : remote);
 const receipts = new Map<string, { revision: number; hash: string }>();
 let loseAcknowledgement = false;
 const transport: Transport = {
@@ -53,7 +55,11 @@ const transport: Transport = {
     return remote.revision;
   },
 };
-const engine = () => new SyncEngine(transport, 'owner');
+/** `merge.rows.test.ts` runs every scenario of this file over rows as well (v0.17.7). */
+const overRows = (globalThis as { KOTOBA_ROWS?: boolean }).KOTOBA_ROWS;
+let account = createMemoryAccount();
+const engine = (): Pick<SyncEngine, 'connect' | 'sync' | 'resolve'> =>
+  overRows ? account.engine('owner') : new SyncEngine(transport, 'owner');
 const devices = { A: new Map() as Device, B: new Map() as Device };
 let current: keyof typeof devices = 'A';
 const dump = async () => {
@@ -79,6 +85,7 @@ beforeEach(async () => {
   await db.open();
   await initialize();
   remote = { revision: 0, snapshot: null };
+  account = createMemoryAccount();
   receipts.clear();
   loseAcknowledgement = false;
   await db.packs.bulkPut([
@@ -120,7 +127,7 @@ async function settled() {
   const b = await library();
   await on('A');
   expect(await library()).toBe(b);
-  expect(content({ ...remote.snapshot!, undoCheckpoints: [] })).toBe(b);
+  expect(content({ ...readRemote().snapshot!, undoCheckpoints: [] })).toBe(b);
   validateBackup(await createBackup());
   expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
 }
@@ -148,7 +155,7 @@ describe('device preferences stay on the device (40)', () => {
     // Neither is a pending change, so nothing is uploaded for them.
     expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
     await engine().sync();
-    expect(remote.revision).toBe(1);
+    expect(readRemote().revision).toBe(1);
     await db.packs.update(pack, { lastLearningAt: now() });
     await engine().sync();
     await on('A');
@@ -163,22 +170,25 @@ describe('device preferences stay on the device (40)', () => {
       shortcuts: { continue: ['KeyJ'] },
     });
     // Earlier versions still read a valid settings row with the account's own theme.
-    expect(remote.snapshot!.settings[0].theme).toBe('dark');
-    expect(remote.snapshot!.settings[0].shortcuts).toBeUndefined();
+    expect(readRemote().snapshot!.settings[0].theme).toBe('dark');
+    expect(readRemote().snapshot!.settings[0].shortcuts).toBeUndefined();
   });
-  it('an earlier version’s theme change reaches the account without changing this device', async () => {
-    remote.snapshot!.settings[0].theme = 'light';
-    remote.revision++;
-    await engine().sync();
-    expect((await db.settings.get('user'))!.theme).toBe('dark');
-    expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
-    await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 30 } });
-    await engine().sync();
-    expect(remote.snapshot!.settings[0]).toMatchObject({
-      theme: 'light',
-      dailyGoal: { minutes: 30 },
-    });
-  });
+  it.skipIf(overRows)(
+    'an earlier version’s theme change reaches the account without changing this device',
+    async () => {
+      remote.snapshot!.settings[0].theme = 'light';
+      remote.revision++;
+      await engine().sync();
+      expect((await db.settings.get('user'))!.theme).toBe('dark');
+      expect(await hasPendingChanges((await readSyncState())!)).toBe(false);
+      await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 30 } });
+      await engine().sync();
+      expect(readRemote().snapshot!.settings[0]).toMatchObject({
+        theme: 'light',
+        dailyGoal: { minutes: 30 },
+      });
+    },
+  );
   it('the daily goal and a pack’s question count are shared', async () => {
     await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 45 } });
     await on('B');
@@ -210,20 +220,22 @@ describe('compatible work on two devices combines (39)', () => {
       expect(sessions.filter((s) => s.status === 'completed')).toHaveLength(1);
       expect((await readSyncState())!.conflict).toBeUndefined();
       // Another synchronization changes nothing and uploads nothing.
-      const { revision } = remote;
+      const { revision } = readRemote();
       await engine().sync(true);
-      expect(remote.revision).toBe(revision);
+      expect(readRemote().revision).toBe(revision);
     });
 
   it('counts an answer once when an acknowledgement was lost and the other device moved on', async () => {
     await answer(2);
     loseAcknowledgement = true;
+    account.loseAcknowledgement();
     await expect(engine().sync()).rejects.toThrow('Network lost');
     await on('B');
     await engine().sync();
     await db.words.update(words[3].id, { notes: 'From B', updatedAt: now() });
     await engine().sync();
-    receipts.clear(); // The receipt expired as well.
+    receipts.clear();
+    account.forgetReceipts(); // The receipt expired as well.
     await on('A');
     await db.words.update(words[4].id, { notes: 'From A', updatedAt: now() });
     await settled();
@@ -434,6 +446,7 @@ describe('the same word edited on two devices (41)', () => {
     await expect(decide(review, 'local')).rejects.toThrow('The local library changed');
     const again = (await reviewConflict('owner'))!;
     remote.revision++;
+    account.touch();
     await expect(decide(again, 'local')).rejects.toThrow('The remote library changed');
     expect((await db.words.get(words[1].id))!.notes).toBe('Later');
   });
@@ -598,7 +611,7 @@ describe('random offline work on both devices', () => {
             const review = (await reviewConflict('owner'))!;
             expect(review.whole).toBeUndefined();
             const local = await attemptIds();
-            const theirs = remote.snapshot!.attempts.map((a) => a.id);
+            const theirs = readRemote().snapshot!.attempts.map((a) => a.id);
             await decide(review, pick(['local', 'remote'] as const));
             // Only a decision about one practice answered twice may leave an answer out.
             const kept = new Set(await attemptIds());

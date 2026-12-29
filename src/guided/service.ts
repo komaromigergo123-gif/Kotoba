@@ -15,6 +15,8 @@ import { readDismissals } from '../progression/dismissals';
 import { readUndoGuard, sealLearning } from '../practice/undo';
 import { now, plannedCount, uid, type Session, type Word } from '../domain/models';
 import { groupAttempts } from '../analytics/metrics';
+import { emptyHistory, historyInTransaction } from '../analytics/attemptHistory';
+import { allRows } from '../db/tableObserver';
 import {
   guidedPreferencesSchema,
   type GuidedPreferences,
@@ -82,13 +84,13 @@ async function learningContext(packId: string, includeEvidence = true) {
   const { words, learning: saved } = await context(packId);
   const [sessions, attempts, examples, credits] = await Promise.all([
     learningSessions(saved),
-    includeEvidence ? db.attempts.toArray() : [],
-    includeEvidence ? db.examples.toArray() : [],
+    includeEvidence ? historyInTransaction(db) : emptyHistory,
+    includeEvidence ? allRows(db.examples) : [],
     readCredits(db.metadata),
   ]);
   const learning = recoverLearning(saved, words, sessions);
-  const frontier = groupFrontier(learning, words, examples, () =>
-    packPreparation(words, attempts, examples, undefined, credits),
+  const frontier = groupFrontier(learning, words, examples, (group) =>
+    packPreparation(words, attempts, examples, undefined, credits, new Set(group.wordIds)),
   );
   return { words, saved, learning, sessions, attempts, examples, credits, frontier };
 }
@@ -336,8 +338,8 @@ async function sync(learning: PackLearning, words: Word[], group: LearningGroup)
   }
   // Existing practice and intermediate reveals need no history or example scans.
   const [attempts, allExamples, credits] = await Promise.all([
-    db.attempts.toArray(),
-    db.examples.toArray(),
+    historyInTransaction(db),
+    allRows(db.examples),
     readCredits(db.metadata),
   ]);
   if (group.phase === 'complete') {
@@ -354,11 +356,10 @@ async function sync(learning: PackLearning, words: Word[], group: LearningGroup)
   );
   const previous = words.filter((w) => allowed.has(w.id) && !group.wordIds.includes(w.id));
   const practice = sessions.filter((session) => session?.guided?.phase === 'practice');
-  const practiceIds = new Set(practice.map((session) => session?.id));
+  const practiceIds = new Set(practice.flatMap((session) => session?.id ?? []));
+  const bySession = groupAttempts(attempts, 'sessionId');
   const covered = new Set(
-    attempts
-      .filter((attempt) => practiceIds.has(attempt.sessionId))
-      .map((attempt) => attempt.vocabularyId),
+    [...practiceIds].flatMap((id) => (bySession.get(id) ?? []).map((a) => a.vocabularyId)),
   );
   const remaining = current.filter((word) => !covered.has(word.id));
   if (remaining.length && !practice.some((session) => session?.status === 'completed')) {
@@ -367,11 +368,10 @@ async function sync(learning: PackLearning, words: Word[], group: LearningGroup)
     const sessionGroups = new Map(
       learning.groups.flatMap((g) => g.sessionIds.map((id) => [id, new Set(g.wordIds)] as const)),
     );
-    for (const a of attempts) {
-      const ownGroup = sessionGroups.get(a.sessionId);
-      if (ownGroup && !ownGroup.has(a.vocabularyId))
-        reviewCounts.set(a.vocabularyId, (reviewCounts.get(a.vocabularyId) ?? 0) + 1);
-    }
+    for (const [id, ownGroup] of sessionGroups)
+      for (const { vocabularyId } of bySession.get(id) ?? [])
+        if (!ownGroup.has(vocabularyId))
+          reviewCounts.set(vocabularyId, (reviewCounts.get(vocabularyId) ?? 0) + 1);
     const questions = planGuidedQuestions(
       remaining,
       previous,

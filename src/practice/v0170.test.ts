@@ -127,18 +127,22 @@ describe('missed words return next session (6A)', () => {
     expect(
       generateQuestions([words[4]], only, 1, undefined, { attempts, packWords: words })[0].exercise,
     ).toBe('ja-en-type');
-    expect(missedExercises(groupAttempts(attempts)).get(words[4].id)).toBe('ja-en-type');
+    const missed = (rows: Attempt[]) => {
+      const groups = groupAttempts(rows);
+      return missedExercises(groups, groups.keys());
+    };
+    expect(missed(attempts).get(words[4].id)).toBe('ja-en-type');
     const later = attempt(5, {
       vocabularyId: words[4].id,
       sessionId: 'later',
       exercise: 'reading',
       skill: 'reading',
     });
-    expect(missedExercises(groupAttempts([...attempts, later])).size).toBe(0);
+    expect(missed([...attempts, later]).size).toBe(0);
     // Difficult-word practice and corrective retries are not the learner's next pack session.
     const isolated = { ...miss(words[5], 1), sessionId: 'isolated-x' };
     const retry = { ...miss(words[6], 2), phase: 'corrective' as const };
-    expect(missedExercises(groupAttempts([isolated, retry])).size).toBe(0);
+    expect(missed([isolated, retry]).size).toBe(0);
   });
 });
 

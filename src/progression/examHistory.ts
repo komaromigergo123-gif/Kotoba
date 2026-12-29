@@ -6,13 +6,14 @@ import {
   packContents,
 } from './policy';
 import { timingPolicy } from '../practice/examTiming';
-import type { Attempt, Example, Session, Word } from '../domain/models';
+import type { Attempt, Example, Word } from '../domain/models';
+import type { SavedSession } from '../domain/savedSession';
 
 export function packExamHistory(
   packId: string,
   words: Word[],
   examples: Example[],
-  sessions: Session[],
+  sessions: SavedSession[],
   attemptsBySession: Map<string, Attempt[]>,
 ) {
   const contents = packContents(words, examples);

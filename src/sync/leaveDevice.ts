@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { DEVICE_TABLES } from '../db/changeLog';
 import { db, initialize } from '../db/database';
 import { resultsCache } from '../furigana/analyzer';
 import { draftOutcome, readExamDrafts } from '../practice/examDrafts';
@@ -7,6 +8,7 @@ import { audioPrefetch } from '../pronunciation/prefetch';
 import { cloud } from './client';
 import { localLibrary, readSyncState, type SyncState } from './engine';
 import { assertSyncAccount, syncNow } from './service';
+import { localChanges } from './rowBase';
 import { content, portableTables } from './snapshot';
 
 /**
@@ -22,7 +24,15 @@ async function checkAccount(owner: string) {
   assertSyncAccount(data.session?.user.id, owner);
 }
 const uploaded = async (binding: SyncState) =>
-  !binding.conflict && content(await localLibrary(binding.base)) === binding.base;
+  !binding.conflict &&
+  (binding.rows
+    ? !(await localChanges(binding, true)).changes.length
+    : content(await localLibrary(binding.base)) === binding.base);
+/** The library and everything derived from it; the change log names rows, not their content. */
+async function clearLibrary() {
+  for (const name of [...portableTables, ...DEVICE_TABLES])
+    if (name !== 'changeLog') await db.table(name).clear();
+}
 
 /** An exam answer typed in a tab that closed before it was saved exists only in the journal. */
 async function unsavedExamAnswer() {
@@ -113,8 +123,7 @@ export async function removeDeletedAccount(owner: string) {
     await db.transaction('rw', db.tables, async () => {
       const binding = await readSyncState();
       if (binding?.owner !== owner) return;
-      for (const name of portableTables) await db.table(name).clear();
-      await db.deviceState.clear();
+      await clearLibrary();
     });
     await clearAccountCaches();
     await initialize();
@@ -140,8 +149,7 @@ export async function signOutAndClear(owner: string, approved: SyncState | undef
       if (!binding) return; // An unconnected library does not belong to the signed-in account.
       if (!(await uploaded(binding))) throw new Error(UNSAFE);
       await Dexie.waitFor(checkAccount(owner));
-      for (const name of portableTables) await db.table(name).clear();
-      await db.deviceState.clear();
+      await clearLibrary();
     });
     const failed = approved ? await clearAccountCaches() : [];
     await checkAccount(owner);

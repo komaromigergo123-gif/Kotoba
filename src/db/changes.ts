@@ -1,4 +1,5 @@
 import { RangeSet, type default as Dexie, type ObservabilitySet } from 'dexie';
+import { isDeviceTable } from './changeLog';
 
 /**
  * Local change marker (A15). It advances whenever a write to a portable table is requested in this
@@ -10,7 +11,7 @@ import { RangeSet, type default as Dexie, type ObservabilitySet } from 'dexie';
  */
 let marker = 0;
 export const localChangeMarker = () => marker;
-const portable = (table: string) => table !== 'deviceState';
+const portable = (table: string) => !isDeviceTable(table);
 
 /**
  * Per-table content versions for work derived from a whole table (v0.17.0). A version changes when

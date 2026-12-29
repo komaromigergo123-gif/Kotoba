@@ -3,7 +3,6 @@ import {
   progressionEvidence,
   type Attempt,
   type Example,
-  type Session,
   type Word,
 } from '../domain/models';
 import { guidedQuestionsWithin, recoverLearning } from './lifecycle';
@@ -13,6 +12,9 @@ import { formatScore, packExamUnlocked, packPreparation } from '../progression/p
 import { packExamHistory } from '../progression/examHistory';
 import { groupAttempts, recentAccuracy } from '../analytics/metrics';
 import { packSessionId, sessionProgress, sessionResumeAction } from './activity';
+import { historyInTransaction, type Evidence } from '../analytics/attemptHistory';
+import { allRows } from '../db/tableObserver';
+import { activeSessions, questionCount, type SavedSession } from '../domain/savedSession';
 import { packExerciseEligibility } from '../progression/skills';
 import { db } from '../db/database';
 import { noCredits, readCredits } from '../progression/credit';
@@ -163,13 +165,12 @@ export function groupPosition(learning: PackLearning | undefined, members: Word[
 
 function currentSession(
   packId: string,
-  sessions: Session[],
+  sessions: SavedSession[],
   group: LearningGroup | undefined,
   activeScope: Set<string>,
 ) {
-  return sessions.find(
+  return activeSessions(sessions).find(
     (session) =>
-      session.status === 'active' &&
       packSessionId(session) === packId &&
       (!session.guided ||
         (session.guided.phase !== 'check' &&
@@ -185,7 +186,7 @@ export function guidedActivity(
   packId: string,
   members: Word[],
   saved: PackLearning | undefined,
-  sessions: Session[],
+  sessions: SavedSession[],
 ) {
   const learning = recoverLearning(saved, members, sessions);
   const position = groupPosition(learning, members);
@@ -214,7 +215,8 @@ export function groupFrontier(
   learning: PackLearning | undefined,
   members: Word[],
   examples: Example[],
-  preparation: () => Preparation,
+  /** The preparation of at least this group's words. */
+  preparation: (group: LearningGroup) => Preparation,
 ) {
   const position = groupPosition(learning, members);
   if (!learning || !position) return;
@@ -234,7 +236,7 @@ export function groupFrontier(
       count: current.wordIds.filter((id) => live.has(id) && !current.introduced[id]).length,
       ready: canIntroduceNext(
         previous,
-        preparation(),
+        preparation(previous),
         frontier.allowed,
         frontier.availableExamples,
       ),
@@ -255,7 +257,7 @@ export function groupFrontier(
     count,
     ready:
       count > 0 &&
-      canIntroduceNext(current, preparation(), frontier.allowed, frontier.availableExamples),
+      canIntroduceNext(current, preparation(current), frontier.allowed, frontier.availableExamples),
   };
 }
 
@@ -292,8 +294,8 @@ export function packProgression(
   packId: string,
   members: Word[],
   saved: PackLearning | undefined,
-  sessions: Session[],
-  attempts: Attempt[],
+  sessions: SavedSession[],
+  attempts: Evidence,
   examples: Example[],
   attemptsBySession?: Map<string, Attempt[]>,
   credits: ReadonlySet<string> = noCredits,
@@ -342,7 +344,7 @@ export function packProgression(
       (session) =>
         session.guided?.phase === 'practice' &&
         session.guided.groupId === candidate.id &&
-        session.index < session.questions.length &&
+        session.index < questionCount(session) &&
         (session.status === 'active' ||
           (session.status === 'abandoned' && session.id === candidate.resumeSessionId)),
     );
@@ -371,7 +373,6 @@ export function packProgression(
   const latest = learned ? exams.learnedResult : exams.completed[0];
   const examDetail =
     latest && `Exam · ${formatScore(latest.result.score)}% · Grade ${latest.result.grade}`;
-  const memberIds = new Set(members.map((word) => word.id));
   const info = {
     learning,
     group,
@@ -387,7 +388,10 @@ export function packProgression(
     practiceWords: frontier?.allowed ?? allowed,
     nextGroupUnlock,
     /** The pack's latest checked answers, beside its earned preparation (15A). */
-    recent: recentAccuracy(attempts.filter((attempt) => memberIds.has(attempt.vocabularyId))),
+    recent: recentAccuracy(
+      attempts,
+      members.map((word) => word.id),
+    ),
     // Shown whatever else is active; the card asks how to switch (v0.14.5).
     canRetake: unlocked && exams.history.length > 0,
   };
@@ -491,11 +495,11 @@ export async function recordGroupUnlock(
   learning: PackLearning,
   members: Word[],
   examples: Example[],
-  attempts: Attempt[],
+  attempts: Evidence,
 ) {
   const credits = await readCredits(db.metadata);
-  const frontier = groupFrontier(learning, members, examples, () =>
-    packPreparation(members, attempts, examples, undefined, credits),
+  const frontier = groupFrontier(learning, members, examples, (group) =>
+    packPreparation(members, attempts, examples, undefined, credits, new Set(group.wordIds)),
   );
   if (frontier?.ready && !frontier.group.nextGroupUnlocked) {
     if (frontier.next) frontier.next.deferred = true;
@@ -535,10 +539,9 @@ export async function recordPackUnlocks(packIds: string[], practicedId?: string)
     );
     if (!members.length || (practicedId && !members.some((word) => word.id === practicedId)))
       continue;
-    const ids = members.map(({ id }) => id);
     const [examples, attempts, sessions] = await Promise.all([
-      db.examples.toArray(),
-      db.attempts.where('vocabularyId').anyOf(ids).toArray(),
+      allRows(db.examples),
+      historyInTransaction(db),
       // recoverLearning looks up only the sessions referenced by this journey.
       db.sessions.bulkGet([
         ...new Set(
@@ -553,7 +556,7 @@ export async function recordPackUnlocks(packIds: string[], practicedId?: string)
       recoverLearning(
         learning,
         members,
-        sessions.filter((s): s is Session => !!s),
+        sessions.filter((s) => s !== undefined),
       ) !== learning
     )
       continue;

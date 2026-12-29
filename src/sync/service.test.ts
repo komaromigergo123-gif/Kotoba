@@ -10,15 +10,22 @@ const mocks = vi.hoisted(() => ({
   state: vi.fn(),
 }));
 vi.mock('./client', () => ({ cloud: { auth: { getSession: mocks.getSession } } }));
-vi.mock('./rowTransport', () => ({ selectTransport: async () => ({}) }));
+vi.mock('./router', () => ({
+  runSync: (
+    _owner: string,
+    action: string,
+    confirmation: { library?: string; conflictRevision?: number; choices?: unknown } | undefined,
+  ) => {
+    if (action === 'connect' || action === 'upload')
+      return mocks.connect(action === 'upload', confirmation?.library);
+    if (action === 'sync' || action === 'retry') return mocks.sync(action === 'retry');
+    const { conflictRevision, library, choices } = confirmation ?? {};
+    return mocks.resolve(action, conflictRevision, library, choices);
+  },
+}));
 vi.mock('./engine', () => ({
   readSyncState: mocks.state,
   hasPendingChanges: async (state: { base: string }) => state.base !== 'base',
-  SyncEngine: class {
-    connect = mocks.connect;
-    sync = mocks.sync;
-    resolve = mocks.resolve;
-  },
 }));
 vi.mock('./snapshot', () => ({ portableTables: [] }));
 const authenticated = () => ({
@@ -30,7 +37,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.stubGlobal('navigator', {
     onLine: true,
-    locks: { request: async (_: string, work: () => unknown) => work() },
+    locks: {
+      request: async (_: string, options: unknown, work = options as () => unknown) =>
+        (work as () => unknown)(),
+    },
   });
   mocks.getSession.mockResolvedValue(authenticated());
   mocks.state.mockResolvedValue(undefined);
@@ -55,7 +65,7 @@ it('revalidates the confirmed account inside the lock after queued sync work', a
   vi.stubGlobal('navigator', {
     onLine: true,
     locks: {
-      request: async (_name: string, work: () => unknown) => {
+      request: async (_name: string, _options: unknown, work: () => unknown) => {
         await new Promise<void>((resolve) => (release = resolve));
         return work();
       },
@@ -292,4 +302,48 @@ it('an explicit Sync now asks for a complete local read; background checks may s
   await syncNow('retry');
   await syncNow();
   expect(mocks.sync.mock.calls).toEqual([[true], [false]]);
+});
+
+describe('waiting is bounded (v0.17.7)', () => {
+  it('gives up a lock another window keeps, and tries again', async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      vi.stubGlobal('navigator', {
+        onLine: true,
+        locks: {
+          request: (_name: string, { signal }: { signal: AbortSignal }, work: () => unknown) =>
+            asked++
+              ? Promise.resolve(work())
+              : new Promise((_resolve, reject) => {
+                  signal.addEventListener('abort', () => reject(signal.reason as Error));
+                }),
+        },
+      });
+      const { syncNow, syncSnapshot } = await import('./service');
+      const waiting = syncNow();
+      await vi.advanceTimersByTimeAsync(6 * 60_000);
+      await waiting;
+      expect(syncSnapshot()).toMatchObject({ phase: 'failed' });
+      expect(syncSnapshot().message).toContain('Another Kotoba window');
+      expect(mocks.sync).not.toHaveBeenCalled();
+      await syncNow('retry');
+      expect(mocks.sync).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('does not wait forever for a sign-in that never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.getSession.mockReturnValueOnce(new Promise(() => {}));
+      const { syncNow, syncSnapshot } = await import('./service');
+      const waiting = syncNow();
+      await vi.advanceTimersByTimeAsync(100_000);
+      await waiting;
+      expect(syncSnapshot().message).toContain('sign-in could not be read');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

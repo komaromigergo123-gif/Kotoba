@@ -69,7 +69,8 @@ export function PracticeSetup({
   onSave: (config: Config) => void;
 }) {
   const { packs, settings, practiceWords: words } = useApp();
-  const { attempts, metrics } = useAttemptHistory();
+  const attempts = useAttemptHistory();
+  const { metrics } = attempts;
   useBackLayer(true, () => {
     if (!busy) onClose();
   });

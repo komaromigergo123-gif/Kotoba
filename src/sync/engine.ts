@@ -14,6 +14,7 @@ import {
   withAccountPreferences,
 } from './snapshot';
 import { mergeLibraries, needsRefresh, type Choices, type MergeConflict } from './merge';
+import { libraryToken, localChanges, reviewRowConflict } from './rowEngine';
 import { recordPackUnlocks } from '../guided/progression';
 import { refreshFutureQuestions } from '../practice/editing';
 import { canUndo } from '../practice/undo';
@@ -75,9 +76,26 @@ export interface SyncState {
   lastSuccess?: string;
   /** Size of the last snapshot exchanged with the account (v0.17.0). */
   bytes?: number;
+  /**
+   * The account keeps rows (v0.17.7, D53): what it acknowledged is in `syncRows`, and `base` is
+   * empty. See `rowEngine.ts`.
+   */
+  rows?: RowBase;
   /** Since v0.14.0 the remote library is held once, in the recovery copy `copy` (A16). */
   conflict?: Remote & { copy?: string };
 }
+export type RowBase = {
+  /** Every library change up to this change-log entry is part of `syncRows`. */
+  seq: number;
+  /** The release that compared the whole library last; another one compares it again. */
+  release: string;
+  comparedAt: number;
+  /** Rows in `syncRows` and the XOR of their hashes. */
+  live: number;
+  digest: string;
+  /** This device was connected without ever sharing a version with the account. */
+  unbased?: boolean;
+};
 const stateKey = 'sync-state';
 /**
  * Upload identity (A39). The transport computes the SHA-256 of the exact payload it sends and
@@ -151,9 +169,11 @@ const unchangedSince = (base: string) =>
   observed.content === base;
 /** Whether this device holds local changes that the acknowledged revision does not contain. */
 export const hasPendingChanges = async (state: SyncState) =>
-  !unchangedSince(state.base) && (await readLocal(state.base)).content !== state.base;
-const writeState = async (state: SyncState) => {
-  const bytes = lastSnapshotBytes() ?? state.bytes;
+  state.rows
+    ? !!(await localChanges(state)).changes.length
+    : !unchangedSince(state.base) && (await readLocal(state.base)).content !== state.base;
+export const writeState = async (state: SyncState) => {
+  const bytes = state.rows ? state.bytes : (lastSnapshotBytes() ?? state.bytes);
   if ((await db.deviceState.get(bindingKey))?.value !== state.owner)
     await db.deviceState.put({ key: bindingKey, value: state.owner });
   await db.deviceState.put({
@@ -257,6 +277,7 @@ function baseSnapshot(base: string): Backup | undefined {
   return { ...parsed, folders: parsed.folders ?? [], studyTime: parsed.studyTime ?? [] };
 }
 /** `mergeLibraries` whose result is accepted only when it is a complete, valid library. */
+export const UNSAFE_COMBINATION = 'The two versions could not be combined safely.';
 function combine(base: string, local: Backup, remote: Backup, choices?: Choices) {
   const acknowledged = baseSnapshot(base);
   if (!acknowledged)
@@ -273,7 +294,7 @@ function combine(base: string, local: Backup, remote: Backup, choices?: Choices)
     // Never apply a combination the application itself could not restore.
     return {
       status: 'unsupported' as const,
-      reason: 'The two versions could not be combined safely.',
+      reason: UNSAFE_COMBINATION,
     };
   }
 }
@@ -289,6 +310,7 @@ export type ConflictReview = {
 export async function reviewConflict(owner: string): Promise<ConflictReview | undefined> {
   const state = await readSyncState();
   if (state?.owner !== owner || !state.conflict) return undefined;
+  if (state.rows) return reviewRowConflict(state);
   const local = await localLibrary(state.base);
   const remote = await conflictSnapshot(state.conflict);
   const review = { revision: state.conflict.revision, library: content(local, false) };
@@ -298,6 +320,10 @@ export async function reviewConflict(owner: string): Promise<ConflictReview | un
     ? { ...review, whole: result.reason }
     : { ...review, conflicts: result.status === 'conflicts' ? result.conflicts : [] };
 }
+
+/** This device's library, named for an action the learner confirms a moment later. */
+export const libraryIdentity = async (state: SyncState | undefined) =>
+  state?.rows ? libraryToken() : content(await localLibrary(state?.base), false);
 
 function libraryBase(base: string) {
   if (!base.includes('"studyTime":')) return base;

@@ -48,6 +48,14 @@ import {
   syncLearning,
 } from './service';
 
+/** The difficulty recovery a finished session recorded, read with the whole session (v0.17.7). */
+function SessionRecovery({ sessionId }: { sessionId: string }) {
+  const session = useLiveQuery(() => db.sessions.get(sessionId), [sessionId]);
+  return session?.difficultyChanges ? (
+    <RecoveryChanges changes={session.difficultyChanges} />
+  ) : null;
+}
+
 export function GuidedLearningPage() {
   const { packId = '' } = useParams();
   const { packs, words, examples, sessions, ready, run, credits } = useApp();
@@ -64,11 +72,8 @@ export function GuidedLearningPage() {
     [words, packId, pack?.wordOrder],
   );
   const activity = loaded ? guidedActivity(packId, members, data.saved, sessions) : undefined;
-  const { attemptsByWord, attemptsBySession } = useAttemptHistory(!activity);
-  const attempts = useMemo(
-    () => (attemptsByWord.size ? members.flatMap((word) => attemptsByWord.get(word.id) ?? []) : []),
-    [members, attemptsByWord],
-  );
+  const attempts = useAttemptHistory(!activity);
+  const { attemptsBySession } = attempts;
   const stage =
     loaded && !activity
       ? packProgression(
@@ -309,9 +314,7 @@ export function GuidedLearningPage() {
           </div>
         )}
 
-        {lastPractice?.difficultyChanges && (
-          <RecoveryChanges changes={lastPractice.difficultyChanges} />
-        )}
+        {lastPractice && <SessionRecovery sessionId={lastPractice.id} />}
         {!!wordProgress.length && <WordProgress entries={wordProgress} />}
         {conflictDialog}
       </div>

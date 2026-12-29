@@ -1,4 +1,7 @@
 import { db } from '../db/database';
+import type { AttemptHistory } from '../analytics/attemptHistory';
+import { sessionLastAttempt } from '../analytics/sessionEvidence';
+import type { SavedSession } from '../domain/savedSession';
 import {
   now,
   plannedCount,
@@ -18,7 +21,7 @@ export async function touchPackActivity(packIds: string[]) {
     });
 }
 
-export function packSessionId(session: Session) {
+export function packSessionId(session: SavedSession) {
   return (
     session.guided?.packId ??
     session.officialExam?.packId ??
@@ -28,13 +31,13 @@ export function packSessionId(session: Session) {
   );
 }
 
-export function sessionHref(session: Session) {
+export function sessionHref(session: SavedSession) {
   if (session.guided) return `/packs/${session.guided.packId}/learn`;
   const packId = packSessionId(session);
   return `${packId ? `/packs/${packId}/session` : '/practice'}?session=${encodeURIComponent(session.id)}`;
 }
 
-export function sessionActivityName(session: Session) {
+export function sessionActivityName(session: SavedSession) {
   if (session.officialExam) return 'Final exam';
   if (session.config.mode === 'assessment') return 'assessment';
   if (session.config.mode === 'exam') return 'practice exam';
@@ -62,7 +65,7 @@ export function sessionProgress(session: Session) {
   };
 }
 
-export function sessionResumeAction(session: Session) {
+export function sessionResumeAction(session: SavedSession) {
   return session.config.mode && session.config.mode !== 'practice'
     ? 'Resume exam'
     : 'Resume practice';
@@ -70,24 +73,24 @@ export function sessionResumeAction(session: Session) {
 
 export function recentPacks(
   packs: Pack[],
-  sessions: Session[],
-  attempts: Attempt[],
+  sessions: SavedSession[],
+  attemptsBySession: AttemptHistory['attemptsBySession'] | Map<string, Attempt[]>,
   practicedOnly = false,
   historical = new Set<string>(),
 ) {
   const times = new Map(packs.map((p) => [p.id, p.lastLearningAt ?? '']));
-  const bySession = new Map(sessions.map((s) => [s.id, s]));
   const add = (ids: string[], time: string) => {
     for (const id of ids) if (time > (times.get(id) ?? '')) times.set(id, time);
   };
-  const activityIds = (session: Session) => {
+  const activityIds = (session: SavedSession) => {
     const id = packSessionId(session);
     return id ? [id] : [];
   };
-  for (const s of sessions) add(activityIds(s), s.endedAt ?? s.startedAt);
-  for (const a of attempts) {
-    const s = bySession.get(a.sessionId);
-    if (s) add(activityIds(s), a.timestamp);
+  for (const s of sessions) {
+    const ids = activityIds(s);
+    if (!ids.length) continue;
+    add(ids, s.endedAt ?? s.startedAt);
+    add(ids, sessionLastAttempt(attemptsBySession, s.id));
   }
   return packs
     .filter((pack) => !practicedOnly || !!times.get(pack.id) || historical.has(pack.id))

@@ -1,6 +1,6 @@
-import { SyncEngine, hasPendingChanges, readSyncState } from './engine';
+import { hasPendingChanges, readSyncState } from './engine';
 import type { Choices } from './merge';
-import { selectTransport } from './rowTransport';
+import { runSync } from './router';
 
 export type SyncAction = 'sync' | 'retry' | 'connect' | 'upload' | 'local' | 'remote' | 'combine';
 export type SyncConfirmation = {
@@ -27,19 +27,9 @@ export type SyncProgress = {
 /** One synchronization, in the sync worker or, without one, in the page. */
 export async function runSyncJob(
   { owner, action, confirmation }: SyncJob,
-  { stage, current }: SyncProgress,
+  progress: SyncProgress,
 ): Promise<SyncSummary> {
-  const engine = new SyncEngine(await selectTransport(owner), owner, stage, current);
-  if (action === 'connect' || action === 'upload')
-    await engine.connect(action === 'upload', confirmation?.library);
-  else if (action === 'local' || action === 'remote' || action === 'combine')
-    await engine.resolve(
-      action,
-      confirmation?.conflictRevision,
-      confirmation?.library,
-      confirmation?.choices,
-    );
-  else await engine.sync(action === 'retry');
+  await runSync(owner, action, confirmation, progress);
   return syncSummary(owner);
 }
 /** The stored state of this device; whether changes wait is read only for `owner`. */
