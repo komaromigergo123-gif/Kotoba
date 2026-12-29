@@ -394,6 +394,9 @@ hr {
   padding: 28px 16px;
   text-align: center;
 }
+.empty > .btn {
+  margin-top: 12px;
+}
 .empty h3 {
   font-size: var(--text-base);
   font-weight: 500;
@@ -1582,7 +1585,7 @@ td small {
 }
 .recall-answer .learning-reading,
 .revealed-reading,
-.word-detail > p:first-of-type {
+.word-detail > .detail-reading {
   font-size: clamp(24px, 3vw, 30px);
   color: var(--text);
 }
@@ -3368,6 +3371,22 @@ progress::-moz-progress-bar {
 .library-summary strong {
   white-space: nowrap;
 }
+.library-summary > .inline {
+  justify-content: flex-end;
+}
+@media (max-width: 640px) {
+  /* The count gets its own line, so the actions stay side by side below it (v0.17.6). */
+  .library-summary {
+    flex-wrap: wrap;
+  }
+  .library-summary strong {
+    flex-basis: 100%;
+  }
+  .library-summary > .inline {
+    justify-content: flex-start;
+    margin-inline-start: -12px;
+  }
+}
 .mobile-filters {
   display: none;
 }
@@ -4457,7 +4476,10 @@ progress::-moz-progress-bar {
     );
   }
   .practice-active .question-area[data-renderer='matching'] {
-    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 59px), 58px) - var(--stage-lift, 0px)));
+    padding-top: calc(
+      max(12px, calc(clamp(12px, calc(14dvh - 59px), 58px) - var(--stage-lift, 0px))) +
+        var(--stage-drop, 0px)
+    );
   }
   /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
      Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
@@ -7886,6 +7908,10 @@ mark.practiced {
   min-width: min(100%, 240px);
 }
 @media (max-width: 600px) {
+  /* The answer tray keeps the shared distance from its prompt (v0.17.6). */
+  .practice-active .question-area[data-renderer='word-building'] .word-building {
+    margin-top: 16px;
+  }
   /* Answer choices sit near the thumb with their prompt (73A): ExerciseStage shares the free
      space between the question's top (`--stage-drop`) and this gap. */
   .practice-active .question-area[data-renderer='choice'] .answer-options {

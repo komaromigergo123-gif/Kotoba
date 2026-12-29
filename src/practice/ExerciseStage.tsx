@@ -8,6 +8,8 @@ const MIN_TOP = 12;
 /** The most free space a phone leaves between the prompt and its choices, and below them. */
 const MAX_GAP = 40;
 const MAX_BELOW = 16;
+/** Room a board keeps below itself, so a reading or a second tile row never moves it. */
+const GROWTH = 64;
 
 /**
  * The exercise block below the session header: the question, its answering control and the
@@ -32,8 +34,9 @@ const MAX_BELOW = 16;
  * On phones the answer choices sit closer to the thumb when there is room (v0.17.0, 73A), and the
  * prompt sits with them (v0.17.6): most of the free space above the footer goes above the question
  * (`--stage-drop`), a little between the prompt and the choices (`--thumb-offset`) and a little
- * below them. It is the first space given back when a reading or feedback needs it, before the
- * lift, so the prompt and its choices move together.
+ * below them. Word building and matching boards are tapped too, so they are centered in that space
+ * together with their prompt. It is the first space given back when a reading or feedback needs
+ * it, before the lift, so the prompt and its choices move together.
  *
  * The stage also provides the phone action footer's slots (ExerciseFooter.tsx).
  */
@@ -51,7 +54,7 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
     let base = 0;
     let spacing = 0;
     let lift = 0;
-    /** Phone choices: the free space moved above the question, and between it and the choices. */
+    /** Tapped answers on phones: the free space moved above the question, and between it and the choices. */
     let drop = 0;
     let gap = 0;
     const area = () => node.querySelector<HTMLElement>(':scope > .question-area');
@@ -104,16 +107,21 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
         const question = area();
         spacing = question ? parseFloat(getComputedStyle(question).paddingTop) : 0;
         const footer = node.querySelector<HTMLElement>('.exercise-footer');
+        const renderer = question?.dataset.renderer;
         if (
-          question?.dataset.renderer === 'choice' &&
+          question &&
+          renderer &&
+          ['choice', 'word-building', 'matching'].includes(renderer) &&
           footer &&
           matchMedia(PHONE_FOOTER).matches &&
           !node.querySelector('.feedback')
         ) {
           const end = question.getBoundingClientRect().bottom + scrollY;
           const free = Math.max(0, innerHeight - footer.offsetHeight - end);
-          gap = Math.floor(Math.min(MAX_GAP, free * 0.16));
-          drop = Math.floor(free - gap - Math.min(MAX_BELOW, free * 0.08));
+          if (renderer === 'choice') {
+            gap = Math.floor(Math.min(MAX_GAP, free * 0.16));
+            drop = Math.floor(free - gap - Math.min(MAX_BELOW, free * 0.08));
+          } else drop = Math.floor(Math.max(0, free - GROWTH) / 2);
           node.style.setProperty('--stage-drop', `${drop}px`);
           node.style.setProperty('--thumb-offset', `${gap}px`);
         }

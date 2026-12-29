@@ -361,16 +361,32 @@ test('mental recall keeps its prompt in place when revealing the answer', async 
 });
 
 for (const exercise of ['ja-en-choice', 'en-ja-choice', 'sentence-choice'] as const)
-  test(`${exercise} choices and feedback leave the prompt in place`, async ({ page }, info) => {
+  // v0.17.6 supersedes the fixed prompt: the question sits with its choices near the thumb, and
+  // both give the same space to the feedback, so what the learner reads stays one group.
+  test(`${exercise} prompt and choices stay together when feedback appears`, async ({
+    page,
+  }, info) => {
     await setPhone(page);
     await seed(page, exercise);
     const choice = page.locator('.answer-card').last();
     await expectAction(choice);
-    const promptY = await expectAnchoredPrompt(page);
+    const distance = async () => {
+      const bar = (await page.getByRole('progressbar').boundingBox())!;
+      const prompt = (await page.locator('.question-prompt').boundingBox())!;
+      const options = (await page.locator('.answer-options').boundingBox())!;
+      expect(prompt.y).toBeGreaterThan(bar.y + bar.height + 8);
+      return { top: prompt.y, gap: options.y - prompt.y - prompt.height };
+    };
+    const asked = await distance();
+    expect(asked.gap).toBeGreaterThan(8);
+    expect(asked.gap).toBeLessThan(120);
     await page.screenshot({ path: info.outputPath('choice-question.png') });
     await choice.tap();
     await expectAction(page.getByRole('button', { name: 'Continue', exact: true }));
-    expect(await expectAnchoredPrompt(page)).toBeCloseTo(promptY, 0);
+    const answered = await distance();
+    expect(answered.top).toBeLessThanOrEqual(asked.top);
+    expect(answered.gap).toBeGreaterThan(8);
+    expect(answered.gap).toBeLessThanOrEqual(asked.gap + 1);
     await page.screenshot({ path: info.outputPath('choice-feedback.png'), fullPage: true });
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });

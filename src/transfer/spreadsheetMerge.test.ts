@@ -18,6 +18,7 @@ import {
   type Row,
 } from './files';
 import { readRollback, undoImport } from './rollback';
+import { mergeWord } from './rowMerge';
 
 // v0.17.0 decision 48: omitted columns and blank cells keep the saved value in every path.
 const t = '2026-01-01T00:00:00.000Z';
@@ -173,6 +174,31 @@ describe('spreadsheet updates keep what a file leaves out', () => {
     expect(details[0].acceptedAnswers).toEqual(['eat', 'feed on']);
   });
 
+  it('keeps Japanese answers accepted for one meaning when an older file does not state them', () => {
+    const [sense, ...rest] = eat.meaningDetails!;
+    const saved = { ...eat, meaningDetails: [{ ...sense, acceptedJapanese: ['食う'] }, ...rest] };
+    const answers = (id: string, acceptedJapanese?: string[]) =>
+      mergeWord(
+        saved,
+        {
+          meaningDetails: [
+            {
+              id,
+              meaning: 'to eat',
+              acceptedAnswers: ['eat'],
+              ...(acceptedJapanese && { acceptedJapanese }),
+            },
+          ],
+        },
+        new Set(),
+      ).meaningDetails!.find((detail) => detail.id === 'sense-eat');
+    expect(answers('sense-eat')).toMatchObject({
+      acceptedAnswers: ['eat'],
+      acceptedJapanese: ['食う'],
+    });
+    expect(answers('from-the-file')?.acceptedJapanese).toEqual(['食う']);
+    expect(answers('sense-eat', ['喰う'])?.acceptedJapanese).toEqual(['喰う']);
+  });
   it('never reveals a hidden note through a changed note', async () => {
     await commitImport(await previewRows([{ id: 'eat', notes: 'A new private note.' }]));
     expect(await read()).toMatchObject({ notes: 'A new private note.', notesHidden: true });

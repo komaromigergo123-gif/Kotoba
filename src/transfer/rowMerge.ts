@@ -83,8 +83,11 @@ function mergeDetails(old: Word, fields: WordFields, meanings: string[], clear: 
   const incoming = fields.meaningDetails
     .filter((detail) => detail.id !== WORD_ANSWERS_ID)
     .map((detail) => {
-      const match = byMeaning.get(detail.meaning);
-      return match && !savedIds.has(detail.id) ? { ...detail, id: match.id } : detail;
+      const own = saved.find((item) => item.id === detail.id) ?? byMeaning.get(detail.meaning);
+      const id = own && !savedIds.has(detail.id) ? own.id : detail.id;
+      // A file from before v0.17.5 does not state these; Always accept added them (v0.17.6).
+      const acceptedJapanese = detail.acceptedJapanese ?? own?.acceptedJapanese;
+      return { ...detail, id, ...(acceptedJapanese && { acceptedJapanese }) };
     });
   const stated = new Set(incoming.map((detail) => detail.meaning));
   const ids = new Set(incoming.map((detail) => detail.id));

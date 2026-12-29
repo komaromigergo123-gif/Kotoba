@@ -517,7 +517,7 @@ export function VocabularyPage() {
               />
             </div>
             {(detail.reading !== detail.japanese || alternateReadings.length > 0) && (
-              <p>
+              <p className="detail-reading">
                 {detail.reading !== detail.japanese && detail.reading}
                 {alternateReadings.map((reading, index) => (
                   <span key={reading}>
