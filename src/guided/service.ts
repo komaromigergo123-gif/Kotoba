@@ -1,6 +1,7 @@
 import {
   availablePackExamples,
   groupFrontier,
+  groupPosition,
   introducedThrough,
   recordGroupUnlock,
 } from './progression';
@@ -189,10 +190,26 @@ export async function startLearning(packId: string, next = false) {
   });
   await syncLearning(packId);
 }
+/** Revealing and rating only consult started groups. Unassigned words cannot change
+ * which of these groups is live, or which introduction is next. Recheck membership in
+ * the write transaction, falling back to the pack index for long completed journeys. */
+async function introductionContext(packId: string) {
+  const [pack, saved] = await Promise.all([db.packs.get(packId), db.packLearning.get(packId)]);
+  if (!pack) throw new Error('This pack no longer exists.');
+  const ids = [...new Set(saved?.groups.flatMap((g) => g.wordIds))];
+  const [rows, sessions] = await Promise.all([
+    ids.length <= 128 ? db.words.bulkGet(ids) : db.words.where('packIds').equals(packId).toArray(),
+    learningSessions(saved),
+  ]);
+  const words = rows.filter((w): w is Word => !!w && !w.archived && w.packIds.includes(packId));
+  const learning = recoverLearning(saved, words, sessions);
+  const position = groupPosition(learning, words);
+  return { learning, words, group: position?.previous ?? position?.current };
+}
+
 export async function revealIntroduction(packId: string, groupId: string, wordId: string) {
   await transaction(async () => {
-    const { learning, words, frontier } = await learningContext(packId, false);
-    const group = frontier?.group;
+    const { learning, words, group } = await introductionContext(packId);
     if (
       !learning ||
       !group ||
@@ -218,8 +235,7 @@ export async function rateIntroduction(
 ) {
   if (!familiarity) return;
   const finishedDiscovery = await transaction(async () => {
-    const { learning, words, frontier } = await learningContext(packId, false);
-    const group = frontier?.group;
+    const { learning, words, group } = await introductionContext(packId);
     if (
       !learning ||
       !group ||
@@ -234,7 +250,7 @@ export async function rateIntroduction(
     await touchPackActivity([packId]);
     // Post-answer familiarity is deliberately not a retrieval attempt.
     const before = structuredClone(learning);
-    const word = await db.words.get(wordId);
+    const word = words.find((w) => w.id === wordId)!;
     group.introduced[wordId] = { source: 'discovered', familiarity };
     group.revealedWordId = undefined;
     await db.words.update(wordId, { familiarity, updatedAt: now() });

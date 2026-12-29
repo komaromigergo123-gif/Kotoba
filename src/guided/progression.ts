@@ -146,7 +146,7 @@ export function introducedThrough(learning: PackLearning, group: LearningGroup) 
   );
 }
 
-function groupPosition(learning: PackLearning | undefined, members: Word[]) {
+export function groupPosition(learning: PackLearning | undefined, members: Word[]) {
   const live = new Set(members.map((word) => word.id));
   const groups = learning?.groups.filter((group) => group.wordIds.some((id) => live.has(id))) ?? [];
   if (!learning || !groups.length) return undefined;

@@ -152,9 +152,11 @@ export function GuidedLearningPage() {
     }
   }
   const groupState = group && `${group.id}:${group.phase}:${!!discovery}`;
+  // A rating edits familiarity, but the next pending introduction still belongs to
+  // the same group. Only membership/order changes or finishing discovery need a sync.
   const memberState = useMemo(
-    () => members.map(({ id, updatedAt }) => `${id}:${updatedAt}`).join('|'),
-    [members],
+    () => JSON.stringify(members.map(({ id, updatedAt }) => (introducing ? id : [id, updatedAt]))),
+    [members, introducing],
   );
   const phaseState = sessions
     .filter((session) => session.guided?.packId === packId)

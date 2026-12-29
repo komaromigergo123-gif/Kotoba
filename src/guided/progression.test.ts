@@ -82,6 +82,26 @@ async function finishIntroduction() {
   expect(await db.sessions.where('status').equals('active').count()).toBe(0);
 }
 
+it('checks only assigned members during introductions and rejects a removed target', async () => {
+  await startLearning(packId);
+  const group = (await journey()).groups[0];
+  const [removed, next] = group.wordIds;
+  await db.words.update(removed, { packIds: [] });
+  const scan = vi.spyOn(db.words, 'where');
+  try {
+    await revealIntroduction(packId, group.id, removed);
+    expect((await journey()).groups[0].revealedWordId).toBeUndefined();
+    await revealIntroduction(packId, group.id, next);
+    await rateIntroduction(packId, group.id, next, 'unfamiliar');
+    expect((await journey()).groups[0].introduced[next]).toMatchObject({
+      familiarity: 'unfamiliar',
+    });
+    expect(scan).not.toHaveBeenCalledWith('packIds');
+  } finally {
+    scan.mockRestore();
+  }
+});
+
 it('uses the same group, live questions and coverage in the exercise and the full report', async () => {
   await startLearning(packId);
   async function check() {
