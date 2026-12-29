@@ -1,5 +1,5 @@
 import { db } from '../db/database';
-import { now, type Example, type Pack, type Word } from '../domain/models';
+import { now, type Example, type Pack, type PackFolder, type Word } from '../domain/models';
 import { refreshFutureQuestions } from '../practice/editing';
 import { sameRecord } from '../domain/sameRecord';
 
@@ -16,6 +16,7 @@ export interface ImportRollback {
   words: Change<Word>[];
   examples: Change<Example>[];
   packs: Change<Pack>[];
+  folders?: PackFolder[];
   /** Import receipt written with a pack, removed with it. */
   receipt?: string;
 }
@@ -24,7 +25,12 @@ export interface ImportRollback {
 export async function recordRollback(
   label: string,
   before: { words: Word[]; examples: Example[]; packs: Pack[] },
-  touched: { words: Iterable<string>; examples: Iterable<string>; packs: Iterable<string> },
+  touched: {
+    words: Iterable<string>;
+    examples: Iterable<string>;
+    packs: Iterable<string>;
+    folders?: PackFolder[];
+  },
   receipt?: string,
 ) {
   const pair = async <T extends { id: string }>(
@@ -46,10 +52,17 @@ export async function recordRollback(
     words: await pair(before.words, touched.words, (ids) => db.words.bulkGet(ids)),
     examples: await pair(before.examples, touched.examples, (ids) => db.examples.bulkGet(ids)),
     packs: await pair(before.packs, touched.packs, (ids) => db.packs.bulkGet(ids)),
+    ...(touched.folders?.length ? { folders: touched.folders } : {}),
     receipt,
   };
-  if (value.words.length || value.examples.length || value.packs.length)
-    await db.deviceState.put({ key: KEY, value });
+  const imported = !!(
+    value.words.length ||
+    value.examples.length ||
+    value.packs.length ||
+    value.folders?.length
+  );
+  if (imported) await db.deviceState.put({ key: KEY, value });
+  return imported;
 }
 
 export const readRollback = async () =>
@@ -123,6 +136,13 @@ export async function undoImport() {
     await db.examples.bulkDelete(saved.examples.flatMap((c) => (c.before ? [] : [c.after.id])));
     await db.words.bulkDelete(createdWords);
     await db.packs.bulkDelete(createdPacks);
+    for (const folder of saved.folders ?? []) {
+      if (
+        (await db.folders.get(folder.id))?.name === folder.name &&
+        !(await db.packs.where('folderId').equals(folder.id).count())
+      )
+        await db.folders.delete(folder.id);
+    }
     // A pack deleted since the import stays deleted.
     const packs = new Set(await db.packs.toCollection().primaryKeys());
     await db.words.bulkPut(

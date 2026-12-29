@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { version } from '../../package.json';
 import { Button } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
-import { ReportProblem } from '../diagnostics/ReportProblem';
+import { PerformanceDiagnostics, ReportProblem } from '../diagnostics/ReportProblem';
 import { useAppUpdateStatus } from './updates';
 
 const RELEASE_NOTES = 'https://github.com/komaromigergo123-gif/Kotoba/blob/main/CHANGELOG.md';
@@ -79,6 +79,7 @@ export function AppSettings() {
           Release notes
         </a>
       </section>
+      <PerformanceDiagnostics />
       {/* Install guidance only where it applies (v0.16.0): not once installed, and on
           desktop only when the browser offers installation. */}
       {showInstall && (

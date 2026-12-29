@@ -57,6 +57,7 @@ function ReadingField({ label, onApply }: { label: string; onApply: (reading: st
 /** Preview of entries joining a new pack, an existing pack or the library (v0.17.0). */
 export function EntriesPreview({
   initial,
+  archive,
   defaultFolderId,
   defaultPackId,
   onChangeColumns,
@@ -64,6 +65,7 @@ export function EntriesPreview({
   onReview,
 }: {
   initial: PackPreview;
+  archive?: boolean;
   defaultFolderId?: string;
   defaultPackId?: string;
   onChangeColumns?: () => void;
@@ -86,11 +88,13 @@ export function EntriesPreview({
   const summary = packSummary(preview);
   // Meanings the file leaves without a sentence; a note for the author, never a blocker (v0.17.6).
   const bare = useMemo(() => {
-    const active = preview.rows.filter((row) => row.entry && !row.excluded);
+    const active = preview.rows.flatMap((row, index) =>
+      row.entry && !row.excluded ? [{ entry: row.entry, index }] : [],
+    );
     return new Set(
       packHints(active.map((row) => row.entry))
         .filter(({ kind }) => kind === 'missing' || kind === 'missing-meaning')
-        .map(({ entry }) => preview.rows.indexOf(active[entry - 1])),
+        .map(({ entry }) => active[entry - 1].index),
     );
   }, [preview.rows]);
   const show = (value: string) => {
@@ -151,11 +155,13 @@ export function EntriesPreview({
         (['link', 'add', 'add-and-link'].includes(row.action) &&
           (!row.targetId || !!describeAction(row, preview)?.plan.ambiguous.length))),
   );
-  const place = target
-    ? labels.get(target.id)!
-    : destination === 'library'
-      ? 'your library'
-      : preview.name || 'the new pack';
+  const place = archive
+    ? 'the selected destination'
+    : target
+      ? labels.get(target.id)!
+      : destination === 'library'
+        ? 'your library'
+        : preview.name || 'the new pack';
   return (
     <fieldset className="stack" disabled={busy}>
       {error && (
@@ -182,7 +188,7 @@ export function EntriesPreview({
           </select>
         </Field>
       )}
-      {destination === 'new' && (
+      {!archive && destination === 'new' && (
         <>
           {!onReview && (
             <Field label="Destination folder">

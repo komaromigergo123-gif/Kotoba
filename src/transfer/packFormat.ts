@@ -3,7 +3,13 @@ import { z } from 'zod';
 import { db } from '../db/database';
 import { hiddenNotes, legacyDefinitions, legacyNoteShown, shownNote } from '../domain/notes';
 import { readExclusions } from '../vocabulary/exclusionRows';
-import { meaningAnswers, meaningsOf, translationKey, wordAnswers } from '../domain/meanings';
+import {
+  meaningAnswers,
+  meaningsOf,
+  senseDetails,
+  translationKey,
+  wordAnswers,
+} from '../domain/meanings';
 import { japanese, type Example, type Pack, type Word } from '../domain/models';
 import { download } from './download';
 import { MAX_IMPORT_BYTES, checkImportEntries, checkImportText } from './limits';
@@ -65,12 +71,15 @@ export const packExampleSchema = z
 const meaning = z.strictObject({
   meaning: text,
   acceptedAnswers: answers.optional(),
+  acceptedJapanese: answers.optional(),
   examples: z.array(packExampleSchema).optional(),
 });
 const activePackEntrySchema = z.strictObject({
   japanese: text,
   reading: text,
   readings: answers.optional(),
+  wordAnswers: answers.optional(),
+  source: z.string().optional(),
   acceptedJapanese: answers.optional(),
   tags: answers.optional(),
   meanings: z.array(meaning).min(1),
@@ -91,11 +100,11 @@ export const packEntrySchema = z.preprocess((value) => {
 /**
  * Version 2 (v0.17.0) adds word notes, Hide note choices and separate entries that share a written
  * form and reading. A pack that needs none of them is still written as version 1, so v0.16.9 and
- * earlier can read it; they refuse version 2 before any change. Both versions import here.
+ * earlier can read it; they refuse version 2 before any change. Version 3 preserves separate word and sense answer scopes.
  */
 export const packEnvelopeSchema = z.strictObject({
   format: z.literal('kotoba-pack'),
-  version: z.union([z.literal(1), z.literal(2)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   name: text,
   description: z.string().optional(),
   vocabulary: z.array(z.unknown()),
@@ -115,7 +124,7 @@ export function readPackJSON(value: string) {
     throw new Error('This file is not valid JSON. Nothing was imported.');
   }
   const header = data as { format?: unknown; version?: unknown } | null;
-  if (header?.format === 'kotoba-pack' && typeof header.version === 'number' && header.version > 2)
+  if (header?.format === 'kotoba-pack' && typeof header.version === 'number' && header.version > 3)
     throw new Error('This pack was made with a newer Kotoba. Update Kotoba, then import it again.');
   const pack = packEnvelopeSchema.parse(data);
   checkImportEntries(pack.vocabulary.length);
@@ -209,15 +218,15 @@ export function toPackEntry(
     japanese: word.japanese,
     reading: word.reading,
     readings: word.readings,
+    ...(word.source ? { source: word.source } : {}),
     acceptedJapanese: word.acceptedJapanese,
     ...(word.tags.length ? { tags: word.tags } : {}),
-    // The pack format has no word-level answers (v0.16.7): they travel with the first meaning,
-    // so an imported pack still accepts them. Backups and synchronization keep them exactly.
-    meanings: senses.map((sense, index) => ({
+    ...(wordAnswers(word).length ? { wordAnswers: wordAnswers(word) } : {}),
+    meanings: senses.map((sense) => ({
       meaning: sense.meaning,
-      acceptedAnswers: index
-        ? sense.acceptedAnswers
-        : [...new Set([...sense.acceptedAnswers, ...wordAnswers(word)])],
+      acceptedAnswers: sense.acceptedAnswers,
+      acceptedJapanese: senseDetails(word).find((detail) => detail.id === sense.id)
+        ?.acceptedJapanese,
       examples: references
         .filter((example) => linkedMeaning(example) === sense.meaning)
         .map((example) => shareExample(example, true)),
@@ -261,6 +270,9 @@ export function combinePackEntries(entries: PackEntry[]) {
                   ...(old.meaning === sense.meaning ? [] : [sense.meaning]),
                 ]),
               ],
+              acceptedJapanese: [
+                ...new Set([...(old.acceptedJapanese ?? []), ...(sense.acceptedJapanese ?? [])]),
+              ],
               examples: uniqueExamples([...(old.examples ?? []), ...(sense.examples ?? [])]),
             }
           : sense,
@@ -268,6 +280,7 @@ export function combinePackEntries(entries: PackEntry[]) {
     }
     groups.set(key, {
       ...(previous ?? entry),
+      wordAnswers: [...new Set([...(previous?.wordAnswers ?? []), ...(entry.wordAnswers ?? [])])],
       readings: [...new Set([...(previous?.readings ?? []), ...(entry.readings ?? [])])],
       acceptedJapanese: [
         ...new Set([...(previous?.acceptedJapanese ?? []), ...(entry.acceptedJapanese ?? [])]),
@@ -327,6 +340,7 @@ export async function packExportSummary(id: string) {
 export async function makeNativePack(
   id: string,
   { hiddenNotes: shareHidden = false, inactive = false }: PackExportOptions = {},
+  onMember?: (id: string) => void,
 ): Promise<NativePack> {
   return db.transaction('r', [db.packs, db.words, db.examples, db.metadata], async () => {
     const pack = await db.packs.get(id);
@@ -338,6 +352,7 @@ export async function makeNativePack(
     ];
     const order = new Map((pack.wordOrder ?? []).map((wordId, i) => [wordId, i]));
     words.sort((a, b) => (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity));
+    if (onMember) for (const word of words) onMember(word.id);
     const examples = await db.examples
       .where('vocabularyIds')
       .anyOf(words.map((word) => word.id))
@@ -365,6 +380,15 @@ export async function makeNativePack(
 }
 
 function packVersion(vocabulary: PackEntry[]) {
+  if (
+    vocabulary.some(
+      (entry) =>
+        entry.source ||
+        entry.wordAnswers?.length ||
+        entry.meanings.some((sense) => sense.acceptedJapanese !== undefined),
+    )
+  )
+    return 3;
   const examples = (entry: PackEntry) => [
     ...(entry.examples ?? []),
     ...entry.meanings.flatMap((sense) => sense.examples ?? []),

@@ -32,7 +32,15 @@ export function BatchReview({
     ...new Set(items.filter((x) => x.path.includes('/')).map((x) => x.path.split('/')[0])),
   ];
   const [folder, setFolder] = useState(roots.length === 1 ? roots[0] : '');
-  const [where, setWhere] = useState(folder ? 'new' : packId ? 'pack' : (folderId ?? ''));
+  const [where, setWhere] = useState(
+    items.some((item) => item.archive)
+      ? 'archive'
+      : folder
+        ? 'new'
+        : packId
+          ? 'pack'
+          : (folderId ?? ''),
+  );
   const [rows, update] = useState(items);
   const [results, setResults] = useState<string[]>();
   const [detail, inspect] = useState<{ index: number; pack?: number }>();
@@ -56,6 +64,7 @@ export function BatchReview({
           />
         ) : (
           <EntriesPreview
+            archive={!!item.archive}
             initial={item.packs[pack]}
             onDone={cancel}
             onReview={(preview) =>
@@ -80,6 +89,9 @@ export function BatchReview({
         <>
           <Field label="Destination">
             <select value={where} onChange={(e) => setWhere(e.target.value)}>
+              {items.some((item) => item.archive) && (
+                <option value="archive">Keep folders from ZIP</option>
+              )}
               <option value="">Packs</option>
               {packId && <option value="pack">Current pack</option>}
               {folders.map((f) => (
@@ -103,11 +115,23 @@ export function BatchReview({
               </Button>
             </div>
           )}
-          {items.some((x) => x.path.split('/').length > 2) || roots.length > 1 ? (
+          {items.some((item) => item.archive) && where !== 'pack' && (
+            <p>
+              ZIP packs with the same name in the destination folder are updated. Existing progress
+              and exclusions stay in place. Shared words are reviewed once.
+              {where === 'archive' && items.some((item) => !item.archive)
+                ? ' Other files go to Unfiled packs.'
+                : ''}
+            </p>
+          )}
+          {where !== 'archive' &&
+          (items.some((x) => x.path.split('/').length > 2) || roots.length > 1) ? (
             <p>All selected files will use this destination. Subfolders won’t be created.</p>
           ) : null}
           <p className="muted">
-            Exact matches link to existing words. Library updates use the packs in the spreadsheet.
+            Exact matches link to existing words.
+            {items.some((item) => item.sheet) &&
+              ' Library updates use the packs in the spreadsheet.'}
           </p>
         </>
       )}
@@ -165,6 +189,19 @@ export function BatchReview({
                     )}
                   </>
                 )}
+                {item.archive && (
+                  <ul className="archive-list">
+                    {item.archive.packs.map((pack, index) => (
+                      <li key={index}>
+                        {pack.folder === null
+                          ? 'Unfiled packs'
+                          : item.archive!.folders[pack.folder]}{' '}
+                        / {pack.name} · {pack.words.length}{' '}
+                        {pack.words.length === 1 ? 'word' : 'words'}
+                      </li>
+                    ))}
+                  </ul>
+                )}
                 {!item.updateLibrary &&
                   item.packs.map((p, j) => {
                     const links = p.rows.filter((r) => r.action === 'link').length;
@@ -176,7 +213,7 @@ export function BatchReview({
                         {p.name} · {p.rows.length} {p.rows.length === 1 ? 'word' : 'words'}
                         {links > 0 && <span> · {links} linked</span>}
                         {repeated > 0 && <span> · {repeated} also in other files</span>}
-                        {!item.duplicate && (
+                        {!item.duplicate && p.rows.length > 0 && (
                           <Button variant="ghost" onClick={() => inspect({ index: i, pack: j })}>
                             Review words
                           </Button>
@@ -245,7 +282,9 @@ export function BatchReview({
                       ? { newFolder: folder.trim() }
                       : where === 'pack'
                         ? { packId }
-                        : { folderId: where || undefined },
+                        : where === 'archive'
+                          ? { keepFolders: true }
+                          : { folderId: where || undefined, keepFolders: false },
                   ),
                 ),
               )

@@ -3,13 +3,14 @@ import { LibraryOwner } from '../sync/AccountBoundary';
 import { PackCard } from './PackCard';
 import { addStudyTime } from '../study/ledger';
 import { recentPacks } from '../guided/activity';
+import { ExportPacks } from '../transfer/ExportPacks';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { deleteFolder, saveFolder } from '../db/folders';
 import { usePackManagement } from './PackManagement';
 import { useEffect, useContext, useMemo, useState } from 'react';
 import { useLocation, Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronRight, FolderPlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { ChevronRight, Download, FolderPlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
 import { Button, Dialog, Field, Empty, IconButton } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
@@ -50,6 +51,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
         '',
       );
   }, [search, shown, packId, insideFolder, location.key]);
+  const [exporting, setExporting] = useState<'all' | 'folder'>();
   const [folderEditor, setFolderEditor] = useState<PackFolder | 'new'>();
   const folder = folders.find((item) => item.id === folderId);
   const directPack = packs.find((pack) => pack.id === packId);
@@ -153,6 +155,11 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               <Button variant="secondary" onClick={() => setParams({ import: 'pack' })}>
                 <Upload size={16} /> Import
               </Button>
+              {!!packs.length && (
+                <Button variant="secondary" onClick={() => setExporting('all')}>
+                  <Download size={16} /> Export
+                </Button>
+              )}
               <Button variant="secondary" onClick={() => setFolderEditor('new')}>
                 <FolderPlus size={16} /> New folder
               </Button>
@@ -205,6 +212,15 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
               </p>
               {!query && folder && (
                 <div className="row-actions">
+                  {!!scope?.packs && (
+                    <IconButton
+                      tooltip="Export folder"
+                      aria-label="Export folder"
+                      onClick={() => setExporting('folder')}
+                    >
+                      <Download size={16} />
+                    </IconButton>
+                  )}
                   <IconButton
                     tooltip="Rename folder"
                     aria-label={`Rename folder ${folder.name}`}
@@ -302,6 +318,15 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
           </form>
         )}
       </Dialog>
+      {exporting && (
+        <ExportPacks
+          packs={packs}
+          folders={folders}
+          current={insideFolder ? (folder ?? null) : undefined}
+          folderOnly={exporting === 'folder'}
+          close={() => setExporting(undefined)}
+        />
+      )}
       {importing && (
         <ImportDialog
           defaultFolderId={folder?.id}

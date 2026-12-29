@@ -384,8 +384,10 @@ test('speed is measured only on request, across a reload, and reports times with
   };
   const first = await report();
   expect(JSON.parse(first.text).speed).toMatchObject({ measured: false });
-  await first.dialog.getByRole('button', { name: 'Measure speed' }).click();
-  await expect(first.dialog).toContainText('Measuring. Practice as usual');
+  await page.keyboard.press('Escape');
+  const panel = page.getByRole('region', { name: 'Performance diagnostics' });
+  await panel.getByRole('button', { name: 'Start measuring' }).click();
+  await expect(panel).toContainText('Measuring. Practice as usual');
   await shoot(page, 'speed-desktop');
   await page.setViewportSize(phoneSize);
   await shoot(page, 'speed-phone');
@@ -422,8 +424,15 @@ test('speed is measured only on request, across a reload, and reports times with
     'show-answer',
   ]);
   expect(second.text).not.toMatch(/canary|みず|@|https?:/);
-  await second.dialog.getByRole('button', { name: 'Stop measuring' }).click();
-  await expect(second.dialog.getByRole('button', { name: 'Measure speed' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await panel.getByRole('button', { name: 'Stop measuring' }).click();
+  await expect(panel.getByRole('button', { name: 'Start measuring' })).toBeVisible();
+  const file = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Download report' }).click();
+  expect((await file).suggestedFilename()).toBe('kotoba-speed.json');
+  await panel.getByRole('button', { name: 'Clear measurements' }).click();
+  await expect(panel).toContainText('No measurements saved');
+  expect(await page.evaluate(() => localStorage.getItem('kotoba-speed'))).toBeNull();
 });
 
 test('automatic backups show the folder’s real access after it is revoked and after a restore (43)', async ({

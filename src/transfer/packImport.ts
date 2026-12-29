@@ -1,3 +1,4 @@
+import { placeArchive, type ArchivePlacement } from './archiveImport';
 import Dexie from 'dexie';
 import { recordPackUnlocks } from '../guided/progression';
 import { readExclusions } from '../vocabulary/exclusionRows';
@@ -9,6 +10,7 @@ import {
   WORD_ANSWERS_ID,
   meaningsOf,
   wordAnswers,
+  wordAnswersDetail,
   translationKey,
   translationReviewKey,
 } from '../domain/meanings';
@@ -92,7 +94,7 @@ export function reviewPack(
     if (matches) matches.push(word);
     else byForm.set(form(word), [word]);
   }
-  const separateEntries = source.separateEntries ?? source.version === 2;
+  const separateEntries = source.separateEntries ?? (source.version ?? 1) >= 2;
   const seen = new Map<string, Set<string>>();
   const seenTranslations = new Map<string, Set<string>>();
   // Library entries an earlier row of this file already stands for.
@@ -386,7 +388,12 @@ function addMeanings(word: Word, senses: PackEntry['meanings'], examples: Exampl
   for (const sense of senses) {
     const id = uid();
     meanings.push(sense.meaning);
-    details.push({ id, meaning: sense.meaning, acceptedAnswers: sense.acceptedAnswers ?? [] });
+    details.push({
+      id,
+      meaning: sense.meaning,
+      acceptedAnswers: sense.acceptedAnswers ?? [],
+      ...(sense.acceptedJapanese && { acceptedJapanese: sense.acceptedJapanese }),
+    });
     for (const example of sense.examples ?? []) examples.push(importExample(example, word.id, id));
   }
   return wordSchema.parse({ ...word, meanings, meaningDetails: details, updatedAt: now() });
@@ -512,7 +519,12 @@ export function planExisting(
       }
       const id = uid();
       meanings.push(sense.meaning);
-      details.push({ id, meaning: sense.meaning, acceptedAnswers: sense.acceptedAnswers ?? [] });
+      details.push({
+        id,
+        meaning: sense.meaning,
+        acceptedAnswers: sense.acceptedAnswers ?? [],
+        ...(sense.acceptedJapanese && { acceptedJapanese: sense.acceptedJapanese }),
+      });
       added.meanings++;
       for (const item of sense.examples ?? []) offer(item, meanings.length - 1);
       continue;
@@ -531,16 +543,36 @@ export function planExisting(
       detail.acceptedAnswers = [...detail.acceptedAnswers, ...missing];
       added.answers += missing.length;
     }
+    if (sense.acceptedJapanese?.length) {
+      const detail = detailAt(chosen);
+      const known = detail.acceptedJapanese ?? [];
+      detail.acceptedJapanese = [...new Set([...known, ...sense.acceptedJapanese])];
+      added.answers += detail.acceptedJapanese.length - known.length;
+    }
     for (const item of sense.examples ?? []) offer(item, chosen);
   }
   for (const item of entry.examples ?? []) offer(item);
+  const merge = (kept: string[], offered: string[] = []) => [...new Set([...kept, ...offered])];
+  const acceptedJapanese = merge(original.acceptedJapanese, entry.acceptedJapanese);
+  const readings = merge(original.readings, entry.readings);
+  added.answers += acceptedJapanese.length - original.acceptedJapanese.length;
+  const whole = merge(wordAnswers(original), entry.wordAnswers);
+  if (whole.length > wordAnswers(original).length) {
+    added.answers += whole.length - wordAnswers(original).length;
+    const saved = details.find((item) => item.id === WORD_ANSWERS_ID);
+    if (saved) saved.acceptedAnswers = whole;
+    else details.push(...wordAnswersDetail(whole));
+  }
   const tags = entry.tags?.length ? uniqueTags([...original.tags, ...entry.tags]) : original.tags;
   added.tags = tags.length - original.tags.length;
   // An existing note is the learner's and stays; an empty one takes the pack's.
+  const source = !original.source?.trim() && entry.source ? entry.source : undefined;
   const notes = !original.notes.trim() && entry.notes ? entry.notes : undefined;
   if (notes) added.notes = 1;
   const changed =
     notes ||
+    source ||
+    readings.length !== original.readings.length ||
     added.answers ||
     added.meanings ||
     added.tags ||
@@ -549,9 +581,12 @@ export function planExisting(
     word: changed
       ? wordSchema.parse({
           ...original,
+          acceptedJapanese,
+          readings,
           meanings,
           meaningDetails: details,
           tags,
+          ...(source ? { source } : {}),
           ...(notes ? { notes, notesHidden: entry.notesHidden } : {}),
           updatedAt: now(),
         })
@@ -588,10 +623,12 @@ export function describeAction(row: ImportRow, preview: Pick<PackPreview, 'libra
     senseMap: row.senseMap,
   });
   const parts = [
+    plan.word.readings.length > word.readings.length && `additional readings`,
     plan.added.meanings && `${plan.added.meanings} meanings`,
     plan.added.answers && `${plan.added.answers} accepted answers`,
     plan.added.examples && `${plan.added.examples} sentences`,
     plan.added.tags && `${plan.added.tags} tags`,
+    plan.word.source !== word.source && 'a source',
     plan.added.notes && 'a note',
   ].filter(Boolean);
   return {
@@ -632,19 +669,23 @@ export async function importPack(preview: PackPreview, folderId?: string) {
   return (await importPackWithReceipt(preview, folderId)).packId;
 }
 
-export async function importPackWithReceipt(preview: PackPreview, folderId?: string) {
+export async function importPackWithReceipt(
+  preview: PackPreview,
+  folderId?: string,
+  archive?: ArchivePlacement,
+) {
   const name = preview.name.trim();
   if (!name && !preview.destination) throw new Error('Enter a pack name.');
   if (preview.rows.some((row) => row.status === 'invalid' && !row.excluded))
     throw new Error('Correct or exclude invalid rows first.');
-  const destination = preview.destination;
+  const destination = archive ? 'library' : preview.destination;
   const key = destination ? undefined : await Dexie.waitFor(receiptKey(preview, name, folderId));
   return db.transaction('rw', db.tables, async () => {
     const existing =
       typeof destination === 'object' ? await db.packs.get(destination.packId) : undefined;
     if (typeof destination === 'object' && !existing)
       throw new Error('This pack was removed. Choose another destination.');
-    if (!destination && folderId && !(await db.folders.get(folderId)))
+    if ((!destination || archive) && folderId && !(await db.folders.get(folderId)))
       throw new Error('This folder was removed. Choose another destination.');
     const active = preview.rows;
     const entries = active.map((row) => row.raw);
@@ -729,6 +770,7 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
           {
             ...wordSchema.parse({
               ...writtenForm,
+              meaningDetails: wordAnswersDetail(entry.wordAnswers ?? []),
               id,
               meanings: [meanings[0].meaning],
               createdAt: timestamp,
@@ -781,6 +823,18 @@ export async function importPackWithReceipt(preview: PackPreview, folderId?: str
         resolved[i] = next.id;
       }
       changed.set(next.id, next);
+    }
+    if (archive) {
+      await db.examples.bulkAdd(examples);
+      const imported = await placeArchive(
+        archive,
+        folderId,
+        resolved,
+        library,
+        changed,
+        examples.map((e) => e.id),
+      );
+      return { packId: '', reused: !imported };
     }
     if (existing)
       await db.packs.update(existing.id, {

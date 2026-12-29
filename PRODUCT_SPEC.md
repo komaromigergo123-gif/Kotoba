@@ -1,6 +1,12 @@
 # Kotoba product specification
 
-This document describes the v0.17.6 product and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
+This document describes the v0.17.7 candidate and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
+
+### Pack transfer and performance diagnostics (D53)
+
+- From Packs choose Export for all packs, the current folder or a selection across folders. Export folder uses the current folder regardless of search. Individual pack menus still offer native JSON. A ZIP carries one file per pack and a manifest for folder assignments, order and shared words. Authored content includes source, tags, readings, word and sense answers, sentence links and visible notes. Hidden notes and inactive vocabulary require separate opt-ins. Anyone can read shared hidden notes. New entries import as active. No account data, settings, study records or progress travel in packs.
+- Choose the original Kotoba ZIP in Import. Review the vocabulary once across all packs, then keep the archive folders or choose another destination. Matching pack names within a destination update existing packs. Importing into the current pack combines the vocabulary there. Linking enriches a word in place without replacing its existing notes, progress or exclusions. Cancel before committing or use Undo import for the last unchanged import. The ZIP is one atomic source, including empty packs.
+- Settings → About Kotoba → Performance diagnostics shows the measurement status and offers Start measuring, Stop measuring, Download report and Clear measurements. Starting a new measurement replaces the previous sample. Measurements are optional, local, bounded and stop after 24 hours. The download excludes vocabulary, answers and account identifiers. Report a problem remains separate.
 
 ### Pack behavior (D50–51)
 

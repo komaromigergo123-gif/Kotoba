@@ -1,3 +1,5 @@
+import type { ArchiveContents } from './archive';
+import { archiveJob } from './archiveJob';
 import { db } from '../db/database';
 import { saveFolder } from '../db/folders';
 import { uid } from '../domain/models';
@@ -17,6 +19,7 @@ import {
 export type Source = { file: File; path: string };
 export type BatchItem = Source & {
   selected: boolean;
+  archive?: Omit<ArchiveContents, 'vocabulary'>;
   error?: string;
   list?: WordList;
   sheet?: Preview;
@@ -26,7 +29,12 @@ export type BatchItem = Source & {
   packs: PackPreview[];
   duplicate?: string;
 };
-export type Destination = { folderId?: string; newFolder?: string; packId?: string };
+export type Destination = {
+  keepFolders?: boolean;
+  folderId?: string;
+  newFolder?: string;
+  packId?: string;
+};
 export async function droppedFiles(data: DataTransfer): Promise<Source[]> {
   const entries = Array.from(data.items, (item) => item.webkitGetAsEntry?.());
   const fallback = Array.from(data.files, (file) => ({
@@ -56,7 +64,7 @@ export async function droppedFiles(data: DataTransfer): Promise<Source[]> {
   return result;
 }
 
-export async function preflight(sources: Source[], library = false) {
+export async function preflight(sources: Source[], library = false, signal?: AbortSignal) {
   const words = await db.words.toArray(),
     examples = await db.examples.toArray();
   const seen = new Map<string, string>();
@@ -66,6 +74,26 @@ export async function preflight(sources: Source[], library = false) {
     items.push(item);
     try {
       const { file } = source;
+      if (/\.zip$/i.test(file.name)) {
+        const { vocabulary, ...archive } =
+          typeof Worker === 'undefined'
+            ? await (await import('./archive')).readArchive(file)
+            : await archiveJob({ file }, signal);
+        item.archive = archive;
+        item.packs = [
+          reviewPack(
+            { name: 'Archive vocabulary', vocabulary, separateEntries: true },
+            words,
+            examples,
+          ),
+        ];
+        const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        const key = Array.from(new Uint8Array(digest)).join('.');
+        item.duplicate = seen.get(key);
+        if (!item.duplicate) seen.set(key, source.path);
+        item.selected = !item.duplicate && !batchProblem(item);
+        continue;
+      }
       if (file.size > MAX_IMPORT_BYTES) throw new Error('Over the 10 MB limit.');
       const detected = await detectFile(file);
       const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
@@ -120,7 +148,8 @@ export function batchProblem(item: BatchItem) {
   }
   if (item.list && mappingProblem(item.list)) return mappingProblem(item.list);
   for (const pack of item.packs) {
-    if (!pack.name.trim() || !pack.rows.length) return 'A pack needs a name and at least one word.';
+    if (!pack.name.trim() || (!pack.rows.length && !item.archive))
+      return 'A pack needs a name and at least one word.';
     if (item.reviewed?.includes(pack)) continue;
     const problem = pack.rows.find(
       (row) => row.status === 'invalid' || row.action === 'skip' || row.withinFile,
@@ -166,6 +195,14 @@ export async function importBatch(items: BatchItem[], destination: Destination) 
       }
       const reused = await db.transaction('rw', db.tables, async () => {
         if (!created && destination.newFolder) await saveFolder(destination.newFolder, folderId);
+        if (item.archive && !destination.packId) {
+          return (
+            await importPackWithReceipt(item.packs[0], folderId, {
+              ...item.archive,
+              keepFolders: destination.keepFolders ?? !folderId,
+            })
+          ).reused;
+        }
         let reused = true;
         for (const pack of item.packs) {
           // Earlier files in this batch may have created exact matches. Re-resolve inside the write lock.

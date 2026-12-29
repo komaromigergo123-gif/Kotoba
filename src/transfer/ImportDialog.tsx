@@ -1,7 +1,7 @@
 import { BatchReview } from './BatchReview';
 import { droppedFiles, preflight, type BatchItem, type Source } from './batch';
 import { FolderOpen, Upload } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useApp } from '../app/context';
 import { formatWhen } from '../app/when';
@@ -44,6 +44,8 @@ export function ImportDialog({
   defaultFolderId?: string;
   defaultPackId?: string;
 }) {
+  const reading = useRef<AbortController | null>(null);
+  useEffect(() => () => reading.current?.abort(), []);
   const [batch, setBatch] = useState<BatchItem[]>();
   const [step, setStep] = useState<Step>();
   const [pasted, setPasted] = useState('');
@@ -109,9 +111,19 @@ export function ImportDialog({
               void attempt(async () => {
                 const files = await input;
                 if (!files.length) throw new Error('No files found.');
-                if (files.length === 1 && !files[0].path.includes('/'))
+                if (
+                  files.length === 1 &&
+                  !files[0].path.includes('/') &&
+                  !/\.zip$/i.test(files[0].file.name)
+                )
                   await process(() => detectFile(files[0].file));
-                else setBatch(await preflight(files, updateLibrary));
+                else {
+                  const controller = new AbortController();
+                  reading.current = controller;
+                  const items = await preflight(files, updateLibrary, controller.signal);
+                  if (!controller.signal.aborted) setBatch(items);
+                  reading.current = null;
+                }
               })
             }
             onText={() => void process(() => detectText(pasted))}
@@ -120,6 +132,17 @@ export function ImportDialog({
           />
         )}
         {busy && <p role="status">{batch ? 'Importing selected files…' : 'Reading words…'}</p>}
+        {busy && !batch && (
+          <Button
+            variant="ghost"
+            onClick={() => {
+              reading.current?.abort();
+              onClose();
+            }}
+          >
+            Cancel
+          </Button>
+        )}
         {error && (
           <p className="error" role="alert">
             {error}
@@ -227,11 +250,11 @@ function ImportSource({
       >
         <Upload size={23} aria-hidden="true" />
         <strong>Choose files or drop them here</strong>
-        <small>A Kotoba pack, an Excel or CSV spreadsheet, or a plain word list</small>
+        <small>Kotoba packs or ZIP archives, Excel or CSV spreadsheets, or plain word lists</small>
         <input
           type="file"
           aria-label="Import file"
-          accept=".kotoba.json,.json,.xlsx,.csv,.tsv,.txt"
+          accept=".zip,.kotoba.json,.json,.xlsx,.csv,.tsv,.txt"
           disabled={busy}
           multiple
           onChange={(event) => collect(event.currentTarget)}

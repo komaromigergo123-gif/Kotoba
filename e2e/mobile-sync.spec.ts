@@ -94,6 +94,12 @@ for (const missing of ['any', 'timeout'] as const) {
         'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
       };
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (request.url().includes('/rpc/pull_learning_rows_v177'))
+        return route.fulfill({
+          status: 404,
+          headers,
+          json: { code: 'PGRST202', message: 'Function unavailable' },
+        });
       if (request.url().includes('/rest/v1/learning_snapshots')) {
         remoteReads++;
         return route.fulfill({ headers, json: [] });
@@ -316,6 +322,12 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
         'Content-Type': 'application/json',
       };
       if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      if (request.url().includes('/rpc/pull_learning_rows_v177'))
+        return route.fulfill({
+          status: 404,
+          headers,
+          json: { code: 'PGRST202', message: 'Function unavailable' },
+        });
       if (request.url().includes('/rest/v1/learning_snapshot_receipts')) {
         const id = new URL(request.url()).searchParams.get('operation_id')?.replace('eq.', '');
         const receipt = id ? receipts.get(id) : undefined;
@@ -870,6 +882,12 @@ test('audio prefetch prepares the next recordings once over a delayed service (v
   await page.route(`${cloudUrl}/**`, async (route) => {
     const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.url().includes('/rpc/pull_learning_rows_v177'))
+      return route.fulfill({
+        status: 404,
+        headers,
+        json: { code: 'PGRST202', message: 'Function unavailable' },
+      });
     if (request.url().includes('/functions/v1/japanese-audio')) {
       requestTimes.push(performance.now());
       generated.push(request.postDataJSON().text);

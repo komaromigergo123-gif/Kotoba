@@ -2516,6 +2516,22 @@ progress::-moz-progress-bar {
   }
 }
 
+@media (max-width: 480px) {
+  .pack-primary-actions:has(> :nth-child(4)) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+.archive-list {
+  max-height: 32dvh;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+}
+.archive-list .check-line {
+  min-height: 44px;
+}
 .pack-primary-actions,
 .folder-breadcrumb {
   display: flex;

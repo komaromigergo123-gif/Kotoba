@@ -2,7 +2,7 @@ import { exerciseIds, type ExerciseId } from '../domain/models';
 
 /**
  * Speed measurement on the learner's own device (v0.17.6). Off until the learner turns it on in
- * Report a problem, and off again after a day. It keeps durations, counts and fixed words in
+ * Performance diagnostics, and off again after a day. It keeps durations, counts and fixed words in
  * bounded buffers on this device; the report the learner saves is the only way out.
  *
  * Every call site is safe to leave in place: while measurement is off it returns at once.
@@ -77,6 +77,8 @@ const add = (tally: Tally, ms: number) => {
 };
 
 export const measuring = () => !!kept && kept.until > Date.now();
+export const measurementStatus = () => (measuring() ? 'active' : kept ? 'saved' : 'empty');
+let expiry: ReturnType<typeof setTimeout> | undefined;
 export const subscribeSpeed = (listener: () => void) => {
   listeners.add(listener);
   return () => {
@@ -95,6 +97,9 @@ const hidden = () => {
   if (document.visibilityState === 'hidden') save();
 };
 function observe() {
+  clearTimeout(expiry);
+  if (kept)
+    expiry = setTimeout(stopSpeed, Math.min(MEASURE_FOR_MS, Math.max(0, kept.until - Date.now())));
   if (typeof PerformanceObserver === 'undefined' || observer) return;
   observer = new PerformanceObserver((list) => {
     if (!kept || !measuring()) return;
@@ -118,6 +123,7 @@ function observe() {
   document.addEventListener('visibilitychange', hidden);
 }
 function release() {
+  clearTimeout(expiry);
   observer?.disconnect();
   observer = undefined;
   pending = undefined;

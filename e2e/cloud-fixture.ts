@@ -67,6 +67,12 @@ export async function fakeCloud(context: BrowserContext, cloud: Cloud = { remote
       'Content-Type': 'application/json',
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.url().includes('/rpc/pull_learning_rows_v177'))
+      return route.fulfill({
+        status: 404,
+        headers,
+        json: { code: 'PGRST202', message: 'Function unavailable' },
+      });
     const url = new URL(request.url());
     if (url.pathname.includes('/rpc/japanese_audio_usage')) {
       if (cloud.audio) cloud.audio.checks++;

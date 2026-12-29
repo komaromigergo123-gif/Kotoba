@@ -197,7 +197,7 @@ describe('format versions', () => {
     const legacy = readFileSync('examples/multiple-meanings.kotoba.json', 'utf8');
     expect((await previewPackText(legacy)).rows[0].status).toBe('new');
     await expect(
-      previewPackText(JSON.stringify({ ...JSON.parse(legacy), version: 3 })),
+      previewPackText(JSON.stringify({ ...JSON.parse(legacy), version: 4 })),
     ).rejects.toThrow(/newer Kotoba/);
   });
 });
