@@ -1,6 +1,6 @@
 # Issue #27: technical improvements and appearance
 
-Candidate for review, 2026-12-30. Branch `claude/stoic-galileo-twjgy4`, based on `main` `39401af` (v0.17.7) and the issue #26 candidate `f366ef2`. Nothing is merged or deployed. The version number stays 0.17.7 until the owner approves a release; 0.18.0 is proposed.
+Candidate for review, 2026-12-30. The pictures of the designs are [below](#designs-compared-with-the-prototypes). Branch `claude/stoic-galileo-twjgy4`, based on `main` `39401af` (v0.17.7) and the issue #26 candidate `f366ef2`. Nothing is merged or deployed. The version number stays 0.17.7 until the owner approves a release; 0.18.0 is proposed.
 
 All measurements use synthetic libraries in Chromium on a Linux container. "Slow phone" means a 390 × 844 screen with 4× CPU throttling. No physical phone, no live account and none of the owner's data were used, so real times on a device are unknown.
 
@@ -155,11 +155,12 @@ Deliberate differences:
 | Check | Result |
 | --- | --- |
 | Unit and database tests (Vitest) | 1,390 passed, 27 opt-in tests skipped (large benchmarks and a hosted service) |
-| Complete browser run (Playwright, Chromium) | @@E2E@@ |
+| Complete browser run (Playwright, Chromium) | 791 passed, none failed, 30 opt-in tests skipped, on `39dc90e` (application code of the candidate) |
 | Type check, formatting, `git diff --check` | Passed |
 | Upgrade from v0.17.7, 10,000 words and 100,000 answers | Passed, 5 of 5 steps |
 | Installed application upgraded from v0.17.7 | Passed, 5 of 5 steps |
-| Contrast of all palettes, modes and 270 custom color pairs | Passed at 4.5 : 1 for text |
+| Screen inventory of Classic against v0.17.7 | 580 screens, no console error, no new overflow, small text or small touch target. 238 pictures are identical. The other 342 are almost all exercises, exams and introductions (phase 1), with Pack settings, the word editor (prompt hints) and Settings → Appearance. About 20 single pictures, such as results, the daily goal and exam history, also differ and were compared by their measurements only |
+| Contrast of all palettes, modes and 300 custom color combinations | Passed at 4.5 : 1 for text |
 
 The skipped browser tests are picture galleries and optional cases that need a switch. They were not counted as passed. One browser run of phase 4 had two failures, both outdated expectations of the tests (a changed sentence in Pack settings, and reading a compressed backup as text); both were corrected and passed.
 
