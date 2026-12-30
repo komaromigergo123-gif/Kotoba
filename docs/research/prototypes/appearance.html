@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Kotoba appearance prototypes</title>
+<meta name="claude:search" content="Interactive comparison of visual directions for Kotoba, a Japanese vocabulary practice app. Switch between the current look and three alternatives, change palette, background, Japanese typeface, density and an optional black cat, and try the same questions, feedback and results at phone and desktop size.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;650&family=Noto+Sans+JP:wght@400;500&family=Shippori+Mincho:wght@400;500&family=Klee+One:wght@400;600&display=swap">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#08080b;color:#ece9f2;font:16px/1.5 Inter,'Segoe UI',sans-serif;color-scheme:dark;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid #b9a6fb;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:end;max-width:1320px;margin:auto;padding:20px 16px 12px}
+.bar h1{flex:1 0 100%;margin:0;font-size:24px;font-weight:650;line-height:1.2}
+.bar p{flex:1 0 100%;margin:0;color:#aaa6b6;max-width:75ch}
+fieldset{border:0;margin:0;padding:0}legend,.bar label{font-size:13px;color:#aaa6b6;padding:0;display:block;margin-bottom:4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.bar select,.reset{min-height:44px;padding:0 14px;border:1px solid #34313f;border-radius:8px;background:#15141b;cursor:pointer}
+.seg button[aria-pressed=true]{background:#ece9f2;color:#15141b;border-color:#ece9f2}
+.stagewrap{display:grid;grid-template-columns:390px minmax(0,1fr);gap:24px;max-width:1320px;margin:auto;padding:12px 16px 40px;align-items:start}
+.note{max-width:1320px;margin:auto;padding:0 16px 40px;color:#aaa6b6}
+@media(max-width:900px){.stagewrap{grid-template-columns:minmax(0,1fr)}.desk{display:none}}
+/* —— the simulated app: everything a direction changes is a variable —— */
+.app{--bg:#101015;--panel:#19191f;--text:#efedf5;--muted:#a09dac;--line:#2c2a35;--accent:#a18af5;--fill:#7c62d6;--onfill:#fff;--en:#86b8f0;--ja:#b9a6fb;--good:#83d6b2;--bad:#f299a5;--jp:'Noto Sans JP',sans-serif;--r:10px;--gap:16px;--field:1px solid var(--line);--fieldbg:var(--panel);--jpw:500;
+ container-type:inline-size;position:relative;height:780px;display:flex;flex-direction:column;background:var(--bg);color:var(--text);border-radius:18px;overflow:hidden;border:1px solid #2b2933}
+.desk{height:780px}
+.app header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px 6px;font-weight:650}
+.app header span:last-child{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+.app progress{appearance:none;display:block;width:calc(100% - 36px);height:3px;margin:0 18px;border:0;background:var(--line)}
+.app progress::-webkit-progress-bar{background:var(--line)}.app progress::-webkit-progress-value{background:var(--accent)}.app progress::-moz-progress-bar{background:var(--accent)}
+.app main{flex:1;overflow:auto;padding:88px 18px 12px;width:100%;max-width:676px;margin:auto}
+.app main.top{padding-top:28px}
+.prompt{display:grid;place-items:center;min-height:64px;text-align:center;font:var(--jpw) 46px/1.35 var(--jp)}
+.prompt.en{font:500 30px/1.35 Inter,sans-serif}.prompt.sent{font-size:26px}
+.support{min-height:44px;text-align:center;color:var(--muted);padding-top:4px}
+.lang{color:var(--c);font-size:13px;font-weight:650;margin:var(--gap) 0 4px 2px}
+.app input{width:100%;min-height:50px;padding:8px 14px;background:var(--fieldbg);border:var(--field);border-color:color-mix(in srgb,var(--c) 55%,var(--line));border-radius:var(--r);font-size:18px}
+.app input:focus{outline:2px solid var(--c);outline-offset:1px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:var(--gap)}
+.opt{min-height:58px;padding:10px 14px;text-align:left;background:var(--fieldbg);border:var(--field);border-radius:var(--r);cursor:pointer;font-family:var(--of,inherit)}
+.opt.good{border-color:var(--good)}.opt.bad{border-color:var(--bad)}.opt.dim{opacity:.5}
+.fb{margin-top:var(--gap);padding:14px 16px;border:1px solid var(--b);border-radius:var(--r);background:color-mix(in srgb,var(--b) 7%,var(--bg))}
+.fb b{color:var(--b);font-size:14px}.fb h3{margin:6px 0 4px;font-size:21px;font-weight:650}.fb .j{font:400 21px/1.6 var(--jp)}.fb p{margin:6px 0 0;color:var(--muted)}
+.app footer{padding:8px 18px 14px;width:100%;max-width:676px;margin:auto}
+.go{width:100%;min-height:50px;border:0;border-radius:var(--r);background:var(--fill);color:var(--onfill);font-weight:650;cursor:pointer}
+.go:disabled{opacity:.45}.sub{display:flex;justify-content:space-between}.sub button{min-height:44px;background:none;border:0;cursor:pointer;font-size:14px}
+.home h2,.res h2{margin:0 0 14px;font-size:24px;font-weight:650}
+.card{padding:16px;border:var(--field);border-radius:var(--r);background:var(--fieldbg);margin-bottom:var(--gap)}
+.card p{margin:2px 0 12px;color:var(--muted)}
+.rows{list-style:none;padding:0;margin:0}.rows li{display:flex;justify-content:space-between;gap:12px;padding:11px 2px;border-top:1px solid var(--line)}.rows span{font-family:var(--jp);font-size:18px}.rows em{color:var(--muted);font-style:normal;text-align:right}
+.big{font-size:44px;font-weight:500;line-height:1.1;font-variant-numeric:tabular-nums}
+.cat{display:block;width:76px;height:64px;margin:0 0 -1px auto;fill:var(--catc,#050507);stroke:var(--line);stroke-width:1.2}.cat .eye{fill:var(--accent);stroke:none}
+@container (min-width:600px){.app main{padding-top:112px}.prompt{font-size:68px;min-height:96px}.prompt.en{font-size:40px}.prompt.sent{font-size:36px}.app main.top{padding-top:44px}}
+.dense{--gap:10px}.motion .fb{animation:in .16s ease-out}@keyframes in{from{opacity:.4}}
+@media(prefers-reduced-motion:reduce){.motion .fb{animation:none}}
+/* Current: v0.17.7 */
+/* A Quiet: same identity, fewer borders, softer fill */
+.d-quiet{--bg:#121217;--panel:#1b1b22;--line:#26242e;--field:1px solid transparent;--fill:#6d57bd;--r:8px;--muted:#aaa7b5}
+/* B Ink: writing on a page. Mincho, underlined field, no boxes */
+.d-ink{--bg:#141311;--panel:#141311;--text:#f0ece4;--muted:#aaa399;--line:#35322c;--accent:#b3a2ee;--fill:#e9e3d8;--onfill:#1a1814;--jp:'Shippori Mincho','Yu Mincho',serif;--r:3px;--jpw:400;--good:#9ccfa9;--bad:#eaa198}
+.d-ink input{border-width:0 0 2px;border-radius:0;padding-inline:4px}.d-ink .fb{border-width:0 0 0;border-top:1px solid var(--b);background:none;padding-inline:2px;border-radius:0}.d-ink .card{border-width:1px 0;padding-inline:2px}
+/* C Personal: plum night, rounder, handwritten example, cat */
+.d-personal{--bg:#17131c;--panel:#211b29;--line:#352c40;--accent:#c4a4f0;--fill:#8b63c7;--r:14px;--muted:#b0a5bb}
+.d-personal .fb .j{font-family:'Klee One','Noto Sans JP',sans-serif}
+/* Appearance choices on top of a direction */
+.bg-warm{--bg:#161310;--panel:#1f1b17;--line:#36302a}.bg-cool{--bg:#0f1318;--panel:#181e25;--line:#29323c}.bg-oled{--bg:#000;--panel:#0d0d10;--line:#2a2832}
+.ac-iris{--accent:#a18af5;--fill:#7c62d6;--onfill:#fff}.ac-rose{--accent:#eb9ab4;--fill:#b04d6f;--onfill:#fff}.ac-indigo{--accent:#93a7f7;--fill:#4d63c9;--onfill:#fff}.ac-moss{--accent:#a5c58a;--fill:#54763a;--onfill:#fff}
+.light{--bg:#f7f6f9;--panel:#fff;--text:#24202e;--muted:#655e70;--line:#d9d4e2;--accent:#6850bd;--fill:#6850bd;--onfill:#fff;--en:#1f5f9e;--ja:#6850bd;--good:#247855;--bad:#ad334d}
+.light.bg-warm{--bg:#f8f4ec;--panel:#fffdf8;--line:#e0d8c9}.light.bg-cool{--bg:#eff3f7;--panel:#fff;--line:#cfd9e3}
+.light.ac-rose{--accent:#9e3f5f;--fill:#9e3f5f}.light.ac-indigo{--accent:#4055b5;--fill:#4055b5}.light.ac-moss{--accent:#4a6a31;--fill:#4a6a31}
+.jp-gothic{--jp:'Noto Sans JP',sans-serif}.jp-mincho{--jp:'Shippori Mincho','Yu Mincho',serif}.jp-hand{--jp:'Klee One',sans-serif}
+</style></head><body>
+<div class="bar"><h1>Kotoba appearance prototypes</h1>
+<p>The same words, questions and results in four looks. Type or tap in either screen. Nothing is saved to Kotoba, and nothing here is chosen yet. Sample content.</p>
+<fieldset><legend>Direction</legend><div class="seg" id="dir"></div></fieldset>
+<fieldset><legend>Screen</legend><div class="seg" id="screen"></div></fieldset>
+<div><label for="theme">Theme</label><select id="theme"><option value="">Dark</option><option value="light">Light</option><option value="system">System</option></select></div>
+<div><label for="bg">Background</label><select id="bg"><option value="">Direction’s own</option><option value="warm">Warm</option><option value="cool">Cool</option><option value="oled">Black (OLED)</option></select></div>
+<div><label for="ac">Accent</label><select id="ac"><option value="">Direction’s own</option><option value="iris">Iris</option><option value="rose">Rose</option><option value="indigo">Indigo</option><option value="moss">Moss</option></select></div>
+<div><label for="jp">Japanese type</label><select id="jp"><option value="">Direction’s own</option><option value="gothic">Gothic</option><option value="mincho">Mincho</option><option value="hand">Handwritten</option></select></div>
+<div><label for="density">Spacing</label><select id="density"><option value="">Comfortable</option><option value="dense">Compact</option></select></div>
+<div><label for="cat">Cat</label><select id="cat"><option value="">Direction’s own</option><option value="on">Home and results</option><option value="off">None</option></select></div>
+<button class="reset" id="reset">Reset</button></div>
+<div class="stagewrap"><div class="app" id="phone"></div><div class="app desk" id="desk"></div></div>
+<p class="note">The English and Japanese answer cues keep their blue and lavender in every palette. The cat never appears during an exercise. In the app, Mincho and handwritten type would use the device’s own fonts first, because a complete Japanese font is several megabytes.</p>
+<script>{
+const $=i=>document.getElementById(i),dirs={current:'Current',quiet:'A · Quiet',ink:'B · Ink',personal:'C · Personal'},
+screens={meaning:'Type meaning',reading:'Type reading',choice:'Choices',long:'Long sentence',results:'Results',home:'Home'},
+blank={dir:'quiet',screen:'meaning',theme:'',bg:'',ac:'',jp:'',density:'',cat:'',text:'',done:'',pick:-1},s={...blank};
+const esc=t=>t.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
+const cat=`<svg class="cat" viewBox="0 0 76 64" aria-hidden="true"><path d="M8 63C5 45 12 33 25 30 20 22 21 13 23 4l9 7q7-2 13 0l9-8c3 10 3 19-2 27 9 5 13 15 12 27 6-3 7-10 3-15 9 4 8 19-4 21Z"/><path class="eye" d="M29 19q3-3 6 0-3 3-6 0ZM43 19q3-3 6 0-3 3-6 0Z"/></svg>`;
+const fb=(ok,h,j,p)=>`<div class="fb" role="status" style="--b:var(--${ok?'good':'bad'})"><b>${ok?'Correct':'Incorrect'}</b><h3>${h}</h3><div class="j" lang="ja">${j}</div>${p?`<p>${p}</p>`:''}</div>`;
+const field=(lang,c)=>`<div class="lang" style="--c:var(--${c})">Answer in ${lang}</div><input style="--c:var(--${c})" aria-label="Your answer" autocomplete="off" spellcheck="false" value="${esc(s.text)}" ${s.done?'readonly':''}>`;
+const opts=['効く','聞く','働く','届く'];
+function view(){const w=(s.done||'').trim().toLowerCase();
+ if(s.screen==='meaning')return[`<div class="prompt" lang="ja">効く</div><div class="support">${s.done?'':'Show reading'}</div>${field('English','en')}${s.done?fb(['work','to work','be effective','take effect'].includes(w),'to work, to be effective','きく　薬が効く。','The medicine works.'):''}`,'Type the meaning',4];
+ if(s.screen==='reading')return[`<div class="prompt" lang="ja">効く</div><div class="support"></div>${field('kana','ja')}${s.done?fb(['きく','kiku'].includes(w),'きく','薬が効く。','The medicine works.'):''}`,'Type the reading',5];
+ if(s.screen==='choice')return[`<div class="prompt en">to work</div><div class="support">As in medicine taking effect</div><div class="opts" style="--of:var(--jp)">${opts.map((o,i)=>`<button class="opt ${s.pick<0?'':i===0?'good':i===s.pick?'bad':'dim'}" data-pick="${i}" lang="ja">${o}</button>`).join('')}</div>${s.pick<0?'':fb(s.pick===0,'to work, to be effective','効く · きく')}`,'English → Japanese',6];
+ if(s.screen==='long')return[`<div class="prompt sent" lang="ja">長老の話によると、この薬は古い呪いにもよく＿＿＿そうだ。</div><div class="support">According to the elder, this medicine is said to work well even on old curses.</div>${field('Japanese','ja')}${s.done?fb(['効く','きく'].includes(w),'to work, to be effective','長老の話によると、この薬は古い呪いにもよく効くそうだ。','そうだ after a plain form reports what someone said.'):''}`,'Sentence completion',7];
+ if(s.screen==='results')return[`<div class="res"><h2>Session results</h2><div class="big">46 of 50</div><p style="color:var(--muted);margin:2px 0 18px">4 words to look at again</p>${showCat()?cat:''}<ul class="rows">${[['届く','to reach, to arrive'],['呪い','curse'],['効く','to work, to be effective'],['取り戻す','to take back, to regain']].map(r=>`<li><span lang="ja">${r[0]}</span><em>${r[1]}</em></li>`).join('')}</ul></div>`];
+ return[`<div class="home"><h2>Home</h2>${showCat()?cat:''}<div class="card"><b>Chapter 3: the old village</b><p>Exam preparation · 212 of 260 words ready</p><button class="go" data-go>Continue</button></div><ul class="rows">${[['Difficult words','18'],['Quick practice','10 questions'],['Studied today','24 min']].map(r=>`<li>${r[0]}<em>${r[1]}</em></li>`).join('')}</ul></div>`]}
+const showCat=()=>s.cat==='on'||(!s.cat&&s.dir==='personal');
+const mq=matchMedia('(prefers-color-scheme:light)');
+function draw(focus){const [body,title,n]=view(),light=s.theme==='light'||(s.theme==='system'&&mq.matches),answered=s.done||s.pick>=0;
+ for(const id of['phone','desk']){const a=$(id);
+  a.className=`app motion ${id==='desk'?'desk ':''}d-${s.dir} ${light?'light':''} ${s.bg&&!(light&&s.bg==='oled')?'bg-'+s.bg:''} ${s.ac?'ac-'+s.ac:''} ${s.jp?'jp-'+s.jp:''} ${s.density}`;
+  a.innerHTML=title?`<header><span>${title}</span><span>${n} / 10</span></header><progress max="10" value="${n}" aria-label="Question ${n} of 10"></progress><main>${body}</main><footer><button class="go" data-go ${s.screen==='choice'&&!answered?'style="visibility:hidden"':''} ${!answered&&!s.text.trim()?'disabled':''}>${answered?'Continue':'Check answer'}</button><div class="sub"><button data-undo>${answered?'Undo':''}</button><button data-screen="results">Finish session</button></div></footer>`:`<main class="top">${body}</main>`}
+ for(const[k,l]of[['dir',dirs],['screen',screens]])$(k).innerHTML=Object.entries(l).map(([v,t])=>`<button aria-pressed="${s[k]===v}" data-${k}="${v}">${t}</button>`).join('');
+ if(focus)$(focus).querySelector('input')?.focus({preventScroll:true})}
+const clear=()=>Object.assign(s,{text:'',done:'',pick:-1}),order=['meaning','reading','choice','long','results'];
+function go(app){if(s.screen==='home'){s.screen='meaning';clear()}else if(s.done||s.pick>=0){s.screen=order[order.indexOf(s.screen)+1];clear()}else if(s.text.trim())s.done=s.text;draw(app)}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const app=b.closest('.app')?.id,d=b.dataset;
+ if(b.id==='reset'){Object.assign(s,blank);for(const k of['theme','bg','ac','jp','density','cat'])$(k).value=''}
+ else if(d.dir)s.dir=d.dir;else if(d.screen){s.screen=d.screen;clear()}else if('go'in d)return go(app);else if('undo'in d)clear();else if(d.pick&&s.pick<0)s.pick=+d.pick;else return;draw()});
+document.addEventListener('input',e=>{if(!e.target.closest('.app'))return;s.text=e.target.value;for(const i of document.querySelectorAll('.app input'))if(i!==e.target)i.value=s.text;for(const g of document.querySelectorAll('.app footer .go'))g.disabled=!s.text.trim()});
+document.addEventListener('keydown',e=>{const a=e.target.closest?.('.app');if(e.key==='Enter'&&!e.isComposing&&a&&e.target.matches('input')){e.preventDefault();go(a.id)}});
+for(const k of['theme','bg','ac','jp','density','cat'])$(k).addEventListener('change',e=>{s[k]=e.target.value;draw()});
+mq.addEventListener('change',()=>draw());draw();
+}</script></body></html>

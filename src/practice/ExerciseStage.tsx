@@ -5,8 +5,8 @@ import { FooterContext, PHONE_FOOTER, type FooterSlots } from './ExerciseFooter'
 const DESKTOP = '(min-width: 1000px)';
 /** The smallest space kept above the question when feedback lifts it (styles.css). */
 const MIN_TOP = 12;
-/** The height a question and its feedback usually take, which the desktop start is centered for. */
-const USUAL_BLOCK = 560;
+/** The height a question with long feedback takes, which the desktop start is centered for. */
+const USUAL_BLOCK = 700;
 
 /**
  * The exercise block below the session header: the question, its answering control and the

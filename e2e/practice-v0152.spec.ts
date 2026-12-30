@@ -32,10 +32,11 @@ async function current(page: Page) {
   return (await rows<Session>(page, 'sessions')).find((session) => session.status === 'active')!;
 }
 
-async function progress(page: Page, position: number, total: number, completed: number) {
+async function progress(page: Page, position: number, total: number) {
   await expect(page.locator('.exercise-count')).toHaveText(`${position} / ${total}`);
   const bar = page.getByRole('progressbar', { name: /progress/ });
-  await expect(bar).toHaveAttribute('value', String(completed));
+  // The bar shows the same question as the counter (issue #26 D).
+  await expect(bar).toHaveAttribute('value', String(position));
   await expect(bar).toHaveAttribute('max', String(total));
 }
 
@@ -60,17 +61,17 @@ test('difficult practice uses unique questions and repeats from the current pool
   await restrictExercises(setup, ['Type the meaning']);
   await setup.getByRole('button', { name: 'Start practice' }).click();
 
-  await progress(page, 1, 4, 0);
+  await progress(page, 1, 4);
   const started = await current(page);
   const packBefore = await rows(page, 'packLearning');
   for (let i = 0; i < 4; i++) {
-    await progress(page, i + 1, 4, i);
+    await progress(page, i + 1, 4);
     const saved = await current(page);
     const question = saved.questions[saved.index];
     expect(question.phase).toBe('initial');
     if (i === 0) await page.getByRole('button', { name: 'Show reading', exact: true }).click();
     await answer(page, question.expected[0]);
-    await progress(page, i + 1, 4, i + 1);
+    await progress(page, i + 1, 4);
     await advance(page);
   }
   await expect(page.getByRole('heading', { name: 'Session results' })).toBeVisible();
@@ -112,7 +113,7 @@ test('difficult practice uses unique questions and repeats from the current pool
   await expect(repeatAction).toBeEnabled();
   await vocabulary.close();
   await repeatAction.click();
-  await progress(page, 1, 1, 0);
+  await progress(page, 1, 1);
   const repeat = await current(page);
   expect(repeat.id).not.toBe(started.id);
   expect(repeat.config.packIds).toEqual(started.config.packIds);
@@ -132,28 +133,28 @@ test('wrong and revealed difficult questions add later retries and survive undo 
   await page.goto('/practice?activity=difficult');
   await restrictExercises(page.getByRole('dialog'), ['Type the meaning']);
   await page.getByRole('dialog').getByRole('button', { name: 'Start practice' }).click();
-  await progress(page, 1, 5, 0);
+  await progress(page, 1, 5);
   await answer(page, 'wrong');
-  await progress(page, 1, 6, 1);
+  await progress(page, 1, 6);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await progress(page, 1, 5, 0);
+  await progress(page, 1, 5);
   expect(await rows(page, 'attempts')).toHaveLength(0);
   await answer(page, 'wrong');
   await advance(page);
-  await progress(page, 2, 6, 1);
+  await progress(page, 2, 6);
   await page.getByRole('button', { name: 'Reveal answer', exact: true }).click();
-  await progress(page, 2, 7, 2);
+  await progress(page, 2, 7);
   const saved = await current(page);
   const retries = saved.questions.filter((q) => q.phase === 'corrective');
   expect(retries.map((q) => q.retryOf)).toEqual([saved.questions[0].id, saved.questions[1].id]);
   expect(retries.map((q) => saved.questions.indexOf(q))).toEqual([4, 5]);
   await page.getByRole('button', { name: 'Save & exit' }).click();
   await page.getByRole('link', { name: /Resume practice/ }).click();
-  await progress(page, 2, 7, 2);
+  await progress(page, 2, 7);
   expect(await current(page)).toEqual(saved);
   await advance(page);
   for (let index = 2; index < 7; index++) {
-    await progress(page, index + 1, 7, index);
+    await progress(page, index + 1, 7);
     const active = await current(page);
     await answer(page, active.questions[index].expected[0]);
     await advance(page);
@@ -202,15 +203,15 @@ test('matching support never advances the scored counter or sends it backwards o
   fixture.attempts = [];
   await seedPack(page, fixture);
   await page.goto('/practice?session=matching-counter');
-  await progress(page, 1, 3, 0);
+  await progress(page, 1, 3);
   for (const [i, word] of board.targets.entries()) {
     await page.locator('.japanese-card').filter({ hasText: word.japanese }).click();
     await page.locator('.match-meaning').filter({ hasText: word.meanings[0] }).click();
-    await progress(page, Math.min(i + 2, 2), 3, Math.min(i + 1, 2));
+    await progress(page, Math.min(i + 2, 2), 3);
   }
   await expect(page.locator('.matching-complete')).toBeVisible();
   await page.reload();
-  await progress(page, 2, 3, 2);
+  await progress(page, 2, 3);
   await advance(page);
-  await progress(page, 3, 3, 2);
+  await progress(page, 3, 3);
 });

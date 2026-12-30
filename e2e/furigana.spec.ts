@@ -625,7 +625,7 @@ test.describe('on demand on a touch phone', () => {
     await prompt.locator('ruby', { hasText: '今日' }).tap();
     expect(await shownReadings(page, '.question-prompt')).toEqual(['今日[きょう]']);
     // Outside any word: the instruction below the sentence.
-    await page.locator('.question-area > p.muted').first().tap();
+    await page.locator('.prompt-support p.muted').first().tap();
     expect(await shownReadings(page, '.question-prompt')).toEqual([]);
     expect(await prompt.boundingBox()).toEqual(before);
   });

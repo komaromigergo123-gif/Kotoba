@@ -214,6 +214,10 @@ Local constraints remain independent. A full backup has a 128 MiB file limit, an
 
 - **Private access** (`20261222130000_private_access_v0170.sql`): apply the SQL, add the owner to `kotoba_private.account_owners`, register `public.require_invitation` as the Before User Created hook, point the email templates at `?account=recovery|signup&token_hash=…`, and only then build with `VITE_KOTOBA_ACCOUNT_ACCESS=1` and consider sign-ups.
 
+### Updating to the issue #26 candidate (prompt hints; not released)
+
+No SQL, hosted configuration, IndexedDB version or backup format change. A prompt hint is an optional field of a meaning. Backups, synchronization and spreadsheets carry it. An earlier version ignores it and drops it when it saves that word or uploads a full snapshot, so update every device before writing hints. A pack or ZIP is written as version 4 only when it holds a hint; v0.17.7 refuses such a file before any change and asks for an update. Files without hints stay readable by the versions that read them before. Correcting an earlier export never removes a hint added since unless the file changes that same meaning, which asks first.
+
 ### Updating to v0.16.9 (Hide note choices)
 
 v0.16.9 needs no migration and keeps format 16. A Hide note choice is an optional field of the word (`notesHidden`) or sentence (`explanationHidden`); synchronization and backups carry it unchanged. A version before v0.16.9 ignores it (it shows or filters notes as before) and drops it if it saves that word or sentence or uploads a full snapshot, which returns that note to its earlier outcome. Update every installed device in place (Settings → About Kotoba), reload or close other Kotoba tabs and check that each reads “Kotoba v0.16.9” before changing Hide note; a choice dropped by an older device can simply be set again.

@@ -2,15 +2,14 @@ import { test, expect, type Page } from './fixtures';
 import { seed, setPhone } from './exercise-fixture';
 import type { ExerciseId } from '../src/domain/models';
 
-/** v0.14.3 (D13): direct Finish session in the header. v0.14.4 (D14): the desktop stage centers
- * the block together with the feedback its exercise type usually adds. */
+/** v0.14.3 (D13): direct Finish session in the header. v0.18.0 (issue #26 C,
+ * superseding D14's centering per exercise): every exercise starts at one height per window. */
 
 type Geometry = {
   mainCenter: number;
   centers: number[];
   offset: number;
   below: number;
-  feedback: number;
   promptTop: number;
 };
 
@@ -38,7 +37,6 @@ async function geometry(page: Page): Promise<Geometry> {
       centers: parts.map((e) => box(e).x + box(e).width / 2),
       offset: parseFloat(style.paddingTop),
       below: innerHeight - parseFloat(getComputedStyle(main).paddingBottom) - bottom,
-      feedback: parseFloat(style.getPropertyValue('--feedback-expected')),
       promptTop: box(document.querySelector('.question-area')!).top,
     };
   });
@@ -48,24 +46,11 @@ function expectCentered(g: Geometry) {
   for (const center of g.centers) expect(Math.abs(center - g.mainCenter)).toBeLessThan(1.5);
 }
 
-/** D14: the block and its anticipated feedback are centered together, so the space below the
- * unanswered block exceeds the space above by the expected feedback height; when both do not
- * fit, the block keeps the bounded top spacing. */
-function expectBalanced(g: Geometry) {
-  if (g.offset === 0) {
-    expect(g.below).toBeLessThanOrEqual(g.feedback + 2);
-    return;
-  }
-  expect(Math.abs(g.below - g.offset - g.feedback)).toBeLessThanOrEqual(2);
-}
-
-/** After submission the question and its feedback share the space: neither the empty space
- * above nor below dominates (the feedback height is content-dependent, so allow a band). */
-function expectAnsweredBalance(before: Geometry, after: Geometry, height: number) {
-  expect(Math.abs(after.offset - after.below)).toBeLessThan(height * 0.15);
-  // Never the v0.14.2 top-aligned layout, never the bottom-heavy v0.14.3 centering.
-  expect(before.offset).toBeGreaterThan(height * 0.05);
-  expect(before.offset).toBeLessThan(before.below);
+/** The start depends on the window only: moderately below the header, above the middle. */
+function expectSharedStart(g: Geometry, height: number) {
+  if (height < 800) return expect(g.offset).toBeLessThanOrEqual(24);
+  expect(g.offset).toBeGreaterThan(height * 0.05);
+  expect(g.offset).toBeLessThan(height * 0.3);
 }
 
 /** v0.14.11 (D26): feedback moves the question up only by what would otherwise run past the
@@ -108,7 +93,7 @@ const viewports = [
 ];
 
 for (const [i, exercise] of exercises.entries())
-  test(`desktop ${exercise} is centered below the header and stays in place after submission`, async ({
+  test(`desktop ${exercise} starts at the shared height and stays in place after submission`, async ({
     page,
   }, info) => {
     const theme = i % 2 ? 'light' : 'dark';
@@ -118,7 +103,7 @@ for (const [i, exercise] of exercises.entries())
       await expect(page.locator('.question-area')).toBeVisible();
       const before = await geometry(page);
       expectCentered(before);
-      expectBalanced(before);
+      expectSharedStart(before, viewport.height);
       // The header stays at the top; the block starts below the progress bar.
       const bar = (await page.locator('.exercise-progress').boundingBox())!;
       expect(before.promptTop).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
@@ -130,8 +115,6 @@ for (const [i, exercise] of exercises.entries())
       const after = await geometry(page);
       expectLiftAsNeeded(before, after);
       expectCentered(after);
-      if (viewport.height >= 1080 && !['matching', 'mental'].includes(exercise))
-        expectAnsweredBalance(before, after, viewport.height);
       // Feedback shows through Continue without scrolling on full-height desktops. At 720px a
       // block starts at the bounded top spacing, as before, and long feedback scrolls.
       if (
@@ -151,9 +134,7 @@ for (const [i, exercise] of exercises.entries())
     }
   });
 
-test('the centered offset survives feedback and follows only viewport resizes', async ({
-  page,
-}) => {
+test('the shared offset survives feedback and follows only viewport resizes', async ({ page }) => {
   await page.setViewportSize(viewports[2]);
   await seed(page, 'ja-en-type');
   await expect(page.locator('.question-area')).toBeVisible();
@@ -168,12 +149,12 @@ test('the centered offset survives feedback and follows only viewport resizes', 
   // A resize recomputes from the block as first shown, not from the feedback below it.
   await page.setViewportSize(viewports[2]);
   await expect.poll(async () => (await geometry(page)).offset).toBe(large);
-  // Continue starts the next question with a fresh, centered block.
+  // Continue starts the next question with a fresh block at the shared height.
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.feedback')).toHaveCount(0);
   const next = await geometry(page);
   expectCentered(next);
-  expectBalanced(next);
+  expect(next.offset).toBe(large);
 });
 
 test('a tall block keeps the bounded top spacing and scrolls on a short desktop', async ({

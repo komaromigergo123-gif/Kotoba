@@ -240,18 +240,18 @@ test('complete mixed-evidence 50-word guided journey with earlier review and new
     name: 'Vocabulary introduction progress',
   });
   await expect(page.locator('.exercise-count')).toHaveText(`${introduced + 1} / 10`);
-  await expect(introductionProgress).toHaveAttribute('value', String(introduced));
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced + 1));
   // Before reveal and after reveal must both survive a full reload.
   await page.reload();
   await page.getByRole('button', { name: 'Continue', exact: true }).waitFor();
   await expect(page.locator('.question-area')).not.toContainText('water');
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.getByText('I drink water.', { exact: true })).toBeVisible();
-  await expect(introductionProgress).toHaveAttribute('value', String(introduced));
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced + 1));
   await page.reload();
   await page.getByRole('button', { name: /Unfamiliar/ }).click();
   await expect(page.locator('.exercise-count')).toHaveText(`${introduced + 2} / 10`);
-  await expect(introductionProgress).toHaveAttribute('value', String(introduced + 1));
+  await expect(introductionProgress).toHaveAttribute('value', String(introduced + 2));
   const steps = page.getByRole('list', { name: 'Group learning steps' });
   await expect(steps.locator('[aria-current=step]')).toHaveText('Introduction');
   expect(await discover(page)).toBe(7);

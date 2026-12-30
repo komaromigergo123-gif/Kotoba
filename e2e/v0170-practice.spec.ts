@@ -441,7 +441,7 @@ for (const [width, height] of [
   [390, 844],
   [425, 900],
 ] as const)
-  test(`answer choices sit near the thumb on a ${width}px phone and feedback stays in view (73A)`, async ({
+  test(`answer choices follow their prompt on a ${width}px phone and feedback stays in view (issue #26 C, formerly 73A)`, async ({
     page,
   }, info) => {
     // A layout change must never raise a window error: the startup guard would cover the app.
@@ -462,9 +462,8 @@ for (const [width, height] of [
     };
     await shot(page, info, `choices-${width}`);
     const before = await edges();
-    // Directly above the footer where the screen has room, never beneath it, clear of the prompt.
+    // Never beneath the footer, clear of the prompt.
     expect(before.gap).toBeGreaterThanOrEqual(0);
-    expect(before.gap).toBeLessThan(40);
     expect(before.top).toBeGreaterThan(before.prompt);
     // The prompt stays with its choices instead of the top of a tall screen (v0.17.6).
     expect(before.top - before.prompt).toBeLessThan(120);

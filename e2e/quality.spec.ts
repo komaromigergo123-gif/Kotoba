@@ -782,7 +782,7 @@ test.describe('mobile exercise polish', () => {
     await expect(page.locator('.feedback-correct')).toBeVisible();
     await expect(page.getByRole('progressbar')).toHaveAttribute(
       'aria-valuetext',
-      '1 of 1 completed',
+      'Question 1 of 1',
     );
     await page.setViewportSize({ width: 412, height: 892 });
     const sentence = page.locator('.feedback .learning-sentence');

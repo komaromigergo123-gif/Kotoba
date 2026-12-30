@@ -560,7 +560,7 @@ test('29A words written alike: the reading shows only where the meaning would be
   await expect(page.locator('.question-area')).not.toContainText(own);
   await page.getByRole('button', { name: /^Check answer/ }).click();
   await expect(page.locator('.learning-reading')).toContainText(own);
-  await expect(hint).toHaveCount(0);
+  await expect(hint).toBeHidden();
 });
 
 test('30A 31A kana answers are suggested, edited, skipped and only then stored', async ({

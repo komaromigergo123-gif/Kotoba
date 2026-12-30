@@ -49,7 +49,7 @@ test.describe('desktop answer shortcuts', () => {
       await expect(page.locator('.feedback-correct')).toBeVisible();
       await page.keyboard.press('Enter');
       await expect(input).toBeFocused();
-      await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
+      await expect(progress).toHaveAttribute('aria-valuetext', 'Question 2 of 2');
       await expect(undo).toBeEnabled();
       await expect(undo.locator('kbd')).toHaveText('Ctrl+Z / Alt+U / U');
     }
@@ -59,12 +59,12 @@ test.describe('desktop answer shortcuts', () => {
     await page.keyboard.press('Control+z');
     await expect(input).toHaveValue('');
     await page.keyboard.press('Control+z');
-    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
+    await expect(progress).toHaveAttribute('aria-valuetext', 'Question 2 of 2');
     await page.keyboard.press('Alt+u');
-    await expect(progress).toHaveAttribute('aria-valuetext', '0 of 2 completed');
+    await expect(progress).toHaveAttribute('aria-valuetext', 'Question 1 of 2');
     await answerAndContinue();
     await input.dispatchEvent('keydown', { key: 'z', code: 'KeyY', ctrlKey: true });
-    await expect(progress).toHaveAttribute('aria-valuetext', '0 of 2 completed');
+    await expect(progress).toHaveAttribute('aria-valuetext', 'Question 1 of 2');
   });
 
   test('Continue pressed the moment feedback appears is not lost to the answer field (R15)', async ({
@@ -95,7 +95,7 @@ test.describe('desktop answer shortcuts', () => {
     });
     await input.fill(q.expected[0]);
     await input.press('Enter');
-    await expect(progress).toHaveAttribute('aria-valuetext', '1 of 2 completed');
+    await expect(progress).toHaveAttribute('aria-valuetext', 'Question 2 of 2');
     await expect(page.locator('.feedback')).toHaveCount(0);
     await expect(input).toBeFocused();
     const record = await page.evaluate(
@@ -137,7 +137,7 @@ test.describe('desktop answer shortcuts', () => {
     await expect(page.locator('.feedback')).toHaveCount(0);
     await expect(page.getByRole('progressbar')).toHaveAttribute(
       'aria-valuetext',
-      '1 of 2 completed',
+      'Question 2 of 2',
     );
 
     await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeEnabled();
@@ -148,14 +148,14 @@ test.describe('desktop answer shortcuts', () => {
     await expect(input).toHaveValue('composing');
     await expect(page.getByRole('progressbar')).toHaveAttribute(
       'aria-valuetext',
-      '1 of 2 completed',
+      'Question 2 of 2',
     );
     await expect(page.locator('.feedback')).toHaveCount(0);
     await input.dispatchEvent('compositionend');
     await page.keyboard.press('Alt+z');
     await expect(page.getByRole('progressbar')).toHaveAttribute(
       'aria-valuetext',
-      '0 of 2 completed',
+      'Question 1 of 2',
     );
     await expect(input).toBeFocused();
     await expect(input).toHaveValue('');

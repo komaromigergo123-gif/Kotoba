@@ -52,7 +52,7 @@ test('adaptive Custom practice with only Kanji reading selected plans only Kanji
   const position = page.locator('.exercise-count');
   for (const [index, question] of session.questions.entries()) {
     await expect(position).toHaveText(`${index + 1} / 10`);
-    await expect(bar).toHaveAttribute('value', String(index));
+    await expect(bar).toHaveAttribute('value', String(index + 1));
     await page.getByRole('textbox', { name: 'Your answer' }).fill(question.expected[0]);
     await page.getByRole('button', { name: 'Check answer', exact: true }).click();
     await expect(position).toHaveText(`${index + 1} / 10`);
