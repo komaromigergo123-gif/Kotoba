@@ -232,7 +232,7 @@ describe('pack preparation', () => {
     ]);
   });
 
-  it('counts shared matching support toward the ten-word preparation limit', () => {
+  it('draws on an eleventh word when shared matching support would leave the session short (#26)', () => {
     const members = guidedFixture(12, false).words;
     const support = members.at(-1)!;
     const targets = members.slice(0, -1).map((w) => ({ ...w, meanings: ['shared meaning'] }));
@@ -247,9 +247,9 @@ describe('pack preparation', () => {
       attempts: history,
       packWords: pack,
     });
-    expect(questions).toHaveLength(9);
+    expect(questions).toHaveLength(10);
     expect(questions.every((q) => q.matchingSupportIds?.[0] === support.id)).toBe(true);
-    expect(new Set(questions.flatMap((q) => q.targets.map((w) => w.id))).size).toBe(10);
+    expect(new Set(questions.flatMap((q) => q.targets.map((w) => w.id))).size).toBe(11);
   });
 
   it('preserves old readiness and official history without granting new evidence the legacy shortcut', () => {

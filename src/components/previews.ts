@@ -84,6 +84,7 @@ export const highlightExercises: Partial<Record<EditField, PreviewId[]>> = {
   variant: ['word-building'],
   note: ['after-answering'],
   'word-note': ['after-answering'],
+  'prompt-hint': ['word-building', 'en-ja-choice'],
 };
 
 const wordExercises: ExerciseId[] = [
@@ -111,6 +112,8 @@ function generate(
   pool: Word[],
   examples: Example[],
   context: Example[] = examples,
+  /** The meaning an English prompt asks for; otherwise the generator chooses. */
+  meaning?: string,
 ) {
   const question = registry[id].generate(
     word,
@@ -121,6 +124,7 @@ function generate(
     examples,
     pool,
     context,
+    meaning,
   );
   // Like a session, a question without its own sentence shows one of the word's examples.
   return attachExample(question, word, examples);
@@ -212,7 +216,12 @@ function lazyEntry(
   };
 }
 
-export function wordPreviews(word: Word, library: Word[], examples: Example[]): PreviewEntry[] {
+export function wordPreviews(
+  word: Word,
+  library: Word[],
+  examples: Example[],
+  meaning?: string,
+): PreviewEntry[] {
   let pool: Word[] | undefined;
   const words = () => (pool ??= previewPool(word, library));
   const entries = wordExercises.map((id): PreviewEntry => {
@@ -225,7 +234,7 @@ export function wordPreviews(word: Word, library: Word[], examples: Example[]): 
         registry[id].eligible(word, words(), examples) ? undefined : wordReason(id, word, examples),
       () => {
         try {
-          return { ...entry, question: generate(id, word, words(), examples) };
+          return { ...entry, question: generate(id, word, words(), examples, examples, meaning) };
         } catch (error) {
           return { ...entry, reason: error instanceof Error ? error.message : String(error) };
         }

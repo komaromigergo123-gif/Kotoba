@@ -135,6 +135,23 @@ export function packExamUnlocked(
   );
 }
 
+/** The fewest words a readiness session draws on, so weak words do not follow each other. */
+const READINESS_WORDS = 20;
+
+/**
+ * The words a readiness session draws on, in priority order: as many as it takes for their open
+ * requirements to supply the chosen question count (issue #26). A pair of a matching board needs
+ * a partner, so matching never counts as a certain question.
+ */
+function fillingWords<T extends { remaining: string[] }>(entries: T[], questionCount: number) {
+  let questions = 0;
+  const enough = entries.findIndex((entry, i) => {
+    questions += entry.remaining.filter((id) => id !== 'matching').length;
+    return i + 1 >= READINESS_WORDS && questions >= questionCount;
+  });
+  return enough < 0 ? entries : entries.slice(0, enough + 1);
+}
+
 export function preparationConfig(
   base: Config,
   packId: string,
@@ -191,7 +208,7 @@ export function preparationConfig(
   const review = earlier.length ? Math.max(2, 10 - newest.length) : 0;
   const targets = scope
     ? [...newest.slice(0, 10 - Math.min(review, earlier.length)), ...earlier.slice(0, review)]
-    : entries.slice(0, Math.max(20, Math.ceil(questionCount / 5)));
+    : fillingWords(entries, questionCount);
   return {
     ...packPracticeConfig(base, packId, false),
     wordIds: targets.map(({ word }) => word.id),

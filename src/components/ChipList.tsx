@@ -14,7 +14,7 @@ export interface ChipItem {
   label: string;
   /** Not editable or removable (the hidden text, an automatic reading). */
   locked?: boolean;
-  /** Muted text after the label, such as “reading”. */
+  /** Muted text after the label, such as “reading” or “hint”. */
   note?: string;
   /** Shown before the label (the correct choice's check). */
   icon?: ReactNode;
@@ -153,7 +153,8 @@ export function ChipList({
   };
   const leaveEdit = useRef(() => {});
   leaveEdit.current = () => {
-    if (editing && editInput.current && document.activeElement !== editInput.current) commitEdit();
+    if (editing && !editInput.current?.parentElement?.contains(document.activeElement))
+      commitEdit();
   };
   const enter = (event: KeyboardEvent, action: () => void, cancel: () => void) => {
     if (event.nativeEvent.isComposing || composing.current || event.keyCode === 229) return;
@@ -197,7 +198,16 @@ export function ChipList({
         <ul className="chip-list" aria-label={label}>
           {items.map((item) =>
             editing?.key === item.key ? (
-              <li key={item.key} className="chip chip-editing" data-edit-key={item.key}>
+              <li
+                key={item.key}
+                className="chip chip-editing"
+                data-edit-key={item.key}
+                // Its own extra fields belong to the edit: only leaving them all ends it.
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget as Node))
+                    afterPress(() => leaveEdit.current());
+                }}
+              >
                 <input
                   ref={editInput}
                   aria-label={`Edit ${item.label}`}
@@ -214,10 +224,6 @@ export function ChipList({
                       setError(undefined);
                     })
                   }
-                  onBlur={(event) => {
-                    if (!event.currentTarget.parentElement?.contains(event.relatedTarget as Node))
-                      afterPress(() => leaveEdit.current());
-                  }}
                 />
                 {editExtra?.(item.key, commitEdit)}
                 <IconButton
@@ -253,6 +259,7 @@ export function ChipList({
                   >
                     {item.icon}
                     {item.label}
+                    {item.note && <span className="chip-note">{item.note}</span>}
                   </button>
                 )}
                 {!item.locked && onRemove && (

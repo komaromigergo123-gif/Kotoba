@@ -1,4 +1,4 @@
-import { english, type Example, type Word } from './models';
+import { english, japanese, type Example, type Word } from './models';
 
 /**
  * Word-level accepted English answers (v0.16.7, owner issue #19). They are stored as one extra
@@ -25,6 +25,29 @@ export const wordAnswersDetail = (answers: string[]) =>
   answers.length
     ? [{ id: WORD_ANSWERS_ID, meaning: WORD_ANSWERS_LABEL, acceptedAnswers: answers }]
     : [];
+
+/** The longest prompt hint the editor takes: one short line under the prompt. */
+export const PROMPT_HINT_LIMIT = 80;
+
+const japaneseScript = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/** Whether a prompt hint would give the answer away: it names the word or its reading. */
+export function hintReveals(
+  word: Pick<Word, 'japanese' | 'reading' | 'readings' | 'acceptedJapanese'>,
+  hint: string,
+) {
+  const text = japanese(hint, true);
+  return [word.japanese, word.reading, ...word.readings, ...word.acceptedJapanese].some(
+    // A word written in Latin letters may stand inside an ordinary English one.
+    (form) => japaneseScript.test(form) && text.includes(japanese(form, true)),
+  );
+}
+
+/** The hint shown with a meaning when it is the prompt (issue #26), never one with the answer. */
+export function promptHint(word: Word, meaning: string) {
+  const hint = senseDetails(word).find((detail) => detail.meaning === meaning)?.promptHint;
+  return hint && !hintReveals(word, hint) ? hint : undefined;
+}
 
 export function meaningsOf(word: Word) {
   const details = senseDetails(word);

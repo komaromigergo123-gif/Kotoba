@@ -165,13 +165,16 @@ export function ExerciseProgress({
   retry,
 }: {
   label: string;
+  /** The question on screen, counted from one: the counter and the bar both show it (#26). */
   position: number;
   total?: number;
+  /** What is answered: the only count of an unlimited session. */
   completed: number;
   /** The ID of the current question when it repeats a missed answer. */
   retry?: string;
 }) {
   const bounded = total !== undefined && total > 0;
+  const shown = bounded ? Math.min(position, total) : undefined;
   return (
     <div className="exercise-progress">
       <div className="exercise-progress-label">
@@ -185,14 +188,14 @@ export function ExerciseProgress({
             </>
           )}
           <span className="exercise-count">
-            {bounded ? `${Math.min(position, total)} / ${total}` : `${completed} completed`}
+            {bounded ? `${shown} / ${total}` : `${completed} completed`}
           </span>
         </span>
       </div>
       <progress
         aria-label={`${label} progress`}
-        aria-valuetext={bounded ? `${Math.min(completed, total)} of ${total} completed` : undefined}
-        value={bounded ? Math.min(completed, total) : undefined}
+        aria-valuetext={bounded ? `Question ${shown} of ${total}` : undefined}
+        value={shown}
         max={bounded ? total : undefined}
       />
     </div>

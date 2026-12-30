@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useId,
   type ComponentProps,
   type FormEvent,
   type ReactNode,
@@ -17,6 +18,7 @@ import {
   englishPrompt,
   modeRules,
   promptTranslation,
+  questionHint,
   type ExerciseMode,
 } from './exerciseMode';
 
@@ -51,6 +53,15 @@ export function Disambiguation({ question: q }: { question: Question }) {
       </p>
     );
   return null;
+}
+
+/** Help that is over once the question is answered: out of sight, its room kept. */
+function Held({ answered, children }: { answered: boolean; children: ReactNode }) {
+  return (
+    <div className={answered ? 'prompt-held' : undefined} aria-hidden={answered || undefined}>
+      {children}
+    </div>
+  );
 }
 
 /** The prompt with everything that belongs to it: speaker, reading, translation, instruction. */
@@ -89,6 +100,7 @@ export function QuestionPrompt({
   );
   const translation = promptTranslation(q);
   const { instruction } = modeRules[mode];
+  const hint = questionHint(q, mode);
   return (
     <>
       <div
@@ -119,52 +131,63 @@ export function QuestionPrompt({
         )}
         {contextual && audio}
       </div>
-      {!answered && (!readingVisible || q.disambiguation?.notWords?.length) && (
-        <Disambiguation question={q} />
-      )}
-      {children}
-      {readingVisible && q.example?.targetVocabularyId && (
-        <p className="muted revealed-reading" lang="ja">
-          {target.reading}
-        </p>
-      )}
-      {translation && (
-        <p className="context-translation" lang="en">
-          {translation}
-        </p>
-      )}
-      {q.exercise === 'context-meaning' && (!answered || !highlighted) && (
-        <p className="muted" id={`context-${q.id}`}>
-          {highlighted ? (
-            <>
-              Type the highlighted expression’s meaning.{' '}
-              <span className="sr-only">
-                Answer for <span lang="ja">{contextTarget}</span>.
-              </span>
-            </>
-          ) : answered ? (
-            <>
-              Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
-            </>
-          ) : (
-            <>
-              Type the meaning of <strong lang="ja">{contextTarget || target.japanese}</strong> in
-              this sentence.
-            </>
-          )}
-        </p>
-      )}
-      {instruction && !answered && q.exercise === 'en-ja-type' && (
-        <p className="muted">
-          {acceptKana ? 'Type the Japanese word (kana accepted).' : 'Type the written form.'}
-        </p>
-      )}
-      {instruction && !answered && q.exercise === 'sentence-completion' && (
-        <p className="muted">Complete the sentence using the correct form.</p>
-      )}
-      {instruction && !answered && q.exercise === 'reading' && (
-        <p className="muted">Type the kana reading.</p>
-      )}
+      {/* Everything between the prompt and the answer shares one line's room, so the answer starts
+          at the same place in every exercise (#26). What only helps before answering keeps its
+          room afterwards (`Held`), and the stage takes it back when feedback needs it. */}
+      <div className="prompt-support">
+        {hint && (
+          <Held answered={answered}>
+            <p className="prompt-hint">{hint}</p>
+          </Held>
+        )}
+        {(!readingVisible || !!q.disambiguation?.notWords?.length) && q.disambiguation && (
+          <Held answered={answered}>
+            <Disambiguation question={q} />
+          </Held>
+        )}
+        {children}
+        {readingVisible && q.example?.targetVocabularyId && (
+          <p className="muted revealed-reading" lang="ja">
+            {target.reading}
+          </p>
+        )}
+        {translation && (
+          <p className="context-translation" lang="en">
+            {translation}
+          </p>
+        )}
+        {q.exercise === 'context-meaning' && (!answered || !highlighted) && (
+          <p className="muted" id={`context-${q.id}`}>
+            {highlighted ? (
+              <>
+                Type the highlighted expression’s meaning.{' '}
+                <span className="sr-only">
+                  Answer for <span lang="ja">{contextTarget}</span>.
+                </span>
+              </>
+            ) : answered ? (
+              <>
+                Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
+              </>
+            ) : (
+              <>
+                Type the meaning of <strong lang="ja">{contextTarget || target.japanese}</strong> in
+                this sentence.
+              </>
+            )}
+          </p>
+        )}
+        {instruction && !answered && q.exercise === 'en-ja-type' && (
+          <p className="muted">
+            {acceptKana ? 'Type the Japanese word (kana accepted).' : 'Type the written form.'}
+          </p>
+        )}
+        {instruction && q.exercise === 'sentence-completion' && (
+          <Held answered={answered}>
+            <p className="muted">Complete the sentence using the correct form.</p>
+          </Held>
+        )}
+      </div>
     </>
   );
 }
@@ -172,11 +195,14 @@ export function QuestionPrompt({
 /** A word shown before its answer: introductions, Familiarize and their previews. */
 export function WordPrompt({ word, audio }: { word: Word; audio?: ReactNode }) {
   return (
-    <div className="question-prompt ja-with-audio" lang="ja">
-      <PromptWord audio={audio}>
-        <h2>{word.japanese}</h2>
-      </PromptWord>
-    </div>
+    <>
+      <div className="question-prompt ja-with-audio" lang="ja">
+        <PromptWord audio={audio}>
+          <h2>{word.japanese}</h2>
+        </PromptWord>
+      </div>
+      <div className="prompt-support" />
+    </>
   );
 }
 
@@ -399,6 +425,13 @@ export const answerCategory = (q: Question) =>
         ? ('completion' as const)
         : undefined;
 
+/**
+ * The language a typed answer is accepted in (#26): stated beside the field, before and while
+ * typing, because the same Japanese prompt asks for its meaning or its reading.
+ */
+export const answerLanguage = (q: Question) =>
+  q.exercise === 'reading' ? 'kana' : answerCategory(q) ? 'Japanese' : 'English';
+
 /** A typed answer: the field and, on its right, the caller's Check answer. */
 export function TypedAnswer({
   question: q,
@@ -434,10 +467,13 @@ export function TypedAnswer({
   'onValueChange' | 'onCompositionStart' | 'onCompositionEnd' | 'onBlur' | 'aria-describedby'
 >) {
   const category = answerCategory(q);
+  const language = answerLanguage(q);
+  const cue = useId();
   return (
     <form
       id={id}
       className="answer-form"
+      data-language={language.toLowerCase()}
       autoComplete="off"
       data-answered={submitted || undefined}
       data-result={submitted && modeRules[mode].outcome ? result : undefined}
@@ -447,8 +483,12 @@ export function TypedAnswer({
         onSubmit();
       }}
     >
+      <span className="answer-language" id={cue}>
+        Answer in {language}
+      </span>
       <JapaneseInput
         {...input}
+        aria-describedby={[cue, input['aria-describedby']].filter(Boolean).join(' ')}
         inputRef={inputRef}
         enabled={kana}
         showToggle={!!category && !submitted && !!onKanaToggle}
@@ -461,7 +501,7 @@ export function TypedAnswer({
         autoCapitalize="off"
         spellCheck={false}
         lang={category ? 'ja' : 'en'}
-        placeholder={category ? 'ここに入力…' : 'Type the English meaning…'}
+        placeholder={category ? 'ここに入力…' : 'Type the meaning…'}
         value={value}
         disabled={disabled}
       />

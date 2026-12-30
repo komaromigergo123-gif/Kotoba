@@ -87,7 +87,14 @@ function mergeDetails(old: Word, fields: WordFields, meanings: string[], clear: 
       const id = own && !savedIds.has(detail.id) ? own.id : detail.id;
       // A file from before v0.17.5 does not state these; Always accept added them (v0.17.6).
       const acceptedJapanese = detail.acceptedJapanese ?? own?.acceptedJapanese;
-      return { ...detail, id, ...(acceptedJapanese && { acceptedJapanese }) };
+      // Nor does one from before v0.18.0 state a prompt hint.
+      const promptHint = detail.promptHint ?? own?.promptHint;
+      return {
+        ...detail,
+        id,
+        ...(acceptedJapanese && { acceptedJapanese }),
+        ...(promptHint && { promptHint }),
+      };
     });
   const stated = new Set(incoming.map((detail) => detail.meaning));
   const ids = new Set(incoming.map((detail) => detail.id));
@@ -130,6 +137,8 @@ export interface RowChanges {
   added: string[];
   changed: string[];
 }
+const hints = (word: Word) =>
+  senseDetails(word).flatMap((d) => (d.promptHint ? `${d.meaning}: ${d.promptHint}` : []));
 const list = (label: string, values: string[]) => `${label}: ${values.join(', ')}`;
 
 /** Learner-facing differences between the saved entry and what the import would store. */
@@ -142,6 +151,7 @@ export function describeChanges(old: Word, next: Word, linked: Example[] = []): 
       acceptedAnswersOf(old).filter((answer) => !next.meanings.includes(answer)),
       acceptedAnswersOf(next),
     ],
+    ['Prompt hints', hints(old), hints(next)],
     ['Accepted Japanese', old.acceptedJapanese, next.acceptedJapanese],
     ['Alternate readings', old.readings, next.readings],
     ['Tags', old.tags, next.tags],

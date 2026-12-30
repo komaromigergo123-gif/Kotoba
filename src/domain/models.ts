@@ -53,6 +53,8 @@ export const meaningDetailSchema = z.object({
   meaning: z.string().trim().min(1),
   acceptedAnswers: z.array(z.string().trim().min(1)),
   acceptedJapanese: z.array(z.string().trim().min(1)).optional(),
+  /** The learner's clarification of this meaning as a prompt (v0.18.0): `promptHint`. */
+  promptHint: z.string().trim().min(1).optional(),
 });
 export const wordSchema = z.object({
   id: z.string().min(1),

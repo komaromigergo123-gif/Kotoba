@@ -72,6 +72,7 @@ export const packExampleSchema = z
   });
 const meaning = z.strictObject({
   meaning: text,
+  promptHint: text.optional(),
   acceptedAnswers: answers.optional(),
   acceptedJapanese: answers.optional(),
   examples: z.array(packExampleSchema).optional(),
@@ -119,11 +120,11 @@ export const packEntrySchema = z.preprocess((value) => {
  * form and reading. A pack that needs none of them is still written as version 1, so v0.16.9 and
  * earlier can read it; they refuse version 2 before any change. Version 3
  * (v0.17.7) preserves separate word and sense answer scopes, a source and, in ZIP archives, references
- * to the exported content. A pack is written in the earliest version that holds it.
+ * to the exported content. Version 4 (v0.18.0) adds the prompt hint of a meaning. A pack is written in the earliest version that holds it.
  */
 export const packEnvelopeSchema = z.strictObject({
   format: z.literal('kotoba-pack'),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   name: text,
   description: z.string().optional(),
   vocabulary: z.array(z.unknown()),
@@ -143,7 +144,7 @@ export function readPackJSON(value: string) {
     throw new Error('This file is not valid JSON. Nothing was imported.');
   }
   const header = data as { format?: unknown; version?: unknown } | null;
-  if (header?.format === 'kotoba-pack' && typeof header.version === 'number' && header.version > 3)
+  if (header?.format === 'kotoba-pack' && typeof header.version === 'number' && header.version > 4)
     throw new Error('This pack was made with a newer Kotoba. Update Kotoba, then import it again.');
   const pack = packEnvelopeSchema.parse(data);
   checkImportEntries(pack.vocabulary.length);
@@ -297,6 +298,7 @@ export function toPackEntry(
     ...(wordAnswers(word).length ? { wordAnswers: wordAnswers(word) } : {}),
     meanings: senses.map((sense, index) => ({
       meaning: sense.meaning,
+      promptHint: senseDetails(word).find((detail) => detail.id === sense.id)?.promptHint,
       acceptedAnswers: sense.acceptedAnswers,
       acceptedJapanese: senseDetails(word).find((detail) => detail.id === sense.id)
         ?.acceptedJapanese,
@@ -348,6 +350,7 @@ export function combinePackEntries(entries: PackEntry[]) {
         old
           ? {
               ...old,
+              promptHint: old.promptHint ?? sense.promptHint,
               acceptedAnswers: [
                 ...new Set([
                   ...(old.acceptedAnswers ?? []),
@@ -468,6 +471,7 @@ export async function makeNativePack(
 }
 
 function packVersion(vocabulary: PackEntry[]) {
+  if (vocabulary.some((entry) => entry.meanings.some((sense) => sense.promptHint))) return 4;
   if (
     vocabulary.some(
       (entry) =>

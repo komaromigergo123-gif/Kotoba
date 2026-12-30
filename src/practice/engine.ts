@@ -212,6 +212,7 @@ export interface GenerationEvidence {
   /** Difficult-word practice that recovers skills: never another question (issue #24). */
   recoveryOnly?: boolean;
 }
+/** A pack session draws on this many words, or on more when they cannot fill it (issue #26). */
 const PACK_PRACTICE_WORD_LIMIT = 10;
 /** Longer sessions draw on more words, so a chosen question count can be planned (8A). */
 const packWordLimit = (count: number) => Math.max(PACK_PRACTICE_WORD_LIMIT, Math.ceil(count / 5));
@@ -378,8 +379,8 @@ export function generateQuestions(
       return attachExample(question, word, wordExamples, (count) => Math.floor(turn * count));
     });
   }
-  // A scored pair is spent once, even when re-planning after a recovery.
-  if (config.isolated && evidence.asked)
+  // A scored pair is spent once, even when re-planning after a recovery or a lost question.
+  if ((config.isolated || config.preparation) && evidence.asked)
     for (const [id, ids] of eligible)
       eligible.set(
         id,
@@ -468,20 +469,28 @@ export function generateQuestions(
       );
       const ranked = usable.length > limit ? orderedTargets(usable) : usable;
       const partners = [...ranked, ...knownPartners];
+      // Every exercise of a word is asked once, so words with little left need company until the
+      // chosen count is reached. Matching depends on a partner and never counts as certain.
+      const supplied = (word: Word) =>
+        eligible.get(word.id)?.filter((id) => id !== 'matching').length ?? 0;
+      let certain = 0;
+      const full = () => selected.size >= limit && (!finiteTargets || certain >= count);
       for (const word of ranked) {
         if (selected.has(word.id)) continue;
-        if (selected.size >= limit) break;
+        if (full()) break;
         if (
           eligible.get(word.id)!.every((id) => id === 'matching') &&
           !registry.matching.eligible(word, [...selected.values()])
         ) {
           // A matching-only target needs a second word within the same session limit.
-          if (selected.size + 2 > limit) continue;
+          if (selected.size + 2 > limit && (!finiteTargets || certain >= count)) continue;
           const partner = partners.find((other) => registry.matching.eligible(word, [other]));
           if (!partner) continue;
           selected.set(partner.id, partner);
+          certain += supplied(partner);
         }
         selected.set(word.id, word);
+        certain += supplied(word);
       }
       selectedIds = new Set(selected.keys());
     }
@@ -1586,8 +1595,9 @@ export async function advanceSaved(s: Session) {
           }
         }
       }
-      questions = [...prefix, ...pending];
-      if (!pending.length) {
+      questions = await preparationRefill(s, [...prefix, ...pending]);
+      next = questions[s.index + 1];
+      if (!next) {
         await db.sessions.update(s.id, {
           questions,
           planned: plannedCount(questions),
@@ -1842,7 +1852,9 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
     });
     if (!freed && kept.length === pending.length) return questions;
     const last = kept.at(-1) ?? questions[s.index];
-    const refill = freed ? await difficultRefill(s, freed, last, recoveryOnly, asked) : [];
+    const refill = freed
+      ? await refillQuestions(s, freed, last, { isolated: true }, { recoveryOnly, asked })
+      : [];
     return [...questions.slice(0, s.index + 1), ...kept, ...refill];
   };
   // An older client may have dropped the request flag; the session ID keeps it (D10).
@@ -1868,12 +1880,13 @@ async function difficultQueue(s: Session): Promise<Pick<Session, 'questions' | '
     recovery,
   };
 }
-async function difficultRefill(
+/** Further questions for a running session, from its own scope; none when nothing is left. */
+async function refillQuestions(
   s: Session,
   count: number,
   last: Question,
-  recoveryOnly: boolean,
-  asked: Map<string, Set<ExerciseId>>,
+  config: Partial<Config>,
+  evidence: Pick<GenerationEvidence, 'asked' | 'recoveryOnly'>,
 ) {
   const [words, attempts, examples, credits, dismissals] = await Promise.all([
     libraryWords(),
@@ -1885,39 +1898,48 @@ async function difficultRefill(
   const fullPack = scopedMembers(words, s.config) ?? [];
   const introduced = await sessionIntroductions(s.config, words);
   const packWords = introduced ? fullPack.filter((word) => introduced.has(word.id)) : fullPack;
-  const pool = selectPool(
-    introduced ? packWords : words,
-    attempts,
-    s.config,
-    undefined,
-    dismissals,
-  );
+  const scoped = !!introduced || isPackPractice(s.config);
+  const refilled: Config = { ...s.config, ...config, count, unlimited: false };
+  const pool = selectPool(scoped ? packWords : words, attempts, refilled, undefined, dismissals);
   if (!pool.length) return [];
   try {
-    return generateQuestions(
-      pool,
-      { ...s.config, isolated: true, count, unlimited: false },
-      s.seed + s.questions.length,
-      last.targets.at(-1)?.id,
-      {
-        recoveryOnly,
-        asked,
-        attempts,
-        credits,
-        dismissals,
-        examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
-        packWords: introduced ? packWords : undefined,
-        matchingScope: introduced
-          ? packWords
-          : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
-        answerWords: answerWords(words, introduced, packWords),
-      },
-    );
+    return generateQuestions(pool, refilled, s.seed + s.questions.length, last.targets.at(-1)?.id, {
+      ...evidence,
+      attempts,
+      credits,
+      dismissals,
+      examples: introduced ? availablePackExamples(examples, fullPack, packWords) : examples,
+      packWords: scoped ? packWords : undefined,
+      requirementWords: refilled.preparation && introduced ? fullPack : undefined,
+      matchingScope: scoped
+        ? packWords
+        : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
+      answerWords: answerWords(words, introduced, packWords),
+    });
   } catch (error) {
     if (error instanceof Error && /eligible|matching|one-pair|No words/i.test(error.message))
       return [];
     throw error;
   }
+}
+
+/**
+ * Exam preparation that lost planned questions (completed elsewhere, edited or excluded) asks
+ * others from the pack instead, so it keeps its length while the pack has open requirements
+ * (issue #26). A group's practice keeps its own fixed plan.
+ */
+export async function preparationRefill(s: Session, questions: Question[]) {
+  // A retired exercise in a session saved long ago leaves without a successor, as before.
+  const length = (list: Question[]) =>
+    plannedCount(list.filter((question) => question.exercise !== 'context-meaning'));
+  const lost = length(s.questions) - length(questions);
+  const last = questions.at(-1) ?? s.questions[s.index];
+  if (lost <= 0 || !last || !s.config.preparation || s.config.preparationGroupId) return questions;
+  const { asked } = sessionCoverage(questions);
+  return [
+    ...questions,
+    ...(await refillQuestions(s, lost, last, { wordIds: undefined }, { asked })),
+  ];
 }
 export async function revealReading(sessionId: string, questionId: string, targetId: string) {
   return db.transaction('rw', db.sessions, async () => {

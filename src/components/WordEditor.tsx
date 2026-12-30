@@ -30,6 +30,8 @@ import {
   answerProblem,
   draftFromWord,
   editAnswer,
+  hintProblem,
+  setHint,
   entries as splitEntries,
   makeFirst,
   meaningRemoval,
@@ -45,6 +47,7 @@ import { PracticeAction, practiceAction } from '../vocabulary/ExcludeAction';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
 import { refreshFutureQuestions } from '../practice/editing';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { PROMPT_HINT_LIMIT } from '../domain/meanings';
 import { packLabels } from '../domain/packLabels';
 import { captureCandidates, findPackByName, saveCapture } from '../capture/service';
 import { db } from '../db/database';
@@ -285,9 +288,17 @@ export function WordEditor({
     active: !sentenceView,
   });
   // Every exercise is generated from the draft only while the preview is open.
+  // While a hint is edited, English prompts ask for its meaning.
+  const hinted =
+    editing?.field === 'prompt-hint'
+      ? live.senses.find((sense) => sense.key === editing.key)
+      : undefined;
   const entries = useMemo(
-    () => (chrome.previewOpen && livePreview ? wordPreviews(livePreview, words, library) : []),
-    [chrome.previewOpen, livePreview, words, library],
+    () =>
+      chrome.previewOpen && livePreview
+        ? wordPreviews(livePreview, words, library, hinted?.meaning)
+        : [],
+    [chrome.previewOpen, livePreview, words, library, hinted?.meaning],
   );
   // A reading to accept for a new word (32A); never filled in by itself.
   const readingOffer = useReadingSuggestion(draft.japanese, adding && !draft.reading.trim());
@@ -319,6 +330,8 @@ export function WordEditor({
         return editing.key === 'pending'
           ? item('answer', last(answerInput))
           : item('answer', edited || editing.key);
+      case 'prompt-hint':
+        return hinted?.hint?.trim() ? { field: 'prompt-hint' } : undefined;
       case 'word-note':
       case 'hide-note':
         return live.notes.trim() ? { field: 'word-note' } : undefined;
@@ -1077,7 +1090,11 @@ export function WordEditor({
           id={`${id}-meanings`}
           edit="meaning"
           label="English meanings"
-          items={draft.senses.map((sense) => ({ key: sense.key, label: sense.meaning }))}
+          items={draft.senses.map((sense) => ({
+            key: sense.key,
+            label: sense.meaning,
+            note: sense.hint?.trim() ? 'hint' : undefined,
+          }))}
           addLabel="Add meaning"
           inputLabel="New meaning"
           onDraft={setChipEdit}
@@ -1095,22 +1112,36 @@ export function WordEditor({
             update(renameMeaning(draft, key, value), 'meanings');
           }}
           onRemove={removeMeaningConfirmed}
-          editExtra={(key, commit) =>
-            draft.senses[0]?.key !== key && (
-              <Button
-                type="button"
-                variant="ghost"
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (!commit()) return;
-                  setDraft((current) => makeFirst(current, key));
-                  if (!chosen.current) setExercise(fieldExercise.meanings);
-                }}
-              >
-                Make first
-              </Button>
-            )
-          }
+          editExtra={(key, commit) => {
+            const sense = draft.senses.find((item) => item.key === key);
+            return (
+              <>
+                {draft.senses[0]?.key !== key && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (!commit()) return;
+                      setDraft((current) => makeFirst(current, key));
+                      if (!chosen.current) setExercise(fieldExercise.meanings);
+                    }}
+                  >
+                    Make first
+                  </Button>
+                )}
+                <PromptHintField
+                  value={sense?.hint ?? ''}
+                  problem={hintProblem(draft, sense?.hint)}
+                  onChange={(hint) => {
+                    setDraft((current) => setHint(current, key, hint));
+                    setError('');
+                  }}
+                  onDone={commit}
+                />
+              </>
+            );
+          }}
         />
         <ChipList
           id={`${id}-answers`}
@@ -1217,6 +1248,53 @@ export function WordEditor({
         )}
         {confirmation}
       </EditorFrame>
+    </div>
+  );
+}
+
+/**
+ * A meaning's prompt hint (#26), shown while its chip is edited. It is part of the draft as it is
+ * typed; Enter finishes, Escape puts back what the field held when it opened.
+ */
+function PromptHintField({
+  value,
+  problem,
+  onChange,
+  onDone,
+}: {
+  value: string;
+  problem?: string;
+  onChange: (value: string) => void;
+  onDone: () => void;
+}) {
+  const [before] = useState(value);
+  const id = useId();
+  return (
+    <div className="chip-hint">
+      <label htmlFor={id}>Prompt hint</label>
+      <input
+        id={id}
+        data-edit="prompt-hint"
+        value={value}
+        maxLength={PROMPT_HINT_LIMIT}
+        placeholder="Shown when this meaning is the prompt"
+        autoComplete="off"
+        aria-invalid={!!problem || undefined}
+        aria-describedby={problem && `${id}-problem`}
+        onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          if (event.key !== 'Enter' && event.key !== 'Escape') return;
+          event.preventDefault();
+          if (event.key === 'Escape') onChange(before);
+          onDone();
+        }}
+      />
+      {problem && (
+        <p className="error" id={`${id}-problem`} role="alert">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

@@ -18,6 +18,9 @@
   --amber: #f0b45a;
   --amber-dim: #3a2c16;
   --input: #131318;
+  /* The language a typed answer is accepted in (#26). */
+  --answer-english: #86b8f0;
+  --answer-japanese: #b9a6fb;
   --shadow: 0 20px 70px #0005;
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;
@@ -71,6 +74,8 @@
   --amber: #9a5d00;
   --amber-dim: #fbefd9;
   --input: #faf9fc;
+  --answer-english: #1f5f9e;
+  --answer-japanese: #6850bd;
   --shadow: 0 20px 70px #29203512;
 }
 * {
@@ -4026,11 +4031,6 @@ progress::-moz-progress-bar {
 }
 @media (min-width: 1000px) {
   .exercise-stage {
-    /* The feedback each exercise type usually adds below the block's last row (Reveal answer
-       and Undo give way to it), measured at 1920×1080 (D14). The stage centers the block
-       together with this space, so the answered state is balanced and the question never moves
-       when feedback appears. Deferred exams and introductions show no feedback in place. */
-    --feedback-expected: 280px;
     display: block;
     padding-top: var(--stage-offset, 0px);
   }
@@ -4038,22 +4038,6 @@ progress::-moz-progress-bar {
      centered block. */
   .exercise-stage .exercise-actions {
     min-height: var(--touch-min);
-  }
-  .exercise-stage:has(> .question-area[data-exercise='sentence-completion']) {
-    --feedback-expected: 400px;
-  }
-  .exercise-stage:has(> .question-area[data-renderer='choice']) {
-    --feedback-expected: 220px;
-  }
-  .exercise-stage:has(> .question-area[data-renderer='mental']) {
-    --feedback-expected: 190px;
-  }
-  /* A completed board shows only a compact result. */
-  .exercise-stage:has(> .question-area[data-renderer='matching']) {
-    --feedback-expected: 96px;
-  }
-  .exercise-stage:has(> .question-area:is([data-renderer='introduction'], [data-deferred])) {
-    --feedback-expected: 0px;
   }
 }
 .exercise-steps {
@@ -4169,10 +4153,32 @@ progress::-moz-progress-bar {
   }
 }
 .practice-active .question-prompt {
+  /* One line of a Japanese word: every shorter prompt is centered in the same room (#26). */
+  --prompt-size: clamp(44px, 6vw, 82px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   margin: 0;
-  min-height: 0;
+  min-height: calc(var(--prompt-size) * 1.4);
   line-height: 1.4;
-  font-size: clamp(44px, 6vw, 82px);
+  font-size: var(--prompt-size);
+}
+.practice-active .prompt-support {
+  min-height: var(--touch-min);
+}
+.practice-active .prompt-held {
+  visibility: hidden;
+}
+/* Feedback needs the room of the help that is over. */
+.practice-active .exercise-stage[data-tight] :is(.question-prompt, .prompt-support) {
+  min-height: 0;
+}
+.practice-active .exercise-stage[data-tight] .answer-form[data-answered] {
+  padding-top: 0;
+}
+.practice-active .exercise-stage[data-tight] .prompt-held {
+  display: none;
 }
 .practice-active .question-prompt.english-prompt {
   font-size: clamp(28px, 4vw, 44px);
@@ -4185,7 +4191,8 @@ progress::-moz-progress-bar {
 .practice-active .question-prompt.contextual-prompt:has(.sentence-ruby) {
   line-height: 1.7;
 }
-.practice-active .question-area > :is(.muted, .context-translation) {
+.practice-active :is(.question-area, .prompt-support) > :is(.muted, .context-translation),
+.practice-active .prompt-support > div > .muted {
   margin: 6px 0 0;
 }
 .practice-active .question-area > [role='status']:empty {
@@ -4237,7 +4244,7 @@ progress::-moz-progress-bar {
 .practice-active .matching-board {
   width: 100%;
   max-width: var(--answer-column);
-  margin: 14px auto 0;
+  margin: 16px auto 0;
 }
 .practice-active .question-actions {
   max-width: 640px;
@@ -4486,9 +4493,6 @@ progress::-moz-progress-bar {
     padding-top: max(12px, calc(clamp(12px, calc(25dvh - 136px), 104px) - var(--stage-lift, 0px)));
   }
   /* Slightly shorter cards and row gaps keep revealed feedback, Undo and Finish session in view. */
-  .practice-active .question-area[data-renderer='matching'] {
-    padding-top: max(12px, calc(clamp(12px, calc(14dvh - 95px), 58px) - var(--stage-lift, 0px)));
-  }
   .practice-active .matching-board > div {
     gap: 6px;
   }
@@ -4506,16 +4510,7 @@ progress::-moz-progress-bar {
     --study-topbar-height: 0px;
   }
   .practice-active .question-area {
-    padding-top: calc(
-      max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px))) +
-        var(--stage-drop, 0px)
-    );
-  }
-  .practice-active .question-area[data-renderer='matching'] {
-    padding-top: calc(
-      max(12px, calc(clamp(12px, calc(14dvh - 59px), 58px) - var(--stage-lift, 0px))) +
-        var(--stage-drop, 0px)
-    );
+    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px)));
   }
   /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
      Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
@@ -4576,13 +4571,6 @@ progress::-moz-progress-bar {
     margin-inline-start: auto;
   }
 
-  .practice-active .recall-answer {
-    margin-top: 10px;
-  }
-  .practice-active .answer-form,
-  .practice-active .recall-answer:not(:has(> .recall-ratings)) {
-    margin-top: clamp(10px, calc(15dvh - 65px), 66px);
-  }
   .practice-active .answer-form {
     flex-direction: column;
   }
@@ -4603,7 +4591,7 @@ progress::-moz-progress-bar {
   }
   .practice-active input {
     /* An answer field scrolled into view stops above the action footer (v0.14.11). */
-    scroll-margin-block: 54px calc(var(--footer-height, 160px) + 8px);
+    scroll-margin-block: 80px calc(var(--footer-height, 160px) + 8px);
   }
 }
 /* Touch layouts: every control offers at least --touch-min of usable area. Inline links and
@@ -7943,17 +7931,6 @@ mark.practiced {
   align-self: center;
   min-width: min(100%, 240px);
 }
-@media (max-width: 600px) {
-  /* The answer tray keeps the shared distance from its prompt (v0.17.6). */
-  .practice-active .question-area[data-renderer='word-building'] .word-building {
-    margin-top: 16px;
-  }
-  /* Answer choices sit near the thumb with their prompt (73A): ExerciseStage shares the free
-     space between the question's top (`--stage-drop`) and this gap. */
-  .practice-active .question-area[data-renderer='choice'] .answer-options {
-    margin-top: calc(var(--choice-gap, 14px) + var(--thumb-offset, 0px));
-  }
-}
 
 /* v0.17.0 editors (owner issue #22): guidance beside the simulated exercise, drafts, comparison
    and kana answers. */
@@ -8636,4 +8613,71 @@ mark.practiced {
   .editor-dialog .dialog-header:has(.editor-back) .preview-toggle span {
     display: none;
   }
+}
+
+/* v0.18.0 (owner issue #26): the accepted language beside a typed answer, and prompt hints. */
+.answer-form {
+  --answer-color: var(--answer-japanese);
+  position: relative;
+  padding-top: 24px;
+}
+.answer-form[data-language='english'] {
+  --answer-color: var(--answer-english);
+}
+.answer-language {
+  position: absolute;
+  top: 0;
+  left: 2px;
+  color: var(--answer-color);
+  font-size: var(--text-sm);
+  font-weight: 650;
+  line-height: 18px;
+}
+/* The line keeps its place after submission, so the answer does not move. */
+.answer-form[data-answered] .answer-language {
+  visibility: hidden;
+}
+.answer-form:not([data-answered]) .japanese-input input {
+  border-color: color-mix(in srgb, var(--answer-color) 55%, var(--border));
+}
+.answer-form:not([data-answered]) .japanese-input input:focus-visible {
+  border-color: var(--answer-color);
+  outline-color: var(--answer-color);
+}
+.prompt-hint {
+  max-width: 34em;
+  margin: 4px auto 0;
+  color: var(--muted);
+  font-size: var(--text-base);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.chip-label .chip-note {
+  margin-inline-start: 6px;
+}
+.chip-editing:has(.chip-hint) {
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+}
+/* Below the meaning and its Done control. */
+.chip-hint {
+  display: flex;
+  order: 1;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  padding: 4px 4px 2px 8px;
+  border-top: 1px solid var(--border);
+}
+.chip-hint label {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.chip-hint .error {
+  flex: 1 0 100%;
+  margin: 0 0 4px;
+}
+.practice-active .word-building {
+  margin-top: 16px;
 }

@@ -453,6 +453,7 @@ function addMeanings(word: Word, senses: PackEntry['meanings'], examples: Exampl
       meaning: sense.meaning,
       acceptedAnswers: sense.acceptedAnswers ?? [],
       ...(sense.acceptedJapanese && { acceptedJapanese: sense.acceptedJapanese }),
+      ...(sense.promptHint && { promptHint: sense.promptHint }),
     });
     for (const example of sense.examples ?? []) examples.push(importExample(example, word.id, id));
   }
@@ -512,6 +513,9 @@ export function planExisting(
     }
     return detail;
   };
+  let hinted = false;
+  const promptHintOf = (index: number) =>
+    details.find((d) => d.id !== WORD_ANSWERS_ID && d.meaning === meanings[index])?.promptHint;
   const offer = (item: PackExample, senseIndex?: number) => {
     const meaningId = senseIndex === undefined ? undefined : 'pending';
     const candidate = importExample(item, original.id, meaningId);
@@ -551,6 +555,7 @@ export function planExisting(
         meaning: sense.meaning,
         acceptedAnswers: sense.acceptedAnswers ?? [],
         ...(sense.acceptedJapanese && { acceptedJapanese: sense.acceptedJapanese }),
+        ...(sense.promptHint && { promptHint: sense.promptHint }),
       });
       added.meanings++;
       for (const item of sense.examples ?? []) offer(item, meanings.length - 1);
@@ -576,6 +581,11 @@ export function planExisting(
       detail.acceptedJapanese = [...new Set([...known, ...sense.acceptedJapanese])];
       added.answers += detail.acceptedJapanese.length - known.length;
     }
+    // Like a note, a saved hint is the learner's and stays; a missing one takes the pack's.
+    if (sense.promptHint && !promptHintOf(chosen)) {
+      detailAt(chosen).promptHint = sense.promptHint;
+      hinted = true;
+    }
     for (const item of sense.examples ?? []) offer(item, chosen);
   }
   for (const item of entry.examples ?? []) offer(item);
@@ -599,6 +609,7 @@ export function planExisting(
   const changed =
     notes ||
     source ||
+    hinted ||
     readings.length !== original.readings.length ||
     added.answers ||
     added.meanings ||

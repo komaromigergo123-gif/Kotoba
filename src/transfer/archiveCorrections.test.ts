@@ -599,3 +599,54 @@ describe('Japanese answers accepted for one meaning', () => {
     });
   });
 });
+
+describe('prompt hints (issue #26)', () => {
+  const hinted = (hint: string | undefined) => ({
+    ...wake,
+    meaningDetails: wake.meaningDetails!.map((detail) =>
+      detail.id === 'cause-sense' && hint ? { ...detail, promptHint: hint } : detail,
+    ),
+  });
+  const saved = async () =>
+    (await db.words.get('wake'))!.meaningDetails!.find((d) => d.id === 'cause-sense')?.promptHint;
+
+  it('travel in a ZIP, which only then needs version 4', async () => {
+    const plain = await JSZip.loadAsync(await (await archive()).arrayBuffer());
+    const versions = async (zip: JSZip) =>
+      Promise.all(
+        zip.file(/kotoba\.json$/).map(async (f) => JSON.parse(await f.async('string')).version),
+      );
+    expect(await versions(plain)).not.toContain(4);
+    await db.words.put(hinted('As in trouble at work'));
+    const file = await archive();
+    expect(await versions(await JSZip.loadAsync(await file.arrayBuffer()))).toContain(4);
+    await clear();
+    await run(await load(file));
+    const word = (await db.words.toArray()).find((w) => w.japanese === '起こす')!;
+    expect(word.meaningDetails!.flatMap((d) => d.promptHint ?? [])).toEqual([
+      'As in trouble at work',
+    ]);
+  });
+
+  it('are corrected in place, and an unedited file never removes a hint added since', async () => {
+    const file = await archive();
+    await db.words.put(hinted('Added here'));
+    await run(await load(file));
+    expect(await saved()).toBe('Added here');
+    const exported = await archive();
+    const zip = await JSZip.loadAsync(await exported.arrayBuffer());
+    const path = Object.keys(zip.files).find((name) => /basics.*\.kotoba\.json$/i.test(name))!;
+    const corrected = await edited(exported, path, (pack) => {
+      const entry = pack.vocabulary.find((item) => item.japanese === '起こす')!;
+      entry.meanings[1].promptHint = 'Corrected outside';
+    });
+    const before = (await db.words.get('wake'))!;
+    await run(await load(corrected));
+    expect(await saved()).toBe('Corrected outside');
+    const after = (await db.words.get('wake'))!;
+    expect(after.meanings).toEqual(before.meanings);
+    expect(after.meaningDetails!.map(({ promptHint: _, ...d }) => d)).toEqual(
+      before.meaningDetails!.map(({ promptHint: _, ...d }) => d),
+    );
+  });
+});

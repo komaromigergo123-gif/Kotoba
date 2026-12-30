@@ -184,17 +184,20 @@ export function planCorrection(original: Word, entry: PackEntry, saved: Example[
         meaning: sense.meaning,
         acceptedAnswers: sense.detail?.acceptedAnswers ?? [],
         acceptedJapanese: sense.detail?.acceptedJapanese ?? [],
+        promptHint: sense.detail?.promptHint,
       };
       const next = {
         meaning: item.meaning,
         acceptedAnswers: item.acceptedAnswers ?? [],
         acceptedJapanese: item.acceptedJapanese ?? [],
+        promptHint: item.promptHint,
       };
       if (stable(old) === stable(next)) continue;
       const label = (value: typeof old) =>
         [
           list([value.meaning, ...value.acceptedAnswers]),
           value.acceptedJapanese.length && `Japanese: ${list(value.acceptedJapanese)}`,
+          value.promptHint && `Prompt hint: ${value.promptHint}`,
         ]
           .filter(Boolean)
           .join(' · ');
@@ -209,6 +212,7 @@ export function planCorrection(original: Word, entry: PackEntry, saved: Example[
         meaning: next.meaning,
         acceptedAnswers: next.acceptedAnswers,
         acceptedJapanese: next.acceptedJapanese.length ? next.acceptedJapanese : undefined,
+        promptHint: next.promptHint,
       };
       continue;
     }
@@ -227,6 +231,7 @@ export function planCorrection(original: Word, entry: PackEntry, saved: Example[
         meaning: item.meaning,
         acceptedAnswers: item.acceptedAnswers ?? [],
         ...(item.acceptedJapanese?.length ? { acceptedJapanese: item.acceptedJapanese } : {}),
+        ...(item.promptHint ? { promptHint: item.promptHint } : {}),
       },
     };
     senses.push(added);

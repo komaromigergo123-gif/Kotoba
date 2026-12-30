@@ -21,6 +21,8 @@ export type EditField =
   | 'linked-meaning'
   | 'note'
   | 'word-note'
+  /** One meaning's prompt hint (#26). */
+  | 'prompt-hint'
   /** Hide note: focusing it alone does not show After answering (that would move it). */
   | 'hide-note';
 
@@ -89,6 +91,7 @@ const places: Record<EditField, Place[]> = {
   'linked-meaning': [{ selector: '.learning-meaning', mode: 'whole' }],
   note: [{ selector: '.learning-note', mode: 'whole' }],
   'word-note': [{ selector: '.learning-word-note', mode: 'whole' }],
+  'prompt-hint': [{ selector: '.prompt-hint', mode: 'whole' }],
   'hide-note': [],
 };
 

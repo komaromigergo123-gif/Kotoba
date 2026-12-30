@@ -1,5 +1,11 @@
 import { english, uid, wordSchema, type Example, type Word } from '../domain/models';
-import { meaningsOf, senseDetails, wordAnswers, wordAnswersDetail } from '../domain/meanings';
+import {
+  hintReveals,
+  meaningsOf,
+  senseDetails,
+  wordAnswers,
+  wordAnswersDetail,
+} from '../domain/meanings';
 import { initialHidden, storedHidden } from '../domain/notes';
 
 /**
@@ -17,6 +23,8 @@ export interface SenseDraft {
   meaning: string;
   /** The answers stored on this sense, unchanged unless edited or removed in the flat list. */
   answers: string[];
+  /** The clarification shown when this meaning is the prompt (#26); absent in older drafts. */
+  hint?: string;
 }
 export interface WordDraft {
   japanese: string;
@@ -52,6 +60,7 @@ export function draftFromWord(word?: Word, packIds: string[] = []): WordDraft {
           id: sense.id,
           meaning: sense.meaning,
           answers: sense.acceptedAnswers,
+          hint: senseDetails(word).find((detail) => detail.id === sense.id)?.promptHint,
         }))
       : [],
     wordAnswers: word ? wordAnswers(word) : [],
@@ -104,6 +113,25 @@ export const renameMeaning = (draft: WordDraft, key: string, meaning: string): W
   ...draft,
   senses: draft.senses.map((sense) => (sense.key === key ? { ...sense, meaning } : sense)),
 });
+
+export const setHint = (draft: WordDraft, key: string, hint: string): WordDraft => ({
+  ...draft,
+  senses: draft.senses.map((sense) => (sense.key === key ? { ...sense, hint } : sense)),
+});
+
+/** Why a meaning's prompt hint cannot be saved. */
+export const hintProblem = (draft: WordDraft, hint = '') =>
+  hintReveals(
+    {
+      japanese: draft.japanese,
+      reading: draft.reading,
+      readings: draft.readings,
+      acceptedJapanese: draft.variants,
+    },
+    hint,
+  )
+    ? 'This hint contains the answer.'
+    : undefined;
 
 export function makeFirst(draft: WordDraft, key: string): WordDraft {
   const sense = draft.senses.find((item) => item.key === key);
@@ -170,7 +198,12 @@ export function removeAnswer(draft: WordDraft, value: string): WordDraft {
 
 const englishPart = (draft: WordDraft) =>
   JSON.stringify([
-    draft.senses.map(({ id, meaning, answers }) => [id ?? null, meaning, answers]),
+    draft.senses.map(({ id, meaning, answers, hint }) => [
+      id ?? null,
+      meaning,
+      answers,
+      hint?.trim() ?? '',
+    ]),
     draft.wordAnswers,
   ]);
 
@@ -182,15 +215,20 @@ function storedDetails(draft: WordDraft, original: Word | undefined, id: (key: s
   const withSenses =
     !original ||
     senseDetails(original).length > 0 ||
-    draft.senses.some((sense) => sense.answers.length);
+    draft.senses.some((sense) => sense.answers.length || sense.hint?.trim());
   const details = [
     ...(withSenses
-      ? draft.senses.map((sense) => ({
-          ...original?.meaningDetails?.find((detail) => detail.id === sense.id),
-          id: sense.id ?? id(sense.key),
-          meaning: sense.meaning,
-          acceptedAnswers: sense.answers,
-        }))
+      ? draft.senses.map((sense) => {
+          const { promptHint: _hint, ...stored } =
+            original?.meaningDetails?.find((detail) => detail.id === sense.id) ?? {};
+          return {
+            ...stored,
+            id: sense.id ?? id(sense.key),
+            meaning: sense.meaning,
+            acceptedAnswers: sense.answers,
+            ...(sense.hint?.trim() ? { promptHint: sense.hint.trim() } : {}),
+          };
+        })
       : []),
     ...wordAnswersDetail(draft.wordAnswers),
   ];
@@ -214,6 +252,8 @@ export function wordFromDraft(
   const meanings = draft.senses.map((sense) => sense.meaning.trim());
   if (unique(meanings).length !== meanings.length)
     throw new Error('Each English meaning must be distinct.');
+  const revealing = options.fresh && draft.senses.find((sense) => hintProblem(draft, sense.hint));
+  if (revealing) throw new Error(`The prompt hint for “${revealing.meaning}” contains the answer.`);
   const time = options.time ?? original?.updatedAt ?? '2000-01-01T00:00:00.000Z';
   const word = wordSchema.parse({
     ...(original ?? {}),

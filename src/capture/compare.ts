@@ -88,6 +88,11 @@ export function additionsTo(existing: Word, typed: Word, sentences: Example[] = 
 export const defaultAdditions = (additions: Addition[]) =>
   additions.filter((addition) => !addition.replaces).map(({ key }) => key);
 
+const hintOf = (word: Word, meaning: string) => {
+  const hint = senseDetails(word).find((s) => s.meaning === meaning)?.promptHint;
+  return hint ? { promptHint: hint } : {};
+};
+
 /** The existing entry with the chosen additions; its identity, senses and links are kept. */
 export function mergeAdditions(
   existing: Word,
@@ -112,6 +117,7 @@ export function mergeAdditions(
           id: senseDetails(typed).find((s) => s.meaning === meaning)?.id ?? crypto.randomUUID(),
           meaning,
           acceptedAnswers: [],
+          ...hintOf(typed, meaning),
         }))
       : []),
   ];

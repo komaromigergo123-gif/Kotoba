@@ -23,7 +23,7 @@ import { sentenceOptions } from './sentenceChoices';
 import { protectedAnswers } from './readings';
 import { contextKey } from './contextRotation';
 import { permittedExercises } from './policy';
-import { advanceSaved, exerciseEligible, libraryWords } from './engine';
+import { advanceSaved, exerciseEligible, libraryWords, preparationRefill } from './engine';
 import { eligibleTileWords } from './wordBuilding';
 
 const wordContent = (word: Word) =>
@@ -329,7 +329,7 @@ export async function refreshFutureQuestions() {
       };
 
       let currentKept = true;
-      const questions = s.questions.flatMap((q, i) => {
+      const kept = s.questions.flatMap((q, i) => {
         const current = i === s.index;
         if (i < s.index) return [q];
         if (q.exercise === 'matching') {
@@ -348,7 +348,8 @@ export async function refreshFutureQuestions() {
         if (current) currentKept = !!next;
         return next ? [next] : [];
       });
-      if (sameRecord(questions, s.questions)) continue;
+      if (sameRecord(kept, s.questions)) continue;
+      const questions = await preparationRefill(s, kept);
       const next: Session = {
         ...s,
         questions,

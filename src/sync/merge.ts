@@ -155,7 +155,8 @@ const wordUnits: Unit[] = [
     show: (row) => {
       const word = row as unknown as Word;
       const answers = [...new Set((word.meaningDetails ?? []).flatMap((d) => d.acceptedAnswers))];
-      return `${word.meanings.join(' · ')}${answers.length ? ` (also accepts ${answers.join(', ')})` : ''}`;
+      const hints = (word.meaningDetails ?? []).flatMap((d) => d.promptHint ?? []);
+      return `${word.meanings.join(' · ')}${hints.length ? ` (hints: ${hints.join('; ')})` : ''}${answers.length ? ` (also accepts ${answers.join(', ')})` : ''}`;
     },
     // Answers accepted on both devices are unrelated additions while the meanings themselves
     // changed on one side at most.
