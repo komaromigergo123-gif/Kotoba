@@ -194,6 +194,10 @@
   .kana-composition-preview {
     background: var(--bg);
   }
+  /* The answered field already ends in a line of the result's color. */
+  .practice-active .answer-form[data-answered] ~ .feedback {
+    border-top-width: 0;
+  }
   .practice-active .answer-form[data-result='correct'] input {
     border-color: var(--green);
   }
@@ -309,6 +313,12 @@
     }
     .answer-card {
       padding-inline: 0;
+    }
+    .home-status {
+      flex-wrap: wrap;
+    }
+    .home-status > div {
+      flex-basis: 100%;
     }
     .cadence-term {
       flex-direction: column;

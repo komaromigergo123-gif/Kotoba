@@ -387,7 +387,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       if (saved) stepSaved();
       else stepFailed();
       if (saved && rules.outcome && currentPreferences().sound && saved.known === undefined)
-        answerSound(saved.result === 'correct');
+        answerSound(saved.result === 'correct' || saved.assessment === 'knew');
       if (saved) awaitingRevision.current = { sessionId: s.id, revision: (s.revision ?? 0) + 1 };
       if (saved && exercise.render === 'matching') {
         if (!deferred) setMatchFlash(saved);

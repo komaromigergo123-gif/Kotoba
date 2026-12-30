@@ -220,7 +220,7 @@ No SQL, secret or hosted configuration change. Backup format 16 and the synchron
 
 1. In v0.17.7 synchronize every device and download a backup on each. Keep these `.json` files: they are the way back.
 2. Update every device before writing prompt hints or choosing a question count for a learned pack. An older version drops both when it writes that word or pack.
-3. The first start rebuilds saved history once. Expect a few seconds with a large library. Finished sessions are stored more compactly in idle time afterwards.
+3. The first start rebuilds saved history once. Expect a few seconds with a large library. Finished sessions are rewritten in idle time afterwards so that each word and sentence is stored once.
 4. Backups are now `.json.gz`. v0.17.7 cannot open them; any gzip program turns one back into the `.json` file v0.17.7 reads, up to its 128 MiB limit.
 5. **Rollback on a device.** An older build next to the upgraded database is read-only and does not understand the stored form of an ongoing session. Prefer a corrected forward release. Otherwise synchronize, remove Kotoba's data on that device, open the older version and sign in or restore the file from step 1. The account needs no rollback.
 

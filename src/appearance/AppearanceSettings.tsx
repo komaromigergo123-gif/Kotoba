@@ -57,7 +57,7 @@ export function AppearanceSettings() {
   const accent = colors?.accent ?? own[1];
   const background = colors?.background ?? (light ? '#f6f5fa' : '#101015');
   const chooseMode = (mode: Mode) => {
-    // Classic's theme stays the synchronized setting it always was; OLED exists on this device.
+    // Classic's theme stays in the library's settings, where it always was; OLED is new here.
     if (!classic) return adjust({ mode, background: undefined });
     adjust({ mode: mode === 'oled' ? 'oled' : undefined, background: undefined });
     if (mode !== 'oled') void run(() => db.settings.update('user', { theme: mode }));
@@ -224,9 +224,7 @@ export function AppearanceSettings() {
           {toggle('Black cat on Home and results', 'cat')}
         </section>
         <p className="muted">
-          {classic
-            ? 'The Dark, Light or System theme and Subtle animations are synchronized. Everything else belongs to this device.'
-            : 'Appearance belongs to this device. Only Subtle animations is synchronized.'}
+          Appearance belongs to this device. Only Subtle animations is synchronized.
         </p>
       </div>
       <aside className="panel appearance-preview" aria-label="Preview">

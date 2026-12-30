@@ -33,7 +33,7 @@ const read = () => {
   }
 };
 let appearance = typeof localStorage === 'undefined' ? readAppearance(null) : read();
-/** Classic's own light, dark or system choice, from the synchronized settings record. */
+/** Classic's own light, dark or system choice, from the settings record. */
 let theme: 'dark' | 'light' | 'system' = 'dark';
 const listeners = new Set<() => void>();
 const publish = () => {
