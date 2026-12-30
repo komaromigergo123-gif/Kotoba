@@ -1,6 +1,7 @@
 import { expect, readTable, test, type Page } from './fixtures';
 import { seed } from './exercise-fixture';
-import type { ExerciseId } from '../src/domain/models';
+import { examReadyFixture, openExamQuestion, seedPack } from './exam-fixture';
+import type { ExerciseId, Session } from '../src/domain/models';
 
 // v0.18.0 (owner issue #26): one place for every exercise, one position for the counter and the
 // bar, the accepted language beside the field, and prompt hints. Synthetic data only.
@@ -142,4 +143,53 @@ test('a prompt hint is written on one meaning, previewed and kept', async ({ pag
     await page.screenshot({ path: `${process.env.KOTOBA_SHOTS}/hint-practice.png` });
   const session = (await readTable<{ id: string; planned: number }>(page, 'sessions'))[0];
   expect(session.planned).toBe(2);
+});
+
+const progress = async (page: Page) => {
+  const count = await page.locator('.exercise-count').innerText();
+  const value = await page.locator('.exercise-progress progress').getAttribute('value');
+  expect(count.split(' / ')[0]).toBe(value);
+  return count;
+};
+test('the counter and the bar agree through pairs, Undo and resuming', async ({ page }) => {
+  await seed(page, 'matching');
+  const first = await progress(page);
+  const total = Number(first.split(' / ')[1]);
+  expect(first).toBe(`1 / ${total}`);
+  await page.locator('.match-card').first().click();
+  await page.reload();
+  await expect(page.locator('.match-card').first()).toBeVisible();
+  expect(await progress(page)).toBe(first);
+
+  await seed(page, 'ja-en-type');
+  await answerWrong(page, 'ja-en-type');
+  await page.getByRole('button', { name: /^Continue/ }).click();
+  await expect(page.locator('.exercise-count')).toHaveText('2 / 2');
+  await page.reload();
+  await expect(page.locator('.exercise-count')).toHaveText('2 / 2');
+  await progress(page);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.locator('.exercise-count')).toHaveText('1 / 2');
+  await progress(page);
+});
+
+test('an exam shows the hint of the meaning it asks for (issue #27)', async ({ page }) => {
+  const fixture = examReadyFixture(12);
+  const hint = 'In the sense of being effective';
+  for (const word of fixture.words)
+    word.meaningDetails = [
+      { id: 'sense', meaning: word.meanings[0], acceptedAnswers: [], promptHint: hint },
+    ];
+  await seedPack(page, fixture);
+  await page.goto('/packs/synthetic-pack/exam');
+  await page.getByRole('button', { name: 'Begin exam' }).click();
+  await expect(page.locator('.question-area[data-exercise]')).toBeVisible();
+  const session = (await readTable<Session>(page, 'sessions')).find(
+    (s) => s.exam && s.status === 'active',
+  )!;
+  const at = (exercise: string) => session.questions.findIndex((q) => q.exercise === exercise);
+  await openExamQuestion(page, at('word-building'));
+  await expect(page.locator('.prompt-hint')).toHaveText(hint);
+  await openExamQuestion(page, at('reading'));
+  await expect(page.locator('.prompt-hint')).toHaveCount(0);
 });

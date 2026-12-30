@@ -100,7 +100,7 @@ export function QuestionPrompt({
   );
   const translation = promptTranslation(q);
   const { instruction } = modeRules[mode];
-  const hint = questionHint(q, mode);
+  const hint = questionHint(q);
   return (
     <>
       <div
@@ -432,6 +432,9 @@ export const answerCategory = (q: Question) =>
 export const answerLanguage = (q: Question) =>
   q.exercise === 'reading' ? 'kana' : answerCategory(q) ? 'Japanese' : 'English';
 
+/** A sample of the script to type, so the three languages differ in more than words and color. */
+const answerScripts = { English: 'Aa', kana: 'かな', Japanese: '漢字' } as const;
+
 /** A typed answer: the field and, on its right, the caller's Check answer. */
 export function TypedAnswer({
   question: q,
@@ -483,8 +486,15 @@ export function TypedAnswer({
         onSubmit();
       }}
     >
-      <span className="answer-language" id={cue}>
-        Answer in {language}
+      <span className="answer-language">
+        <span
+          className="answer-script"
+          aria-hidden="true"
+          lang={language === 'English' ? 'en' : 'ja'}
+        >
+          {answerScripts[language]}
+        </span>
+        <span id={cue}>Answer in {language}</span>
       </span>
       <JapaneseInput
         {...input}

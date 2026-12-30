@@ -20,6 +20,7 @@
   --input: #131318;
   /* The language a typed answer is accepted in (#26). */
   --answer-english: #86b8f0;
+  --answer-kana: #6fcfc0;
   --answer-japanese: #b9a6fb;
   --shadow: 0 20px 70px #0005;
   --text-xs: 0.75rem;
@@ -75,6 +76,7 @@
   --amber-dim: #fbefd9;
   --input: #faf9fc;
   --answer-english: #1f5f9e;
+  --answer-kana: #11695f;
   --answer-japanese: #6850bd;
   --shadow: 0 20px 70px #29203512;
 }
@@ -8618,19 +8620,34 @@ mark.practiced {
 .answer-form {
   --answer-color: var(--answer-japanese);
   position: relative;
-  padding-top: 24px;
+  padding-top: 28px;
 }
 .answer-form[data-language='english'] {
   --answer-color: var(--answer-english);
 }
+.answer-form[data-language='kana'] {
+  --answer-color: var(--answer-kana);
+}
+.answer-script {
+  min-width: 30px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--answer-color) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--answer-color) 14%, transparent);
+  font-size: var(--text-xs);
+  text-align: center;
+}
 .answer-language {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   position: absolute;
   top: 0;
-  left: 2px;
+  left: 0;
   color: var(--answer-color);
   font-size: var(--text-sm);
   font-weight: 650;
-  line-height: 18px;
+  line-height: 20px;
 }
 /* The line keeps its place after submission, so the answer does not move. */
 .answer-form[data-answered] .answer-language {
@@ -8638,6 +8655,7 @@ mark.practiced {
 }
 .answer-form:not([data-answered]) .japanese-input input {
   border-color: color-mix(in srgb, var(--answer-color) 55%, var(--border));
+  box-shadow: inset 3px 0 0 var(--answer-color);
 }
 .answer-form:not([data-answered]) .japanese-input input:focus-visible {
   border-color: var(--answer-color);

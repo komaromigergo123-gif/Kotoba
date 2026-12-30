@@ -49,17 +49,11 @@ describe('where a hint shows', () => {
   it('only when its own meaning is the prompt, without a competing word', () => {
     for (const id of ['word-building', 'en-ja-choice'] as const) {
       expect(ask(id, 'work').disambiguation).toBeUndefined();
-      expect(questionHint(ask(id, 'work'), 'practice')).toBe(hint);
-      expect(questionHint(ask(id, 'be good for'), 'practice')).toBeUndefined();
+      expect(questionHint(ask(id, 'work'))).toBe(hint);
+      expect(questionHint(ask(id, 'be good for'))).toBeUndefined();
     }
     for (const id of ['ja-en-type', 'mental'] as const)
-      expect(questionHint(ask(id, 'work'), 'practice')).toBeUndefined();
-  });
-  it('in practice and previews, not in exams or checks', () => {
-    const q = ask('word-building', 'work');
-    expect(questionHint(q, 'preview')).toBe(hint);
-    for (const mode of ['assessment', 'exam', 'final-exam'] as const)
-      expect(questionHint(q, mode)).toBeUndefined();
+      expect(questionHint(ask(id, 'work'))).toBeUndefined();
   });
   it('leaves the question, its answers and an earned exam unchanged', () => {
     const plain = save(setHint(draftFromWord(word), 'work', ''));

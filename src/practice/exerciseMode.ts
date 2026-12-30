@@ -19,8 +19,6 @@ export interface ModeRules {
   correct: boolean;
   /** One line under the prompt that says what to type. A sectioned Final exam names it above. */
   instruction: boolean;
-  /** Shows the learner's own prompt hint (#26). Exams and checks wait for the owner's decision. */
-  hint: boolean;
   /** Plays word and sentence audio. */
   audio: boolean;
   /** Saves attempts, progress or responses. A preview never does. */
@@ -33,7 +31,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: false,
     correct: true,
     instruction: false,
-    hint: false,
     audio: true,
     records: true,
   },
@@ -42,7 +39,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: true,
     correct: true,
     instruction: true,
-    hint: true,
     audio: true,
     records: true,
   },
@@ -51,7 +47,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: true,
     correct: false,
     instruction: true,
-    hint: true,
     audio: false,
     records: false,
   },
@@ -60,7 +55,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: false,
     correct: false,
     instruction: true,
-    hint: false,
     audio: true,
     records: true,
   },
@@ -70,7 +64,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: false,
     correct: false,
     instruction: true,
-    hint: false,
     audio: false,
     records: true,
   },
@@ -80,7 +73,6 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
     reveal: false,
     correct: false,
     instruction: false,
-    hint: false,
     audio: false,
     records: true,
   },
@@ -103,9 +95,12 @@ export const englishPrompt = (q: Question) =>
   q.exercise.startsWith('en-') ||
   (q.exercise === 'mental' && q.recallDirection === 'production');
 
-/** The learner's clarification of the meaning that is the prompt, from the word it asks for. */
-export function questionHint(q: Question, mode: ExerciseMode) {
-  if (!modeRules[mode].hint || !englishPrompt(q)) return undefined;
+/**
+ * The learner's clarification of the meaning that is the prompt, from the word it asks for. It is
+ * part of the question, so every mode shows it, exams and checks included (issue #27).
+ */
+export function questionHint(q: Question) {
+  if (!englishPrompt(q)) return undefined;
   const word = q.targets[0];
   const detail = word.meaningDetails?.find((item) =>
     q.meaningId ? item.id === q.meaningId : english(item.meaning) === english(q.prompt),
