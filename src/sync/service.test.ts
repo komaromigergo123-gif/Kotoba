@@ -347,3 +347,10 @@ describe('waiting is bounded (v0.17.7)', () => {
     }
   });
 });
+
+it('sends a very long session less often while it goes on (issue #27 phase 4)', async () => {
+  const { studySpacing } = await import('./service');
+  expect([0, 10, 100].map(studySpacing)).toEqual([12_000, 12_000, 12_000]);
+  expect(studySpacing(250)).toBe(30_000);
+  expect(studySpacing(5000)).toBe(60_000);
+});

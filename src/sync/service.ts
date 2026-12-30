@@ -1,6 +1,6 @@
 import Dexie from 'dexie';
 import { cloud } from './client';
-import { readBinding } from './engine';
+import { activeQuestions, readBinding } from './engine';
 import type { SyncAction, SyncConfirmation } from './job';
 import { executeSync, SyncJobError, syncSummary } from './port';
 import { portableTables } from './snapshot';
@@ -284,12 +284,32 @@ export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncCo
  */
 const SETTLE_MS = 2500;
 const SPACING_MS = 12_000;
+/**
+ * An upload during practice carries the whole active session and its Undo record, because the
+ * account stores them as whole rows. So a very long session is sent less often while it goes on
+ * (v0.18.0): in proportion above 100 questions, and at least once a minute. Finishing, leaving the
+ * page and every other change keep their usual pace.
+ */
+export const studySpacing = (questions: number) =>
+  SPACING_MS * Math.min(5, Math.max(1, questions / 100));
 let startedAt = -Infinity;
 let upload: ReturnType<typeof setTimeout> | undefined;
 function scheduleUpload(study = true) {
   clearTimeout(upload);
   const spaced = study ? startedAt + SPACING_MS - Date.now() : 0;
-  upload = setTimeout(() => void syncNow(), Math.max(SETTLE_MS, spaced));
+  upload = setTimeout(() => void sendWhenDue(study), Math.max(SETTLE_MS, spaced));
+}
+async function sendWhenDue(study: boolean) {
+  const waiting = upload;
+  const questions = study ? await activeQuestions().catch(() => 0) : 0;
+  // Something else was scheduled or sent meanwhile.
+  if (waiting !== upload) return;
+  const rest = startedAt + studySpacing(questions) - Date.now();
+  if (study && rest > 0 && questions > 100) {
+    upload = setTimeout(() => void sendWhenDue(true), rest);
+    return;
+  }
+  void syncNow();
 }
 let started = false;
 export function startSync() {

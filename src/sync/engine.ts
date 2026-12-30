@@ -36,6 +36,12 @@ import {
   type Generation,
 } from '../study/generation';
 
+/** The questions of the longest session in progress, which decides how often it is uploaded. */
+export async function activeQuestions() {
+  const active = await db.sessions.where('status').equals('active').toArray();
+  return Math.max(0, ...active.map((session) => session.questions.length));
+}
+
 export type Remote = { revision: number; snapshot: Backup | null };
 export interface Transport {
   /** `acknowledged` lets a transport read only what changed since that revision (v0.17.0). */
