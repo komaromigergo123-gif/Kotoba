@@ -48,7 +48,7 @@ Server quotas: 500 UTF-16 code units per request, 20 requests per account per mi
 3. On the phone, open the Pages URL online, sign into the same account, and select **Connect device / download existing library**. An empty phone downloads the existing library; it never sends an empty replacement.
 4. Android Chrome: menu → Install app. iOS Safari: Share → Add to Home Screen → Open as Web App. Open online once, then practice offline. If iOS creates a separate installed-app profile, sign in and connect inside that app once. No running PC is needed.
 
-Normal use needs no file transfers. Launch, foreground return, reconnection and a 30-second foreground retry check pull revisions. Changed records upload after a 2.5-second debounce; unchanged libraries transfer revision metadata only. Submitted learning state, guided journeys, undo corrections, portable preferences and foreground Study time synchronize. Time-only checkpoints use the existing foreground synchronization cadence. Unsubmitted input and an open unsaved editor are not learning records.
+Normal use needs no file transfers. Launch, foreground return, reconnection and a 30-second foreground retry check pull revisions. Changed records upload after a 2.5-second debounce; unchanged libraries transfer revision metadata only. Submitted learning state, guided journeys, undo corrections, portable preferences and foreground Study time synchronize. A practice session of more than 100 questions uploads less often while it goes on, at most once a minute (v0.18.0). Time-only checkpoints use the existing foreground synchronization cadence. Unsubmitted input and an open unsaved editor are not learning records.
 
 ## Recovery and limits
 
