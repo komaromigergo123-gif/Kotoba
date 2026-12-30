@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kotoba · Studies</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #191a1d;
+      color: #fafafa;
+      font: 15px system-ui;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 3%;
+      background: #101113;
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      flex-wrap: wrap;
+    }
+    strong {
+      margin-right: auto;
+      letter-spacing: -0.03em;
+    }
+    select,
+    a {
+      font: inherit;
+      color: inherit;
+      text-decoration: none;
+    }
+    select {
+      background: #24252c;
+      border: 1px solid #494950;
+      padding: 10px;
+      border-radius: 6px;
+      max-width: 100%;
+    }
+    main {
+      width: min(95%, 1760px);
+      margin: auto;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .phone section {
+      grid-template-columns: repeat(4, 1fr);
+    }
+    article {
+      min-width: 0;
+    }
+    img {
+      width: 100%;
+      display: block;
+    }
+    h2 {
+      font-weight: 550;
+      font-size: 21px;
+      margin: 32px 0 0;
+      padding-top: 16px;
+      border-top: 1px solid #55565b;
+    }
+    p {
+      color: #c6c6d0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin: 8px 0;
+      min-height: 44px;
+    }
+    p a {
+      font-size: 14px;
+      color: #c5b6ff;
+      padding: 12px 0;
+    }
+    @media (max-width: 850px) {
+      section {
+        grid-template-columns: 1fr;
+      }
+      .phone section {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      header {
+        gap: 7px;
+      }
+      strong {
+        width: 100%;
+      }
+      select {
+        font-size: 13px;
+        width: 47%;
+      }
+      p {
+        font-size: 13px;
+      }
+    }
+  </style>
+  <header>
+    <strong>Kotoba · Screen comparison</strong
+    ><select aria-label="Device" id="device">
+      <option value="desktop">Desktop · 1440 × 900</option>
+      <option value="phone">Phone · 390 × 844</option></select
+    ><select id="view" aria-label="Screen">
+      <option value="">All screens</option></select
+    ><a href="../index.html">Open study ↗</a>
+  </header>
+  <main></main>
+  <script>
+    const names = {
+      home: 'Home',
+      packs: 'Packs',
+      overview: 'Pack overview',
+      practice: 'Practice selection',
+      intro: 'Vocabulary introduction',
+      flash: 'Flashcards',
+      ja: 'Japanese → English',
+      en: 'English → Japanese',
+      meaning: 'Type the meaning',
+      reading: 'Type the reading',
+      build: 'Word building',
+      match: 'Matching pairs',
+      sentence: 'Sentence completion',
+      choice: 'Sentence with choices',
+      correct: 'Correct answer',
+      incorrect: 'Incorrect answer',
+      results: 'Session results',
+      appearance: 'Appearance',
+      library: 'Vocabulary',
+      edit: 'Edit word',
+      stats: 'Statistics',
+      history: 'Exercise history',
+    };
+    const device = document.querySelector('#device'),
+      view = document.querySelector('#view'),
+      main = document.querySelector('main');
+    Object.entries(names).forEach(([key, name]) => view.add(new Option(name, key)));
+    function display() {
+      main.className = device.value;
+      main.replaceChildren();
+      for (const [i, [key, name]] of Object.entries(names).entries()) {
+        if (view.value && view.value !== key) continue;
+        const title = document.createElement('h2');
+        title.textContent = name;
+        const section = document.createElement('section');
+        for (const [design, style] of Object.entries({
+          A: 'Refined',
+          B: 'Cadence',
+          C: 'Paper',
+          D: 'Playback',
+        })) {
+          const item = document.createElement('article');
+          const src = device.value + '-' + design + '-' + key + '.jpg';
+          const route = i >= 4 && i <= 13 ? 'screen=exercise&kind=' + key : 'screen=' + key;
+          item.innerHTML =
+            '<p>' +
+            style +
+            '<a href="../app.html?design=' +
+            design +
+            '&' +
+            route +
+            '">Try ↗</a></p><a href="' +
+            src +
+            '"><img loading="lazy" alt="' +
+            style +
+            ' · ' +
+            name +
+            '" src="' +
+            src +
+            '" width="' +
+            (device.value === 'phone' ? 390 : 1440) +
+            '" style="aspect-ratio:' +
+            (device.value === 'phone' ? '390/844' : '1440/900') +
+            '"></a>';
+          section.append(item);
+        }
+        main.append(title, section);
+      }
+      scrollTo(0, 0);
+    }
+    if (location.hash === '#phone' || (!location.hash && innerWidth < 700)) device.value = 'phone';
+    device.onchange = () => {
+      location.hash = device.value;
+      display();
+    };
+    view.onchange = display;
+    display();
+  </script>
+</html>
