@@ -36,10 +36,14 @@ import {
   type Generation,
 } from '../study/generation';
 
-/** The questions of the longest session in progress, which decides how often it is uploaded. */
-export async function activeQuestions() {
+/** The questions of the longest session in progress among those practiced since the last upload,
+ *  which decides how often it is uploaded. Paused ones are not sent, so they do not count. */
+export async function activeQuestions(practiced: (id: string) => boolean) {
   const active = await db.sessions.where('status').equals('active').toArray();
-  return Math.max(0, ...active.map((session) => session.questions.length));
+  return Math.max(
+    0,
+    ...active.filter(({ id }) => practiced(id)).map((session) => session.questions.length),
+  );
 }
 
 export type Remote = { revision: number; snapshot: Backup | null };

@@ -60,11 +60,11 @@ it('rejects oversized files before reading them and malformed files without repl
     readBackupText(
       {
         size: MAX_PLAIN_BACKUP_BYTES + 1,
-        text: async () => {
+        stream: () => {
           read = true;
-          return '';
+          return new Blob([]).stream();
         },
-      },
+      } as Blob,
       MAX_PLAIN_BACKUP_BYTES,
     ),
   ).rejects.toThrow('above the 128 MiB limit');

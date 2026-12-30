@@ -118,6 +118,38 @@ try {
   await page.locator('[data-practice-answer]').waitFor();
   assert.deepEqual((await state()).snapshot.active, before.snapshot.active);
   console.log('PASS forward recovery resumes the active question');
+  // From here on the active session is stored as a journal, which v0.17.7 cannot read.
+  const answers = async () => (await state()).snapshot.attempts;
+  const answer = async () => {
+    await page.locator('[data-practice-answer]').fill('synthetic response');
+    await page.locator('button[type=submit][data-practice-primary]').click();
+    await page.locator('.feedback').waitFor();
+  };
+  await answer();
+  assert.equal(await answers(), 100001);
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  assert.equal(await answers(), 100000);
+  await answer();
+  console.log('PASS answer, Undo and answer again on the upgraded session');
+  const journaled = await state();
+  assert.ok(journaled.snapshot.active.journal, 'the active session is journaled');
+  legacy = true;
+  for (const path of ['/', '/packs/bench-pack-0/learn', '/practice', '/settings?section=data']) {
+    await page.goto(origin + path);
+    await page.waitForTimeout(2500);
+    const shown = await page.locator('body').innerText();
+    console.log(path, JSON.stringify(shown.replace(/\s+/g, ' ').slice(0, 160)));
+    assert.deepEqual(await state(), journaled, `v0.17.7 changed something on ${path}`);
+  }
+  console.log('PASS v0.17.7 beside a journaled session changes nothing');
+  legacy = false;
+  await page.goto(origin + '/packs/bench-pack-0/learn');
+  await page.locator('.feedback').waitFor();
+  await page.getByRole('button', { name: /^Undo/ }).click();
+  await expect(page.locator('.feedback')).toHaveCount(0);
+  assert.equal(await answers(), 100000);
+  console.log('PASS the session and its Undo continue afterwards');
 } finally {
   await browser.close();
   servers.forEach((server) => server.kill());

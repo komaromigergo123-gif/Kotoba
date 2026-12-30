@@ -1,4 +1,4 @@
-import { canCompress } from './archive';
+import { canCompress, MAX_BACKUP_BYTES, textOf } from './archive';
 
 /** JSON kept compressed on the device (v0.18.0), such as the copies synchronization saves. */
 export type Packed = { gzip: boolean; data: Uint8Array<ArrayBuffer> };
@@ -22,9 +22,7 @@ export const packFile = async (file: Blob, gzip: boolean): Promise<Packed> => ({
 export const packedFile = ({ gzip, data }: Packed) =>
   new Blob([data], { type: gzip ? 'application/gzip' : 'application/json' });
 export async function unpackJson<T>({ gzip, data }: Packed): Promise<T> {
-  const blob = new Blob([data]);
-  const text = await new Response(
-    gzip ? blob.stream().pipeThrough(new DecompressionStream('gzip') as never) : blob,
-  ).text();
-  return JSON.parse(text) as T;
+  const parts: string[] = [];
+  for await (const part of textOf(new Blob([data]), gzip, MAX_BACKUP_BYTES)) parts.push(part);
+  return JSON.parse(parts.join('')) as T;
 }

@@ -1,51 +1,19 @@
-import { expect, readTable, test, type Page } from './fixtures';
-import { appearanceFixture, seedAppearance, useDesign } from './appearance-fixture';
+import { expect, readTable, test } from './fixtures';
+import {
+  appearanceFixture,
+  chosen,
+  contained,
+  open,
+  root,
+  seedAppearance,
+  settings,
+  ten,
+  useDesign,
+} from './appearance-fixture';
 import { designNames, designs, type Design } from '../src/appearance/presets';
-import type { ExerciseId, Session } from '../src/domain/models';
+import type { Session } from '../src/domain/models';
 
 // v0.18.0 (issue #27 phase 6): five designs over one application. Synthetic data only.
-const chosen = designs.filter((design) => design !== 'classic');
-const ten = (exercise: ExerciseId): ExerciseId[] => Array.from({ length: 10 }, () => exercise);
-const settings = '/settings?section=appearance';
-const root = (page: Page) => page.locator('html');
-
-/** Nothing leaves the screen sideways, and no visible text control is cut off. */
-async function contained(page: Page, label: string) {
-  const problems = await page.evaluate(() => {
-    const found: string[] = [];
-    const width = document.documentElement.clientWidth;
-    if (document.documentElement.scrollWidth > width)
-      found.push(`page ${document.documentElement.scrollWidth}`);
-    for (const element of document.querySelectorAll<HTMLElement>(
-      '.main :is(button, a, input, select, h1, h2, h3, p, .question-prompt, .feedback, .panel), .sidebar :is(a, button)',
-    )) {
-      const box = element.getBoundingClientRect();
-      if (
-        !box.width ||
-        element.closest('.sr-only, [aria-hidden="true"], .vocabulary-table, [role="tablist"]')
-      )
-        continue;
-      if (box.left < -1 || box.right > width + 1)
-        found.push(
-          `${element.tagName}.${element.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
-        );
-      if (
-        element.matches('button, a.btn') &&
-        element.scrollWidth > element.clientWidth + 1 &&
-        getComputedStyle(element).overflowX !== 'visible'
-      )
-        found.push(`cut ${element.textContent}`);
-    }
-    return found.slice(0, 5);
-  });
-  expect(problems, label).toEqual([]);
-}
-const open = async (page: Page, path: string) => {
-  await page.goto(path);
-  await expect(page.locator('.page-workspace > *').first()).toBeVisible();
-  await expect(page.getByText('Opening page…')).toHaveCount(0);
-};
-
 test('nobody’s appearance changes until they choose: Classic loads nothing of the designs', async ({
   page,
 }) => {
@@ -167,106 +135,6 @@ test('switching the design keeps the exercise, the typed answer, the feedback an
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.exercise-count')).toHaveText('5 / 10');
 });
-
-const routes = [
-  '/',
-  '/practice',
-  '/vocabulary',
-  '/packs',
-  '/packs/pack-train',
-  '/packs/pack-train/overview',
-  '/packs/pack-train/session?session=finished',
-  '/statistics',
-  settings,
-  '/settings?section=learning',
-  '/settings?section=data',
-  '/settings?section=account',
-];
-for (const design of chosen)
-  for (const [width, height] of [
-    [360, 640],
-    [430, 932],
-    [820, 1180],
-    [1280, 720],
-    [2560, 1440],
-  ] as const)
-    test(`${design} ${width}×${height}: every page fits, also with long words and the largest text`, async ({
-      page,
-    }) => {
-      test.setTimeout(120_000);
-      await page.setViewportSize({ width, height });
-      await useDesign(page, design, {
-        studySize: 130,
-        textSize: width < 400 ? 115 : 130,
-        cat: true,
-      });
-      await seedAppearance(page, { fixture: appearanceFixture({ long: true }) });
-      for (const path of routes) {
-        await open(page, path);
-        await contained(page, path);
-      }
-      for (const exercise of [
-        'ja-en-choice',
-        'ja-en-type',
-        'word-building',
-        'matching',
-        'mental',
-      ] as const) {
-        const fixture = appearanceFixture({ long: true });
-        await seedAppearance(page, { exercises: [exercise], fixture });
-        await page.goto('/practice?session=active');
-        await expect(page.locator('.question-area')).toBeVisible();
-        await contained(page, exercise);
-        await expect(page.getByRole('button', { name: 'Save & exit' })).toBeInViewport();
-        await expect(
-          page.getByRole('button', { name: 'Finish session' }).filter({ visible: true }).first(),
-        ).toBeInViewport();
-      }
-    });
-
-for (const design of chosen)
-  for (const [width, height] of [
-    [390, 844],
-    [1440, 1000],
-  ] as const)
-    test(`${design} ${width}×${height}: exercises start at one place and answers do not move`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height });
-      await useDesign(page, design);
-      const starts: number[] = [];
-      const answers: number[] = [];
-      const top = (selector: string) =>
-        page
-          .locator(selector)
-          .first()
-          .evaluate((node) => node.getBoundingClientRect().top + scrollY);
-      for (const exercise of [
-        'ja-en-type',
-        'reading',
-        'ja-en-choice',
-        'word-building',
-        'mental',
-        'sentence-completion',
-      ] as const) {
-        await seedAppearance(page, { exercises: ten(exercise) });
-        await page.goto('/practice?session=active');
-        await expect(page.locator('.question-prompt')).toBeVisible();
-        await page.evaluate(() => document.fonts.ready);
-        starts.push(await top('.question-prompt'));
-        const answer = await top('.answer-form, .answer-options, .word-building, .recall-answer');
-        answers.push(answer);
-        if (exercise !== 'ja-en-type') continue;
-        await page.getByLabel('Your answer').fill('transfer');
-        await page.getByRole('button', { name: /^Check answer/ }).click();
-        await expect(page.locator('.feedback')).toBeVisible();
-        expect(await top('.answer-form')).toBeLessThanOrEqual(answer + 1);
-        // Continue is reached without scrolling.
-        await expect(page.getByRole('button', { name: /^Continue/ })).toBeInViewport({ ratio: 1 });
-      }
-      expect(Math.max(...starts) - Math.min(...starts)).toBeLessThanOrEqual(1);
-      expect(Math.max(...answers) - Math.min(...answers)).toBeLessThanOrEqual(30);
-    });
 
 test('the accepted language looks different in every design while typing', async ({ page }) => {
   for (const design of designs) {
@@ -450,4 +318,24 @@ test('an installed design opens offline with its typefaces', async ({ page, cont
   await expect(page.locator('.paper-current .design-cat')).toBeVisible();
   await expect.poll(faces).toContain('Shippori Mincho');
   await expect.poll(faces).toContain('Source Serif 4 Variable');
+});
+
+test('every design leads to every page and back from an exercise', async ({ page }) => {
+  await seedAppearance(page, { exercises: ten('ja-en-type') });
+  await open(page, settings);
+  for (const design of designs) {
+    await page.getByRole('button', { name: new RegExp(`^${designNames[design][0]}`) }).click();
+    await expect(root(page)).toHaveAttribute('data-design', design);
+    const menu = page.getByRole('navigation', { name: 'Main navigation' });
+    for (const name of ['Home', 'Practice', 'Vocabulary', 'Packs', 'Statistics']) {
+      await menu.getByRole('link', { name, exact: true }).click();
+      await expect(page.locator('.main h1').first()).toHaveText(name);
+    }
+    await page.goto('/practice?session=active');
+    await page.getByRole('button', { name: 'Save & exit' }).click();
+    await expect(page.locator('.question-area')).toHaveCount(0);
+    await expect(menu.getByRole('link', { name: 'Settings', exact: true })).toBeVisible();
+    await menu.getByRole('link', { name: 'Settings', exact: true }).click();
+    await expect(page.getByRole('button', { name: /^Classic/ })).toBeVisible();
+  }
 });

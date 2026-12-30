@@ -2,6 +2,7 @@
 // libraries of about the given sizes, on a production build, and reports time, file size, the
 // longest block of the page and memory. Fresh browser profiles and synthetic data only.
 // Usage: node scripts/measure-backup.mjs <checkout with dist> [--mib=120,135,185,230] [--out=name]
+//   [--busy] keeps changing the library from another tab, and stops after the file is written.
 import { chromium } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
@@ -77,6 +78,23 @@ async function measure(size) {
     const button = page.getByRole('button', { name: 'Download backup', exact: true });
     await button.first().waitFor();
     await page.waitForTimeout(3000);
+    if (args.includes('--busy')) {
+      const other = await context.newPage();
+      await other.goto(`${origin}/settings?section=data`);
+      await other.evaluate(() => {
+        const open = indexedDB.open('kotoba');
+        open.onsuccess = () =>
+          setInterval(() => {
+            const log = open.result.transaction('changeLog', 'readwrite').objectStore('changeLog');
+            const last = log.openCursor(null, 'prev');
+            last.onsuccess = () => {
+              const { seq: _seq, ...row } = last.result?.value ?? { table: 'words', keys: [] };
+              log.add(row);
+            };
+          }, 500);
+      });
+      await page.bringToFront();
+    }
     const file = path.join(profile, 'backup.bin');
     const saved = await during('write', async () => {
       const download = page.waitForEvent('download').then((d) => d);
@@ -92,6 +110,7 @@ async function measure(size) {
     if (!saved) return { ...result, refused: true };
     await saved.saveAs(file);
     result.fileMiB = Math.round(((await stat(file)).size / 2 ** 20) * 10) / 10;
+    if (args.includes('--busy')) return result;
     const confirm = page.getByRole('button', { name: 'Replace data & restore', exact: true });
     await during('check', async () => {
       await page.getByLabel('Restore backup file').setInputFiles(file);

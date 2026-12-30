@@ -214,7 +214,7 @@ Local constraints remain independent. A full backup holds up to 512 MiB of JSON 
 
 - **Private access** (`20261222130000_private_access_v0170.sql`): apply the SQL, add the owner to `kotoba_private.account_owners`, register `public.require_invitation` as the Before User Created hook, point the email templates at `?account=recovery|signup&token_hash=…`, and only then build with `VITE_KOTOBA_ACCOUNT_ACCESS=1` and consider sign-ups.
 
-### Updating to the issue #27 candidate (not released)
+### Updating to v0.18.0
 
 No SQL, secret or hosted configuration change. Backup format 16 and the synchronization protocol stay. **Local storage upgrades to IndexedDB version 16**, which adds device-only stores and rewrites no learning record.
 
@@ -222,9 +222,10 @@ No SQL, secret or hosted configuration change. Backup format 16 and the synchron
 2. Update every device before writing prompt hints or choosing a question count for a learned pack. An older version drops both when it writes that word or pack.
 3. The first start rebuilds saved history once. Expect a few seconds with a large library. Finished sessions are rewritten in idle time afterwards so that each word and sentence is stored once.
 4. Backups are now `.json.gz`. v0.17.7 cannot open them; any gzip program turns one back into the `.json` file v0.17.7 reads, up to its 128 MiB limit.
-5. **Rollback on a device.** An older build next to the upgraded database is read-only and does not understand the stored form of an ongoing session. Prefer a corrected forward release. Otherwise synchronize, remove Kotoba's data on that device, open the older version and sign in or restore the file from step 1. The account needs no rollback.
+5. Before a release, `node scripts/verify-library.mjs <v0.17.7 checkout> <backup.json>` rehearses all of this with one real library in a throwaway browser profile and prints only counts, times and differences.
+6. **Rollback on a device.** An older build next to the upgraded database is read-only and does not understand the stored form of an ongoing session. Prefer a corrected forward release. Otherwise synchronize, remove Kotoba's data on that device, open the older version and sign in or restore the file from step 1. The account needs no rollback.
 
-### Prompt hints (issue #26, part of the same candidate)
+### Prompt hints (v0.18.0)
 
 No SQL, hosted configuration, IndexedDB version or backup format change. A prompt hint is an optional field of a meaning. Backups, synchronization and spreadsheets carry it. An earlier version ignores it and drops it when it saves that word or uploads a full snapshot, so update every device before writing hints. A pack or ZIP is written as version 4 only when it holds a hint; v0.17.7 refuses such a file before any change and asks for an update. Files without hints stay readable by the versions that read them before. Correcting an earlier export never removes a hint added since unless the file changes that same meaning, which asks first.
 

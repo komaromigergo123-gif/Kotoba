@@ -1,4 +1,4 @@
-import Dexie from 'dexie';
+import Dexie, { mergeRanges, RangeSet, rangesOverlap } from 'dexie';
 import { cloud } from './client';
 import { activeQuestions, readBinding } from './engine';
 import type { SyncAction, SyncConfirmation } from './job';
@@ -129,6 +129,8 @@ export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncCo
   startedAt = from;
   clearTimeout(upload);
   upload = undefined;
+  waitingSince = undefined;
+  practiced = new RangeSet();
   running = (async () => {
     try {
       if (!navigator.onLine) {
@@ -279,37 +281,74 @@ export async function syncNow(action: SyncAction = 'sync', confirmation?: SyncCo
 }
 /**
  * Automatic uploads: shortly after the last change, and for study progress at most once per
- * `SPACING_MS` (v0.17.6), so a series of answers is sent together. Leaving the page sends what is waiting at once, so another
- * device finds it without this one staying open.
+ * `SPACING_MS` (v0.17.6), so a series of answers is sent together. A series without a pause is
+ * sent all the same: the wait for a pause ends `SPACING_MS` after its first change (v0.18.0).
+ * Leaving the page sends what is waiting at once, so another device finds it without this one
+ * staying open.
  */
 const SETTLE_MS = 2500;
 const SPACING_MS = 12_000;
+const CHECK_MS = 30_000;
 /**
  * An upload during practice carries the whole active session and its Undo record, because the
  * account stores them as whole rows. So a very long session is sent less often while it goes on
- * (v0.18.0): in proportion above 100 questions, and at least once a minute. Finishing, leaving the
- * page and every other change keep their usual pace.
+ * (v0.18.0): in proportion above 100 questions, and at least once a minute. This holds for the
+ * timer after an answer and for the regular check alike. Finishing or leaving the session, leaving
+ * or returning to the page, a new connection, Sync now and every other change keep their pace.
  */
 export const studySpacing = (questions: number) =>
   SPACING_MS * Math.min(5, Math.max(1, questions / 100));
 let startedAt = -Infinity;
 let upload: ReturnType<typeof setTimeout> | undefined;
+/** The first change that is not sent yet, and whether anything but study progress is waiting. */
+let waitingSince: number | undefined;
+let urgent = false;
+/** The sessions written since the last synchronization began. */
+let practiced = new RangeSet();
 function scheduleUpload(study = true) {
   clearTimeout(upload);
-  const spaced = study ? startedAt + SPACING_MS - Date.now() : 0;
-  upload = setTimeout(() => void sendWhenDue(study), Math.max(SETTLE_MS, spaced));
+  const time = Date.now();
+  if (waitingSince === undefined) urgent = false;
+  waitingSince ??= time;
+  urgent ||= !study;
+  const settled = Math.min(time + SETTLE_MS, waitingSince + SPACING_MS);
+  const due = study ? Math.max(settled, startedAt + SPACING_MS) : settled;
+  upload = setTimeout(() => void sendWhenDue(), Math.max(0, due - time));
 }
-async function sendWhenDue(study: boolean) {
+/** How long progress of a long session that is waiting to be sent still has to wait. */
+async function studyRest() {
+  if (upload === undefined || urgent) return 0;
+  const questions = await activeQuestions((id) => rangesOverlap(practiced, new RangeSet(id))).catch(
+    () => 0,
+  );
+  return questions > 100 ? startedAt + studySpacing(questions) - Date.now() : 0;
+}
+async function sendWhenDue() {
   const waiting = upload;
-  const questions = study ? await activeQuestions().catch(() => 0) : 0;
+  const rest = await studyRest();
   // Something else was scheduled or sent meanwhile.
   if (waiting !== upload) return;
-  const rest = startedAt + studySpacing(questions) - Date.now();
-  if (study && rest > 0 && questions > 100) {
-    upload = setTimeout(() => void sendWhenDue(true), rest);
+  if (rest > 0) {
+    upload = setTimeout(() => void sendWhenDue(), rest);
     return;
   }
+  // One that is running may have read the library before this change. If it noticed the change
+  // itself, it has already scheduled the next one.
+  if (running) await running;
+  if (waiting === upload) void syncNow();
+}
+/** The regular look at the account. It would also send, so it follows the same pace; when it is
+ *  skipped, the scheduled upload does both within the minute. A failed one is always repeated. */
+async function check() {
+  if (document.hidden) return;
+  if (status.phase !== 'failed' && (await studyRest()) > 0) return;
   void syncNow();
+}
+/** Sends what is waiting before the page is gone, also what was saved during a synchronization
+ *  that is still running. */
+async function flush() {
+  if (running) await running;
+  if (upload !== undefined) await syncNow();
 }
 let started = false;
 export function startSync() {
@@ -322,6 +361,8 @@ export function startSync() {
       )
     )
       return;
+    const sessions = parts['idb://kotoba/sessions/'];
+    if (sessions) mergeRanges(practiced, sessions);
     if (!['failed', 'migration', 'conflict', 'syncing'].includes(status.phase))
       update({ phase: navigator.onLine ? 'pending' : 'offline' });
     scheduleUpload(Object.keys(parts).some((key) => /\/(sessions|attempts)\//.test(key)));
@@ -335,7 +376,7 @@ export function startSync() {
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (upload !== undefined) void syncNow();
+      void flush();
       return;
     }
     freshness.returned();
@@ -363,9 +404,7 @@ export function startSync() {
     }
     setTimeout(() => void syncNow(), 0);
   });
-  setInterval(() => {
-    if (!document.hidden) void syncNow();
-  }, 30000);
+  setInterval(() => void check(), CHECK_MS);
   freshness.returned();
   void syncNow();
 }

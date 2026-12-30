@@ -1,4 +1,4 @@
-import type { Page } from './fixtures';
+import { expect, type Page } from './fixtures';
 import {
   defaultConfig,
   exampleSchema,
@@ -7,7 +7,7 @@ import {
   type ExerciseId,
   type Session,
 } from '../src/domain/models';
-import type { Design, Preferences } from '../src/appearance/presets';
+import { designs, type Design, type Preferences } from '../src/appearance/presets';
 import { registry, seeded } from '../src/practice/exercises';
 
 /**
@@ -284,3 +284,46 @@ export const useDesign = (page: Page, design: Design, changes: Partial<Preferenc
     },
     JSON.stringify({ design, changes: { [design]: changes } }),
   );
+
+export const chosen = designs.filter((design) => design !== 'classic');
+export const ten = (exercise: ExerciseId): ExerciseId[] =>
+  Array.from({ length: 10 }, () => exercise);
+export const settings = '/settings?section=appearance';
+export const root = (page: Page) => page.locator('html');
+
+/** Nothing leaves the screen sideways, and no visible text control is cut off. */
+export async function contained(page: Page, label: string) {
+  const problems = await page.evaluate(() => {
+    const found: string[] = [];
+    const width = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth > width)
+      found.push(`page ${document.documentElement.scrollWidth}`);
+    for (const element of document.querySelectorAll<HTMLElement>(
+      '.main :is(button, a, input, select, h1, h2, h3, p, .question-prompt, .feedback, .panel), .sidebar :is(a, button)',
+    )) {
+      const box = element.getBoundingClientRect();
+      if (
+        !box.width ||
+        element.closest('.sr-only, [aria-hidden="true"], .vocabulary-table, [role="tablist"]')
+      )
+        continue;
+      if (box.left < -1 || box.right > width + 1)
+        found.push(
+          `${element.tagName}.${element.className} ${Math.round(box.left)}–${Math.round(box.right)}`,
+        );
+      if (
+        element.matches('button, a.btn') &&
+        element.scrollWidth > element.clientWidth + 1 &&
+        getComputedStyle(element).overflowX !== 'visible'
+      )
+        found.push(`cut ${element.textContent}`);
+    }
+    return found.slice(0, 5);
+  });
+  expect(problems, label).toEqual([]);
+}
+export const open = async (page: Page, path: string) => {
+  await page.goto(path);
+  await expect(page.locator('.page-workspace > *').first()).toBeVisible();
+  await expect(page.getByText('Opening page…')).toHaveCount(0);
+};

@@ -127,7 +127,7 @@ No live service was contacted. "Isolated" means the real SQL in PGlite or a mock
 - Backup format 16, pack formats and the synchronization protocol are unchanged. Files of every earlier version restore. v0.17.7 cannot open the new `.json.gz` files until they are unpacked.
 - Two optional fields are new: prompt hints of a meaning and a learned pack's question count. An older version drops them when it writes that word or pack. Update all devices first.
 - Appearance is kept on each device. Existing settings are untouched and everyone starts with Classic.
-- Procedure and way back: [SETUP.md](../../SETUP.md#updating-to-the-issue-27-candidate-not-released).
+- Procedure and way back: [SETUP.md](../../SETUP.md#updating-to-v0180).
 
 ## Designs compared with the prototypes
 

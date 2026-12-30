@@ -22,6 +22,7 @@ import { setClassicTheme } from '../appearance/store';
 import { PHONE, useMedia } from './useMedia';
 import { db } from '../db/database';
 import { packFinishedSessions } from '../db/snapshots';
+import { discardAbandoned } from '../backup/restore';
 import { warmUndoGuard } from '../practice/undo';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
@@ -127,7 +128,11 @@ export default function App() {
     if (!ready) return;
     let stopped = false;
     const timer = setTimeout(
-      () => void packFinishedSessions(db, idle, () => stopped).catch(() => undefined),
+      () =>
+        void packFinishedSessions(db, idle, () => stopped)
+          // What a restore left behind when its tab was closed.
+          .then(discardAbandoned)
+          .catch(() => undefined),
       PACK_AFTER_MS,
     );
     return () => {

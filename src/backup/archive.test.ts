@@ -1,4 +1,6 @@
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { randomBytes } from 'node:crypto';
+import Dexie from 'dexie';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { db, initialize } from '../db/database';
 import { defaultConfig } from '../domain/models';
@@ -15,7 +17,7 @@ import {
 } from './archive';
 import { restoreWithRollback } from './rollback';
 import { discardAbandoned, restoreBackup, stageFile } from './restore';
-import { createBackup, type Backup } from './snapshot';
+import { backupTables, createBackup, type Backup } from './snapshot';
 import { MAX_ACCOUNT_BYTES } from '../sync/rowEngine';
 
 // Compressed, streamed backups (v0.18.0, issue #27 phase 2).
@@ -129,6 +131,167 @@ it('refuses damaged, incomplete, foreign and oversized files and changes nothing
   await expect(packLibrary(packed.expanded - 1)).rejects.toThrow(BackupCapacityError);
   expect(await library()).toBe(before);
 });
+/** A file that arrives in small pieces, as a large one does. */
+function inPieces(file: Blob, size: number) {
+  const stream = file.stream.bind(file);
+  file.stream = () =>
+    stream().pipeThrough(
+      new TransformStream({
+        transform(chunk: Uint8Array, controller) {
+          for (let at = 0; at < chunk.length; at += size)
+            controller.enqueue(chunk.subarray(at, at + size) as never);
+        },
+      }),
+    ) as never;
+  return file;
+}
+/** The same library with its properties in another order, as another program may write them. */
+const reordered = (backup: Backup, first: (keyof Backup)[]) =>
+  Object.fromEntries([
+    ...first.map((name) => [name, backup[name]]),
+    ...Object.entries(backup).filter(([name]) => !first.includes(name as keyof Backup)),
+  ]);
+it('restores a valid backup whatever the order of its properties', async () => {
+  // Large and not compressible: some words are staged before the order shows.
+  await db.words
+    .toCollection()
+    .modify((word) => void (word.notes = randomBytes(256 * 1024).toString('base64')));
+  const backup = await createBackup();
+  const before = content(withoutGeneration(backup), false);
+  const { digest } = await packObject(backup);
+  const orders: (keyof Backup)[][] = [
+    // Answers before sessions: words and packs were already staged when this shows.
+    ['format', 'version', 'words', 'packs', 'examples', 'attempts', 'sessions'],
+    // The version only after the content, or at the very end.
+    ['words', 'packs', 'format', 'version'],
+    ['format', 'words', 'packs', 'examples', 'sessions', 'attempts', 'settings', 'metadata'],
+  ];
+  for (const order of orders)
+    for (const pack of [(value: string) => new Blob([value]), gz]) {
+      const file = inPieces(pack(JSON.stringify(reordered(backup, order))), 4096);
+      const staged = await stageFile(file);
+      expect(staged.digest).toBe(digest);
+      // Every row is staged exactly once, whatever the first reading had already handed over.
+      const rows = await db.staging.where('id').equals(staged.id).toArray();
+      for (const [table, count] of Object.entries(staged.counts))
+        expect(
+          rows.filter((row) => row.table === table).reduce((sum, row) => sum + row.rows.length, 0),
+          `${order} ${table}`,
+        ).toBe(count);
+      await db.staging.clear();
+      await restoreWithRollback(file);
+      expect(content(withoutGeneration(await createBackup()), false)).toBe(before);
+    }
+});
+it('starts again from nothing when a file has to be read a second time', async () => {
+  const backup = await createBackup();
+  const calls: string[] = [];
+  let staged = 0;
+  const order: (keyof Backup)[] = ['format', 'version', 'words', 'settings', 'attempts'];
+  const file = inPieces(new Blob([JSON.stringify(reordered(backup, order))]), 1);
+  await readBackup(file, {
+    save: async (table, rows) => {
+      calls.push(table);
+      staged += rows.length;
+    },
+    reset: async () => {
+      expect(staged).toBeGreaterThan(0);
+      calls.push('reset');
+      staged = 0;
+    },
+  });
+  expect(calls.filter((call) => call === 'reset')).toHaveLength(1);
+  expect(calls.indexOf('reset')).toBeGreaterThan(calls.indexOf('words'));
+  expect(staged).toBe(backupTables.reduce((sum, name) => sum + (backup[name]?.length ?? 0), 0));
+});
+/** Counts what a compressed file was expanded to before reading stopped. */
+function countingExpansion() {
+  const Original = DecompressionStream;
+  const seen = { bytes: 0 };
+  vi.stubGlobal(
+    'DecompressionStream',
+    class {
+      readable: ReadableStream;
+      writable: WritableStream;
+      constructor(format: 'gzip') {
+        const inner = new Original(format);
+        this.writable = inner.writable;
+        this.readable = inner.readable.pipeThrough(
+          new TransformStream({
+            transform(chunk: Uint8Array, controller) {
+              seen.bytes += chunk.byteLength;
+              controller.enqueue(chunk as never);
+            },
+          }),
+        );
+      }
+    },
+  );
+  return seen;
+}
+it('stops expanding an oversized file at the limit in every way it can be read', async () => {
+  const before = await library();
+  const backup = await createBackup();
+  const huge = ' '.repeat(40 * 1024 * 1024);
+  const limit = 1024 * 1024;
+  const files = {
+    current: `{"format":"kotoba","version":16,"words":[${huge}]}`,
+    legacy: `{"format":"kotoba","version":4,"exportedAt":"","words":[],${huge}"packs":[]}`,
+    reordered: `{"format":"kotoba","version":16,"attempts":[],${huge}"sessions":[]}`,
+    'one long value': `{"format":"kotoba","note":"${huge}"}`,
+    'hidden behind real rows': JSON.stringify(backup).slice(0, -1) + huge + '}',
+  };
+  try {
+    for (const [name, value] of Object.entries(files)) {
+      const file = gz(value);
+      expect(file.size, name).toBeLessThan(limit);
+      const seen = countingExpansion();
+      await expect(stageFile(file, limit), name).rejects.toThrow(BackupCapacityError);
+      // A legacy file is read twice, and streams hand over one or two pieces more than were used.
+      expect(seen.bytes, name).toBeLessThan(limit * 4);
+      vi.unstubAllGlobals();
+      expect(await db.staging.count()).toBe(0);
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(await library()).toBe(before);
+});
+it('refuses damaged and interrupted legacy files like current ones', async () => {
+  const before = await library();
+  const old = { ...(await createBackup()), version: 4, undoCheckpoints: [], studyTime: [] };
+  old.metadata = old.metadata.filter((row) => row.key === 'created');
+  const whole = gzipSync(JSON.stringify(old));
+  const flipped = Buffer.from(whole);
+  flipped[Math.floor(whole.length / 2)] ^= 0xff;
+  const checksum = Buffer.from(whole);
+  checksum[whole.length - 6] ^= 0xff;
+  for (const bytes of [
+    whole.subarray(0, whole.length - 20),
+    whole.subarray(0, whole.length >> 1),
+    flipped,
+    checksum,
+  ]) {
+    await expect(restoreWithRollback(new Blob([bytes]))).rejects.toThrow(
+      /damaged or incomplete|not a readable/,
+    );
+    expect(await db.staging.count()).toBe(0);
+  }
+  // The file disappears while it is read, such as a removed memory card.
+  const vanishing = new Blob([whole]);
+  let reads = 0;
+  vanishing.stream = () =>
+    new ReadableStream({
+      pull(controller) {
+        reads++;
+        if (reads % 2) controller.enqueue(new Uint8Array(whole.subarray(0, whole.length >> 1)));
+        else controller.error(new Error('The file could not be read.'));
+      },
+    }) as never;
+  await expect(restoreWithRollback(vanishing)).rejects.toThrow(/damaged or incomplete/);
+  expect(await db.staging.count()).toBe(0);
+  expect(await library()).toBe(before);
+});
 it('applies every reference check of the whole library to a streamed file', async () => {
   const good = await createBackup();
   const broken: [string, (b: Backup) => void][] = [
@@ -146,15 +309,60 @@ it('applies every reference check of the whole library to a streamed file', asyn
   }
 });
 it('notices a change made while the library is read', async () => {
-  const words = db.words.orderBy.bind(db.words);
-  vi.spyOn(db.words, 'orderBy').mockImplementationOnce(((key: string) => {
+  const table = db.table('words');
+  const words = table.orderBy.bind(table);
+  const reading = vi.spyOn(table, 'orderBy').mockImplementationOnce(((key: string) => {
     void db.words.update(starterWords()[3].id, { notes: 'Changed during the backup' });
     return words(key);
   }) as never);
   const packed = await packLibrary();
+  expect(reading).toHaveBeenCalledTimes(2);
   expect(content(JSON.parse(await text(packed.file)) as Backup)).toBe(
     content(await createBackup()),
   );
+});
+it('saves a library that never stops changing without holding it whole', async () => {
+  // Every piece read outside the final reading is followed by a change in another tab.
+  let changes = 0;
+  const table = db.table('words');
+  const words = table.orderBy.bind(table);
+  vi.spyOn(table, 'orderBy').mockImplementation(((key: string) => {
+    if (!Dexie.currentTransaction)
+      void db.words.update(starterWords()[3].id, { notes: `Change ${++changes}` });
+    return words(key);
+  }) as never);
+  const whole = vi.spyOn(db.sessions, 'toArray');
+  const packed = await packLibrary();
+  expect(changes).toBe(2);
+  expect(whole).not.toHaveBeenCalled();
+  const saved = JSON.parse(await text(packed.file)) as Backup;
+  expect(saved.words.find(({ id }) => id === starterWords()[3].id)!.notes).toBe('Change 2');
+  expect(content(saved)).toBe(content(await createBackup()));
+  // A write made during that reading waits for it, is kept, and is not in the file.
+  expect(packed.seq).toBe(
+    await db.changeLog
+      .orderBy('seq')
+      .last()
+      .then((row) => row!.seq),
+  );
+});
+it('reports a failure of that last reading and stays usable', async () => {
+  const table = db.table('words');
+  const words = table.orderBy.bind(table);
+  vi.spyOn(table, 'orderBy').mockImplementation(((key: string) => {
+    if (!Dexie.currentTransaction)
+      void db.words.update(starterWords()[3].id, { notes: `${Math.random()}` });
+    return words(key);
+  }) as never);
+  const { expanded } = await packLibrary();
+  await expect(packLibrary(expanded - 200)).rejects.toThrow(BackupCapacityError);
+  vi.spyOn(db.table('attempts'), 'orderBy').mockImplementation((() => {
+    throw new Error('Unreadable');
+  }) as never);
+  await expect(packLibrary()).rejects.toThrow('Unreadable');
+  vi.restoreAllMocks();
+  await db.words.update(starterWords()[3].id, { notes: 'Still writable' });
+  expect((await packLibrary()).counts.words).toBe(6);
 });
 it('keeps the library when the replacement is interrupted, and clears what was staged', async () => {
   const { file } = await packLibrary();

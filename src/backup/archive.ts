@@ -1,3 +1,4 @@
+import Dexie from 'dexie';
 import { db } from '../db/database';
 import { lastChange } from '../db/changeLog';
 import { utf8Length } from '../domain/utf8';
@@ -9,7 +10,6 @@ import {
   backupTables,
   BACKUP_VERSION,
   checkBackup,
-  createBackup,
   readCheckpoints,
   requiredTables,
   rowSchemas,
@@ -50,7 +50,7 @@ export class UnreadableBackupError extends Error {
     this.name = 'UnreadableBackupError';
   }
 }
-const damaged = () =>
+export const damaged = () =>
   new UnreadableBackupError('This backup file is damaged or incomplete. Nothing was replaced.');
 
 export const canCompress = () =>
@@ -192,32 +192,86 @@ const portableRow: Partial<Record<BackupTable, (row: never) => unknown>> = {
 };
 const SESSIONS_AT_ONCE = 40;
 const ROWS_AT_ONCE = 1000;
-/** Reads the device's library in short transactions, so an answer never waits for a backup. */
-const deviceSource: Source = async function* (table) {
-  if (table === 'undoCheckpoints') {
-    yield await db.transaction('r', db.library, readCheckpoints);
-    return;
-  }
+const pieceSize = (table: BackupTable) => (table === 'sessions' ? SESSIONS_AT_ONCE : ROWS_AT_ONCE);
+/** The rows of a table after a key, in primary key order. */
+type ReadPiece = (table: BackupTable, after?: string) => Promise<Row[]>;
+const readPiece: ReadPiece = async (table, after) => {
+  if (table === 'undoCheckpoints')
+    return after === undefined
+      ? ((await db.transaction('r', db.library, readCheckpoints)) as unknown as Row[])
+      : [];
   const store = db.table(table);
-  const size = table === 'sessions' ? SESSIONS_AT_ONCE : ROWS_AT_ONCE;
-  const keyPath = store.schema.primKey.keyPath as string;
-  const clean = portableRow[table] as ((row: unknown) => unknown) | undefined;
-  let after: string | undefined;
-  for (;;) {
-    const rows: Row[] =
-      after === undefined
-        ? await store.orderBy(':id').limit(size).toArray()
-        : await store.where(':id').above(after).limit(size).toArray();
-    if (!rows.length) return;
-    yield clean ? rows.map(clean) : rows;
-    if (rows.length < size) return;
-    after = String(rows.at(-1)![keyPath]);
-  }
+  const rows = after === undefined ? store.orderBy(':id') : store.where(':id').above(after);
+  return rows.limit(pieceSize(table)).toArray();
 };
+/** Reads the device's library piece by piece; by default each in a short transaction of its own,
+ *  so an answer never waits for a backup. */
+const deviceSource = (read: ReadPiece = readPiece): Source =>
+  async function* (table) {
+    const clean = portableRow[table] as ((row: unknown) => unknown) | undefined;
+    let after: string | undefined;
+    for (;;) {
+      const rows = await read(table, after);
+      if (!rows.length) return;
+      yield clean ? rows.map(clean) : rows;
+      if (rows.length < pieceSize(table)) return;
+      after = rowKeyOf(table, rows.at(-1)!);
+    }
+  };
+/**
+ * Runs `work` with a reader whose pieces all come from one read transaction, for a library that
+ * does not stop changing. Only one piece is in memory at a time, however large the library is;
+ * what others write meanwhile waits for the end of `work`.
+ */
+async function withFrozenLibrary<T>(work: (read: ReadPiece) => Promise<T>) {
+  type Ask = {
+    table: BackupTable;
+    after?: string;
+    resolve: (rows: Row[]) => void;
+    reject: (error: unknown) => void;
+  };
+  let ask: Ask | undefined;
+  let wake: () => void = () => undefined;
+  let failure: { error: unknown } | undefined;
+  let result: { value: T } | { error: unknown } | undefined;
+  const next = () => (ask || result ? undefined : new Promise<void>((done) => (wake = done)));
+  const read: ReadPiece = (table, after) =>
+    new Promise((resolve, reject) => {
+      if (failure) return reject(failure.error);
+      ask = { table, after, resolve, reject };
+      wake();
+    });
+  let seq = 0;
+  await db
+    .transaction('r', db.library, async () => {
+      seq = await lastChange(db.changeLog);
+      void work(read)
+        .then(
+          (value) => (result = { value }),
+          (error: unknown) => (result = { error }),
+        )
+        .then(() => wake());
+      for (;;) {
+        // Keeps the transaction open while the piece before is checked and compressed.
+        await Dexie.waitFor(next());
+        const { table, after, resolve } = ask ?? {};
+        ask = undefined;
+        if (!table) break;
+        resolve!(await readPiece(table, after));
+      }
+    })
+    .catch((error: unknown) => {
+      failure = { error };
+      ask?.reject(error);
+      throw error;
+    });
+  if (result && 'value' in result) return { value: result.value, seq };
+  throw (result as { error: unknown }).error;
+}
 const objectSource = (library: Backup): Source =>
   function* (table) {
     const rows = library[table] ?? [];
-    const size = table === 'sessions' ? SESSIONS_AT_ONCE : ROWS_AT_ONCE;
+    const size = pieceSize(table);
     for (let at = 0; at < rows.length; at += size) yield rows.slice(at, at + size);
   };
 
@@ -301,19 +355,17 @@ export async function packLibrary(limit = backupLimit()): Promise<PackedBackup> 
   for (let round = 0; round < 2; round++) {
     const seq = await position();
     try {
-      const packed = await pack(deviceSource, now(), limit);
+      const packed = await pack(deviceSource(), now(), limit);
       if ((await position()) === seq) return { ...packed, seq };
     } catch (error) {
       // Rows read before and after a change can contradict each other; read them again.
       if ((await position()) === seq) throw error;
     }
   }
-  // The library keeps changing, such as during practice in another tab: read it in one piece.
-  const { seq, library } = await db.transaction('r', db.library, async () => ({
-    seq: await lastChange(db.changeLog),
-    library: await createBackup(),
-  }));
-  return { ...(await packObject(library, limit)), seq };
+  // The library keeps changing, such as during practice in another tab: hold it still, and still
+  // never read it whole.
+  const { value, seq } = await withFrozenLibrary((read) => pack(deviceSource(read), now(), limit));
+  return { ...value, seq };
 }
 /** A library held in memory, such as a copy synchronization saved, as a checked backup file. */
 export const packObject = (library: Backup, limit = backupLimit()) => {
@@ -346,6 +398,9 @@ class LibraryScanner {
     this.buffer = this.buffer.slice(from) + chunk;
     this.at -= from;
     if (this.start >= 0) this.start = 0;
+    // No single value of a real backup comes near this; it would have to be held whole.
+    if (this.buffer.length > MAX_PLAIN_BACKUP_BYTES)
+      throw new BackupCapacityError(this.buffer.length, MAX_PLAIN_BACKUP_BYTES);
     const { buffer } = this;
     for (; this.at < buffer.length; this.at++) {
       const code = buffer.charCodeAt(this.at);
@@ -445,7 +500,44 @@ export type BackupContents = {
   wordIds: string[];
   attemptIds: string[];
 };
-type RowSink = (table: BackupTable, rows: Row[]) => Promise<void>;
+/** Takes the rows of a file that is being read. A file read a second time starts with `reset`. */
+export type RowSink = {
+  save: (table: BackupTable, rows: Row[]) => Promise<void>;
+  reset: () => Promise<void>;
+};
+const nowhere: RowSink = { save: async () => undefined, reset: async () => undefined };
+
+/**
+ * The text of a file in pieces, counted as it expands: whatever a compressed file claims to be, it
+ * is never expanded beyond `limit`.
+ */
+export async function* textOf(file: Blob, gzip: boolean, limit: number) {
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  const stream = gzip
+    ? file.stream().pipeThrough(new DecompressionStream('gzip') as never)
+    : file.stream();
+  const reader = (stream as ReadableStream<Uint8Array>).getReader();
+  let expanded = 0;
+  try {
+    for (;;) {
+      let step: ReadableStreamReadResult<Uint8Array>;
+      let text: string;
+      try {
+        step = await reader.read();
+        expanded += step.value?.byteLength ?? 0;
+        text = expanded > limit ? '' : decoder.decode(step.value, { stream: !step.done });
+      } catch {
+        // A wrong checksum, a cut-off file or bytes that are no text.
+        throw damaged();
+      }
+      if (expanded > limit) throw new BackupCapacityError(expanded, limit);
+      yield text;
+      if (step.done) return;
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined);
+  }
+}
 
 async function isGzip(file: Blob) {
   const [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer());
@@ -487,7 +579,7 @@ async function readStream(
   let batchTable: BackupTable | undefined;
   let batchChars = 0;
   const save = async () => {
-    if (batchTable && batch.length) await sink(batchTable, batch);
+    if (batchTable && batch.length) await sink.save(batchTable, batch);
     batch = [];
     batchChars = 0;
   };
@@ -504,33 +596,9 @@ async function readStream(
       await breathe();
     }
   };
-  const decoder = new TextDecoder('utf-8', { fatal: true });
-  const stream = gzip
-    ? file.stream().pipeThrough(new DecompressionStream('gzip') as never)
-    : file.stream();
-  const reader = (stream as ReadableStream<Uint8Array>).getReader();
-  let expanded = 0;
-  try {
-    for (;;) {
-      let step: ReadableStreamReadResult<Uint8Array>;
-      let text = '';
-      try {
-        step = await reader.read();
-        text = decoder.decode(step.value, { stream: !step.done });
-      } catch {
-        // A wrong checksum, a cut-off file or bytes that are no text.
-        throw damaged();
-      }
-      if (step.value) {
-        expanded += step.value.byteLength;
-        if (expanded > limit) throw new BackupCapacityError(expanded, limit);
-      }
-      scanner.push(text);
-      await drain();
-      if (step.done) break;
-    }
-  } finally {
-    await reader.cancel().catch(() => undefined);
+  for await (const text of textOf(file, gzip, limit)) {
+    scanner.push(text);
+    await drain();
   }
   if (!scanner.finished) throw damaged();
   if (header.format !== 'kotoba' || header.version !== BACKUP_VERSION) throw new NeedsWholeFile();
@@ -556,7 +624,7 @@ function describe(index: LibraryIndex, exportedAt: string): BackupContents {
 /** Checks a backup file completely and hands its rows to `sink`. */
 export async function readBackup(
   file: Blob,
-  sink: RowSink = async () => undefined,
+  sink: RowSink = nowhere,
   limit = MAX_BACKUP_BYTES,
 ): Promise<BackupContents> {
   if (file.size > limit) throw new BackupCapacityError(file.size, limit);
@@ -570,18 +638,11 @@ export async function readBackup(
   } catch (error) {
     if (!(error instanceof NeedsWholeFile)) throw error;
   }
-  return { ...(await readWhole(file, gzip, sink, Math.min(limit, MAX_PLAIN_BACKUP_BYTES))) };
-}
-async function readWhole(file: Blob, gzip: boolean, sink: RowSink, limit: number) {
+  // Rows may already have been handed over before the file turned out to need this.
+  await sink.reset();
   const { readBackupText } = await import('./capacity');
-  const whole = gzip
-    ? new Blob([
-        await new Response(
-          file.stream().pipeThrough(new DecompressionStream('gzip') as never),
-        ).arrayBuffer(),
-      ])
-    : file;
-  return readObject(await readBackupText(whole, limit), sink);
+  const library = await readBackupText(file, Math.min(limit, MAX_PLAIN_BACKUP_BYTES), gzip);
+  return readObject(library, sink);
 }
 /** An already validated library of any earlier format, handed on like a file's. */
 export async function readObject(library: Backup, sink: RowSink): Promise<BackupContents> {
@@ -590,7 +651,7 @@ export async function readObject(library: Backup, sink: RowSink): Promise<Backup
   for (const table of backupTables)
     for await (const rows of rowsOf(table)) {
       for (const row of rows as Row[]) index.add(table, row, JSON.stringify(row));
-      await sink(table, rows as Row[]);
+      await sink.save(table, rows as Row[]);
       await breathe();
     }
   return {

@@ -2,7 +2,7 @@ import { db } from '../db/database';
 import { lastChange } from '../db/changeLog';
 import { freshGeneration } from '../study/generation';
 import type { Backup } from './snapshot';
-import { readBackup, readObject, type BackupContents } from './archive';
+import { readBackup, readObject, type BackupContents, type RowSink } from './archive';
 import { validateBackup } from './snapshot';
 import { withBackupLock } from './lock';
 
@@ -16,19 +16,27 @@ export type StagedBackup = BackupContents & { id: string };
 
 /** Rows left by a tab that was closed while it read a file. */
 const ABANDONED_MS = 24 * 3_600_000;
-export const discardAbandoned = () =>
-  db.staging.filter((row) => row.at < Date.now() - ABANDONED_MS).delete();
+export async function discardAbandoned() {
+  for (const id of (await db.staging.orderBy('id').uniqueKeys()) as string[]) {
+    // One row tells the age; the others, up to a whole library, are never read.
+    const row = await db.staging.where('id').equals(id).first();
+    if (row && row.at < Date.now() - ABANDONED_MS) await discardStaged(id);
+  }
+}
 
 export const discardStaged = (id: string) => db.staging.where('id').equals(id).delete();
 
-async function stage(
-  read: (sink: Parameters<typeof readBackup>[1] & {}) => Promise<BackupContents>,
-): Promise<StagedBackup> {
+async function stage(read: (sink: RowSink) => Promise<BackupContents>): Promise<StagedBackup> {
   await discardAbandoned();
   const id = crypto.randomUUID();
   try {
-    const contents = await read(async (table, rows) => {
-      await db.staging.add({ id, table, at: Date.now(), rows });
+    const contents = await read({
+      save: async (table, rows) => {
+        await db.staging.add({ id, table, at: Date.now(), rows });
+      },
+      reset: async () => {
+        await discardStaged(id);
+      },
     });
     return { ...contents, id };
   } catch (error) {
