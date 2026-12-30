@@ -37,6 +37,93 @@ export const practiceStyleOptions = [
   ],
 ] as const;
 
+/**
+ * One session length of a pack (D34, issue #27). The draft may be empty or invalid while typing;
+ * only a valid whole number is saved, with the same limits as Session length in practice setup.
+ * Without a value the session is unlimited.
+ */
+function QuestionCountSetting({
+  legend,
+  label,
+  value,
+  onChange,
+  allowUnlimited = false,
+  hint,
+}: {
+  legend: string;
+  label: string;
+  value?: number;
+  onChange: (count: number | undefined) => void;
+  allowUnlimited?: boolean;
+  hint: string;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const text = draft ?? (value === undefined ? '' : String(value));
+  const valid = validQuestionCount(Number(text));
+  const hintId = useId();
+  const set = (next: string) => {
+    setDraft(next);
+    const count = Number(next);
+    if (next !== '' && validQuestionCount(count) && count !== value) onChange(count);
+  };
+  const invalid = text !== '' && !valid;
+  return (
+    <fieldset className="setup-length">
+      <legend>{legend}</legend>
+      <div className="setup-presets" role="group" aria-label={`${legend} presets`}>
+        {[10, 20, 50].map((count) => (
+          <Button
+            key={count}
+            type="button"
+            variant="secondary"
+            aria-pressed={valid && Number(text) === count}
+            onClick={() => set(String(count))}
+          >
+            {count}
+          </Button>
+        ))}
+        {allowUnlimited && (
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={value === undefined && !draft}
+            onClick={() => {
+              setDraft(undefined);
+              if (value !== undefined) onChange(undefined);
+            }}
+          >
+            Unlimited
+          </Button>
+        )}
+      </div>
+      <div className="form-grid">
+        <Field label={label}>
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={MAX_QUESTION_COUNT}
+            step={1}
+            required={!allowUnlimited}
+            placeholder={allowUnlimited ? 'Unlimited' : undefined}
+            aria-invalid={invalid}
+            aria-describedby={invalid ? hintId : undefined}
+            value={text}
+            onChange={(event) => set(event.target.value)}
+            onBlur={() => setDraft(undefined)}
+          />
+        </Field>
+        {invalid && (
+          <p className="muted field-hint full" id={hintId}>
+            Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
+          </p>
+        )}
+      </div>
+      <p className="muted field-hint">{hint}</p>
+    </fieldset>
+  );
+}
+
 /** Pack settings (v0.16.1, formerly Learning preferences), saved as each change is made. */
 export function PackSettings({
   packId,
@@ -52,19 +139,6 @@ export function PackSettings({
   const save = (change: Partial<GuidedPreferences>) => {
     setPending((current) => ({ ...current, ...change }));
     void run(() => saveGuidedPreferences(packId, change));
-  };
-  // Questions per session (D34): the draft may be empty or invalid while typing; only a valid
-  // whole number is saved, with the same limits as Session length in practice setup.
-  const questionCount = readinessQuestionCount(value);
-  const [countDraft, setCountDraft] = useState<string>();
-  const countText = countDraft ?? String(questionCount);
-  const countValid = validQuestionCount(Number(countText));
-  const countHintId = useId();
-  const setCount = (text: string) => {
-    setCountDraft(text);
-    const count = Number(text);
-    if (text !== '' && validQuestionCount(count) && count !== questionCount)
-      save({ questionCount: count });
   };
   return (
     <div className="stack pack-settings">
@@ -87,49 +161,21 @@ export function PackSettings({
           Applies to groups not started yet. Group practice covers every word of its group.
         </p>
       </fieldset>
-      <fieldset className="setup-length">
-        <legend>Questions per session</legend>
-        <div className="setup-presets" role="group" aria-label="Questions per session presets">
-          {[10, 20, 50].map((count) => (
-            <Button
-              key={count}
-              type="button"
-              variant="secondary"
-              aria-pressed={countValid && Number(countText) === count}
-              onClick={() => setCount(String(count))}
-            >
-              {count}
-            </Button>
-          ))}
-        </div>
-        <div className="form-grid">
-          <Field label="Question count">
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={MAX_QUESTION_COUNT}
-              step={1}
-              required
-              aria-invalid={countText !== '' && !countValid}
-              aria-describedby={countText !== '' && !countValid ? countHintId : undefined}
-              value={countText}
-              onChange={(event) => setCount(event.target.value)}
-              onBlur={() => setCountDraft(undefined)}
-            />
-          </Field>
-          {countText !== '' && !countValid && (
-            <p className="muted field-hint full" id={countHintId}>
-              Enter a whole number from 1 to {MAX_QUESTION_COUNT.toLocaleString('en')}.
-            </p>
-          )}
-        </div>
-        <p className="muted field-hint">
-          Applies to exam preparation once every group is introduced. Fewer questions are planned
-          when fewer remain. Group practice keeps its own length, and a learned pack’s practice
-          continues until you finish it.
-        </p>
-      </fieldset>
+      <QuestionCountSetting
+        legend="Questions per session"
+        label="Question count"
+        value={readinessQuestionCount(value)}
+        onChange={(count) => save({ questionCount: count })}
+        hint="Applies to exam preparation once every group is introduced. Fewer questions are planned when fewer remain. Group practice keeps its own length."
+      />
+      <QuestionCountSetting
+        legend="After the exam is passed"
+        label="Questions after the exam"
+        value={value.learnedQuestionCount}
+        onChange={(count) => save({ learnedQuestionCount: count })}
+        allowUnlimited
+        hint="A set number ends with results, and the next session goes on with the words not asked yet. Unlimited continues until you finish it."
+      />
       <fieldset className="setup-objective">
         <legend>Learning focus</legend>
         {packFocusOptions.map(([id, label, hint]) => (

@@ -36,6 +36,7 @@ import {
   wordAnswersDetail,
 } from '../domain/meanings';
 import { db } from '../db/database';
+import type { SavedSession } from '../domain/savedSession';
 import {
   ISOLATED_SESSION_PREFIX,
   isolatedSessionId,
@@ -45,6 +46,7 @@ import {
   english,
   manuallyAccepted,
   plannedCount,
+  initialRetrieval,
   scoredTargets,
   configSchema,
   defaultConfig,
@@ -217,9 +219,11 @@ const PACK_PRACTICE_WORD_LIMIT = 10;
 /** Longer sessions draw on more words, so a chosen question count can be planned (8A). */
 const packWordLimit = (count: number) => Math.max(PACK_PRACTICE_WORD_LIMIT, Math.ceil(count / 5));
 
-/** Unlimited practice of a finished pack rotates through the whole pack in batches (7A). */
+/** Practice of a finished pack rotates through the whole pack in batches (7A). */
 const rotatesPack = (config: Config) =>
-  !!config.unlimited && config.packActivity === 'practice' && !config.isolated;
+  config.packActivity === 'practice' && !config.isolated && !config.preparation;
+/** The same with a question count (issue #27): each session goes on where the last one stopped. */
+const continuesRotation = (config: Config) => rotatesPack(config) && !config.unlimited;
 
 /** How often each word was a scored question of the session, and in which exercises. */
 function sessionCoverage(questions: Question[]) {
@@ -422,7 +426,7 @@ export function generateQuestions(
     const round = (word: Word) => Math.max(reviewed.get(word.id) ?? 0, rounds - 1);
     const lowest = Math.min(...usable.map(round));
     usable = usable.filter((word) => round(word) === lowest);
-    count = Math.min(PACK_PRACTICE_WORD_LIMIT, usable.length);
+    count = Math.min(PACK_PRACTICE_WORD_LIMIT, usable.length, config.unlimited ? Infinity : count);
   }
   /** Weakest first (7A): missed last time, difficult, lower accuracy, then longest unpracticed. */
   const weakness = (word: Word) => {
@@ -956,7 +960,7 @@ async function planSession(
     selectPool(words, [], { ...config, selection: 'random', weakSkill: undefined });
   // A pack session does not open with the word answered last, when it has others.
   const latest = isPackPractice(config) ? attempts.latest() : undefined;
-  const questions = generateQuestions(pool, config, seed, latest?.vocabularyId, {
+  const evidence: GenerationEvidence = {
     metrics,
     attempts,
     credits,
@@ -973,12 +977,128 @@ async function planSession(
     matchingScope,
     requirementWords: introduced ? fullPack : undefined,
     answerWords: answerWords(words, introduced, packWords),
-  });
+  };
+  const questions = continuesRotation(config)
+    ? rotationQuestions(
+        pool,
+        config,
+        seed,
+        latest?.vocabularyId,
+        evidence,
+        askedThisRound(config.packIds[0], pool, await sessionsInTransaction(db), attempts),
+      )
+    : generateQuestions(pool, config, seed, latest?.vocabularyId, evidence);
   return {
     config,
     questions,
     library: { words, attempts, examples, credits, dismissals, metrics },
   };
+}
+
+/**
+ * The words the current round of a learned pack's practice has asked already: every word is asked
+ * once, over as many sessions as it takes, before a new round begins. Read from the answers, so
+ * unlimited sessions count too, a word planned but not reached stays due, and a word added later
+ * is due at once.
+ */
+export function askedThisRound(
+  packId: string,
+  words: readonly Word[],
+  sessions: readonly SavedSession[],
+  attempts: Evidence,
+  except?: string,
+) {
+  const practices = new Set(
+    sessions.flatMap(({ id, config }) =>
+      id !== except && rotatesPack(config) && config.packIds[0] === packId ? [id] : [],
+    ),
+  );
+  const asked = new Set<string>();
+  if (!practices.size) return asked;
+  const history = groupAttempts(attempts);
+  const answers = words
+    .flatMap(({ id }) => history.get(id) ?? [])
+    .filter((a) => practices.has(a.sessionId) && initialRetrieval(a))
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  for (const { vocabularyId } of answers) {
+    asked.add(vocabularyId);
+    if (asked.size === words.length) asked.clear();
+  }
+  return asked;
+}
+/** One question in this many goes to a missed or difficult word the current round already asked. */
+const WEAK_SHARE = 5;
+/**
+ * The questions of a counted session of a learned pack: the words the current round has not asked,
+ * weakest first, and then the next round. Up to one in five returns early to words that were
+ * missed last time or are difficult, so weak words come more often and strong ones always come.
+ */
+function rotationQuestions(
+  pool: Word[],
+  config: Config,
+  seed: number,
+  previous: string | undefined,
+  evidence: GenerationEvidence,
+  asked: ReadonlySet<string>,
+) {
+  const due = pool.filter(({ id }) => !asked.has(id));
+  const generate = (
+    words: Word[],
+    count: number,
+    last: string | undefined,
+    planned: Question[],
+  ) => {
+    const { reviewed, asked: exercises } = sessionCoverage(planned);
+    return generateQuestions(words, { ...config, count }, seed + planned.length, last, {
+      ...evidence,
+      asked: exercises,
+      reviewed: new Map(
+        words.map(({ id }) => [id, Number(asked.has(id)) + (reviewed.get(id) ?? 0)]),
+      ),
+    });
+  };
+  const early: Question[] = [];
+  const share = Math.floor(config.count / WEAK_SHARE);
+  if (share && due.length >= config.count - share && due.length < pool.length) {
+    const history = groupAttempts(evidence.attempts ?? []);
+    const done = pool.filter(({ id }) => asked.has(id));
+    const missed = missedExercises(
+      history,
+      done.map(({ id }) => id),
+    );
+    const weak = done
+      .map((word) => ({
+        word,
+        metrics:
+          evidence.metrics?.get(word.id) ??
+          wordMetrics(history.get(word.id) ?? [], evidence.dismissals?.get(word.id)),
+      }))
+      .filter(({ word, metrics }) => missed.has(word.id) || effectiveDifficulty(word, metrics))
+      .sort((a, b) => (a.metrics.last ?? '').localeCompare(b.metrics.last ?? ''))
+      .slice(0, share)
+      .map(({ word }) => word);
+    while (weak.length > plannedCount(early)) {
+      const left = weak.filter(
+        ({ id }) => !early.some((q) => scoredTargets(q).some((word) => word.id === id)),
+      );
+      if (!left.length) break;
+      const next = generate(left, left.length, undefined, early);
+      if (!next.length) break;
+      early.push(...next);
+    }
+  }
+  const questions: Question[] = [];
+  const wanted = config.count - plannedCount(early);
+  while (plannedCount(questions) < wanted) {
+    const last = questions.at(-1)?.targets.at(-1)?.id ?? previous;
+    const batch = generate(pool, wanted - plannedCount(questions), last, questions);
+    if (!batch.length) break;
+    questions.push(...batch);
+  }
+  // Spread the early ones, never next to another question of the same word.
+  const gap = Math.max(1, Math.floor(questions.length / (early.length + 1)));
+  early.forEach((question, i) => questions.splice((i + 1) * gap + i, 0, question));
+  return questions;
 }
 
 /** The difficult words the session's own scope holds as it starts, as its results count them. */
@@ -1887,6 +2007,8 @@ async function refillQuestions(
   last: Question,
   config: Partial<Config>,
   evidence: Pick<GenerationEvidence, 'asked' | 'recoveryOnly'>,
+  /** A counted practice of a learned pack goes on with the rotation after these questions. */
+  rotation?: Question[],
 ) {
   const [words, attempts, examples, credits, dismissals] = await Promise.all([
     libraryWords(),
@@ -1903,7 +2025,9 @@ async function refillQuestions(
   const pool = selectPool(scoped ? packWords : words, attempts, refilled, undefined, dismissals);
   if (!pool.length) return [];
   try {
-    return generateQuestions(pool, refilled, s.seed + s.questions.length, last.targets.at(-1)?.id, {
+    const seed = s.seed + s.questions.length;
+    const previous = last.targets.at(-1)?.id;
+    const scope: GenerationEvidence = {
       ...evidence,
       attempts,
       credits,
@@ -1915,7 +2039,18 @@ async function refillQuestions(
         ? packWords
         : selectPool(words, [], { ...s.config, selection: 'random', weakSkill: undefined }),
       answerWords: answerWords(words, introduced, packWords),
-    });
+    };
+    if (!rotation) return generateQuestions(pool, refilled, seed, previous, scope);
+    const asked = askedThisRound(
+      s.config.packIds[0],
+      pool,
+      await sessionsInTransaction(db),
+      attempts,
+      s.id,
+    );
+    for (const { id } of rotation.flatMap(scoredTargets)) asked.add(id);
+    if (pool.every(({ id }) => asked.has(id))) asked.clear();
+    return rotationQuestions(pool, refilled, seed, previous, scope, asked);
   } catch (error) {
     if (error instanceof Error && /eligible|matching|one-pair|No words/i.test(error.message))
       return [];
@@ -1934,8 +2069,11 @@ export async function preparationRefill(s: Session, questions: Question[]) {
     plannedCount(list.filter((question) => question.exercise !== 'context-meaning'));
   const lost = length(s.questions) - length(questions);
   const last = questions.at(-1) ?? s.questions[s.index];
-  if (lost <= 0 || !last || !s.config.preparation || s.config.preparationGroupId) return questions;
+  const rotation = continuesRotation(s.config);
+  if (lost <= 0 || !last || !(s.config.preparation || rotation) || s.config.preparationGroupId)
+    return questions;
   const { asked } = sessionCoverage(questions);
+  if (rotation) return [...questions, ...(await refillQuestions(s, lost, last, {}, {}, questions))];
   return [
     ...questions,
     ...(await refillQuestions(s, lost, last, { wordIds: undefined }, { asked })),

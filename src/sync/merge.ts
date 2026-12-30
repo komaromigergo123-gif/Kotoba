@@ -303,6 +303,7 @@ const preferenceLabels: Record<string, string> = {
   retrieval: 'Practice style',
   includePrevious: 'Include previously introduced words',
   questionCount: 'Questions per session',
+  learnedQuestionCount: 'Questions per session after the exam',
 };
 
 /** Records a disagreement once and returns the chosen side, or undefined while undecided. */

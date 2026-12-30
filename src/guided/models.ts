@@ -11,6 +11,11 @@ export const guidedPreferencesSchema = z.object({
    * reads the default. An older client's schema strips it (back to 10 there).
    */
   questionCount: z.number().int().min(1).max(10000).optional(),
+  /**
+   * Questions per session once the final exam is passed (issue #27 phase 5). Absent means
+   * Unlimited, as before; an older client's schema strips it, which returns it to Unlimited there.
+   */
+  learnedQuestionCount: z.number().int().min(1).max(10000).optional(),
 });
 export type GuidedPreferences = z.infer<typeof guidedPreferencesSchema>;
 export const DEFAULT_READINESS_QUESTIONS = 10;

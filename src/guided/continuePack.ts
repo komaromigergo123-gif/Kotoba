@@ -7,7 +7,7 @@ import { allRows } from '../db/tableObserver';
 import { sessionsInTransaction } from '../analytics/savedSessions';
 import { activeSessions } from '../domain/savedSession';
 import { startSession } from '../practice/engine';
-import { finalExamConfig, packPracticeConfig, preparationConfig } from '../progression/policy';
+import { finalExamConfig, learnedPracticeConfig, preparationConfig } from '../progression/policy';
 import { sessionHref } from './activity';
 import { readinessQuestionCount } from './models';
 import { orderedMembers } from './policy';
@@ -80,7 +80,7 @@ export function continuePack(packId: string, resume = true) {
         : undefined;
     const config =
       stage.next === 'learned' || stage.next === 'exam-review'
-        ? packPracticeConfig(base, packId, false)
+        ? learnedPracticeConfig(base, packId, saved?.preferences.learnedQuestionCount)
         : preparationConfig(
             base,
             packId,

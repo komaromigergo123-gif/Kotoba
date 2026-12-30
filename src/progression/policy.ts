@@ -221,6 +221,11 @@ export function preparationConfig(
   };
 }
 
+/** Practice of a learned pack: unlimited, or the pack's own question count (issue #27). */
+export function learnedPracticeConfig(base: Config, packId: string, count?: number): Config {
+  const config = packPracticeConfig(base, packId, false);
+  return count === undefined ? config : { ...config, unlimited: false, count };
+}
 export function packPracticeConfig(base: Config, packId: string, difficult: boolean): Config {
   return {
     ...base,
