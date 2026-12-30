@@ -1,4 +1,5 @@
 import {
+  readTable,
   test,
   captureDialog,
   confirmDialog,
@@ -549,18 +550,7 @@ test('Packs shows larger stage cards, recorded pack time and keyboard-accessible
     .getByRole('button', { name: /^Practice difficult words/ })
     .click();
   await clockHeld(page);
-  const review = await page.evaluate(async () => {
-    const open = indexedDB.open('kotoba');
-    return new Promise<Session>((resolve) => {
-      open.onsuccess = () => {
-        const db = open.result;
-        const tx = db.transaction('sessions');
-        const request = tx.objectStore('sessions').index('status').get('active');
-        request.onsuccess = () => resolve(request.result);
-        tx.oncomplete = () => db.close();
-      };
-    });
-  });
+  const review = (await readTable<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
   expect(review.config).toMatchObject({
     packActivity: 'difficult',
     packIds: [packs[1].id],

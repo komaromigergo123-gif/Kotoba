@@ -4,7 +4,8 @@ import { packLearningSchema } from '../guided/models';
 import { db, deletePack } from '../db/database';
 import { movePack, saveFolder } from '../db/folders';
 import { defaultSettings, type Word } from '../domain/models';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { makeNativePack } from './packFormat';
 import {
   importPack,

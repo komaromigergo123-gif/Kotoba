@@ -11,7 +11,8 @@ import {
   syncLearning,
 } from '../guided/service';
 import { advance, libraryWords, startSession, submitAnswer } from '../practice/engine';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { defaultConfig, type Config } from '../domain/models';
 import { excludeFromPack, restoreToPack } from './exclusions';
 import { activeExclusions, exclusionKey, parseExclusions, readExclusions } from './exclusionRows';

@@ -3,7 +3,8 @@ import { db, archiveWords, deleteWord, deleteWords } from '../db/database';
 import { defaultConfig, defaultSettings, type Example } from '../domain/models';
 import { startSession, submitAnswer, advance, selectPool } from '../practice/engine';
 import { commitImport, previewRows } from './files';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { importSummary, resolveDuplicates } from './duplicates';
 
 const config = {

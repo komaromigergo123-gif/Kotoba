@@ -1,11 +1,11 @@
 import { db } from '../db/database';
-import { createBackup, validateBackup } from './snapshot';
-import { prepareFullBackup } from './capacity';
+import { lastChange } from '../db/changeLog';
+import { packLibrary, readBackup } from './archive';
 
 export interface BackupFile {
-  getFile(): Promise<{ text(): Promise<string> }>;
+  getFile(): Promise<Blob>;
   createWritable(): Promise<{
-    write(text: string): Promise<void>;
+    write(data: Blob): Promise<void>;
     close(): Promise<void>;
     abort?(): Promise<void>;
   }>;
@@ -20,7 +20,9 @@ export interface BackupDirectory {
 export interface BackupDevice {
   directory?: BackupDirectory;
   lastSuccess?: string;
+  /** Identifies the saved library's content, and the change log entry it was read at. */
   fingerprint?: string;
+  seq?: number;
   wordCount?: number;
   status?: string;
   files: { name: string; digest: string }[];
@@ -40,22 +42,28 @@ export function pickBackupFolder() {
     }
   ).showDirectoryPicker({ mode: 'readwrite', id: 'kotoba-backups' });
 }
-async function digest(text: string) {
+async function digest(file: Blob) {
   return Array.from(
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))),
+    new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
     (b) => b.toString(16).padStart(2, '0'),
   ).join('');
 }
 export interface BackupEnvironment {
   getDevice: () => Promise<BackupDevice>;
   saveDevice: (device: BackupDevice) => Promise<unknown>;
-  create: typeof createBackup;
+  create: () => ReturnType<typeof packLibrary>;
+  /** What decides whether a backup is due, without reading the library. */
+  position: () => Promise<{ words: number; seq: number }>;
   clock: () => Date;
 }
 const environment: BackupEnvironment = {
   getDevice: getBackupDevice,
   saveDevice,
-  create: createBackup,
+  create: () => packLibrary(),
+  position: async () => ({
+    words: await db.words.count(),
+    seq: await db.transaction('r', db.changeLog, () => lastChange(db.changeLog)),
+  }),
   clock: () => new Date(),
 };
 /** Serialized by Web Locks in the browser; injectable I/O permits honest deterministic failure tests. */
@@ -77,21 +85,26 @@ export async function writeLocalBackup(
       return status(
         'Folder permission required. Allow folder access in Settings → Data & backups.',
       );
+    // Decided before the library is read (v0.18.0): this runs every minute while Kotoba is open.
+    const now = await env.position();
+    if (!manual && state.fingerprint) {
+      if (now.seq === state.seq) return status('Up to date. No changed data to back up.');
+      const significant = now.words >= (state.wordCount ?? now.words) + 100;
+      if (
+        !significant &&
+        state.lastSuccess &&
+        env.clock().getTime() - Date.parse(state.lastSuccess) < preferences.frequencyHours * 3600000
+      )
+        return status('Changes will be backed up at the next interval while Kotoba is open.');
+    }
     // Validated and capacity-checked before anything is written (A32).
-    const { backup, text: serialized } = await prepareFullBackup(env.create);
-    const fingerprint = await digest(JSON.stringify({ ...backup, exportedAt: '' }));
-    if (!manual && fingerprint === state.fingerprint)
+    const packed = await env.create();
+    if (!manual && packed.digest === state.fingerprint) {
+      state.seq = packed.seq;
       return status('Up to date. No changed data to back up.');
-    const significant = backup.words.length >= (state.wordCount ?? backup.words.length) + 100;
-    if (
-      !manual &&
-      !significant &&
-      state.lastSuccess &&
-      env.clock().getTime() - Date.parse(state.lastSuccess) < preferences.frequencyHours * 3600000
-    )
-      return status('Changes will be backed up at the next interval while Kotoba is open.');
+    }
     const timestamp = env.clock().toISOString();
-    const name = `Kotoba-backup-${timestamp.replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')}-${crypto.randomUUID()}.json`;
+    const name = `Kotoba-backup-${timestamp.replace(/[:.]/g, '-').replace('T', '_').replace('Z', '')}-${crypto.randomUUID()}.json${packed.compressed ? '.gz' : ''}`;
     try {
       await directory.getFileHandle(name);
       throw new Error('A file already exists at the new backup name. Nothing was overwritten.');
@@ -101,7 +114,7 @@ export async function writeLocalBackup(
     const file = await directory.getFileHandle(name, { create: true });
     const stream = await file.createWritable();
     try {
-      await stream.write(serialized);
+      await stream.write(packed.file);
       await stream.close();
     } catch (error) {
       try {
@@ -111,25 +124,25 @@ export async function writeLocalBackup(
       }
       throw error;
     }
-    const readback = await (await file.getFile()).text();
-    if (readback !== serialized)
+    const readback = await (await directory.getFileHandle(name)).getFile();
+    const saved = await digest(readback);
+    if (saved !== (await digest(packed.file)))
       throw new Error('Backup readback did not match. Earlier backups were retained.');
-    validateBackup(JSON.parse(readback));
-    state.files.push({ name, digest: await digest(readback) });
+    if ((await readBackup(readback)).digest !== packed.digest)
+      throw new Error('The saved backup could not be verified. Earlier backups were retained.');
+    state.files.push({ name, digest: saved });
     state.lastSuccess = timestamp;
-    state.fingerprint = fingerprint;
-    state.wordCount = backup.words.length;
+    state.fingerprint = packed.digest;
+    state.seq = packed.seq;
+    state.wordCount = packed.counts.words;
     await status('Backup saved.'); // Record success only after close and verified readback.
     const older = state.files.slice(0, Math.max(0, state.files.length - preferences.retain));
     for (const record of older) {
       // A filename alone is insufficient proof of ownership. Changed files are left alone.
-      if (!/^Kotoba-backup-.*-[0-9a-f-]{36}\.json$/.test(record.name)) continue;
+      if (!/^Kotoba-backup-.*-[0-9a-f-]{36}\.json(\.gz)?$/.test(record.name)) continue;
       try {
-        const contents = await (
-          await (await directory.getFileHandle(record.name)).getFile()
-        ).text();
+        const contents = await (await directory.getFileHandle(record.name)).getFile();
         if ((await digest(contents)) !== record.digest) continue;
-        validateBackup(JSON.parse(contents));
         await directory.removeEntry(record.name);
         state.files = state.files.filter((f) => f.name !== record.name);
         await env.saveDevice(state);

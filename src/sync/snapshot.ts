@@ -3,6 +3,9 @@ import { validateBackup, type Backup } from '../backup/snapshot';
 import { timed } from '../app/startup';
 import { utf8Length } from '../domain/utf8';
 import type { Settings } from '../domain/models';
+import { canonical, field } from '../domain/canonical';
+
+export { canonical };
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 export const portableTables = [
@@ -89,27 +92,6 @@ export function snapshotDelta(before: Backup, after: Backup) {
     if (upsert.length || remove.length) tables[name] = { upsert, remove };
   }
   return { format: 'kotoba-delta', tables };
-}
-// A snapshot repeats the same field names thousands of times. Keep quoted keys bounded
-// (some dictionary keys are user data), and sort keys directly without entry tuples.
-const quotedKeys = new Map<string, string>();
-function field(key: string) {
-  const cached = quotedKeys.get(key);
-  if (cached) return cached;
-  const text = JSON.stringify(key) + ':';
-  if (quotedKeys.size < 512 && key.length <= 64) quotedKeys.set(key, text);
-  return text;
-}
-export function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (!value || typeof value !== 'object') return JSON.stringify(value);
-  const object = value as Record<string, unknown>;
-  const fields: string[] = [];
-  for (const key of Object.keys(object).sort()) {
-    const item = object[key];
-    if (item !== undefined) fields.push(field(key) + canonical(item));
-  }
-  return `{${fields.join(',')}}`;
 }
 export function upgradeSyncBase(base: string) {
   if (!base.includes('"partOfSpeech":') && !base.includes('"jlpt":')) return base;

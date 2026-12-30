@@ -2,15 +2,13 @@ import { sameRecord } from '../domain/sameRecord';
 import { z } from 'zod';
 import { db } from '../db/database';
 import { timed } from '../app/startup';
-import { GENERATION_KEY, freshGeneration } from '../study/generation';
+import { GENERATION_KEY } from '../study/generation';
 import { studyTimeSchema } from '../study/ledger';
 import { cleanCheckpoint, cleanCorrection, cleanSession } from '../domain/legacyVocabulary';
 import { checkpointSchema, correctionSchema } from '../practice/undoModels';
 import { canUndo, undoGuard } from '../practice/undo';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
 import { packLearningSchema } from '../guided/models';
-import { withBackupLock } from './lock';
-import { content } from '../sync/snapshot';
 import {
   wordSchema,
   packSchema,
@@ -63,6 +61,32 @@ export const rowSchemas = Object.fromEntries(
     return list instanceof z.ZodArray ? [[name, list.element as z.ZodType]] : [];
   }),
 ) as Record<string, z.ZodType>;
+/** Every table of a backup, in the order a file holds them. */
+export const backupTables = [
+  'words',
+  'packs',
+  'folders',
+  'examples',
+  'sessions',
+  'attempts',
+  'settings',
+  'metadata',
+  'packLearning',
+  'undoCheckpoints',
+  'corrections',
+  'studyTime',
+] as const;
+export type BackupTable = (typeof backupTables)[number];
+/** Tables every format has; the others were added later and may be absent. */
+export const requiredTables = [
+  'words',
+  'packs',
+  'examples',
+  'sessions',
+  'attempts',
+  'settings',
+  'metadata',
+] as const satisfies readonly BackupTable[];
 /** The saved Undo records that still apply. Call it in the transaction that reads the library. */
 export async function readCheckpoints() {
   const usable = await Promise.all(
@@ -123,9 +147,10 @@ export function validateBackup(input: unknown) {
 
 /**
  * Semantic checks on an already parsed backup (A33). Lookups are indexed once per pass;
- * prospective Undo states reuse these checks without parsing the whole backup again.
+ * prospective Undo states reuse these checks without parsing the whole backup again. A backup file
+ * is checked through an index of its rows that holds only the fields read here (`archive.ts`).
  */
-function checkBackup(b: Backup) {
+export function checkBackup(b: Backup) {
   for (const key of [
     'words',
     'packs',
@@ -355,59 +380,5 @@ function checkBackup(b: Backup) {
       !sameRecord(saved, s.feedback)
     )
       throw new Error('Session feedback does not match its saved attempt.');
-  }
-}
-/** Rows of `deviceState` that belong to this device rather than to the library being replaced. */
-const deviceRow = (key: string) =>
-  key.startsWith('sync-') || key.startsWith('restore-rollback-') || key === 'backups';
-
-export async function restoreBackup(input: unknown) {
-  const b = validateBackup(input);
-  await withBackupLock(() => replaceLibrary(b));
-}
-/**
- * Replaces every library table with the validated `b` in one transaction. `expected` is the
- * content the caller saved a copy of; `copy` is that copy's key, which then becomes the only
- * rollback copy. Call it under the backup lock.
- */
-export async function replaceLibrary(b: Backup, expected?: string, copy?: string) {
-  await db.transaction('rw', db.tables, async () => {
-    if (expected !== undefined && content(await createBackup(), false) !== expected)
-      throw new LibraryChangedError();
-    const own = await db.settings.get('user');
-    for (const t of db.portable) await t.clear();
-    // Keep account binding, conflict recovery and the backup folder across portable restores.
-    await db.deviceState.filter((row) => !deviceRow(row.key)).delete();
-    if (copy)
-      await db.deviceState
-        .filter((row) => row.key.startsWith('restore-rollback-') && row.key !== copy)
-        .delete();
-    await db.words.bulkAdd(b.words);
-    await db.packs.bulkAdd(b.packs);
-    await db.folders.bulkAdd(b.folders);
-    await db.examples.bulkAdd(b.examples);
-    await db.sessions.bulkAdd(b.sessions);
-    await db.attempts.bulkAdd(b.attempts);
-    // The backup folder is this device's permission, so its schedule is not the file's either
-    // (v0.17.0): another device's schedule would report backups that never run here.
-    await db.settings.bulkAdd(
-      b.settings.map(({ automaticBackups: _file, ...row }) => ({
-        ...row,
-        ...(own?.automaticBackups ? { automaticBackups: own.automaticBackups } : {}),
-      })),
-    );
-    await db.metadata.bulkAdd(b.metadata);
-    await db.packLearning.bulkAdd(b.packLearning);
-    await db.undoCheckpoints.bulkAdd(b.undoCheckpoints);
-    await db.corrections.bulkAdd(b.corrections);
-    await db.studyTime.bulkAdd(b.studyTime);
-    // The file's ledger is restored under a fresh generation, never the file's marker (A37).
-    await db.metadata.put(freshGeneration());
-  });
-}
-export class LibraryChangedError extends Error {
-  constructor() {
-    super('Your library changed while it was being saved. Nothing was replaced; try again.');
-    this.name = 'LibraryChangedError';
   }
 }

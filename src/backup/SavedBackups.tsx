@@ -5,7 +5,7 @@ import { formatWhen } from '../app/when';
 import { Button, Dialog } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { download } from '../transfer/download';
-import { prepareFullBackup, serializeBackup } from './capacity';
+import { packLibrary } from './archive';
 import { useRestore } from './RestoreBackup';
 import { readRollback } from './rollback';
 import { getBackupDevice } from './localBackups';
@@ -17,9 +17,11 @@ import { subscribeSync, syncNow, syncSnapshot } from '../sync/service';
 
 type Reviewed = Awaited<ReturnType<typeof recoveryReview>>[number];
 const megabytes = (bytes: number) => `${(bytes / 2 ** 20).toFixed(1)} MB`;
-export const backupFileName = () => `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json`;
+export const backupFileName = (compressed = true) =>
+  `kotoba-backup-${new Date().toISOString().slice(0, 10)}.json${compressed ? '.gz' : ''}`;
 export async function downloadCurrentBackup() {
-  download((await prepareFullBackup()).text, backupFileName(), 'application/json');
+  const { file, compressed } = await packLibrary();
+  download(file, backupFileName(compressed), file.type);
 }
 
 /**
@@ -174,15 +176,18 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
           <section className="saved-group" aria-labelledby="saved-rollback">
             <h3 id="saved-rollback">Before the last restore</h3>
             <p className="muted">
-              Saved {formatWhen(rollback.savedAt)}: {rollback.snapshot.words.length} words,{' '}
-              {rollback.snapshot.attempts.length} answers · {megabytes(rollback.bytes)}. The next
-              restore replaces this copy.
+              Saved {formatWhen(rollback.savedAt)}: {rollback.words} words, {rollback.answers}{' '}
+              answers · {megabytes(rollback.bytes)}. The next restore replaces this copy.
             </p>
             <div className="settings-actions">
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void step(() => restore(rollback.snapshot).then(() => undefined))}
+                onClick={() =>
+                  void step(async () => {
+                    await restore(await rollback.open());
+                  })
+                }
               >
                 Go back to this library
               </Button>
@@ -192,9 +197,9 @@ export function SavedBackups({ open, onClose }: { open: boolean; onClose: () => 
                 onClick={() =>
                   void step(async () =>
                     download(
-                      serializeBackup(rollback.snapshot),
-                      'kotoba-backup-before-restore.json',
-                      'application/json',
+                      await rollback.open(),
+                      `kotoba-backup-before-restore.json${rollback.gzip ? '.gz' : ''}`,
+                      rollback.gzip ? 'application/gzip' : 'application/json',
                     ),
                   )
                 }

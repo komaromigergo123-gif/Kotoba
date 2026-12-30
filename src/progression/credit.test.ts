@@ -10,7 +10,8 @@ import {
   startLearning,
 } from '../guided/service';
 import { undoAnswer } from '../practice/undo';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import type { ExerciseId } from '../domain/models';
 import { packPreparation } from './policy';
 import { preparationSkills, preparationWeights, skillProgress } from './skills';

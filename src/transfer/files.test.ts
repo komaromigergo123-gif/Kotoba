@@ -11,7 +11,8 @@ import {
   protectCsv,
   unprotectCsv,
 } from './files';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 const defaultConfig = { ...adaptiveDefaults, adaptive: false, maxRetries: 0 };
 beforeEach(async () => {
   await db.delete();

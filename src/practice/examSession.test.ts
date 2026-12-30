@@ -10,7 +10,8 @@ import {
 import { starterWords } from '../domain/starter';
 import { packLearningSchema } from '../guided/models';
 import { examResult, finalExamConfig, packContents } from '../progression/policy';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { finishSession, previewOfficialExam, startSession, submitAnswer } from './engine';
 import {
   ExamChangedError,

@@ -1,5 +1,6 @@
 import { characters } from '../src/domain/characters';
 import {
+  readTable,
   choosePackOption,
   chromium,
   confirmDialog,
@@ -26,24 +27,7 @@ import { guidedFixture } from '../src/guided/fixture';
 import { groupPreparation, NEXT_GROUP_THRESHOLD } from '../src/guided/progression';
 import { packPreparation } from '../src/progression/policy';
 
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const database = open.result;
-          const tx = database.transaction(table);
-          const request = tx.objectStore(table).getAll();
-          request.onsuccess = () => resolve(request.result);
-          tx.oncomplete = () => database.close();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 async function put(page: Page, table: string, value: unknown) {
   await page.evaluate(
     ({ table, value }) =>

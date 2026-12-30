@@ -1,4 +1,5 @@
 import {
+  backupJson,
   test,
   expect,
   addStarter,
@@ -118,7 +119,7 @@ test('a restore in progress cannot dismiss or approve a second backup', async ({
   await page.goto('/settings?section=data');
   const downloaded = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup' }).click();
-  const backup = JSON.parse(await readFile((await (await downloaded).path())!, 'utf8')) as Backup;
+  const backup = backupJson<Backup>(await readFile((await (await downloaded).path())!));
   const file = page.getByLabel('Restore backup file');
   const choose = (words: Word[]) =>
     file.setInputFiles({

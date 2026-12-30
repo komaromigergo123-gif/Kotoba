@@ -1,7 +1,10 @@
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { db, initialize } from '../db/database';
 import { defaultSettings } from '../domain/models';
-import { createBackup, restoreBackup, validateBackup } from './snapshot';
+import { createBackup } from './snapshot';
+import { packLibrary, readBackup } from './archive';
+import { lastChange } from '../db/changeLog';
+import { restoreBackup } from './restore';
 import {
   STANDARD_BACKUPS,
   adoptBackupFolder,
@@ -17,7 +20,7 @@ beforeEach(async () => {
 });
 async function setup() {
   let state: BackupDevice = { files: [] };
-  const files = new Map<string, string>([['personal-notes.json', 'never remove']]);
+  const files = new Map<string, Blob>([['personal-notes.json', new Blob(['never remove'])]]);
   let permission: PermissionState = 'granted';
   let fail = false;
   let clock = new Date('2026-11-28T12:00:00.000Z');
@@ -29,13 +32,13 @@ async function setup() {
       if (!files.has(name) && !options?.create)
         throw new DOMException('Not found', 'NotFoundError');
       return {
-        getFile: async () => ({ text: async () => files.get(name) ?? '' }),
+        getFile: async () => files.get(name) ?? new Blob([]),
         createWritable: async () => {
-          let contents = '';
+          let contents = new Blob([]);
           return {
-            write: async (text) => {
+            write: async (data) => {
               if (fail) throw new Error('Disk full');
-              contents = text;
+              contents = data;
             },
             close: async () => {
               files.set(name, contents);
@@ -55,7 +58,11 @@ async function setup() {
     saveDevice: async (value: BackupDevice) => {
       state = value;
     },
-    create: createBackup,
+    create: () => packLibrary(),
+    position: async () => ({
+      words: await db.words.count(),
+      seq: await db.transaction('r', db.changeLog, () => lastChange(db.changeLog)),
+    }),
     clock: () => clock,
   };
   return {
@@ -82,7 +89,8 @@ it('requires folder permission, writes restorable files and skips unchanged data
   f.permission('granted');
   expect(await writeLocalBackup(preferences, false, f.env)).toBe('Backup saved.');
   const file = f.state().files[0];
-  expect(validateBackup(JSON.parse(f.files.get(file.name)!)).version).toBe(16);
+  expect(file.name).toMatch(/\.json\.gz$/);
+  expect((await readBackup(f.files.get(file.name)!)).counts.settings).toBe(1);
   f.advance(48);
   expect(await writeLocalBackup(preferences, false, f.env)).toContain('No changed data');
   expect(f.state().files).toHaveLength(1);
@@ -91,7 +99,7 @@ it('obeys frequency, allows manual backups and only deletes owned unchanged file
   const f = await setup();
   await writeLocalBackup(preferences, false, f.env);
   const first = f.state().files[0];
-  f.files.set(first.name, 'a user replaced this file');
+  f.files.set(first.name, new Blob(['a user replaced this file']));
   await db.settings.update('user', { theme: 'light' });
   expect(await writeLocalBackup(preferences, false, f.env)).toContain('next interval');
   await writeLocalBackup(preferences, true, f.env);
@@ -99,7 +107,20 @@ it('obeys frequency, allows manual backups and only deletes owned unchanged file
   await writeLocalBackup({ ...preferences, retain: 1 }, true, f.env);
   expect(f.files.has(first.name)).toBe(true);
   expect(f.files.has(second.name)).toBe(false);
-  expect(f.files.get('personal-notes.json')).toBe('never remove');
+  expect(await f.files.get('personal-notes.json')!.text()).toBe('never remove');
+});
+it('decides whether a backup is due without reading the library (v0.18.0)', async () => {
+  const f = await setup();
+  await writeLocalBackup(preferences, false, f.env);
+  const create = vi.fn(f.env.create);
+  const env = { ...f.env, create };
+  expect(await writeLocalBackup(preferences, false, env)).toContain('No changed data');
+  await db.settings.update('user', { theme: 'light' });
+  expect(await writeLocalBackup(preferences, false, env)).toContain('next interval');
+  expect(create).not.toHaveBeenCalled();
+  f.advance(25);
+  expect(await writeLocalBackup(preferences, false, env)).toBe('Backup saved.');
+  expect(create).toHaveBeenCalledOnce();
 });
 it('retains the last successful backup and timestamp after a failed write', async () => {
   const f = await setup();
@@ -143,7 +164,7 @@ it('recovers an interrupted retention manifest when an owned older file is alrea
   expect(await writeLocalBackup({ ...preferences, retain: 1 }, true, f.env)).toBe('Backup saved.');
   expect(f.state().files).toHaveLength(1);
   expect(f.state().files[0].name).not.toBe(missing);
-  expect(f.files.get('personal-notes.json')).toBe('never remove');
+  expect(await f.files.get('personal-notes.json')!.text()).toBe('never remove');
 });
 
 it('adopts a new folder only after a verified first backup; refusal or failure changes nothing (v0.16.6)', async () => {
@@ -171,5 +192,5 @@ it('adopts a new folder only after a verified first backup; refusal or failure c
   expect(previous.state().directory).toBe(fresh.state().directory);
   expect(previous.state().files).toHaveLength(1);
   expect([...fresh.files.keys()]).toContain(previous.state().files[0].name);
-  expect(fresh.files.get('personal-notes.json')).toBe('never remove');
+  expect(await fresh.files.get('personal-notes.json')!.text()).toBe('never remove');
 });

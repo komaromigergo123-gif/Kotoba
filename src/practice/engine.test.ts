@@ -12,7 +12,8 @@ import {
 } from '../domain/models';
 import { undoAnswer } from './undo';
 import { checkedSnapshot, portable, snapshotDelta } from '../sync/snapshot';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { summarize, wordMetrics } from '../analytics/metrics';
 import { starterWords } from '../domain/starter';
 import { meaningAnswers } from '../domain/meanings';

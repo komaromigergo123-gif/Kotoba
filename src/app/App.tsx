@@ -19,6 +19,8 @@ import {
 import { Dialog } from '../components/ui';
 import { useApp } from './context';
 import { PHONE, useMedia } from './useMedia';
+import { db } from '../db/database';
+import { packFinishedSessions } from '../db/snapshots';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
 import { HomePage } from '../pages/Home';
@@ -58,6 +60,18 @@ const links = [
 ] as const;
 /** Destinations phones keep behind More, so the bottom navigation is one row (decision 71). */
 const moreLinks: readonly string[] = ['/statistics', '/settings'];
+const PACK_AFTER_MS = 30_000;
+/** A pause that ends when the browser has nothing better to do. */
+const idle = () =>
+  new Promise<void>((resolve) =>
+    setTimeout(
+      () =>
+        typeof requestIdleCallback === 'function'
+          ? requestIdleCallback(() => resolve())
+          : resolve(),
+      60,
+    ),
+  );
 export default function App() {
   const { settings, ready, words } = useApp();
   const location = useLocation();
@@ -95,6 +109,19 @@ export default function App() {
     });
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [ready]);
+  // Sessions stored whole by earlier versions are packed once, long after the page is usable.
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    const timer = setTimeout(
+      () => void packFinishedSessions(db, idle, () => stopped).catch(() => undefined),
+      PACK_AFTER_MS,
+    );
+    return () => {
+      stopped = true;
       clearTimeout(timer);
     };
   }, [ready]);

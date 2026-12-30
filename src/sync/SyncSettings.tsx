@@ -6,6 +6,7 @@ import { subscribeSync, syncSnapshot, syncNow } from './service';
 import { Button, Field } from '../components/ui';
 import { useConfirm } from '../components/ConfirmDialog';
 import { useApp } from '../app/context';
+import { backupLimit } from '../backup/archive';
 import { nearSyncLimit, syncLimit } from './snapshot';
 import { db } from '../db/database';
 import { ConflictDecision } from './ConflictDecision';
@@ -245,7 +246,10 @@ export function SyncSettings({ locked = false }: { locked?: boolean }) {
                 <p className="notice" data-tone="warning">
                   Your library uses {Math.round(state.bytes / 2 ** 20)} of the{' '}
                   {syncLimit() / 2 ** 20} MB that synchronization can hold. Everything keeps working
-                  on this device; download a backup before the limit is reached.
+                  on this device.{' '}
+                  {state.bytes < backupLimit()
+                    ? 'Download a backup before the limit is reached.'
+                    : 'This browser cannot write a backup of this size; an up-to-date one can.'}
                 </p>
               )}
               <div className="settings-actions">

@@ -1,10 +1,12 @@
+import { packJson, unpackJson, type Packed } from '../backup/packed';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { freshGeneration, generationOf, GENERATION_KEY } from '../study/generation';
 import { localDay, sumStudyTime, type StudyTime } from '../study/ledger';
 import { db, initialize, deleteWord, KotobaDB } from '../db/database';
 import { localChangeMarker } from '../db/changes';
 import { starterWords } from '../domain/starter';
-import { createBackup, restoreBackup, type Backup } from '../backup/snapshot';
+import { createBackup, type Backup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import {
   useLocalReader,
   SyncEngine,
@@ -22,7 +24,8 @@ import {
   pinnedRecovery,
   RECOVERY_PREFIX,
   RecoveryCapacityError,
-  recoveryCopies,
+  recoveryCopies as storedCopies,
+  recoverySnapshot,
   removableRecovery,
   removeRecovery,
   saveRecovery,
@@ -46,6 +49,13 @@ import { recentPacks } from '../guided/activity';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 
+const recoveryCopies = async (owner: string) =>
+  Promise.all(
+    (await storedCopies(owner)).map(async (copy) => ({
+      ...copy,
+      snapshot: (await recoverySnapshot(copy.key))!,
+    })),
+  );
 let remote: { revision: number; snapshot: Backup | null };
 let beforePush: (() => Promise<void>) | undefined;
 let afterPull: (() => Promise<void>) | undefined;
@@ -550,8 +560,8 @@ describe('study-time generations (A37)', () => {
     const desk = row(1000);
     await db.studyTime.put(desk);
     await expect(engine().sync()).rejects.toThrow('Conflicting offline changes');
-    const copies = await db.deviceState.filter((r) => r.key.startsWith('sync-recovery-')).toArray();
-    expect(copies.map((r) => (r.value as { snapshot: Backup }).snapshot.studyTime)).toEqual(
+    const copies = await recoveryCopies('owner');
+    expect(copies.map((copy) => copy.snapshot.studyTime)).toEqual(
       expect.arrayContaining([[desk], [phone]]),
     );
     const phoneGeneration = generationOf(remote.snapshot!);
@@ -932,7 +942,8 @@ describe('recovery retention (A16)', () => {
     await conflictOnce('desk 1', 'phone 1');
     await engine().resolve('remote');
     await conflictOnce('desk 2', 'phone 2');
-    const removable = await removableRecovery('owner');
+    const removed = new Set((await removableRecovery('owner')).map((copy) => copy.key));
+    const removable = (await recoveryCopies('owner')).filter((copy) => removed.has(copy.key));
     // migration plus the first pair; the open conflict pair stays pinned.
     expect(removable.map((c) => c.snapshot.words[0].notes ?? '').sort()).toEqual([
       '',
@@ -1305,7 +1316,8 @@ describe('rotation of settled recovery copies (v0.17.0, decision 42)', () => {
     await engine().sync(true);
     const [key] = await pinnedRecovery('owner');
     const row = (await db.deviceState.get(key))!;
-    (row.value as { snapshot: Backup }).snapshot.words = [];
+    const value = row.value as { packed: Packed };
+    value.packed = await packJson({ ...(await unpackJson<Backup>(value.packed)), words: [] });
     await db.deviceState.put(row);
     const before = await labels();
     await db.words.update(word.id, { notes: 'more' });

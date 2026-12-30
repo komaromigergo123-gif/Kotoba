@@ -118,7 +118,7 @@ test('settings categories stay readable on desktop and mobile and preserve prefe
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download backup', exact: true }).click();
-  expect((await download).suggestedFilename()).toMatch(/^kotoba-backup.*json$/);
+  expect((await download).suggestedFilename()).toMatch(/^kotoba-backup.*\.json\.gz$/);
   expect(errors).toEqual([]);
 });
 

@@ -3,14 +3,8 @@ import { db } from '../db/database';
 import { defaultSettings } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { createBackup } from './snapshot';
-import {
-  BackupCapacityError,
-  MAX_LOCAL_BACKUP_BYTES,
-  prepareFullBackup,
-  readBackupFile,
-  serializeBackup,
-  utf8Length,
-} from './capacity';
+import { BackupCapacityError, MAX_PLAIN_BACKUP_BYTES } from './archive';
+import { readBackupText, serializeBackup, utf8Length } from './capacity';
 
 beforeEach(async () => {
   await db.delete();
@@ -25,8 +19,8 @@ beforeEach(async () => {
 
 const blob = (text: string) => new Blob([text]);
 
-it('uses one 128 MiB local limit', () => {
-  expect(MAX_LOCAL_BACKUP_BYTES).toBe(128 * 1024 * 1024);
+it('handles files whole only up to 128 MiB', () => {
+  expect(MAX_PLAIN_BACKUP_BYTES).toBe(128 * 1024 * 1024);
 });
 
 it.each(['ascii', 'é', '日本語', '😀', 'a\uD800b', '\uDC00', 'x😀y語'])(
@@ -37,7 +31,8 @@ it.each(['ascii', 'é', '日本語', '😀', 'a\uD800b', '\uDC00', 'x😀y語'])
 );
 
 it('writes compact JSON and rejects one byte above the limit at a multibyte boundary', async () => {
-  const { backup, text } = await prepareFullBackup();
+  const backup = await createBackup();
+  const text = serializeBackup(backup);
   expect(text).toBe(JSON.stringify(backup));
   expect(text).not.toContain('\n');
   const exact = utf8Length(text);
@@ -53,8 +48,8 @@ it('writes compact JSON and rejects one byte above the limit at a multibyte boun
 
 it('restores earlier indented backups and compact backups identically', async () => {
   const backup = await createBackup();
-  const indented = await readBackupFile(blob(JSON.stringify(backup, null, 2)));
-  const compact = await readBackupFile(blob(serializeBackup(backup)));
+  const indented = await readBackupText(blob(JSON.stringify(backup, null, 2)));
+  const compact = await readBackupText(blob(serializeBackup(backup)));
   expect(compact).toEqual(indented);
   expect(compact.words.map((w) => w.id)).toEqual(backup.words.map((w) => w.id));
 });
@@ -62,21 +57,21 @@ it('restores earlier indented backups and compact backups identically', async ()
 it('rejects oversized files before reading them and malformed files without replacing data', async () => {
   let read = false;
   await expect(
-    readBackupFile(
+    readBackupText(
       {
-        size: MAX_LOCAL_BACKUP_BYTES + 1,
+        size: MAX_PLAIN_BACKUP_BYTES + 1,
         text: async () => {
           read = true;
           return '';
         },
       },
-      MAX_LOCAL_BACKUP_BYTES,
+      MAX_PLAIN_BACKUP_BYTES,
     ),
   ).rejects.toThrow('above the 128 MiB limit');
   expect(read).toBe(false);
-  await expect(readBackupFile(blob('{"format":"kotoba",'))).rejects.toThrow(
+  await expect(readBackupText(blob('{"format":"kotoba",'))).rejects.toThrow(
     'not a readable Kotoba backup',
   );
-  await expect(readBackupFile(blob('{"format":"other"}'))).rejects.toThrow();
+  await expect(readBackupText(blob('{"format":"other"}'))).rejects.toThrow();
   expect(await db.words.count()).toBe(3);
 });

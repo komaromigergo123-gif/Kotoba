@@ -6,7 +6,8 @@ import { unresolvedSense } from '../domain/meanings';
 import { acceptManually, startSession, submitAnswer } from '../practice/engine';
 import { registry } from '../practice/exercises';
 import { commitImport, previewRows } from './files';
-import { createBackup, restoreBackup, validateBackup, type Backup } from '../backup/snapshot';
+import { createBackup, validateBackup, type Backup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 
 const config = { ...defaultConfig, adaptive: false, maxRetries: 0 };
 

@@ -28,6 +28,10 @@ export const DEVICE_TABLES = [
   'sessionHistory',
   'sessionIndex',
   'derivedState',
+  'staging',
+  'sessionJournal',
+  'sessionSnapshots',
+  'syncSnapshots',
 ] as const;
 export const isDeviceTable = (name: string) => (DEVICE_TABLES as readonly string[]).includes(name);
 

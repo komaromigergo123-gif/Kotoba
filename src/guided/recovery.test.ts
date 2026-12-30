@@ -11,7 +11,8 @@ import {
   syncLearning,
 } from './service';
 import { advance, submitAnswer } from '../practice/engine';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { checkedSnapshot } from '../sync/snapshot';
 import { undoAnswer } from '../practice/undo';
 import { continuePack } from './continuePack';

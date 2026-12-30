@@ -1,4 +1,6 @@
+import type { Session } from '../src/domain/models';
 import {
+  readTable,
   test,
   confirmDialog,
   expect,
@@ -16,20 +18,15 @@ test('legacy hint usage survives upgrade without hint UI and manual acceptance r
   await typing(page);
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   // Model an interrupted v0.6.1 session in this fresh test profile.
+  const session = (await readTable<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
   await page.evaluate(
-    () =>
+    (session) =>
       new Promise<void>((resolve, reject) => {
         const open = indexedDB.open('kotoba');
         open.onsuccess = () => {
           const database = open.result;
           const tx = database.transaction('sessions', 'readwrite');
-          const store = tx.objectStore('sessions');
-          const get = store.getAll();
-          get.onsuccess = () => {
-            const session = get.result.find((s) => s.status === 'active');
-            session.hintedQuestionIds = [session.questions[session.index].id];
-            store.put(session);
-          };
+          tx.objectStore('sessions').put(session);
           tx.oncomplete = () => {
             database.close();
             resolve();
@@ -38,6 +35,7 @@ test('legacy hint usage survives upgrade without hint UI and manual acceptance r
         };
         open.onerror = () => reject(open.error);
       }),
+    { ...session, hintedQuestionIds: [session.questions[session.index].id] },
   );
   await page.reload();
   await expect(page.locator('.hint')).toHaveCount(0);

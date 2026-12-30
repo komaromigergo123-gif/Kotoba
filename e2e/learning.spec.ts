@@ -15,21 +15,8 @@ import {
 import { starterWords } from '../src/domain/starter';
 import type { Session } from '../src/domain/models';
 async function savedSession(page: Page): Promise<Session> {
-  return page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('kotoba');
-        request.onsuccess = () => {
-          const database = request.result;
-          const tx = database.transaction('sessions');
-          const get = tx.objectStore('sessions').getAll();
-          get.onsuccess = () =>
-            resolve(get.result.find((s: Session) => s.status === 'active') ?? get.result.at(-1));
-          get.onerror = () => reject(get.error);
-          tx.oncomplete = () => database.close();
-        };
-      }),
-  );
+  const saved = await readTable<Session>(page, 'sessions');
+  return saved.find((s) => s.status === 'active') ?? saved.at(-1)!;
 }
 async function rows(page: Page, table: string): Promise<unknown[]> {
   return page.evaluate(

@@ -1,6 +1,6 @@
 import type { guidedFixture } from '../src/guided/fixture';
 import { refinementFixture } from './refinement-fixture';
-import { expect, type Page } from './fixtures';
+import { expect, readTable, type Page } from './fixtures';
 import { registry, seeded } from '../src/practice/exercises';
 import { packContents } from '../src/progression/policy';
 import { defaultConfig } from '../src/domain/models';
@@ -172,21 +172,4 @@ export async function seedPack(
   );
 }
 
-export async function rows<T>(page: Page, table: string) {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction(table);
-          const get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          get.onerror = () => reject(get.error);
-          tx.oncomplete = () => db.close();
-        };
-      }),
-    table,
-  );
-}
+export const rows = readTable;

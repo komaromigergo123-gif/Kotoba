@@ -4,9 +4,12 @@ import { defaultConfig, defaultSettings } from '../domain/models';
 import { starterWords } from '../domain/starter';
 import { startSession, submitAnswer } from '../practice/engine';
 import { attempt } from '../test-fixtures';
-import { createBackup, restoreBackup, type Backup } from './snapshot';
+import { createBackup, type Backup } from './snapshot';
+import { restoreBackup } from './restore';
 import { withoutGeneration } from '../test-fixtures';
-import { MAX_LOCAL_BACKUP_BYTES, prepareFullBackup, readBackupFile, utf8Length } from './capacity';
+import { packLibrary } from './archive';
+import { lastChange } from '../db/changeLog';
+import { restoreWithRollback } from './rollback';
 import { writeLocalBackup, type BackupDevice } from './localBackups';
 
 /**
@@ -15,7 +18,7 @@ import { writeLocalBackup, type BackupDevice } from './localBackups';
  * interrupted session with saved feedback. Run with KOTOBA_BENCHMARK=1.
  */
 it.skipIf(!process.env.KOTOBA_BENCHMARK)(
-  'writes, verifies and restores a 5,000-word / 50,000-attempt backup under the shared limit',
+  'writes, verifies and restores a 5,000-word / 50,000-attempt backup through compressed files',
   { timeout: 300_000 },
   async () => {
     await db.delete();
@@ -84,18 +87,20 @@ it.skipIf(!process.env.KOTOBA_BENCHMARK)(
     );
     await restoreBackup(base);
 
-    const download = await prepareFullBackup();
-    const bytes = utf8Length(download.text);
-    const indented = utf8Length(JSON.stringify(download.backup, null, 2));
+    const before = await createBackup();
+    const download = await packLibrary();
     console.info(
-      JSON.stringify({ fixture: 'synthetic 5,000/50,000/500+1 sessions', bytes, indented }),
+      JSON.stringify({
+        fixture: 'synthetic 5,000/50,000/500+1 sessions',
+        expanded: download.expanded,
+        file: download.file.size,
+      }),
     );
-    expect(download.backup.attempts.length).toBe(50_001);
-    expect(bytes).toBeLessThanOrEqual(MAX_LOCAL_BACKUP_BYTES);
-    expect(indented).toBeGreaterThan(50 * 1024 * 1024); // The former restore limit.
+    expect(download.counts.attempts).toBe(50_001);
+    expect(download.file.size).toBeLessThan(download.expanded / 5);
 
     let state: BackupDevice = { files: [] };
-    const files = new Map<string, string>();
+    const files = new Map<string, Blob>();
     state.directory = {
       name: 'isolated mock folder',
       queryPermission: async () => 'granted',
@@ -104,11 +109,11 @@ it.skipIf(!process.env.KOTOBA_BENCHMARK)(
         if (!files.has(name) && !options?.create)
           throw new DOMException('Not found', 'NotFoundError');
         return {
-          getFile: async () => ({ text: async () => files.get(name) ?? '' }),
+          getFile: async () => files.get(name) ?? new Blob([]),
           createWritable: async () => {
-            let contents = '';
+            let contents = new Blob([]);
             return {
-              write: async (text: string) => void (contents = text),
+              write: async (data: Blob) => void (contents = data),
               close: async () => void files.set(name, contents),
             };
           },
@@ -119,20 +124,20 @@ it.skipIf(!process.env.KOTOBA_BENCHMARK)(
     const status = await writeLocalBackup({ frequencyHours: 24, retain: 2 }, true, {
       getDevice: async () => state,
       saveDevice: async (value) => void (state = value),
-      create: createBackup,
+      create: () => packLibrary(),
+      position: async () => ({ words: 0, seq: await lastChange(db.changeLog) }),
       clock: () => new Date('2026-12-08T00:00:00.000Z'),
     });
     expect(status).toBe('Backup saved.');
-    const folderText = [...files.values()][0];
+    const folder = [...files.values()][0];
 
     const comparable = (b: Backup) => ({ ...withoutGeneration(b), exportedAt: '' });
-    for (const text of [download.text, folderText]) {
+    for (const file of [download.file, folder]) {
       await db.delete();
       await db.open();
-      const restored = await readBackupFile(new Blob([text]));
-      await restoreBackup(restored);
+      await restoreWithRollback(file);
       const after = await createBackup();
-      expect(comparable(after)).toEqual(comparable(download.backup));
+      expect(comparable(after)).toEqual(comparable(before));
       const paused = after.sessions.find((s) => s.id === interrupted.id)!;
       expect(paused.status).toBe('active');
       expect(paused.feedback).toBeDefined();

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { db, initialize } from '../db/database';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { defaultDailyGoal, defaultSettings, settingsSchema } from '../domain/models';
 import {
   dailyGoalOf,

@@ -496,23 +496,22 @@ test('a closed exam expires on reopening with the same absolute deadline', async
   // A crash or a killed app saves no pause: the running deadline is all that is left.
   await next.goto('/');
   await next.getByRole('heading', { name: 'Home', exact: true }).waitFor();
+  const interrupted = (await rows<Session>(next, 'sessions')).find((row) => row.id === s.id)!;
   await next.evaluate(
-    ([id, timing]) =>
+    (session) =>
       new Promise<void>((resolve) => {
         const open = indexedDB.open('kotoba');
         open.onsuccess = () => {
           const db = open.result;
           const tx = db.transaction('sessions', 'readwrite');
-          const store = tx.objectStore('sessions');
-          const get = store.get(id as string);
-          get.onsuccess = () => store.put({ ...get.result, exam: { ...get.result.exam, timing } });
+          tx.objectStore('sessions').put(session);
           tx.oncomplete = () => {
             db.close();
             resolve();
           };
         };
       }),
-    [s.id, t] as const,
+    { ...interrupted, exam: { ...interrupted.exam!, timing: t } },
   );
   await next.goto(url);
   await expect(next.locator('.exam-summary')).toContainText('Time expired');

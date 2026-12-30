@@ -5,7 +5,8 @@ import { archiveWords, db, deletePack, deleteWord, initialize, KotobaDB } from '
 import { plannedCount, type Session, type Word } from '../domain/models';
 import { advance, startSession, submitAnswer } from '../practice/engine';
 import { commitImport, previewRows } from '../transfer/files';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { allRows, observeRows, type Row } from '../db/tableObserver';
 import { canUndo, undoAnswer, warmUndoGuard } from '../practice/undo';
 import { guidedFixture } from './fixture';
@@ -529,7 +530,7 @@ describe('guided pack acquisition', () => {
     const migrated = new KotobaDB(name);
     try {
       await migrated.open();
-      expect(migrated.verno).toBe(15);
+      expect(migrated.verno).toBe(16);
       expect(await migrated.words.toArray()).toEqual(f.words);
       expect(await migrated.attempts.toArray()).toEqual(f.attempts);
       expect(await migrated.settings.get('user')).toEqual(f.settings);

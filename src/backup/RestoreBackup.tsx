@@ -5,9 +5,8 @@ import { useApp } from '../app/context';
 import { formatWhen } from '../app/when';
 import { useConfirm } from '../components/ConfirmDialog';
 import { readBinding } from '../sync/engine';
-import { readBackupFile } from './capacity';
-import { describeRestore, restoreWithRollback } from './rollback';
-import type { Backup } from './snapshot';
+import { describeRestore, restoreStaged } from './rollback';
+import { discardStaged, stageFile } from './restore';
 
 /**
  * The confirmation of a full restore (v0.17.0): what the library is now and becomes, what is not
@@ -17,16 +16,17 @@ export function useRestore() {
   const { notify } = useApp();
   const connected = useLiveQuery(async () => !!(await readBinding()), [], false);
   const [confirm, confirmation] = useConfirm();
-  async function restore(backup: Backup) {
+  async function restore(file: Blob, checked?: () => void) {
+    const backup = await stageFile(file).finally(checked);
     const changes = await describeRestore(backup);
     const lost = [
       changes.lostWords && `${changes.lostWords} ${changes.lostWords === 1 ? 'word' : 'words'}`,
       changes.lostAnswers &&
         `${changes.lostAnswers} ${changes.lostAnswers === 1 ? 'answer' : 'answers'}`,
     ].filter(Boolean);
-    return confirm({
+    const replaced = await confirm({
       title: 'Restore this backup?',
-      message: `This backup contains ${backup.words.length} words, ${backup.sessions.length} sessions, and ${backup.attempts.length} attempts.${changes.exportedAt ? ` Saved ${formatWhen(changes.exportedAt)}.` : ''}`,
+      message: `This backup contains ${backup.counts.words} words, ${backup.counts.sessions} sessions, and ${backup.counts.attempts} attempts.${changes.exportedAt ? ` Saved ${formatWhen(changes.exportedAt)}.` : ''}`,
       confirmLabel: 'Replace data & restore',
       destructive: true,
       children: (
@@ -66,10 +66,12 @@ export function useRestore() {
         </div>
       ),
       action: async () => {
-        await restoreWithRollback(backup);
+        await restoreStaged(backup);
         notify('Backup restored.');
       },
     });
+    await discardStaged(backup.id);
+    return replaced;
   }
   return [restore, confirmation] as const;
 }
@@ -87,7 +89,7 @@ export function RestoreBackup() {
         <input
           aria-label="Restore backup file"
           type="file"
-          accept=".json"
+          accept=".json,.gz,application/json,application/gzip"
           disabled={reading}
           onChange={(event) => {
             const file = event.target.files?.[0];
@@ -95,8 +97,7 @@ export function RestoreBackup() {
             if (!file) return;
             setReading(true);
             void run(async () => {
-              const backup = await readBackupFile(file).finally(() => setReading(false));
-              await restore(backup);
+              await restore(file, () => setReading(false));
             });
           }}
         />

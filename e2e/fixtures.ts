@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib';
 import {
   test as base,
   expect as baseExpect,
@@ -6,6 +7,9 @@ import {
   type Page,
   type TestInfo,
 } from '@playwright/test';
+import { patched, type Patch } from '../src/db/patch';
+import type { SnapshotRow } from '../src/db/snapshots';
+import type { JournalRow } from '../src/db/sessionJournal';
 export { expect, chromium } from '@playwright/test';
 export type { Page, BrowserContext, TestInfo, Locator } from '@playwright/test';
 import {
@@ -162,24 +166,86 @@ export async function confirmDialog(page: Page, action?: string | RegExp) {
   await baseExpect(dialog).toHaveCount(0);
 }
 
-/** Reads a whole IndexedDB table from the synthetic profile. */
+/** The JSON inside a downloaded backup, which is compressed since v0.18.0. */
+export const backupJson = <T = unknown>(bytes: Buffer) =>
+  JSON.parse(gunzipSync(bytes).toString('utf8')) as T;
+
+type StoredRow = Record<string, unknown>;
+type Live = { id: string; n: number; session: Patch | null; expected?: Patch | null };
+/**
+ * Reads a whole IndexedDB table from the synthetic profile. An active session and its Undo record
+ * are stored in parts (`src/db/sessionJournal.ts`); they are put together here as the app reads
+ * them, but from what is really stored.
+ */
 export async function readTable<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (name) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const request = open.result.transaction(name).objectStore(name).getAll();
-          request.onsuccess = () => {
-            open.result.close();
-            resolve(request.result as T[]);
+  const parted = table === 'sessions' || table === 'undoCheckpoints';
+  const { rows, journal, entries } = await page.evaluate(
+    ({ table, parted }) =>
+      new Promise<{ rows: StoredRow[]; journal: JournalRow[]; entries: SnapshotRow[] }>(
+        (resolve, reject) => {
+          const open = indexedDB.open('kotoba');
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const database = open.result;
+            const parts = ['sessionJournal', 'sessionSnapshots'].filter(
+              (name) => parted && database.objectStoreNames.contains(name),
+            );
+            const tx = database.transaction([table, ...parts]);
+            const request = tx.objectStore(table).getAll();
+            const [journal, entries] = parts.map((name) => tx.objectStore(name).getAll());
+            tx.oncomplete = () => {
+              database.close();
+              resolve({
+                rows: request.result,
+                journal: journal?.result ?? [],
+                entries: entries?.result ?? [],
+              });
+            };
+            tx.onerror = () => reject(tx.error);
           };
-          request.onerror = () => reject(request.error);
-        };
-      }),
-    table,
+        },
+      ),
+    { table, parted },
   );
+  const at = <V>(id: string, n: number) =>
+    journal
+      .filter((row) => row.id === id && row.n <= n)
+      .reduce<unknown>((value, row) => row.base ?? patched(value, row.patch), undefined) as V;
+  const values = new Map(entries.map(({ key, value }) => [key, value]));
+  const entry = (value: unknown) => structuredClone(values.get((value as { $: string }).$));
+  return rows.map((row) => {
+    if (row.packed) {
+      const { packed: _packed, ...session } = row as StoredRow & {
+        questions: { targets: unknown[]; example?: unknown }[];
+      };
+      return {
+        ...session,
+        questions: session.questions.map((question) => ({
+          ...question,
+          targets: question.targets.map(entry),
+          ...(question.example ? { example: entry(question.example) } : {}),
+        })),
+      };
+    }
+    if (row.journal) return at(row.id as string, (row.journal as { n: number }).n);
+    const { live, journey, ...rest } = row as StoredRow & {
+      live?: Live;
+      journey?: { id: string; before: Patch | null; expected?: Patch | null };
+    };
+    return {
+      ...rest,
+      ...(live && {
+        session: patched(at(live.id, live.n), live.session ?? undefined),
+        expectedSession: patched(at(live.id, live.n), live.expected ?? undefined),
+      }),
+      ...(journey && {
+        learning: patched(at(journey.id, 0), journey.before ?? undefined),
+        ...(journey.expected !== undefined && {
+          expectedLearning: patched(at(journey.id, 0), journey.expected ?? undefined),
+        }),
+      }),
+    };
+  }) as T[];
 }
 
 /**

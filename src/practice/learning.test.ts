@@ -18,7 +18,8 @@ import { registry, seeded } from './exercises';
 import { attempt } from '../test-fixtures';
 import { dimension, wordMetrics, metricsByWord } from '../analytics/metrics';
 import { commitImport, previewRows } from '../transfer/files';
-import { createBackup, validateBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 const words = starterWords();
 const manual: Config = {
   ...defaultConfig,
@@ -408,7 +409,7 @@ describe('authored context, transfer, migration and assessments', () => {
       await migrated.open();
       expect(await migrated.words.get(words[0].id)).toEqual(words[0]);
       expect(await migrated.attempts.get('1')).toEqual(attempt(1));
-      expect(migrated.verno).toBe(15);
+      expect(migrated.verno).toBe(16);
     } finally {
       await migrated.delete();
     }

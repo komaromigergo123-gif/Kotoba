@@ -16,7 +16,8 @@ import { recoveryExercises } from './policy';
 import { refreshFutureQuestions } from './editing';
 import { undoAnswer } from './undo';
 import { registry } from './exercises';
-import { createBackup, restoreBackup, validateBackup, type Backup } from '../backup/snapshot';
+import { createBackup, validateBackup, type Backup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import {
   attemptSchema,
   isolatedSessionId,

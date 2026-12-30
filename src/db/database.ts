@@ -9,6 +9,8 @@ import { upgradeSyncBase } from '../sync/snapshot';
 import Dexie, { type Table } from 'dexie';
 import { trackLocalChanges } from './changes';
 import { isDeviceTable, logChanges, type ChangeEntry } from './changeLog';
+import { journalSessions } from './sessionJournal';
+import { packSnapshots } from './snapshots';
 import { refuseOutdatedWrites } from './writer';
 import type { DerivedState, SessionHistoryRow, WordHistoryRow } from '../analytics/savedHistory';
 import { reconcileHistoricalReviews } from '../guided/reconcile';
@@ -27,6 +29,7 @@ import {
   type Attempt,
   type Settings,
 } from '../domain/models';
+export type StagedRows = { n?: number; id: string; table: string; at: number; rows: unknown[] };
 export class KotobaDB extends Dexie {
   words!: Table<Word, string>;
   folders!: Table<PackFolder, string>;
@@ -50,6 +53,8 @@ export class KotobaDB extends Dexie {
   sessionHistory!: Table<SessionHistoryRow, string>;
   sessionIndex!: Table<{ id: string; session: string }, string>;
   derivedState!: Table<DerivedState, string>;
+  /** Checked rows of a backup file that is being restored (v0.18.0); see `restore.ts`. */
+  staging!: Table<StagedRows, number>;
   /** The tables a backup and synchronization carry: every table but this device's own. */
   get portable() {
     return this.tables.filter((table) => !isDeviceTable(table.name));
@@ -167,8 +172,19 @@ export class KotobaDB extends Dexie {
       derivedState: 'key',
       syncRows: 'key',
     });
+    // Backups are restored from checked rows staged on the device, and an active session is kept
+    // as a journal, and finished ones share their words and sentences (v0.18.0). No row changes
+    // here; the version keeps older tabs, which could not read such rows, from opening it.
+    this.version(16).stores({
+      staging: '++n,id',
+      sessionJournal: '[id+n]',
+      sessionSnapshots: 'key',
+      syncSnapshots: 'key',
+    });
     // Every connection logs, so no write of this release can escape the log.
     logChanges(this);
+    journalSessions(this);
+    packSnapshots(this);
   }
 }
 export const db = new KotobaDB();

@@ -28,7 +28,8 @@ import {
 import { canShowReading } from './readings';
 import { meaningAnswers } from '../domain/meanings';
 import { assessmentPreset } from './assessmentPolicy';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { commitImport, previewRows } from '../transfer/files';
 
 const words = starterWords()

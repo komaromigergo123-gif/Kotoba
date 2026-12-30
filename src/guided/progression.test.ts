@@ -9,7 +9,8 @@ import {
   acceptManually,
 } from '../practice/engine';
 import { undoAnswer } from '../practice/undo';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { guidedFixture } from './fixture';
 import { continuePack } from './continuePack';
 import {

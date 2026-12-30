@@ -11,7 +11,8 @@ import { starterWords } from '../domain/starter';
 import { startSession, submitAnswer, advance, revealReading } from './engine';
 import { recordAudioAssistance } from '../pronunciation/assistance';
 import { undoAnswer, undoScope } from './undo';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { guidedFixture } from '../guided/fixture';
 import {
   startLearning,

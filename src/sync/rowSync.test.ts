@@ -110,7 +110,9 @@ import type { SyncAction, SyncConfirmation } from './job';
 import { forgetMissing, createRowRemote, rowParts, type RowRemote } from './rowRemote';
 import { rowHash } from './rowHash';
 import { runSync } from './router';
-import { recoveryCopies } from './recovery';
+import { recoveryCopies, recoverySnapshot } from './recovery';
+import { unpackJson } from '../backup/packed';
+import { readBackup } from '../backup/archive';
 import { canonical, content, MAX_SYNC_BYTES, setSyncLimit } from './snapshot';
 import { createTransport } from './transport';
 import { libraryIdentity } from './engine';
@@ -391,13 +393,18 @@ describe('two devices', () => {
     expect(extracts).toHaveLength(2);
     for (const copy of extracts) {
       expect(copyLabel(copy)).toContain('Partial history');
-      const file = recoveryFile(copy);
+      const file = await recoveryFile(copy);
+      const data = await unpackJson<{ format: string; records: unknown }>({
+        gzip: true,
+        data: new Uint8Array(await file.file.arrayBuffer()),
+      });
       expect(file.name).toMatch(/^kotoba-changes-/);
-      expect(file.data.format).toBe('kotoba-sync-extract');
-      expect(() => validateBackup(file.data)).toThrow();
+      expect(data.format).toBe('kotoba-sync-extract');
+      expect(() => validateBackup(data)).toThrow();
     }
     const original = copies.find((c) => c.label === 'migration')!;
-    expect(recoveryFile(original).data).toEqual(original.snapshot);
+    const whole = await readBackup((await recoveryFile(original)).file);
+    expect(whole.counts.words).toBe((await recoverySnapshot(original.key))!.words.length);
   });
   it('a conflict keeps both versions and combines by choice', async () => {
     const { review, ...confirmation } = await conflicting();

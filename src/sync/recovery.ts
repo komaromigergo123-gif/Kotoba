@@ -1,5 +1,6 @@
 import { db } from '../db/database';
 import type { Backup } from '../backup/snapshot';
+import { packJson, unpackJson, type Packed } from '../backup/packed';
 import { content } from './snapshot';
 
 /**
@@ -17,11 +18,15 @@ export type RecoveryLabel =
   'migration' | 'local-conflict' | 'remote-conflict' | 'local-merge' | 'remote-merge';
 type StoredCopy = {
   owner: string;
-  snapshot: Backup;
+  /** Copies saved before v0.18.0 hold the library itself. */
+  snapshot?: Backup;
+  /** The library compressed. */
+  packed?: Packed;
   /** Large libraries preserve the records involved in the merge, not all history. */
   partial?: boolean;
   /** Absent on copies saved before v0.14.0; filled in on first use. */
   hash?: string;
+  /** What the copy takes on this device. */
   bytes?: number;
   savedAt?: string;
   /**
@@ -36,7 +41,11 @@ type StoredCopy = {
    */
   resolvedAt?: string;
 };
-export type RecoveryCopy = Required<Omit<StoredCopy, 'hashVersion' | 'resolvedAt' | 'partial'>> & {
+export type RecoveryCopy = {
+  owner: string;
+  hash: string;
+  bytes: number;
+  savedAt: string;
   partial?: boolean;
   resolvedAt?: string;
   key: string;
@@ -64,6 +73,19 @@ async function measure(snapshot: Backup, partial = false) {
     hashVersion: 2 as const,
   };
 }
+/** A stored copy's content, read only when it is needed: a copy can be a whole library. */
+const libraryOf = async (copy: StoredCopy) =>
+  copy.snapshot ?? (await unpackJson<Backup>(copy.packed!));
+export async function recoverySnapshot(key: string) {
+  const copy = (await db.deviceState.get(key))?.value as StoredCopy | undefined;
+  return copy && (await libraryOf(copy));
+}
+async function prepare(entry: RecoveryEntry) {
+  const packed = await packJson(entry.snapshot);
+  const { hash } = await measure(entry.snapshot, entry.partial);
+  return { ...entry, packed, hash, bytes: packed.data.byteLength };
+}
+export type RecoveryEntry = { label: RecoveryLabel; snapshot: Backup; partial?: boolean };
 const ownRows = async (owner: string) =>
   (await db.deviceState.where('key').startsWith(RECOVERY_PREFIX).toArray()).filter(
     (row) => (row.value as StoredCopy).owner === owner,
@@ -74,7 +96,10 @@ export async function recoveryCopies(owner: string): Promise<RecoveryCopy[]> {
   const copies: RecoveryCopy[] = [];
   for (const row of await ownRows(owner)) {
     const value = row.value as StoredCopy;
-    if (value.hashVersion !== 2 || value.bytes === undefined || value.savedAt === undefined) {
+    if (
+      value.snapshot &&
+      (value.hashVersion !== 2 || value.bytes === undefined || value.savedAt === undefined)
+    ) {
       const measured = await measure(value.snapshot, value.partial);
       Object.assign(value, {
         hash: measured.hash,
@@ -88,8 +113,17 @@ export async function recoveryCopies(owner: string): Promise<RecoveryCopy[]> {
         if ((await db.deviceState.get(row.key))?.value) await db.deviceState.put(row);
       });
     }
-    const { hashVersion: _version, ...described } = value as RecoveryCopy & StoredCopy;
-    copies.push({ ...described, key: row.key, label: labelOf(row.key) });
+    const { owner: own, hash, bytes, savedAt, partial, resolvedAt } = value;
+    copies.push({
+      owner: own,
+      hash: hash!,
+      bytes: bytes!,
+      savedAt: savedAt!,
+      ...(partial ? { partial } : {}),
+      ...(resolvedAt ? { resolvedAt } : {}),
+      key: row.key,
+      label: labelOf(row.key),
+    });
   }
   return copies.sort((a, b) => a.savedAt.localeCompare(b.savedAt) || a.key.localeCompare(b.key));
 }
@@ -163,8 +197,14 @@ async function rotateSettled(owner: string, count: number, bytes: number) {
   const full = () => stored + count > MAX_RECOVERY_COPIES || total + bytes > MAX_RECOVERY_BYTES;
   if (!full()) return;
   const pinned = await pinnedRecovery(owner);
-  const verified = async (copy: RecoveryCopy) =>
-    (await measure(copy.snapshot, copy.partial).catch(() => undefined))?.hash === copy.hash;
+  const verified = async (copy: RecoveryCopy) => {
+    try {
+      const value = (await db.deviceState.get(copy.key))?.value as StoredCopy;
+      return (await measure(await libraryOf(value), copy.partial)).hash === copy.hash;
+    } catch {
+      return false;
+    }
+  };
   for (const copy of copies) if (pinned.has(copy.key) && !(await verified(copy))) return;
   for (const copy of copies) {
     if (!full()) return;
@@ -183,13 +223,13 @@ async function rotateSettled(owner: string, count: number, bytes: number) {
  */
 export async function saveRecovery<T>(
   owner: string,
-  entries: { label: RecoveryLabel; snapshot: Backup; partial?: boolean }[],
+  entries: RecoveryEntry[],
   then?: (keys: string[]) => Promise<T>,
 ): Promise<T | undefined> {
   await recoveryCopies(owner); // describes older copies first
-  const measured = await Promise.all(
-    entries.map(async (entry) => ({ ...entry, ...(await measure(entry.snapshot, entry.partial)) })),
-  );
+  const measured: Awaited<ReturnType<typeof prepare>>[] = [];
+  // One at a time: two large libraries are never expanded together.
+  for (const entry of entries) measured.push(await prepare(entry));
   const known = new Set((await recoveryCopies(owner)).map((copy) => copy.hash));
   const added = [
     ...new Map(measured.filter((m) => !known.has(m.hash)).map((m) => [m.hash, m])).values(),
@@ -244,7 +284,7 @@ export async function saveRecovery<T>(
         key,
         value: {
           owner,
-          snapshot: entry.snapshot,
+          packed: entry.packed,
           ...(entry.partial ? { partial: true } : {}),
           hash: entry.hash,
           bytes: entry.bytes,
@@ -313,7 +353,5 @@ export async function removeRecovery(owner: string, keys: string[]) {
 /** The library a conflict preserved: held inline by older builds, otherwise a stored copy. */
 export async function conflictSnapshot(conflict: { snapshot: Backup | null; copy?: string }) {
   if (conflict.snapshot || !conflict.copy) return conflict.snapshot;
-  return (
-    ((await db.deviceState.get(conflict.copy))?.value as StoredCopy | undefined)?.snapshot ?? null
-  );
+  return (await recoverySnapshot(conflict.copy)) ?? null;
 }

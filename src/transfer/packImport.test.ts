@@ -7,7 +7,8 @@ import { startSession, submitAnswer } from '../practice/engine';
 import { canUndo } from '../practice/undo';
 import { folderSummaries } from '../pages/packFolders';
 import { content, snapshotDelta } from '../sync/snapshot';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { makeNativePack, packFileName } from './packFormat';
 import {
   combineNewRows,

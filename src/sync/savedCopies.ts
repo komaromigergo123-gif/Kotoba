@@ -1,7 +1,8 @@
-import { prepareFullBackup, serializeBackup } from '../backup/capacity';
+import { packLibrary, packObject } from '../backup/archive';
+import { packedFile, packJson } from '../backup/packed';
 import { download } from '../transfer/download';
 import { readSyncState } from './engine';
-import { recoveryCopies, type RecoveryCopy } from './recovery';
+import { recoveryCopies, recoverySnapshot, type RecoveryCopy } from './recovery';
 
 /**
  * Learner-facing names of the copies synchronization saves (v0.16.6: “saved backups”, not
@@ -24,41 +25,48 @@ const copyDescriptions: Record<string, string> = {
 export const copyLabel = (copy: Pick<RecoveryCopy, 'label' | 'partial'>) =>
   (copyLabels[copy.label] ?? 'Saved library') +
   (copy.partial ? ' · Partial history, for review only' : '');
-// Never offer a subset of history as a restorable backup.
-export function recoveryFile(copy: Pick<RecoveryCopy, 'partial' | 'snapshot' | 'key'>) {
-  if (!copy.partial) return { name: `kotoba-backup-${copy.key}.json`, data: copy.snapshot };
-  const { format: _format, version: _version, ...records } = copy.snapshot;
+/** One copy as a file. A subset of history is never offered as a restorable backup. */
+export async function recoveryFile(copy: Pick<RecoveryCopy, 'partial' | 'key'>) {
+  const stored = await recoverySnapshot(copy.key);
+  if (!stored) throw new Error('This saved backup is no longer on this device.');
+  if (!copy.partial) {
+    const { file, compressed } = await packObject(stored);
+    return { name: `kotoba-backup-${copy.key}.json${compressed ? '.gz' : ''}`, file };
+  }
+  const { format: _format, version: _version, ...records } = stored;
+  const packed = await packJson({ format: 'kotoba-sync-extract', version: 1, records });
   return {
-    name: `kotoba-changes-${copy.key}.json`,
-    data: { format: 'kotoba-sync-extract', version: 1, records },
+    name: `kotoba-changes-${copy.key}.json${packed.gzip ? '.gz' : ''}`,
+    file: packedFile(packed),
   };
 }
 export const copyDescription = (copy: Pick<RecoveryCopy, 'label'>) =>
   copyDescriptions[copy.label] ?? 'Saved automatically before sync';
 
 /**
- * Offers each copy as a compact file under the shared local backup limit (A32). One oversized
- * copy is reported without preventing the others; nothing is removed.
+ * Offers each copy as a compressed file (A32, v0.18.0). A copy that cannot be written is reported
+ * without preventing the others; nothing is removed.
  */
 export async function downloadRecoveryCopies(owner: string | undefined, only?: RecoveryCopy[]) {
   const failures: string[] = [];
-  const offer = (value: () => unknown, name: string) => {
+  const offer = async (create: () => Promise<{ name: string; file: Blob }>) => {
     try {
-      download(serializeBackup(value()), name, 'application/json');
+      const { name, file } = await create();
+      download(file, name, file.type);
     } catch (error) {
       failures.push(error instanceof Error ? error.message : String(error));
     }
   };
-  if (!only) {
-    const current = (await prepareFullBackup()).backup;
-    offer(() => current, 'kotoba-backup-current.json');
-  }
-  for (const copy of only ?? (owner ? await recoveryCopies(owner) : [])) {
-    const file = recoveryFile(copy);
-    offer(() => file.data, file.name);
-  }
+  const named = (name: string, { file, compressed }: { file: Blob; compressed: boolean }) => ({
+    name: `${name}.json${compressed ? '.gz' : ''}`,
+    file,
+  });
+  if (!only) await offer(async () => named('kotoba-backup-current', await packLibrary()));
+  for (const copy of only ?? (owner ? await recoveryCopies(owner) : []))
+    await offer(() => recoveryFile(copy));
   // Builds before v0.14.0 held the conflicting remote library in the state.
   const conflict = only ? undefined : (await readSyncState())?.conflict?.snapshot;
-  if (conflict) offer(() => conflict, 'kotoba-backup-remote-conflict.json');
+  if (conflict)
+    await offer(async () => named('kotoba-backup-remote-conflict', await packObject(conflict)));
   if (failures.length) throw new Error(failures.join(' '));
 }

@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '../db/database';
 import { plannedCount, type Session } from '../domain/models';
 import { finishSession } from '../practice/engine';
-import { createBackup, restoreBackup } from '../backup/snapshot';
+import { createBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 import { guidedFixture } from './fixture';
 import { continuePack } from './continuePack';
 import {

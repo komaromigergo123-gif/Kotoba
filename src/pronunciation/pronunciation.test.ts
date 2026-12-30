@@ -16,7 +16,8 @@ import { registry, seeded } from '../practice/exercises';
 import { startSession, submitAnswer } from '../practice/engine';
 import { difficulty, wordMetrics, summarize } from '../analytics/metrics';
 import { attempt } from '../test-fixtures';
-import { createBackup, restoreBackup, validateBackup } from '../backup/snapshot';
+import { createBackup, validateBackup } from '../backup/snapshot';
+import { restoreBackup } from '../backup/restore';
 
 const voice = (voiceURI: string, lang = 'ja-JP', localService = true) =>
   ({ voiceURI, name: voiceURI, lang, localService, default: false }) as SpeechSynthesisVoice;

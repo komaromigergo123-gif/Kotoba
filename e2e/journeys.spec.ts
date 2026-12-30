@@ -13,23 +13,7 @@ import {
 } from './fixtures';
 import path from 'node:path';
 import type { Attempt, Session, Question } from '../src/domain/models';
-async function sessions(page: Page): Promise<Session[]> {
-  return page.evaluate(
-    () =>
-      new Promise((resolve, reject) => {
-        const r = indexedDB.open('kotoba');
-        r.onsuccess = () => {
-          const db = r.result;
-          const tx = db.transaction('sessions');
-          const get = tx.objectStore('sessions').getAll();
-          get.onsuccess = () => resolve(get.result);
-          get.onerror = () => reject(get.error);
-          tx.oncomplete = () => db.close();
-        };
-        r.onerror = () => reject(r.error);
-      }),
-  );
-}
+const sessions = (page: Page) => readTable<Session>(page, 'sessions');
 async function configure(page: Page, ids: string[], count = 2) {
   const words = await page.evaluate(
     () =>
