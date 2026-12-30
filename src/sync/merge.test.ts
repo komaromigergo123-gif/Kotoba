@@ -192,10 +192,20 @@ describe('device preferences stay on the device (40)', () => {
   it('the daily goal and a pack’s question count are shared', async () => {
     await db.settings.update('user', { dailyGoal: { enabled: true, minutes: 45 } });
     await on('B');
-    await saveGuidedPreferences(pack, { questionCount: 25 });
+    await saveGuidedPreferences(pack, { questionCount: 25, learnedQuestionCount: 60 });
     await settled();
     expect((await db.settings.get('user'))!.dailyGoal).toEqual({ enabled: true, minutes: 45 });
-    expect((await db.packLearning.get(pack))!.preferences.questionCount).toBe(25);
+    expect((await db.packLearning.get(pack))!.preferences).toMatchObject({
+      questionCount: 25,
+      learnedQuestionCount: 60,
+    });
+    // Unlimited again on one device is Unlimited on the other.
+    await on('A');
+    await saveGuidedPreferences(pack, { learnedQuestionCount: undefined });
+    await settled();
+    await on('B');
+    await settled();
+    expect((await db.packLearning.get(pack))!.preferences.learnedQuestionCount).toBeUndefined();
   });
 });
 

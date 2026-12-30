@@ -12,6 +12,10 @@ import {
   ExerciseProgress,
   type ExerciseDetails,
 } from './ExerciseHeader';
+import { useSessionLog } from '../appearance/lazy';
+import { answerSound } from '../appearance/sound';
+import { currentPreferences, useDesign } from '../appearance/store';
+import { useMedia } from '../app/useMedia';
 import { ExerciseStage } from './ExerciseStage';
 import { useApp } from '../app/context';
 import { useSettling, useShortcuts } from './shortcuts';
@@ -232,6 +236,10 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
   // What this session's mode allows; the renderers are shared with previews and exams (77B).
   const mode = sessionMode(s.config);
   const rules = modeRules[mode];
+  // Playback's timeline and log, wherever Session history is offered (never in exams or checks).
+  const log = useSessionLog(useDesign());
+  const logged = !exam && !assessment && !deferred ? log : undefined;
+  const wide = useMedia('(min-width: 1200px)');
   const rightResolved = (id: string) =>
     exam ? !!s.matchingChosenIds?.includes(id) : s.resolved.includes(id);
   const rightResult = (id: string) =>
@@ -378,6 +386,8 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       // focus, and a prompt Continue keypress would reach it as typing and be ignored (R15).
       if (saved) stepSaved();
       else stepFailed();
+      if (saved && rules.outcome && currentPreferences().sound && saved.known === undefined)
+        answerSound(saved.result === 'correct');
       if (saved) awaitingRevision.current = { sessionId: s.id, revision: (s.revision ?? 0) + 1 };
       if (saved && exercise.render === 'matching') {
         if (!deferred) setMatchFlash(saved);
@@ -775,6 +785,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         total={s.config.unlimited ? undefined : planned}
         retry={q.phase === 'corrective' ? q.id : undefined}
       />
+      {logged && <logged.SessionTape session={s} />}
       <ExerciseStage layoutKey={q.id}>
         <section
           className="question-area"
@@ -1037,6 +1048,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
           {!undoInRow && undoButton}
         </ExerciseActions>
       </ExerciseStage>
+      {logged && wide && <logged.SessionLog session={s} answered={!!feedback} />}
       {confirmation}
     </div>
   );

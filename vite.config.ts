@@ -6,6 +6,10 @@ export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
   // The furigana analyzer worker (D22) imports its WebAssembly glue as a module.
   worker: { format: 'es' },
+  // The content security policy allows fonts from this origin only, never inlined ones.
+  build: {
+    assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+  },
   plugins: [
     react(),
     tailwindcss(),
@@ -56,10 +60,26 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+        // The Japanese faces of the designs (v0.18.0) are hundreds of small files, of which a page
+        // needs a few: each is kept after its first use instead of downloaded with the app.
+        globIgnores: ['**/{biz-udgothic,shippori-mincho,klee-one}-*.woff2'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin &&
+              /\/assets\/(biz-udgothic|shippori-mincho|klee-one)-[^/]+\.woff2$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'kotoba-japanese-fonts',
+              expiration: { maxEntries: 400 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/\/recover\.html$/],
         cleanupOutdatedCaches: true,
-        // No runtime caching of account responses, learning snapshots or credentials.
+        // No other runtime caching: never account responses, learning snapshots or credentials.
       },
     }),
   ],

@@ -2,6 +2,7 @@
 // bytes written per answer and the page's longest task, for several production builds in turn.
 // Usage: node scripts/measure-answers.mjs <label>=<checkout> [...] [--count=10,50,100,200,500]
 //   [--samples=10] [--fixture=large] [--cpu=4] [--out=answers]
+// A label such as paper@paper measures that checkout with the design after the @.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -22,6 +23,8 @@ const counts = option('count', '10,50,100,200,500').split(',').map(Number);
 const samples = Number(option('samples', '10'));
 const fixture = option('fixture', 'large');
 const cpu = Number(option('cpu', '4'));
+// A phone, or with --wide a desktop (where Playback also shows its log).
+const wide = args.includes('--wide');
 
 /** Counts everything written to IndexedDB by this page while `counting`. */
 function countWrites() {
@@ -43,10 +46,16 @@ const at = (values, share) => {
   return Math.round(sorted[Math.max(0, Math.ceil(sorted.length * share) - 1)]);
 };
 async function open(browser, build) {
+  const design = build.label.split('@')[1];
   const context = await browser.newContext({
-    hasTouch: true,
-    viewport: { width: 390, height: 844 },
+    hasTouch: !wide,
+    viewport: wide ? { width: 1440, height: 900 } : { width: 390, height: 844 },
   });
+  if (design)
+    await context.addInitScript(
+      (value) => localStorage.setItem('kotoba.appearance', value),
+      JSON.stringify({ design, changes: {} }),
+    );
   await context.addInitScript(instrument);
   await context.addInitScript(countWrites);
   const page = await context.newPage();
@@ -56,7 +65,7 @@ async function open(browser, build) {
   await page.getByRole('button', { name: 'Add starter collection', exact: true }).waitFor();
   await page.evaluate(seed, sizes[fixture]);
   await page.goto(origin);
-  await page.locator('.learning-hero').waitFor();
+  await page.locator('.dashboard .btn-primary').first().waitFor();
   await awaitSavedHistory(page);
   return { context, page, origin };
 }

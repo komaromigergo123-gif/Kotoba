@@ -1,0 +1,325 @@
+@import './shared.css';
+
+/* Cadence (study B): text takes the place of panel edges. The question sits left and the answer
+   right on a desk; on a phone both share one reading axis. */
+[data-design='cadence'] {
+  --radius-lg: 5px;
+  --radius-xl: 5px;
+  --radius-2xl: 5px;
+  .brand {
+    letter-spacing: -0.07em;
+    text-transform: lowercase;
+  }
+  .brand-mark {
+    display: none;
+  }
+  .brand > div:last-child::after {
+    content: '';
+    display: inline-block;
+    width: 12px;
+    height: 3px;
+    margin-inline-start: 3px;
+    background: var(--accent);
+  }
+  .sidebar nav a svg {
+    display: none;
+  }
+  .sidebar nav a {
+    font-weight: 400;
+  }
+  .panel,
+  .learning-hero,
+  .pack-card,
+  .session-results > .results-heading,
+  .exercise-statistics,
+  .summary-metric,
+  .metrics-grid > div,
+  .activity-card {
+    border: 0;
+    border-radius: 0;
+    background: none;
+  }
+  .main :is(.panel, .learning-hero) {
+    padding-inline: 0;
+  }
+  .pack-card {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 0;
+  }
+  .pack-cover {
+    display: none;
+  }
+  .pack-title:has(> .pack-cover) {
+    display: block;
+  }
+  /* Home: one word at a time. */
+  .cadence-home {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    text-align: center;
+  }
+  .cadence-home .hero-identity h3 {
+    color: var(--accent);
+    font-size: var(--text-lg);
+    font-weight: 500;
+  }
+  .cadence-home .hero-identity p {
+    font-size: var(--text-sm);
+  }
+  .cadence-word {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    width: 100%;
+    margin-top: clamp(8px, 4vh, 44px);
+  }
+  .cadence-word > .icon-button,
+  .cadence-word > .tooltip-trigger > .icon-button {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    justify-content: center;
+    align-items: center;
+  }
+  /* The room of one word with its meaning, so stepping through words moves nothing. */
+  .cadence-word > div {
+    min-height: calc(9.5rem * var(--study-scale, 1));
+  }
+  .cadence-term {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    max-width: calc(100% - 104px);
+    font-size: calc(clamp(2.6rem, 6vw, 4.6rem) * var(--study-scale, 1));
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  .cadence-term rt {
+    color: var(--muted);
+    font-size: 0.25em;
+  }
+  .cadence-term > :is(.pronunciation-button, .tooltip-trigger) {
+    position: absolute;
+    inset-inline-start: 100%;
+    margin-inline-start: 8px;
+    font-size: 1rem;
+  }
+  .cadence-word p {
+    font-size: 1.15rem;
+  }
+  .cadence-home .home-actions {
+    justify-content: center;
+    margin: clamp(14px, 4vh, 38px) 0 clamp(8px, 2vh, 20px);
+  }
+  .home-status {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  .home-status > div {
+    flex: 1;
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .today-panel {
+    display: grid;
+    width: 100%;
+    padding: 12px 0;
+    text-align: left;
+  }
+  .today-statistics-time > strong {
+    font-size: 1.5rem;
+  }
+  /* Exercises */
+  .exercise-progress-name h2 {
+    color: var(--accent);
+  }
+  .exercise-progress progress {
+    height: 2px;
+  }
+  .answer-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .answer-card,
+  .match-card {
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    border-radius: 0;
+    background: none;
+  }
+  .answer-card {
+    min-height: 54px;
+    padding: 9px 12px;
+  }
+  :is(.answer-card, .match-card):hover:not(:disabled),
+  .match-card.selected {
+    background: var(--panel-hover);
+    color: var(--accent);
+  }
+  .answer-card kbd {
+    color: var(--accent);
+  }
+  :is(.answer-card, .match-card).correct-choice {
+    border-color: var(--green);
+    background: var(--success-tint);
+  }
+  :is(.answer-card, .match-card).incorrect-choice {
+    border-color: var(--red);
+    background: var(--danger-tint);
+  }
+  .practice-active .answer-form .japanese-input input,
+  .appearance-preview .answer-field {
+    padding-inline: 4px;
+    --answer-inset: 4px;
+    border: 0;
+    border-bottom: 2px solid var(--answer-color);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+  .practice-active .answer-form .japanese-input {
+    --answer-inset: 4px;
+  }
+  .practice-active .answer-form .japanese-input input:focus-visible {
+    outline: none;
+    background: color-mix(in srgb, var(--answer-color) 5%, transparent);
+  }
+  .kana-composition-preview {
+    background: var(--bg);
+  }
+  .practice-active .answer-form[data-result='correct'] input {
+    border-color: var(--green);
+  }
+  .practice-active .answer-form[data-result='incorrect'] input {
+    border-color: var(--red);
+  }
+  .practice-active .btn-primary {
+    border-color: var(--accent);
+    background: none;
+    color: var(--accent);
+  }
+  .practice-active .btn-primary:is(:hover, :active):not(:disabled) {
+    background: var(--accent-dim);
+  }
+}
+@media (min-width: 1000px) {
+  [data-design='cadence'] {
+    .main[data-page='home'] {
+      --page-width: 710px;
+    }
+    .main:is([data-page='packs'], [data-page='statistics'], [data-page='vocabulary']) {
+      --page-width: 1100px;
+    }
+    .packs-grid:not(.single-pack) .pack-card {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(400px, 0.9fr);
+    }
+    .practice-active {
+      max-width: 960px;
+    }
+    /* The desk: prompt left, everything the learner does right. */
+    .question-area:not([data-renderer='matching'], [data-renderer='introduction']),
+    .question-area > .discovery-question {
+      display: grid;
+      grid-template-columns: minmax(0, 43fr) minmax(0, 57fr);
+      column-gap: 6%;
+      align-content: start;
+      align-items: start;
+    }
+    .question-area:not([data-renderer='matching'], [data-renderer='introduction']) > *,
+    .question-area > .discovery-question > * {
+      grid-column: 2;
+    }
+    :is(.question-area, .discovery-question) > .prompt-block {
+      display: block;
+      grid-column: 1;
+      grid-row: 1 / span 24;
+    }
+    .question-area > :is(.answer-form, .answer-options, .word-building, .recall-answer) {
+      margin-top: 0;
+    }
+    /* The word starts the line, so its speaker needs room on one side only. */
+    .prompt-block {
+      text-align: left;
+    }
+    .prompt-block .prompt-word:has(> .prompt-audio > *) {
+      max-width: calc(100% - 52px);
+    }
+    .prompt-block .prompt-audio .shortcut-key,
+    .prompt-block .prompt-audio kbd {
+      display: none;
+    }
+    .prompt-block .prompt-hint {
+      margin-inline: 0;
+      text-align: left;
+    }
+    /* The two sides are shorter than one column, so the desk starts lower (ExerciseStage). */
+    .exercise-stage {
+      --usual-block: 480;
+    }
+    .question-area .question-prompt {
+      --prompt-size: calc(4.25rem * var(--study-scale, 1));
+      min-height: calc(var(--prompt-size) * 1.4);
+    }
+    .question-area .question-prompt.english-prompt {
+      font-size: calc(2.1rem * var(--study-scale, 1));
+    }
+    .question-area .question-prompt.contextual-prompt {
+      font-size: calc(1.6rem * var(--study-scale, 1));
+    }
+    .exercise-stage .exercise-actions,
+    .exercise-stage > .question-actions {
+      max-width: none;
+      margin-inline-start: 46%;
+    }
+    .exercise-stage:has(> .question-area[data-renderer='matching']) .exercise-actions {
+      margin-inline-start: 0;
+    }
+    .practice-active:has(> .exercise-stage > .exam-navigation) .question-area {
+      display: block;
+    }
+  }
+}
+@media (max-width: 999px) {
+  /* A single reading axis. */
+  [data-design='cadence'] .question-area:not([data-renderer='matching']) {
+    text-align: left;
+    .prompt-hint,
+    .recall-answer {
+      text-align: left;
+    }
+    .prompt-hint {
+      margin-inline: 0;
+    }
+  }
+}
+@media (max-width: 600px) {
+  [data-design='cadence'] {
+    .sidebar nav > :is(a, button) svg {
+      display: block;
+    }
+    .sidebar nav > :is(a, button).active {
+      background: var(--accent-dim);
+    }
+    .answer-card {
+      padding-inline: 0;
+    }
+    .cadence-term {
+      flex-direction: column;
+      max-width: 100%;
+    }
+    .cadence-term > :is(.pronunciation-button, .tooltip-trigger) {
+      position: static;
+      margin: 0;
+    }
+    .cadence-word > div {
+      min-height: calc(11.5rem * var(--study-scale, 1));
+    }
+  }
+}

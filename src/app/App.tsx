@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Dialog } from '../components/ui';
 import { useApp } from './context';
+import { setClassicTheme } from '../appearance/store';
 import { PHONE, useMedia } from './useMedia';
 import { db } from '../db/database';
 import { packFinishedSessions } from '../db/snapshots';
@@ -135,16 +136,10 @@ export default function App() {
     };
   }, [ready]);
   useEffect(() => {
-    const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      document.documentElement.dataset.theme =
-        settings.theme === 'system' ? (media.matches ? 'dark' : 'light') : settings.theme;
-      document.documentElement.dataset.motion = settings.animations ? 'on' : 'off';
-    };
-    apply();
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [settings]);
+    if (!ready) return;
+    setClassicTheme(settings.theme);
+    document.documentElement.dataset.motion = settings.animations ? 'on' : 'off';
+  }, [ready, settings.theme, settings.animations]);
   useEffect(() => {
     setMore(false);
     speech.cancel();

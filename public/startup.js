@@ -40,6 +40,18 @@
         : String(error || 'No browser error was reported.');
     document.getElementById('startup-actions').hidden = false;
   }
+  // The chosen appearance (v0.18.0) before the first paint; the application applies it in full.
+  try {
+    const paint = JSON.parse(localStorage.getItem('kotoba.appearance.paint') || 'null');
+    if (paint) {
+      const root = document.documentElement;
+      root.dataset.theme = paint.theme;
+      root.dataset.design = paint.design;
+      for (const [name, value] of Object.entries(paint.tokens)) root.style.setProperty(name, value);
+    }
+  } catch {
+    // Without it the first frame uses the default colors.
+  }
   window.kotobaStartup = {
     ready() {
       ready = true;
@@ -67,7 +79,11 @@
   window.addEventListener('unhandledrejection', (event) =>
     fail(ready ? 'runtime-promise' : 'startup-promise', event.reason),
   );
-  window.addEventListener('vite:preloadError', (event) => fail('page-module-load', event.payload));
+  window.addEventListener('vite:preloadError', (event) => {
+    // Only a chosen appearance loads style sheets later: without one Kotoba still works.
+    if (/\.css\b/.test(String(event.payload))) return;
+    fail('page-module-load', event.payload);
+  });
   // Register even if imports, database initialization or authentication fail.
   const workerURL = new URL('sw.js', scope);
   async function registerWorker() {

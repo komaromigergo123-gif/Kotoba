@@ -1,3 +1,4 @@
+import { AppearanceSettings } from '../appearance/AppearanceSettings';
 import { FamiliaritySettings } from '../progression/FamiliaritySettings';
 import { ShortcutSettings } from '../practice/ShortcutSettings';
 import { SyncSettings } from '../sync/SyncSettings';
@@ -91,7 +92,7 @@ export function SettingsPage() {
   // repeats it is left out (v0.16.6), so the page never shows the same title twice.
   useEffect(() => {
     const heading = content.current?.querySelector(
-      ':scope > .panel:first-child > h2, :scope > * > .panel:first-child > h2',
+      ':scope > .panel:first-child > h2, :scope > * > .panel:first-child > h2, .appearance-controls > .panel:first-child > h2',
     );
     if (!(heading instanceof HTMLElement)) return;
     heading.hidden = listLayout && heading.textContent?.trim() === pageTitle;
@@ -171,37 +172,7 @@ export function SettingsPage() {
           </nav>
         )}
         <div className="settings-content" key={section} ref={content}>
-          {section === 'appearance' && (
-            <section className="panel stack">
-              <h2>Appearance</h2>
-              <Field label="Theme">
-                <select
-                  value={settings.theme}
-                  onChange={(e) =>
-                    run(() =>
-                      db.settings.update('user', {
-                        theme: e.target.value as typeof settings.theme,
-                      }),
-                    )
-                  }
-                >
-                  <option value="dark">Dark</option>
-                  <option value="light">Light</option>
-                  <option value="system">System</option>
-                </select>
-              </Field>
-              <label className="check-line">
-                <input
-                  type="checkbox"
-                  checked={settings.animations}
-                  onChange={(e) =>
-                    run(() => db.settings.update('user', { animations: e.target.checked }))
-                  }
-                />
-                Subtle animations
-              </label>
-            </section>
-          )}
+          {section === 'appearance' && <AppearanceSettings />}
           {section === 'app' && <AppSettings />}
           {section === 'learning' && (
             <>

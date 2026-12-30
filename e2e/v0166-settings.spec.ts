@@ -1,5 +1,13 @@
 import { mkdirSync } from 'node:fs';
-import { addStarter, confirmDialog, expect, readTable, test, type Page } from './fixtures';
+import {
+  backupJson,
+  addStarter,
+  confirmDialog,
+  expect,
+  readTable,
+  test,
+  type Page,
+} from './fixtures';
 import { fakeCloud, fillSavedBackups, syncUnavailable } from './cloud-fixture';
 
 // v0.16.6 (owner issue #18 §1–3, §7): the Settings category list on phones and tablets, Account
@@ -339,13 +347,14 @@ test.describe('Data & backups', () => {
       (await readTable<{ automaticBackups?: object }>(page, 'settings'))[0].automaticBackups,
     ).toEqual({ enabled: true, frequencyHours: 24, retain: 14 });
     // The file is in the folder and is a valid backup.
-    const text = await page.evaluate(async (name) => {
+    const bytes = await page.evaluate(async (name) => {
       const dir = await (
         await navigator.storage.getDirectory()
       ).getDirectoryHandle('kotoba-isolated-backups');
-      return (await (await dir.getFileHandle(name)).getFile()).text();
+      const file = await (await dir.getFileHandle(name)).getFile();
+      return Array.from(new Uint8Array(await file.arrayBuffer()));
     }, device!.files[0].name);
-    expect(JSON.parse(text).format).toBe('kotoba');
+    expect(backupJson<{ format: string }>(Buffer.from(bytes)).format).toBe('kotoba');
     for (const viewport of [desktop, phone]) {
       await page.setViewportSize(viewport);
       await shoot(page, `data-backups-on-${viewport.width}`);

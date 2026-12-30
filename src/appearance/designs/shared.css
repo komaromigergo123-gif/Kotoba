@@ -1,0 +1,94 @@
+/* What the four designs have in common: quiet feedback, shortcut keys before a choice, the primary
+   action of a pack as an outline, and Today as one line below a Home that is not made of panels. */
+:where(:not([data-design='classic']))[data-design] {
+  .practice-active .feedback {
+    border-width: 2px 0 0;
+    border-radius: 0;
+    background: none;
+    padding-inline: 4px;
+  }
+  .practice-active .feedback-correct {
+    border-color: var(--green);
+  }
+  .practice-active .feedback-incorrect {
+    border-color: var(--red);
+  }
+  .learning-hero {
+    background: var(--panel);
+  }
+  .answer-card > kbd,
+  .answer-card > .shortcut-key {
+    order: -1;
+    margin: 0;
+  }
+  .pack-main-actions > .btn-primary {
+    border-color: var(--action-border);
+    background: transparent;
+    color: var(--text);
+  }
+  .pack-main-actions > .btn-primary:is(:hover, :active):not(:disabled) {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+  }
+  .pack-stage {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .pack-stage progress {
+    height: 6px;
+  }
+}
+@media (min-width: 821px) {
+  .cadence-home > .today-panel,
+  .paper-home > .today-panel,
+  .playback-home + .today-panel {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 12px 40px;
+    width: 100%;
+    align-items: center;
+  }
+  :is(.cadence-home, .paper-home) > .today-panel > .today-statistics-heading,
+  .playback-home + .today-panel > .today-statistics-heading {
+    flex-direction: column;
+    grid-column: auto;
+    align-items: flex-start;
+    gap: 0;
+  }
+  :is(.cadence-home, .paper-home) > .today-panel .today-statistics-heading > .btn,
+  .playback-home + .today-panel .today-statistics-heading > .btn {
+    margin-inline-start: -10px;
+    white-space: nowrap;
+    padding-inline: 10px;
+  }
+  :is(.cadence-home, .paper-home) > .today-panel .today-statistics-time > strong,
+  .playback-home + .today-panel .today-statistics-time > strong {
+    font-size: 1.6rem;
+  }
+}
+/* Packs as lines: name, progress and actions side by side. */
+@media (min-width: 1000px) {
+  :is([data-design='cadence'], [data-design='paper']) {
+    .packs-grid:not(.single-pack) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .packs-grid:not(.single-pack) .pack-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(330px, 0.9fr);
+      align-items: center;
+      column-gap: 40px;
+    }
+    .packs-grid:not(.single-pack) .pack-card-actions {
+      margin: 0;
+    }
+  }
+}
+@media (max-width: 600px) {
+  /* Touch layouts show no shortcut in a card, so its room goes to the meaning. */
+  :where(:not([data-design='classic']))[data-design] .match-card:not(.japanese-card) {
+    padding-block: 5px;
+  }
+  [data-design='cadence'] .match-meaning {
+    font-size: calc(0.875rem * var(--study-scale, 1));
+  }
+}

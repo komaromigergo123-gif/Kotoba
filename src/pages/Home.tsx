@@ -16,6 +16,10 @@ import { usePackManagement } from './PackManagement';
 import { TodayStatistics } from '../study/TodayStatistics';
 import { homeActivity, type HomeActivity } from '../study/homeActivity';
 import type { Pack } from '../domain/models';
+import { packSessionId } from '../guided/activity';
+import { useDesign } from '../appearance/store';
+import { useDesignHome } from '../appearance/lazy';
+import type { HeroParts } from '../appearance/DesignHome';
 
 type Stage = Extract<HomeActivity, { kind: 'pack' }>['stage'];
 
@@ -48,6 +52,8 @@ export function HomePage() {
       }),
     [words, packs, examples, sessions, history, journeys, settings.config, credits],
   );
+  const design = useDesign();
+  const DesignHome = useDesignHome(design);
   const available = words.filter((word) => !word.archived);
   const wordCount = (pack: Pack) =>
     (wordsByPack(words).get(pack.id) ?? []).filter((word) => !word.archived).length;
@@ -99,40 +105,45 @@ export function HomePage() {
     </ButtonLink>
   );
 
-  function hero() {
+  /** What Continue learning says, in parts: Classic stacks them, a design places them. */
+  function hero(): HeroParts {
     switch (activity.kind) {
       case 'ongoing': {
         const { session, planned, answered } = activity;
-        return (
-          <>
-            {sessionIdentity(activity.type, activity.scope, activity.titledByPack)}
-            {planned ? (
-              <ProgressLine
-                label="Progress"
-                value={(100 * Math.min(answered, planned)) / planned}
-                detail={`${answered} of ${planned} questions`}
-              />
-            ) : (
-              <p className="stage-text">
-                {answered} {answered === 1 ? 'question' : 'questions'} answered
-              </p>
-            )}
-            {activity.stage && packStatus(activity.stage)}
-            {/* One primary action: the exact saved session (a group's practice opens its page). */}
+        return {
+          pack: packs.find((pack) => pack.id === packSessionId(session)),
+          identity: sessionIdentity(activity.type, activity.scope, activity.titledByPack),
+          status: (
+            <>
+              {planned ? (
+                <ProgressLine
+                  label="Progress"
+                  value={(100 * Math.min(answered, planned)) / planned}
+                  detail={`${answered} of ${planned} questions`}
+                />
+              ) : (
+                <p className="stage-text">
+                  {answered} {answered === 1 ? 'question' : 'questions'} answered
+                </p>
+              )}
+              {activity.stage && packStatus(activity.stage)}
+            </>
+          ),
+          // One primary action: the exact saved session (a group's practice opens its page).
+          action: (
             <ButtonLink data-session-id={session.id} to={sessionHref(session)}>
               <Play size={16} aria-hidden="true" /> {activity.action}
             </ButtonLink>
-          </>
-        );
+          ),
+        };
       }
       case 'introduction':
-        return (
-          <>
-            {packIdentity(activity.pack, 'Introduction')}
-            {stageProgress(activity.stage)}
-            {continuePack(activity.pack, activity.stage)}
-          </>
-        );
+        return {
+          pack: activity.pack,
+          identity: packIdentity(activity.pack, 'Introduction'),
+          status: stageProgress(activity.stage),
+          action: continuePack(activity.pack, activity.stage),
+        };
       case 'last': {
         const { summary, practice } = activity;
         const pack = practice.kind === 'pack' ? practice.pack : undefined;
@@ -141,173 +152,194 @@ export function HomePage() {
             View results <ChevronRight size={15} aria-hidden="true" />
           </ButtonLink>
         );
-        return (
-          <>
-            {pack
-              ? packIdentity(pack)
-              : sessionIdentity(summary.type, summary.scope, activity.titledByPack)}
-            {practice.kind === 'pack' && stageProgress(practice.stage)}
-            <p className="hero-last">
-              <span>Last activity</span>
-              {activity.titledByPack && (
+        return {
+          pack,
+          identity: pack
+            ? packIdentity(pack)
+            : sessionIdentity(summary.type, summary.scope, activity.titledByPack),
+          status: (
+            <>
+              {practice.kind === 'pack' && stageProgress(practice.stage)}
+              <p className="hero-last">
+                <span>Last activity</span>
+                {activity.titledByPack && (
+                  <>
+                    {' '}
+                    <strong>{summary.type}</strong>
+                  </>
+                )}
+                {summary.details.map((detail) => (
+                  <Fragment key={detail}>
+                    {' '}
+                    <span>· {detail}</span>
+                  </Fragment>
+                ))}
+              </p>
+            </>
+          ),
+          action: (
+            <>
+              {practice.kind === 'pack' ? (
+                continuePack(practice.pack, practice.stage)
+              ) : practice.kind === 'difficult' ? (
+                practice.count ? (
+                  <Button
+                    disabled={busy}
+                    aria-label={`Practice difficult words (${practice.count})`}
+                    onClick={() =>
+                      switchActivity(
+                        'difficult',
+                        async () => `${sessionHref(await startSession(practice.config))}&from=home`,
+                      )
+                    }
+                  >
+                    <RotateCcw size={16} aria-hidden="true" />
+                    <span>
+                      Practice difficult words <DifficultCount count={practice.count} />
+                    </span>
+                  </Button>
+                ) : (
+                  <>
+                    <p className="muted">No difficult words right now</p>
+                    {openPractice}
+                  </>
+                )
+              ) : practice.kind === 'custom' ? (
+                practice.eligible ? (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      switchActivity('practice', async () =>
+                        sessionHref(
+                          await startSession(
+                            practice.config,
+                            false,
+                            undefined,
+                            undefined,
+                            activity.summary.activity,
+                          ),
+                        ),
+                      )
+                    }
+                  >
+                    <RotateCcw size={16} aria-hidden="true" /> Practice again
+                  </Button>
+                ) : (
+                  <>
+                    <p className="muted">No eligible words remain in this selection</p>
+                    {openPractice}
+                  </>
+                )
+              ) : practice.kind === 'results' && summary.href ? (
+                <ButtonLink to={summary.href}>
+                  View results <ArrowRight size={17} aria-hidden="true" />
+                </ButtonLink>
+              ) : (
                 <>
-                  {' '}
-                  <strong>{summary.type}</strong>
+                  <p className="muted">This pack is no longer available</p>
+                  <ButtonLink to="/packs">
+                    Browse packs <ArrowRight size={17} aria-hidden="true" />
+                  </ButtonLink>
                 </>
               )}
-              {summary.details.map((detail) => (
-                <Fragment key={detail}>
-                  {' '}
-                  <span>· {detail}</span>
-                </Fragment>
-              ))}
-            </p>
-            {practice.kind === 'pack' ? (
-              continuePack(practice.pack, practice.stage)
-            ) : practice.kind === 'difficult' ? (
-              practice.count ? (
-                <Button
-                  disabled={busy}
-                  aria-label={`Practice difficult words (${practice.count})`}
-                  onClick={() =>
-                    switchActivity(
-                      'difficult',
-                      async () => `${sessionHref(await startSession(practice.config))}&from=home`,
-                    )
-                  }
-                >
-                  <RotateCcw size={16} aria-hidden="true" />
-                  <span>
-                    Practice difficult words <DifficultCount count={practice.count} />
-                  </span>
-                </Button>
-              ) : (
-                <>
-                  <p className="muted">No difficult words right now</p>
-                  {openPractice}
-                </>
-              )
-            ) : practice.kind === 'custom' ? (
-              practice.eligible ? (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    switchActivity('practice', async () =>
-                      sessionHref(
-                        await startSession(
-                          practice.config,
-                          false,
-                          undefined,
-                          undefined,
-                          activity.summary.activity,
-                        ),
-                      ),
-                    )
-                  }
-                >
-                  <RotateCcw size={16} aria-hidden="true" /> Practice again
-                </Button>
-              ) : (
-                <>
-                  <p className="muted">No eligible words remain in this selection</p>
-                  {openPractice}
-                </>
-              )
-            ) : practice.kind === 'results' && summary.href ? (
-              <ButtonLink to={summary.href}>
-                View results <ArrowRight size={17} aria-hidden="true" />
-              </ButtonLink>
-            ) : (
-              <>
-                <p className="muted">This pack is no longer available</p>
-                <ButtonLink to="/packs">
-                  Browse packs <ArrowRight size={17} aria-hidden="true" />
-                </ButtonLink>
-              </>
-            )}
-            {resultsLink}
-          </>
-        );
+              {resultsLink}
+            </>
+          ),
+        };
       }
       case 'pack':
-        return (
-          <>
-            {packIdentity(activity.pack)}
-            {stageProgress(activity.stage)}
-            {continuePack(activity.pack, activity.stage)}
-          </>
-        );
+        return {
+          pack: activity.pack,
+          identity: packIdentity(activity.pack),
+          status: stageProgress(activity.stage),
+          action: continuePack(activity.pack, activity.stage),
+        };
       case 'first':
         // Nothing to learn yet: make or bring words first; starter content is secondary (68).
         if (!available.length)
-          return (
+          return {
+            action: (
+              <>
+                <p className="muted">Add the words you want to learn.</p>
+                <div className="hero-start">
+                  <Button onClick={openNew}>
+                    <Plus size={16} aria-hidden="true" /> Create pack
+                  </Button>
+                  <ButtonLink variant="secondary" to="/packs?import=pack">
+                    <Upload size={16} aria-hidden="true" /> Import
+                  </ButtonLink>
+                </div>
+                {packs.length > 0 && (
+                  <ButtonLink variant="ghost" to="/packs">
+                    Browse packs <ArrowRight size={17} aria-hidden="true" />
+                  </ButtonLink>
+                )}
+                <Button variant="ghost" onClick={() => run(installStarter)}>
+                  Add starter collection
+                </Button>
+              </>
+            ),
+          };
+        return {
+          pack: activity.suggested,
+          identity: activity.suggested && packIdentity(activity.suggested),
+          action: (
             <>
-              <p className="muted">Add the words you want to learn.</p>
-              <div className="hero-start">
-                <Button onClick={openNew}>
-                  <Plus size={16} aria-hidden="true" /> Create pack
-                </Button>
-                <ButtonLink variant="secondary" to="/packs?import=pack">
-                  <Upload size={16} aria-hidden="true" /> Import
-                </ButtonLink>
-              </div>
-              {packs.length > 0 && (
-                <ButtonLink variant="ghost" to="/packs">
-                  Browse packs <ArrowRight size={17} aria-hidden="true" />
-                </ButtonLink>
+              {activity.suggested ? (
+                <>
+                  <Button
+                    disabled={busy}
+                    onClick={() => launchPack(activity.suggested!.id, 'introduce')}
+                  >
+                    <Play size={16} aria-hidden="true" /> Start learning
+                  </Button>
+                  <ButtonLink variant="ghost" to="/packs">
+                    Browse packs <ArrowRight size={17} aria-hidden="true" />
+                  </ButtonLink>
+                </>
+              ) : (
+                <>
+                  <p className="muted">Choose a pack to start learning.</p>
+                  <ButtonLink to="/packs">
+                    Browse packs <ArrowRight size={17} aria-hidden="true" />
+                  </ButtonLink>
+                </>
               )}
-              <Button variant="ghost" onClick={() => run(installStarter)}>
-                Add starter collection
-              </Button>
             </>
-          );
-        return (
-          <>
-            {activity.suggested ? (
-              <>
-                {packIdentity(activity.suggested)}
-                <Button
-                  disabled={busy}
-                  onClick={() => launchPack(activity.suggested!.id, 'introduce')}
-                >
-                  <Play size={16} aria-hidden="true" /> Start learning
-                </Button>
-                <ButtonLink variant="ghost" to="/packs">
-                  Browse packs <ArrowRight size={17} aria-hidden="true" />
-                </ButtonLink>
-              </>
-            ) : (
-              <>
-                <p className="muted">Choose a pack to start learning.</p>
-                <ButtonLink to="/packs">
-                  Browse packs <ArrowRight size={17} aria-hidden="true" />
-                </ButtonLink>
-              </>
-            )}
-          </>
-        );
+          ),
+        };
     }
   }
+  const parts = hero();
+  const today = (
+    <TodayStatistics
+      className="today-panel"
+      action={
+        <ButtonLink variant="ghost" to="/statistics">
+          Statistics <ChevronRight size={15} aria-hidden="true" />
+        </ButtonLink>
+      }
+    />
+  );
 
   return (
     <div className="dashboard stack">
       <div className="page-heading">
         <h1>Home</h1>
       </div>
-      <div className="home-overview">
-        <section className="learning-hero stack" data-activity={activity.kind}>
-          <h2>Continue learning</h2>
-          {hero()}
-        </section>
-        <TodayStatistics
-          className="today-panel"
-          action={
-            <ButtonLink variant="ghost" to="/statistics">
-              Statistics <ChevronRight size={15} aria-hidden="true" />
-            </ButtonLink>
-          }
-        />
-      </div>
+      {design === 'classic' || !DesignHome ? (
+        <div className="home-overview">
+          <section className="learning-hero stack" data-activity={activity.kind}>
+            <h2>Continue learning</h2>
+            {parts.identity}
+            {parts.status}
+            {parts.action}
+          </section>
+          {today}
+        </div>
+      ) : (
+        <DesignHome design={design} hero={parts} today={today} journeys={journeys ?? []} />
+      )}
       {conflictDialog}
       {packDialogs}
     </div>

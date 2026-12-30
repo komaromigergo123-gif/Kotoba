@@ -27,8 +27,16 @@ await build({ logLevel: 'silent', plugins: [collector], build: { write: false } 
 // Shipped without passing through that graph: the worker's analyzer, the service worker's runtime
 // and the generated styles.
 for (const name of ['lindera-wasm', 'tailwindcss']) shipped.add(name);
+// The designs' typefaces are style sheets and font files, not modules.
 for (const key of Object.keys(lock.packages)) {
-  const name = /^node_modules\/(workbox-(?:core|routing|strategies|precaching))$/.exec(key)?.[1];
+  const name = /^node_modules\/(@fontsource[^/]*\/[^/]+)$/.exec(key)?.[1];
+  if (name) shipped.add(name);
+}
+for (const key of Object.keys(lock.packages)) {
+  const name =
+    /^node_modules\/(workbox-(?:core|routing|strategies|precaching|expiration|cacheable-response))$/.exec(
+      key,
+    )?.[1];
   if (name) shipped.add(name);
 }
 async function describe(name) {

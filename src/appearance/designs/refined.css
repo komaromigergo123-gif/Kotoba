@@ -1,0 +1,136 @@
+@import './shared.css';
+
+/* Refined (study A): the left rail, clear panels and the words just practiced. */
+[data-design='refined'] {
+  .sidebar {
+    background: var(--panel);
+  }
+  .brand span {
+    display: none;
+  }
+  .brand-mark {
+    width: 40px;
+    height: 40px;
+    border-radius: var(--radius-lg);
+    font-family: var(--ja-font, sans-serif);
+    font-size: 1.35rem;
+  }
+  .learning-hero {
+    gap: 20px;
+    border-radius: var(--radius-xl);
+    background: var(--panel);
+  }
+  .home-overview .learning-hero > h2 {
+    color: var(--muted);
+    font-size: var(--text-xs);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .home-identity {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .home-identity .pack-cover {
+    background: var(--accent-fill);
+    color: var(--on-accent);
+    font-size: 1.35rem;
+    width: 72px;
+    height: 72px;
+  }
+  .hero-identity h3 {
+    font-size: 1.5rem;
+  }
+  .learning-hero > .design-cat {
+    justify-self: end;
+  }
+  .panel,
+  .today-panel {
+    border-radius: var(--radius-xl);
+  }
+  .today-panel .today-statistics-time > strong {
+    font-size: 2.75rem;
+    line-height: 1.2;
+  }
+  .home-recent {
+    margin-top: 10px;
+  }
+  .home-recent ul {
+    margin: 8px 0 0;
+    padding: 0;
+    border-top: 1px solid var(--border);
+    list-style: none;
+  }
+  .home-recent li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(88px, auto) auto;
+    align-items: center;
+    gap: 4px 16px;
+    min-height: 68px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .home-word {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    font-size: 1.2rem;
+    line-height: 1.35;
+  }
+  .home-word small {
+    font-size: var(--text-xs);
+  }
+  .home-word-status {
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .home-word-status[data-difficult] {
+    color: var(--amber);
+  }
+  .home-recent li .icon-button {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    place-items: center;
+    justify-content: center;
+    align-items: center;
+  }
+  .exercise-progress progress {
+    height: 6px;
+  }
+}
+@media (min-width: 1000px) {
+  [data-design='refined'] .main[data-page='home'] {
+    --page-width: 980px;
+  }
+}
+@media (max-width: 600px) {
+  [data-design='refined'] {
+    .sidebar nav > :is(a, button).active {
+      border-radius: var(--radius-md);
+      background: var(--accent-dim);
+    }
+    .home-identity .pack-cover {
+      width: 58px;
+      height: 58px;
+    }
+    .home-identity {
+      gap: 14px;
+    }
+    .home-recent li {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+    }
+    .home-word {
+      grid-column: 1 / 3;
+    }
+    .home-recent li > :last-child {
+      grid-area: 1 / 3;
+    }
+    .home-gloss {
+      grid-area: 2 / 1;
+    }
+    .home-word-status {
+      grid-area: 2 / 2 / auto / 4;
+    }
+  }
+}

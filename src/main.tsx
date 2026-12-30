@@ -15,6 +15,7 @@ import { recordProblem } from './diagnostics/problems';
 import { resumeSpeed } from './diagnostics/speed';
 import { PageProblem, RuntimeProblems } from './diagnostics/RuntimeProblems';
 import { OutdatedTab } from './pwa/OutdatedTab';
+import { startAppearance } from './appearance/store';
 import './styles.css';
 /** Before Kotoba has opened, a failure belongs to the launch panel; afterwards to the page. */
 const report = (stage: string, error: unknown) => {
@@ -40,6 +41,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { fai
   }
 }
 resumeSpeed();
+startAppearance();
 timed('database-initialize', initialize)
   .then(() =>
     ReactDOM.createRoot(document.getElementById('root')!).render(

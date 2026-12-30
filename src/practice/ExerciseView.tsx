@@ -102,7 +102,7 @@ export function QuestionPrompt({
   const { instruction } = modeRules[mode];
   const hint = questionHint(q);
   return (
-    <>
+    <div className="prompt-block">
       <div
         className={`question-prompt ${english ? 'english-prompt' : ''} ${contextual ? 'contextual-prompt' : ''}`}
         lang={english ? 'en' : 'ja'}
@@ -188,21 +188,21 @@ export function QuestionPrompt({
           </Held>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
 /** A word shown before its answer: introductions, Familiarize and their previews. */
 export function WordPrompt({ word, audio }: { word: Word; audio?: ReactNode }) {
   return (
-    <>
+    <div className="prompt-block">
       <div className="question-prompt ja-with-audio" lang="ja">
         <PromptWord audio={audio}>
           <h2>{word.japanese}</h2>
         </PromptWord>
       </div>
       <div className="prompt-support" />
-    </>
+    </div>
   );
 }
 

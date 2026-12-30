@@ -3,6 +3,8 @@ import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo } from 'react';
 import { ChevronRight, Play, Plus, Upload } from 'lucide-react';
 import { useApp, useAttemptHistory } from '../app/context';
+import { PackMark } from '../appearance/PackMark';
+import { useDesign } from '../appearance/store';
 import { Button, ButtonLink } from '../components/ui';
 import { ManagePackMenu, type PackActions } from './PackManagement';
 import type { Pack, Session } from '../domain/models';
@@ -77,6 +79,7 @@ export function PackCard({
       ),
     [pack.id, members, journey, sessions, history, authored, attemptsBySession, credits],
   );
+  const design = useDesign();
   const { exams } = stage;
   const scope = difficultScope(journey, stage.group?.id);
   const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
@@ -101,6 +104,7 @@ export function PackCard({
     <article className="pack-card">
       {/* A compact header without the decorative icon (v0.16.0, PD-05). */}
       <div className="pack-title">
+        {design !== 'classic' && <PackMark members={members} />}
         <div className="pack-title-row">
           {standalone ? <h1>{pack.name}</h1> : <h2>{pack.name}</h2>}
           <ManagePackMenu pack={pack} actions={actions} />

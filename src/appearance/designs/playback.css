@@ -1,0 +1,277 @@
+@import './shared.css';
+
+/* Playback (study D): a still with a subtitle, a timeline of the session and its log. */
+[data-design='playback'] {
+  --radius-lg: 6px;
+  --radius-xl: 6px;
+  --radius-2xl: 6px;
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 0;
+    background: var(--accent);
+    color: transparent;
+    font-size: 0;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+  .pack-card {
+    border: 0;
+    border-left: 3px solid var(--accent);
+    border-radius: 0;
+    background: var(--panel);
+  }
+  .pack-cover {
+    width: 84px;
+    height: 52px;
+    border-radius: 3px;
+  }
+  .playback-home {
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+    gap: 26px;
+  }
+  .playback-home[data-alone] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .playback-still {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+  }
+  .design-train {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 640 / 290;
+  }
+  .playback-subtitle {
+    position: absolute;
+    inset-block-end: 6%;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: fit-content;
+    max-width: 94%;
+    margin-inline: auto;
+    padding: 2px 8px 2px 16px;
+    border-radius: 3px;
+    background: #07121ae8;
+    color: #fff;
+    font-size: calc(clamp(1rem, 1.7vw, 1.35rem) * var(--study-scale, 1));
+    line-height: 1.6;
+  }
+  .playback-subtitle .icon-button,
+  .playback-subtitle .pronunciation-button {
+    color: #fff;
+  }
+  .playback-translation {
+    min-height: 1.6em;
+    margin-top: 10px;
+  }
+  .playback-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin-top: 14px;
+  }
+  .playback-title > div:first-child {
+    display: grid;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+  }
+  .playback-title .hero-identity h3 {
+    font-size: 1.4rem;
+  }
+  .playback-current > .design-cat {
+    margin: 12px 0 0 auto;
+  }
+  .playback-lines {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid var(--border);
+  }
+  .playback-lines ul {
+    max-height: clamp(300px, 30vw, 430px);
+    margin: 10px 0 0;
+    padding: 0;
+    overflow: auto;
+    list-style: none;
+    scrollbar-width: thin;
+  }
+  .playback-lines button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 50px;
+    padding: 10px 8px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+  }
+  .playback-lines button:hover {
+    background: var(--panel);
+  }
+  .playback-lines button[aria-pressed='true'] {
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+  .dashboard > .today-panel {
+    margin-top: 6px;
+  }
+  /* The session as a timeline. */
+  .session-tape {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 13px;
+    margin-top: 4px;
+  }
+  .session-tape i {
+    flex: 1 1 0;
+    height: 7px;
+    background: var(--border);
+  }
+  .session-tape i[data-state='done'] {
+    background: var(--accent);
+  }
+  .session-tape i[data-state='missed'] {
+    background: var(--red);
+  }
+  .session-tape i[data-state='current'] {
+    height: 13px;
+    background: var(--accent);
+  }
+  .exercise-progress:has(+ .session-tape) progress {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .answer-options {
+    gap: 8px;
+  }
+  .answer-card,
+  .match-card {
+    border: 0;
+    border-left: 3px solid var(--action-border);
+    border-radius: 0;
+  }
+  :is(.answer-card, .match-card):hover:not(:disabled) {
+    border-left-color: var(--accent);
+  }
+  .answer-card kbd {
+    border: 0;
+    background: var(--panel-hover);
+    color: var(--accent);
+  }
+  .answer-card.correct-choice {
+    border-left-color: var(--green);
+    background: var(--success-tint);
+  }
+  .answer-card.incorrect-choice {
+    border-left-color: var(--red);
+    background: var(--danger-tint);
+  }
+}
+@media (min-width: 601px) {
+  [data-design='playback'] {
+    .sidebar {
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+  }
+}
+@media (min-width: 1000px) {
+  [data-design='playback'] {
+    .main[data-page='home'] {
+      --page-width: 1170px;
+    }
+    .main[data-page='packs'] {
+      --page-width: 1240px;
+    }
+    .main[data-page='vocabulary'] {
+      --page-width: 1360px;
+    }
+  }
+}
+@media (min-width: 1200px) {
+  [data-design='playback'] .main:has(.session-log) {
+    --page-width: 1360px;
+  }
+  [data-design='playback'] .practice-active:has(> .session-log) {
+    position: relative;
+    max-width: none;
+    padding-inline-end: min(29%, 380px);
+  }
+  [data-design='playback'] .session-log {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(26%, 340px);
+    padding-inline-start: 24px;
+    border-inline-start: 1px solid var(--border);
+  }
+  [data-design='playback'] .session-log {
+    > h2 {
+      font-size: var(--text-lg);
+    }
+    ol {
+      margin: 8px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    li > div {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 1.1rem;
+    }
+    li .session-history-outcome {
+      font-size: var(--text-xs);
+      text-align: end;
+    }
+    li > p {
+      margin-top: 4px;
+      font-size: var(--text-sm);
+    }
+  }
+}
+@media (max-width: 1050px) {
+  [data-design='playback'] .playback-home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-design='playback'] .playback-lines {
+    padding: 0;
+    border: 0;
+  }
+  [data-design='playback'] .playback-lines ul {
+    max-height: 272px;
+  }
+}
+@media (max-width: 600px) {
+  [data-design='playback'] {
+    .playback-title {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .playback-title .home-actions > .btn-primary {
+      flex: 1 1 180px;
+    }
+    .sidebar nav > :is(a, button).active {
+      background: var(--accent-dim);
+    }
+  }
+}

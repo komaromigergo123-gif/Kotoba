@@ -39,9 +39,12 @@ test('Questions per session: legacy default, presets, custom count and validatio
   );
   await expect(dialog.getByLabel('Question count')).toHaveValue('10');
   await expect(dialog.getByText(/Applies to exam preparation once every group/)).toBeVisible();
-  await expect(
-    dialog.getByText(/learned pack’s practice continues until you finish/),
-  ).toBeVisible();
+  // After the exam a pack stays unlimited until a count is chosen (issue #27 phase 5).
+  const after = dialog.getByRole('group', { name: 'After the exam is passed presets' });
+  await expect(after.getByRole('button', { name: 'Unlimited' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   expect('questionCount' in (await preferences(page))).toBe(false);
   await count(dialog).getByRole('button', { name: '20', exact: true }).click();
   await expect.poll(async () => (await preferences(page)).questionCount).toBe(20);

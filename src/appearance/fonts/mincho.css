@@ -1,0 +1,11 @@
+@import '@fontsource/shippori-mincho/500.css';
+
+/* The blank of a sentence is a full-width low line, which this face does not have. */
+@font-face {
+  font-family: 'Shippori Mincho';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../../../node_modules/@fontsource/biz-udgothic/files/biz-udgothic-japanese-400-normal-44.woff2')
+    format('woff2');
+  unicode-range: U+FF3F;
+}

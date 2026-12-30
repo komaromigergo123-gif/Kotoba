@@ -2,10 +2,17 @@
 
 # Third-party inventory
 
-## Packages in the production build (77)
+## Packages in the production build (86)
 
 | Package | Version | License | Copyright line | License files |
 | --- | --- | --- | --- | --- |
+| @fontsource-variable/dm-sans | 6.0.2 | OFL-1.1 | Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts) | LICENSE |
+| @fontsource-variable/source-serif-4 | 6.0.3 | OFL-1.1 | Copyright 2014 The Source Serif 4 Project Authors (https://github.com/adobe-fonts/source-serif) | LICENSE |
+| @fontsource-variable/space-grotesk | 6.0.2 | OFL-1.1 | Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) | LICENSE |
+| @fontsource/biz-udgothic | 6.0.1 | OFL-1.1 | Copyright 2022 The BIZ UDGothic Project Authors (https://github.com/googlefonts/morisawa-biz-ud-mincho) | LICENSE |
+| @fontsource/ibm-plex-mono | 6.0.2 | OFL-1.1 | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" | LICENSE |
+| @fontsource/klee-one | 6.0.1 | OFL-1.1 | Copyright 2020 The Klee Project Authors (https://github.com/fontworks-fonts/Klee) | LICENSE |
+| @fontsource/shippori-mincho | 6.0.1 | OFL-1.1 | Copyright 2021 The Shippori Mincho Project Authors (https://github.com/fontdasu/ShipporiMincho) | LICENSE |
 | @radix-ui/primitive | 1.2.0 | MIT | Copyright (c) 2022 WorkOS | LICENSE |
 | @radix-ui/react-compose-refs | 1.1.5 | MIT | Copyright (c) 2022 WorkOS | LICENSE |
 | @radix-ui/react-context | 1.3.0 | MIT | Copyright (c) 2022 WorkOS | LICENSE |
@@ -77,14 +84,16 @@
 | use-sidecar | 1.1.3 | MIT | Copyright (c) 2017 Anton Korzunov | LICENSE |
 | use-sync-external-store | 1.7.0 | MIT | Copyright (c) Meta Platforms, Inc. and affiliates. | LICENSE |
 | wanakana | 5.3.1 | MIT | Copyright (c) 2013 WaniKani Community Github | LICENSE |
+| workbox-cacheable-response | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
 | workbox-core | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
+| workbox-expiration | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
 | workbox-precaching | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
 | workbox-routing | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
 | workbox-strategies | 7.4.1 | MIT | Copyright 2018 Google LLC | LICENSE |
 | xmlchars | 2.2.0 | MIT | Copyright Louis-Dominique Dubeau and contributors to xmlchars | LICENSE |
 | zod | 4.6.7 | MIT | Copyright (c) 2025 Colin McDonnell | LICENSE |
 
-## Every installed package, development tools included (665)
+## Every installed package, development tools included (672)
 
 | License | Packages |
 | --- | ---: |
@@ -95,6 +104,7 @@
 | BlueOak-1.0.0 | 9 |
 | BSD-3-Clause | 8 |
 | 0BSD | 7 |
+| OFL-1.1 | 7 |
 | BSD-2-Clause | 4 |
 | (MIT AND Zlib) | 1 |
 | (MIT OR CC0-1.0) | 1 |

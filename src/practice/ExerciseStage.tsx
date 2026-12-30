@@ -98,7 +98,9 @@ export function ExerciseStage({ layoutKey, children }: { layoutKey: string; chil
       const main = node.closest('.main');
       const bottom = main ? parseFloat(getComputedStyle(main).paddingBottom) : 0;
       const space = innerHeight - (box.top + scrollY) - bottom;
-      base = Math.max(0, Math.floor(Math.min((space - USUAL_BLOCK) / 2, space - block)));
+      // A design whose exercises are laid out lower, side by side, names its own usual height.
+      const usual = parseFloat(style.getPropertyValue('--usual-block')) || USUAL_BLOCK;
+      base = Math.max(0, Math.floor(Math.min((space - usual) / 2, space - block)));
       node.style.setProperty('--stage-offset', `${base}px`);
       fit();
     };

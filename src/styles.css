@@ -1,7 +1,15 @@
 @import 'tailwindcss';
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 :root {
-  font-family: Inter, 'Segoe UI', 'Noto Sans JP', 'Yu Gothic UI', 'Meiryo', sans-serif;
+  font-family: var(
+    --ui-font,
+    Inter,
+    'Segoe UI',
+    'Noto Sans JP',
+    'Yu Gothic UI',
+    'Meiryo',
+    sans-serif
+  );
   color-scheme: dark;
   --bg: #101015;
   --panel: #19191f;
@@ -141,13 +149,13 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: 30px;
+  font-size: 1.875rem;
   line-height: 1.3;
   font-weight: 600;
   letter-spacing: -1px;
 }
 h2 {
-  font-size: 19px;
+  font-size: 1.1875rem;
   font-weight: 600;
   letter-spacing: -0.3px;
   line-height: 1.4;
@@ -202,7 +210,7 @@ hr {
   align-items: center;
   gap: 10px;
   color: var(--text);
-  font-size: 23px;
+  font-size: 1.4375rem;
   font-weight: 600;
   letter-spacing: -0.8px;
 }
@@ -214,7 +222,7 @@ hr {
   color: var(--on-brand);
   display: grid;
   place-items: center;
-  font-size: 27px;
+  font-size: 1.6875rem;
   font-family: 'Yu Mincho', 'Noto Serif JP', serif;
   font-weight: 700;
 }
@@ -371,7 +379,7 @@ hr {
   color: var(--muted);
 }
 .metrics-grid strong {
-  font-size: 28px;
+  font-size: 1.75rem;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -395,7 +403,7 @@ hr {
   min-width: 0;
 }
 .panel h2 {
-  font-size: 17px;
+  font-size: 1.0625rem;
 }
 .empty {
   padding: 28px 16px;
@@ -537,7 +545,7 @@ tbody tr:hover {
   border: 0;
   background: none;
   text-align: left;
-  font-size: 19px;
+  font-size: 1.1875rem;
   white-space: nowrap;
   padding: 0;
 }
@@ -630,7 +638,7 @@ tbody tr:hover {
   gap: 16px;
 }
 .dialog-header h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .dialog-actions {
   display: flex;
@@ -715,7 +723,7 @@ fieldset {
   overflow-wrap: anywhere;
 }
 .word-detail > .word-title {
-  font-size: 45px;
+  font-size: 2.8125rem;
 }
 .word-detail > p {
   margin: 7px 0;
@@ -813,7 +821,7 @@ fieldset {
   background: none;
   border: 0;
   color: var(--muted);
-  font-size: 22px;
+  font-size: 1.375rem;
 }
 mark {
   background: var(--accent-dim);
@@ -837,8 +845,8 @@ mark {
   font-size: var(--text-xs);
 }
 .question-prompt {
-  font-family: 'Yu Gothic UI', 'Meiryo', sans-serif;
-  font-size: 70px;
+  font-family: var(--ja-font, 'Yu Gothic UI', 'Meiryo', sans-serif);
+  font-size: calc(4.375rem * var(--study-scale, 1));
   font-weight: 500;
   margin: 37px 0 14px;
   min-height: 110px;
@@ -879,13 +887,13 @@ mark {
   margin: 0;
 }
 .question-prompt rt {
-  font-size: 24px;
+  font-size: calc(1.5rem * var(--study-scale, 1));
   letter-spacing: 1px;
   color: var(--text);
 }
 .english-prompt {
   font-family: inherit;
-  font-size: 46px;
+  font-size: calc(2.875rem * var(--study-scale, 1));
 }
 .answer-options {
   display: grid;
@@ -902,7 +910,7 @@ mark {
   display: flex;
   align-items: center;
   gap: 20px;
-  font-size: 18px;
+  font-size: calc(1.125rem * var(--study-scale, 1));
   text-align: left;
   min-height: 82px;
   transition:
@@ -1049,8 +1057,8 @@ kbd {
 }
 .match-card {
   position: relative;
-  height: 64px;
-  min-height: 64px;
+  height: calc(64px * var(--study-scale, 1));
+  min-height: calc(64px * var(--study-scale, 1));
   width: 100%;
   display: flex;
   align-items: center;
@@ -1099,7 +1107,7 @@ kbd {
   max-height: 100%;
   overflow: auto;
   overflow-wrap: anywhere;
-  line-height: 21px;
+  line-height: calc(21px * var(--study-scale, 1));
 }
 .matching-board .japanese-card > span[lang='ja'] {
   display: block;
@@ -1107,11 +1115,11 @@ kbd {
   width: 100%;
   white-space: nowrap;
   overflow: auto;
-  font-size: 22px;
-  line-height: 32px;
+  font-size: calc(1.375rem * var(--study-scale, 1));
+  line-height: calc(32px * var(--study-scale, 1));
 }
 .japanese-card > span {
-  font-size: 23px;
+  font-size: calc(1.4375rem * var(--study-scale, 1));
   line-height: 1.3;
 }
 .japanese-card small {
@@ -1294,7 +1302,7 @@ details p {
     padding: 15px;
   }
   .metrics-grid strong {
-    font-size: 25px;
+    font-size: 1.5625rem;
   }
   .metrics-grid strong svg {
     display: none;
@@ -1317,7 +1325,7 @@ details p {
     font-size: var(--text-md);
   }
   .page-heading h1 {
-    font-size: 26px;
+    font-size: 1.625rem;
   }
   .page-heading p {
     font-size: var(--text-xs);
@@ -1333,7 +1341,7 @@ details p {
     font-size: var(--text-xs);
   }
   .metrics-grid strong {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
   .metrics-grid small {
     font-size: var(--text-xs);
@@ -1354,7 +1362,7 @@ details p {
     margin-bottom: 18px;
   }
   .dialog-header h2 {
-    font-size: 18px;
+    font-size: 1.125rem;
   }
   .filters select {
     max-width: calc(50% - 5px);
@@ -1378,11 +1386,11 @@ details p {
     font-size: var(--text-xs);
   }
   .question-prompt {
-    font-size: 55px;
+    font-size: calc(3.4375rem * var(--study-scale, 1));
     margin: 30px 0 10px;
   }
   .english-prompt {
-    font-size: 35px;
+    font-size: calc(2.1875rem * var(--study-scale, 1));
   }
   .answer-options {
     gap: 10px;
@@ -1413,19 +1421,19 @@ details p {
     padding: 10px 9px;
     gap: 8px;
     font-size: var(--text-xs);
-    min-height: 70px;
+    min-height: calc(70px * var(--study-scale, 1));
   }
   .japanese-card > span {
-    font-size: 19px;
+    font-size: calc(1.1875rem * var(--study-scale, 1));
   }
   .match-card svg {
     display: none;
   }
   .results-heading h1 {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
   .results-metrics strong {
-    font-size: 20px;
+    font-size: 1.25rem;
   }
   .results-metrics small {
     font-size: var(--text-xs);
@@ -1545,7 +1553,7 @@ td small {
     gap: 12px;
   }
   .guided-learning .page-heading h1 {
-    font-size: 24px;
+    font-size: 1.5rem;
   }
 }
 
@@ -1565,21 +1573,21 @@ td small {
 }
 .question-prompt,
 .word-detail > h1 {
-  font-size: clamp(40px, 5vw, 68px);
+  font-size: calc(clamp(40px, 5vw, 68px) * var(--study-scale, 1));
   line-height: 1.5;
   overflow-wrap: anywhere;
   margin: 20px 0 12px;
 }
 .english-prompt {
-  font-size: clamp(30px, 4vw, 48px);
+  font-size: calc(clamp(30px, 4vw, 48px) * var(--study-scale, 1));
 }
 .question-prompt:has(mark),
 .question-prompt:has(.pronunciation-button[aria-label='Pronounce sentence']) {
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: calc(clamp(26px, 3vw, 38px) * var(--study-scale, 1));
   line-height: 1.8;
 }
 .question-prompt.contextual-prompt {
-  font-size: clamp(26px, 3vw, 38px);
+  font-size: calc(clamp(26px, 3vw, 38px) * var(--study-scale, 1));
   line-height: 1.8;
 }
 .recall-answer {
@@ -1593,12 +1601,12 @@ td small {
 .recall-answer .learning-reading,
 .revealed-reading,
 .word-detail > .detail-reading {
-  font-size: clamp(24px, 3vw, 30px);
+  font-size: calc(clamp(24px, 3vw, 30px) * var(--study-scale, 1));
   color: var(--text);
 }
 .recall-answer .learning-meaning,
 .word-detail > .word-title {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: calc(clamp(24px, 3vw, 32px) * var(--study-scale, 1));
   color: var(--text);
   font-weight: 600;
 }
@@ -1606,14 +1614,14 @@ td small {
 .feedback .learning-sentence,
 .word-detail blockquote p[lang='ja'] {
   display: block;
-  font-size: clamp(20px, 2.5vw, 26px);
+  font-size: calc(clamp(20px, 2.5vw, 26px) * var(--study-scale, 1));
   line-height: 1.8;
   color: var(--text);
 }
 .recall-answer .sentence-translation,
 .feedback .sentence-translation {
   display: block;
-  font-size: 17px;
+  font-size: calc(1.0625rem * var(--study-scale, 1));
   color: var(--text);
   line-height: 1.7;
   margin-top: 4px;
@@ -1674,7 +1682,7 @@ td small {
   margin-left: 2px;
 }
 .japanese-card > span {
-  font-size: clamp(23px, 2.5vw, 30px);
+  font-size: calc(clamp(23px, 2.5vw, 30px) * var(--study-scale, 1));
   overflow-wrap: anywhere;
 }
 .japanese-card small {
@@ -1684,11 +1692,11 @@ td small {
   align-self: stretch;
 }
 .feedback p[lang='ja'] {
-  font-size: 24px;
+  font-size: calc(1.5rem * var(--study-scale, 1));
   color: var(--text);
 }
 .feedback > div > p:first-of-type {
-  font-size: 20px;
+  font-size: calc(1.25rem * var(--study-scale, 1));
   color: var(--text);
 }
 details > summary {
@@ -1717,10 +1725,10 @@ details > summary {
     padding: 10px 7px;
   }
   .japanese-card > span {
-    font-size: 22px;
+    font-size: calc(1.375rem * var(--study-scale, 1));
   }
   .feedback p[lang='ja'] {
-    font-size: 23px;
+    font-size: calc(1.4375rem * var(--study-scale, 1));
   }
 }
 
@@ -1731,7 +1739,7 @@ details > summary {
 }
 .vocabulary-feedback .learning-meaning,
 .feedback .vocabulary-feedback .learning-meaning {
-  font-size: clamp(24px, 3vw, 32px);
+  font-size: calc(clamp(24px, 3vw, 32px) * var(--study-scale, 1));
   line-height: 1.35;
   font-weight: 600;
   color: var(--text);
@@ -1739,7 +1747,7 @@ details > summary {
 }
 .vocabulary-feedback .learning-reading,
 .feedback .vocabulary-feedback .learning-reading {
-  font-size: clamp(24px, 3vw, 30px);
+  font-size: calc(clamp(24px, 3vw, 30px) * var(--study-scale, 1));
   line-height: 1.6;
   color: var(--text);
 }
@@ -1795,12 +1803,12 @@ details > summary {
   font-size: var(--text-sm);
 }
 .vocabulary-feedback .learning-sentence {
-  font-size: clamp(20px, 2.5vw, 26px);
+  font-size: calc(clamp(20px, 2.5vw, 26px) * var(--study-scale, 1));
   line-height: 1.8;
   color: var(--text);
 }
 .vocabulary-feedback .sentence-translation {
-  font-size: 17px;
+  font-size: 1.0625rem;
   line-height: 1.7;
   color: var(--text);
 }
@@ -2032,10 +2040,10 @@ progress {
   .answer-card {
     min-height: 58px;
     padding: 14px 12px;
-    font-size: 17px;
+    font-size: calc(1.0625rem * var(--study-scale, 1));
   }
   .learning-meaning {
-    font-size: 24px;
+    font-size: calc(1.5rem * var(--study-scale, 1));
   }
   .matching-board {
     gap: 10px;
@@ -2046,7 +2054,7 @@ progress {
     min-width: 0;
   }
   .match-card {
-    min-height: 64px;
+    min-height: calc(64px * var(--study-scale, 1));
     padding: 5px 8px 17px;
     gap: 0;
     font-size: var(--text-lg);
@@ -2054,7 +2062,7 @@ progress {
     overflow-wrap: anywhere;
   }
   .japanese-card > span[lang='ja'] {
-    font-size: 22px;
+    font-size: calc(1.375rem * var(--study-scale, 1));
     overflow-wrap: anywhere;
   }
   .match-card > svg {
@@ -2090,7 +2098,7 @@ progress::-moz-progress-bar {
     grid-column: 2;
     grid-row: 1 / 3;
     align-self: center;
-    font-size: 28px;
+    font-size: 1.75rem;
   }
   .metrics-grid > div > small {
     grid-column: 1;
@@ -2190,7 +2198,7 @@ progress::-moz-progress-bar {
     padding: 26px;
   }
   .panel h2 {
-    font-size: 19px;
+    font-size: 1.1875rem;
   }
   .main[data-page='statistics'] .page-workspace {
     display: grid;
@@ -2232,7 +2240,7 @@ progress::-moz-progress-bar {
   }
   .word-link {
     white-space: normal;
-    font-size: 24px;
+    font-size: 1.5rem;
   }
   th {
     font-size: var(--text-xs);
@@ -2245,19 +2253,19 @@ progress::-moz-progress-bar {
     max-width: 640px;
   }
   .question-prompt {
-    font-size: clamp(72px, 5vw, 96px);
+    font-size: calc(clamp(72px, 5vw, 96px) * var(--study-scale, 1));
     line-height: 1.45;
     min-height: 140px;
     margin: 20px 0 16px;
   }
   .question-prompt.english-prompt {
-    font-size: 44px;
+    font-size: calc(2.75rem * var(--study-scale, 1));
     min-height: 0;
   }
   .question-prompt.contextual-prompt,
   .question-prompt:has(mark),
   .question-prompt:has(.pronunciation-button[aria-label='Pronounce sentence']) {
-    font-size: 38px;
+    font-size: calc(2.375rem * var(--study-scale, 1));
     line-height: 1.8;
     min-height: 0;
   }
@@ -2267,7 +2275,7 @@ progress::-moz-progress-bar {
   }
   .answer-card {
     min-height: 88px;
-    font-size: 21px;
+    font-size: calc(1.3125rem * var(--study-scale, 1));
   }
   .feedback {
     margin-top: 20px;
@@ -2275,17 +2283,17 @@ progress::-moz-progress-bar {
   }
   .vocabulary-feedback .learning-meaning,
   .feedback .vocabulary-feedback .learning-meaning {
-    font-size: 34px;
+    font-size: calc(2.125rem * var(--study-scale, 1));
   }
   .vocabulary-feedback .learning-reading,
   .feedback .vocabulary-feedback .learning-reading {
-    font-size: 32px;
+    font-size: calc(2rem * var(--study-scale, 1));
   }
   .vocabulary-feedback .learning-sentence {
-    font-size: 28px;
+    font-size: calc(1.75rem * var(--study-scale, 1));
   }
   .vocabulary-feedback .sentence-translation {
-    font-size: 19px;
+    font-size: 1.1875rem;
   }
   .matching-board {
     max-width: 920px;
@@ -2296,16 +2304,16 @@ progress::-moz-progress-bar {
     gap: 12px;
   }
   .match-card {
-    height: 88px;
-    min-height: 88px;
+    height: calc(88px * var(--study-scale, 1));
+    min-height: calc(88px * var(--study-scale, 1));
     padding: 14px 18px;
-    font-size: 20px;
+    font-size: calc(1.25rem * var(--study-scale, 1));
   }
   .match-meaning {
     line-height: 1.45;
   }
   .matching-board .japanese-card > span[lang='ja'] {
-    font-size: 32px;
+    font-size: calc(2rem * var(--study-scale, 1));
     line-height: 1.5;
   }
   .match-item .match-card {
@@ -2329,12 +2337,12 @@ progress::-moz-progress-bar {
   }
   .brand {
     gap: 12px;
-    font-size: 27px;
+    font-size: 1.6875rem;
   }
   .brand-mark {
     width: 50px;
     height: 52px;
-    font-size: 32px;
+    font-size: 2rem;
   }
   .brand span {
     font-size: var(--text-sm);
@@ -2395,7 +2403,7 @@ progress::-moz-progress-bar {
   gap: 14px;
 }
 .settings-content .panel h2 {
-  font-size: 20px;
+  font-size: 1.25rem;
 }
 .settings-content .panel p {
   font-size: var(--text-md);
@@ -2449,7 +2457,7 @@ progress::-moz-progress-bar {
     padding: 28px;
   }
   .settings-content .panel h2 {
-    font-size: 22px;
+    font-size: 1.375rem;
   }
   .settings-content .panel p,
   .settings-content .check-line,
@@ -2860,7 +2868,7 @@ progress::-moz-progress-bar {
 .word-building-tiles > .btn {
   min-height: 48px;
   padding: 0 2px;
-  font-size: 24px;
+  font-size: 1.5rem;
   font-weight: 600;
 }
 .word-building-answer-tiles > .btn {
@@ -3055,7 +3063,7 @@ progress::-moz-progress-bar {
   .results-metrics > div > strong {
     grid-area: auto;
     margin: 0;
-    font-size: 21px;
+    font-size: 1.3125rem;
   }
   .results-actions {
     margin-block: 16px;
@@ -4156,7 +4164,7 @@ progress::-moz-progress-bar {
 }
 .practice-active .question-prompt {
   /* One line of a Japanese word: every shorter prompt is centered in the same room (#26). */
-  --prompt-size: clamp(44px, 6vw, 82px);
+  --prompt-size: calc(clamp(44px, 6vw, 82px) * var(--study-scale, 1));
   align-content: center;
   margin: 0;
   min-height: calc(var(--prompt-size) * 1.4);
@@ -4182,10 +4190,10 @@ progress::-moz-progress-bar {
   display: none;
 }
 .practice-active .question-prompt.english-prompt {
-  font-size: clamp(28px, 4vw, 44px);
+  font-size: calc(clamp(28px, 4vw, 44px) * var(--study-scale, 1));
 }
 .practice-active .question-prompt.contextual-prompt {
-  font-size: clamp(23px, 4vw, 38px);
+  font-size: calc(clamp(23px, 4vw, 38px) * var(--study-scale, 1));
   line-height: 1.55;
 }
 /* Room between lines for sentence furigana (v0.14.9), so its readings keep the spacing even. */
@@ -4221,7 +4229,7 @@ progress::-moz-progress-bar {
 }
 .practice-active .answer-form .japanese-input {
   --answer-inset: 14px;
-  font-size: 1.125rem;
+  font-size: calc(1.125rem * var(--study-scale, 1));
 }
 .practice-active .answer-form input:not([type='checkbox']) {
   padding: 10px var(--answer-inset);
@@ -4304,7 +4312,7 @@ progress::-moz-progress-bar {
   width: 44px;
   min-height: 48px;
   padding: 0 2px;
-  font-size: 24px;
+  font-size: calc(1.5rem * var(--study-scale, 1));
 }
 .practice-active .feedback.matching-complete {
   display: flex;
@@ -5392,7 +5400,7 @@ input.range-slider:focus-visible::-moz-range-thumb {
   gap: 4px 10px;
 }
 .daily-goal-summary strong {
-  font-size: 28px;
+  font-size: 1.75rem;
   font-variant-numeric: tabular-nums;
 }
 .daily-goal-settings .check-line {
@@ -7383,15 +7391,15 @@ mark.practiced {
   min-width: 0;
 }
 .preview-panel .question-prompt {
-  font-size: 40px;
+  font-size: 2.5rem;
   min-height: 0;
   margin: 4px 0;
 }
 .preview-panel .question-prompt.english-prompt {
-  font-size: 26px;
+  font-size: 1.625rem;
 }
 .preview-panel .question-prompt.contextual-prompt {
-  font-size: 22px;
+  font-size: 1.375rem;
   text-align: left;
 }
 .preview-panel .context-translation {
@@ -7419,7 +7427,7 @@ mark.practiced {
   padding: 6px 10px;
 }
 .preview-panel .matching-board .japanese-card > span[lang='ja'] {
-  font-size: 18px;
+  font-size: 1.125rem;
   line-height: 26px;
 }
 .preview-panel .answer-form {
@@ -8385,7 +8393,7 @@ mark.practiced {
   .sidebar .brand-mark {
     width: 34px;
     height: 34px;
-    font-size: 20px;
+    font-size: 1.25rem;
   }
   .sidebar nav {
     margin-top: 6px;
@@ -8710,4 +8718,314 @@ mark.practiced {
   .practice-active:not(.exam-session):has([data-practice-answer]:focus) .exercise-footer {
     padding-block: 6px;
   }
+}
+
+/* Appearance (v0.18.0, issue #27): the parts every design shares. A design's own rules are in
+   src/appearance/designs and load only when it is chosen. */
+[data-ja-font] :is([lang='ja'], input[lang='ja']) {
+  font-family: var(--ja-font);
+}
+/* Study text: tokens inside an exercise follow the chosen size, like its own sizes above. */
+.question-area {
+  --text-xs: calc(0.75rem * var(--study-scale, 1));
+  --text-sm: calc(0.8125rem * var(--study-scale, 1));
+  --text-md: calc(0.875rem * var(--study-scale, 1));
+  --text-base: calc(0.9375rem * var(--study-scale, 1));
+  --text-lg: calc(1rem * var(--study-scale, 1));
+}
+/* The prompt with everything between it and the answer; only Cadence gives it a box. */
+.prompt-block {
+  display: contents;
+}
+.pack-cover {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--radius-lg);
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.pack-title:has(> .pack-cover) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 14px;
+}
+.pack-title > .pack-cover {
+  grid-row: 1 / span 2;
+}
+.design-cat {
+  display: block;
+  width: 118px;
+  height: auto;
+}
+.results-heading:has(> .design-cat) {
+  position: relative;
+  padding-inline-end: 110px;
+}
+.results-heading > .design-cat {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: 96px;
+}
+/* Compact: shorter rows and panels; touch targets keep their size. */
+[data-compact] {
+  .panel {
+    padding: 16px;
+  }
+  .page-heading {
+    margin-bottom: 16px;
+  }
+  .stack {
+    gap: 12px;
+  }
+  .pack-card {
+    gap: 10px;
+    padding: 14px 16px;
+  }
+  .pack-list,
+  .folder-list {
+    gap: 12px;
+  }
+  .activity-row {
+    min-height: 52px;
+    padding-block: 7px;
+  }
+  .vocabulary-table :is(td, th) {
+    padding-block: 6px;
+  }
+}
+
+/* Settings > Appearance */
+.design-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.design-option {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 2px 12px;
+  padding: 12px;
+  border: 1px solid var(--action-border);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+.design-option:hover {
+  background: var(--panel-hover);
+}
+.design-option[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.design-option > span[lang] {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  align-self: start;
+  width: 52px;
+  height: 52px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 1.15rem;
+}
+.design-option > strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.design-option > small {
+  grid-column: 2;
+}
+.palette-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+}
+.palette-options > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border: 1px solid var(--action-border);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.palette-options > button[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.appearance-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+}
+.appearance-row > input[type='color'] {
+  justify-self: end;
+  width: 56px;
+  height: var(--touch-min);
+  padding: 4px;
+  border: 1px solid var(--action-border);
+  border-radius: var(--radius-sm);
+  background: var(--input);
+}
+.appearance-row > span > small {
+  margin-top: 2px;
+}
+.appearance-preview {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.appearance-preview > .question-area {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+}
+.appearance-preview-word {
+  font-size: calc(3rem * var(--study-scale, 1));
+  line-height: 1.5;
+}
+.appearance-preview-word rt {
+  font-size: 0.28em;
+}
+.appearance-preview .answer-form {
+  display: flex;
+  width: 100%;
+  max-width: 340px;
+  text-align: left;
+}
+.appearance-preview .answer-field {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 14px;
+  border: 1px solid color-mix(in srgb, var(--answer-color) 55%, var(--border));
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  box-shadow: inset 3px 0 0 var(--answer-color);
+  color: var(--text);
+  font-size: calc(1.125rem * var(--study-scale, 1));
+}
+.appearance-preview-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+@media (min-width: 1200px) {
+  .appearance-settings {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    align-items: start;
+    gap: 20px;
+  }
+  .appearance-settings > .appearance-preview {
+    position: sticky;
+    top: 24px;
+  }
+}
+@media (max-width: 1199px) {
+  .appearance-settings {
+    display: grid;
+    gap: 16px;
+  }
+}
+.settings-content > .appearance-settings {
+  grid-column: 1 / -1;
+}
+.appearance-controls {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+/* The designs with their navigation at the top. Phones keep the bottom navigation, and an open
+   exercise has the screen to itself: Save & exit leads back. */
+@media (min-width: 601px) {
+  :is([data-design='cadence'], [data-design='paper'], [data-design='playback']) {
+    .app-shell {
+      --sidebar-width: 0px;
+      flex-direction: column;
+    }
+    .sidebar {
+      position: relative;
+      flex: none;
+      flex-direction: row;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px 24px;
+      width: 100%;
+      height: auto;
+      padding: max(18px, env(safe-area-inset-top, 0px)) max(5%, 24px) 14px;
+      border: 0;
+    }
+    .sidebar nav {
+      flex-flow: row wrap;
+      justify-content: flex-end;
+      gap: 2px;
+      margin: 0;
+    }
+    .sidebar nav a {
+      gap: 8px;
+      min-height: var(--touch-min);
+      padding: 8px clamp(8px, 1.1vw, 15px);
+      font-size: var(--text-md);
+      white-space: nowrap;
+    }
+    .sidebar nav a svg {
+      width: 17px;
+      height: 17px;
+    }
+    .brand {
+      margin: 0;
+      font-size: 1.5rem;
+    }
+    .brand span {
+      display: none;
+    }
+    .main {
+      flex: 1 0 auto;
+      width: 100%;
+      min-height: 0;
+      margin-left: 0;
+    }
+    &.immersive-learning .sidebar {
+      display: none;
+    }
+  }
+}
+@media (min-width: 601px) and (max-width: 760px) {
+  :is([data-design='cadence'], [data-design='paper'], [data-design='playback'])
+    .sidebar
+    :is(.brand, nav a svg) {
+    display: none;
+  }
+}
+/* Parts of the four Home layouts used by more than one of them. */
+.home-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.home-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
