@@ -3,7 +3,6 @@ import {
   confirmDialog,
   expect,
   openSection,
-  readTable,
   type BrowserContext,
   type Page,
   startQuickPractice,
@@ -504,11 +503,35 @@ test('two isolated devices migrate, download, preserve offline conflicts, recove
 
     // A16: each distinct library is kept once; the learner removes older copies after review,
     // while the latest pair (this phone's library and the last remote one) stays protected.
-    const copyNotes = async () =>
-      (await readTable<{ key: string; value: { snapshot: Backup } }>(phone, 'deviceState'))
-        .filter((row) => row.key.startsWith('sync-recovery-'))
-        .map((row) => row.value.snapshot.words[0]?.notes ?? '')
-        .sort();
+    const copyNotes = () =>
+      phone.evaluate(async () => {
+        const rows = await new Promise<{ key: string; value: { packed: { data: Uint8Array } } }[]>(
+          (resolve, reject) => {
+            const open = indexedDB.open('kotoba');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => {
+              const get = open.result
+                .transaction('deviceState')
+                .objectStore('deviceState')
+                .getAll();
+              get.onsuccess = () => {
+                open.result.close();
+                resolve(get.result);
+              };
+            };
+          },
+        );
+        const notes = [];
+        for (const { key, value } of rows) {
+          if (!key.startsWith('sync-recovery-')) continue;
+          const file = new Blob([value.packed.data as BlobPart]);
+          const library = (await new Response(
+            file.stream().pipeThrough(new DecompressionStream('gzip')),
+          ).json()) as { words: { notes?: string }[] };
+          notes.push(library.words[0]?.notes ?? '');
+        }
+        return notes.sort();
+      });
     expect(await copyNotes()).toEqual(['', 'another desktop edit', 'new desktop', 'offline phone']);
     // v0.16.6: saved backups are managed in Data & backups → Manage saved backups.
     await phone.goto('/settings?section=data');

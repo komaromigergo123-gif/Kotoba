@@ -1,4 +1,5 @@
 import {
+  readTable,
   test,
   confirmDialog,
   expect,
@@ -13,24 +14,7 @@ import {
 } from './fixtures';
 import type { Attempt, Session, Settings } from '../src/domain/models';
 
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('kotoba');
-        request.onsuccess = () => {
-          const database = request.result;
-          const tx = database.transaction(table);
-          const get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          tx.oncomplete = () => database.close();
-          tx.onerror = () => reject(tx.error);
-        };
-        request.onerror = () => reject(request.error);
-      }),
-    table,
-  ) as Promise<T[]>;
-}
+const rows = readTable;
 const current = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active')!;
 async function setup(page: Page, exercise: string, count = 1) {

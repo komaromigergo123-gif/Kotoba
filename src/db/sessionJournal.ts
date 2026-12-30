@@ -148,10 +148,13 @@ function layer(down: DBCore): DBCore {
     if (!isStoredPatch(row)) return DexiePromise.resolve(row as UndoCheckpoint | undefined);
     const { live, journey, ...rest } = row;
     return all<unknown>([
-      live ? version<Session>(trans, live) : nothing(),
-      journey ? version<PackLearning>(trans, journey) : nothing(),
+      live ? version<Session>(trans, live).catch(() => undefined) : nothing(),
+      journey ? version<PackLearning>(trans, journey).catch(() => undefined) : nothing(),
     ]).then(([session, learning]) => {
       const whole = { ...rest } as UndoCheckpoint;
+      // What it leans on is gone: a guard that never stands makes Undo unavailable, not an error.
+      if ((live && !session) || (journey && !learning))
+        return { ...whole, guard: 'unreadable', attemptId: undefined, createdSessions: [] };
       if (live) {
         whole.session = handOut(patched(session as Session, live.session ?? undefined));
         if (live.expected !== undefined)

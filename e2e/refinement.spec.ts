@@ -1,25 +1,8 @@
-import { customPractice, expect, seedPracticeExam, test, type Page } from './fixtures';
+import { readTable, customPractice, expect, seedPracticeExam, test, type Page } from './fixtures';
 import type { Attempt, Session, Settings, Word } from '../src/domain/models';
 import { refinementFixture } from './refinement-fixture';
 
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction(table);
-          const get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          tx.oncomplete = () => db.close();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 const active = async (page: Page) =>
   (await rows<Session>(page, 'sessions')).find((s) => s.status === 'active');
 async function bodyFocus(page: Page) {

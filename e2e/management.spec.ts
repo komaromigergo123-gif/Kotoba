@@ -1,4 +1,5 @@
 import {
+  readTable,
   backupJson,
   expect,
   captureDialog,
@@ -13,24 +14,6 @@ import type { Word, Session, Attempt, Example } from '../src/domain/models';
 import type { Backup } from '../src/backup/snapshot';
 import { externalContextWorkbook, prefixedWorkbook } from '../src/transfer/workbook-fixtures';
 
-async function readTable<T>(page: Page, store: string): Promise<T[]> {
-  return page.evaluate(
-    (name) =>
-      new Promise<T[]>((resolve, reject) => {
-        const request = indexedDB.open('kotoba');
-        request.onerror = () => reject(request.error);
-        request.onsuccess = () => {
-          const connection = request.result;
-          const tx = connection.transaction(name);
-          const get = tx.objectStore(name).getAll();
-          get.onsuccess = () => resolve(get.result);
-          get.onerror = () => reject(get.error);
-          tx.oncomplete = () => connection.close();
-        };
-      }),
-    store,
-  );
-}
 const seedRow = (i: number, id = `existing-${i}`) => ({
   id,
   japanese: `試験語${i}`,

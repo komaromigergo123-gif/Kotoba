@@ -210,6 +210,17 @@ describe('a session in progress', () => {
     await db.sessions.clear();
     expect(await stored('sessionJournal')).toEqual([]);
   });
+  it('offers no Undo when its session was replaced from outside', async () => {
+    const s = await start(4);
+    await answer(s.id);
+    const raw = db.backendDB().transaction('sessionJournal', 'readwrite');
+    raw.objectStore('sessionJournal').clear();
+    await new Promise((resolve) => (raw.oncomplete = resolve));
+    forgetVersions();
+    expect((await db.undoCheckpoints.toArray())[0].guard).toBe('unreadable');
+    expect(await undoAnswer('practice')).toBe(false);
+    expect(await db.attempts.count()).toBe(1);
+  });
   it('refuses a second session with the same ID without touching the first', async () => {
     const s = await start(4);
     await answer(s.id);

@@ -316,7 +316,7 @@ test('a failed draft recovery keeps the journal and the next opening recovers it
     const original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args: Parameters<typeof original>) {
       if (
-        this.name === 'sessions' &&
+        ['sessions', 'sessionJournal'].includes(this.name) &&
         localStorage.getItem('test-fail-recovery') &&
         JSON.stringify(args[0]).includes('recovered answer')
       )
@@ -460,7 +460,7 @@ test('a last-second draft survives offline expiry, a failed finalization and a r
   await page.evaluate(() => {
     const put = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args) {
-      if (this.name === 'sessions' && args[0]?.status === 'completed') {
+      if (['sessions', 'sessionJournal'].includes(this.name) && args[0]?.status === 'completed') {
         IDBObjectStore.prototype.put = put;
         throw new DOMException('Synthetic submission failure', 'UnknownError');
       }

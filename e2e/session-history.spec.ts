@@ -1,4 +1,4 @@
-import { test, expect, type Page } from './fixtures';
+import { readTable, test, expect, type Page } from './fixtures';
 import type { Attempt, Session } from '../src/domain/models';
 import type { PackLearning } from '../src/guided/models';
 import { guidedFixture } from '../src/guided/fixture';
@@ -6,25 +6,7 @@ import { phoneHeight, seed, setPhone } from './exercise-fixture';
 
 // v0.14.2: read-only Session history of completed exercises in ordinary learning.
 
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const database = open.result;
-          const request = database.transaction(table).objectStore(table).getAll();
-          request.onsuccess = () => {
-            database.close();
-            resolve(request.result);
-          };
-          request.onerror = () => reject(request.error);
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 
 async function put(page: Page, table: string, values: unknown[]) {
   await page.evaluate(

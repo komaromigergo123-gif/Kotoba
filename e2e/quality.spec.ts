@@ -1,4 +1,13 @@
-import { test, chips, confirmDialog, expect, fillWord, writtenText, type Page } from './fixtures';
+import {
+  readTable,
+  test,
+  chips,
+  confirmDialog,
+  expect,
+  fillWord,
+  writtenText,
+  type Page,
+} from './fixtures';
 import { refinementFixture } from './refinement-fixture';
 import {
   defaultConfig,
@@ -11,23 +20,7 @@ import { characters } from '../src/domain/characters';
 import { registry, seeded } from '../src/practice/exercises';
 import { guidedFixture } from '../src/guided/fixture';
 
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise((resolve, reject) => {
-        const request = indexedDB.open('kotoba');
-        request.onsuccess = () => {
-          const database = request.result;
-          const tx = database.transaction(table);
-          const get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          tx.oncomplete = () => database.close();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 async function seed(
   page: Page,
   exercise: ExerciseId,
@@ -553,7 +546,12 @@ test('native browser filesystem streams, handle persistence, retention and multi
     ).entries())
       entries.push(name);
     const file = await dir.getFileHandle(entries[0]);
-    return { entries, backup: JSON.parse(await (await file.getFile()).text()) };
+    return {
+      entries,
+      backup: await new Response(
+        (await file.getFile()).stream().pipeThrough(new DecompressionStream('gzip')),
+      ).json(),
+    };
   });
   // The second tab's folder change wrote one more verified file that its own list keeps.
   expect(files.entries.length).toBeGreaterThanOrEqual(1);

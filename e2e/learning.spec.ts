@@ -18,22 +18,7 @@ async function savedSession(page: Page): Promise<Session> {
   const saved = await readTable<Session>(page, 'sessions');
   return saved.find((s) => s.status === 'active') ?? saved.at(-1)!;
 }
-async function rows(page: Page, table: string): Promise<unknown[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise((resolve) => {
-        const open = indexedDB.open('kotoba');
-        open.onsuccess = () => {
-          const db = open.result,
-            tx = db.transaction(table),
-            get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          tx.oncomplete = () => db.close();
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 async function contextContent(page: Page) {
   await addStarterContent(page, 'context');
   await expect.poll(async () => (await rows(page, 'examples')).length).toBe(4);

@@ -1,4 +1,5 @@
 import {
+  readTable,
   test,
   confirmDialog,
   expect,
@@ -101,23 +102,7 @@ async function seed(page: Page, exercise?: ExerciseId, long = false, kanaOnly = 
   await page.reload();
   return f;
 }
-async function rows<T>(page: Page, table: string): Promise<T[]> {
-  return page.evaluate(
-    (table) =>
-      new Promise<T[]>((resolve, reject) => {
-        const open = indexedDB.open('kotoba');
-        open.onsuccess = () => {
-          const db = open.result,
-            tx = db.transaction(table),
-            get = tx.objectStore(table).getAll();
-          get.onsuccess = () => resolve(get.result);
-          tx.oncomplete = () => db.close();
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    table,
-  );
-}
+const rows = readTable;
 async function noOverflow(page: Page, except?: string) {
   if (except) await page.addStyleTag({ content: `${except} { display: none !important; }` });
   expect(
