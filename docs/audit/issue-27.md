@@ -1,8 +1,8 @@
 # Issue #27: technical improvements and appearance
 
-Candidate for review, 2026-12-30. The pictures of the designs are [below](#designs-compared-with-the-prototypes). Branch `claude/stoic-galileo-twjgy4`, based on `main` `39401af` (v0.17.7) and the issue #26 candidate `f366ef2`. Nothing is merged or deployed. The version number stays 0.17.7 until the owner approves a release; 0.18.0 is proposed.
+Released as v0.18.0 on 2026-12-30 after the owner's review, from branch `claude/stoic-galileo-twjgy4` over `main` `39401af` (v0.17.7). The sections up to [Automated tests](#automated-tests) describe the reviewed candidate; what followed is in [Final stabilization](#final-stabilization-v0180). The pictures of the designs are [below](#designs-compared-with-the-prototypes).
 
-All measurements use synthetic libraries in Chromium on a Linux container. "Slow phone" means a 390 × 844 screen with 4× CPU throttling. No physical phone, no live account and none of the owner's data were used, so real times on a device are unknown.
+All measurements use synthetic libraries in Chromium on a Linux container. "Slow phone" means a 390 × 844 screen with 4× CPU throttling. No physical phone and no live account were used, so real times on a device are unknown. The owner's library was checked later, see [Final stabilization](#final-stabilization-v0180).
 
 ## Summary by phase
 
@@ -10,7 +10,7 @@ All measurements use synthetic libraries in Chromium on a Linux container. "Slow
 | --- | --- | --- |
 | 1 Practice fixes | Done | The issue #26 fixes, reviewed again. Prompt hints now also show in exams. English, kana and Japanese answers differ by color, field edge and a script sample (Aa, かな, 漢字), before and while typing, in every design. |
 | 2 Storage and backups | Done | Backups are compressed and handled as a stream, for up to 512 MiB of data. Restores check a file completely, save the present library and only then replace it. Words and sentences of finished sessions are stored once, which saves memory and reading but no disk space in Chromium. |
-| 3 Answers and Undo | Done on the device | An answer writes about 3 KiB whatever the session's length. The account still stores a session as one whole row (decision 1). |
+| 3 Answers and Undo | Done on the device | An answer writes about 3 KiB whatever the session's length. The account still stores a session as one whole row (see [later improvements](#later-improvements)). |
 | 4 Large libraries and synchronization | Improved, two goals missed | Home, Packs, Vocabulary, starting practice, the first answer and Undo are faster. Opening after an update and sorting Vocabulary still block the page with very large libraries. Synchronization scenarios pass against isolated services. |
 | 5 Learned packs | Done | Pack settings → **After the exam is passed**: 10, 20, 50, an own number or Unlimited (default), per pack and synchronized. |
 | 6 Appearance | Done | Classic stays the default. Refined, Cadence, Paper and Playback are selectable and adjustable. |
@@ -167,26 +167,71 @@ The skipped browser tests are picture galleries and optional cases that need a s
 ## Limits and unverified scenarios
 
 - No physical phone, no real Japanese keyboard, no listening to answer sounds, no Safari or Firefox run.
-- No live account. The effect of the update on the owner's data was not checked with a copy, because none was supplied.
+- No live account.
 - An earlier browser run failed once in `journeys.spec.ts` ("mixed session completes": the Continue button was replaced while it was clicked). It did not fail in 42 repetitions or in either later complete run. The cause is unconfirmed.
 - Very low storage was simulated with refused writes, not with a full disk.
 - Statistics and Pack overview still read the complete history: 4.8 and 4.7 s with 25,000 words on the slow phone (6.6 and 6.3 s before).
 
-## Decisions for the owner
+## Final stabilization (v0.18.0)
 
-1. **Synchronize long sessions as changes.** The device now writes only changes, but the account stores a session whole. Sending changes needs new server functions and a migration. *Recommendation:* release this candidate first and decide after measuring real sessions.
-2. **Version.** *Recommendation:* 0.18.0.
-3. **Check with real data.** A backup of the owner's library, tested in an isolated copy like in v0.17.7, would show real sizes and times. *Recommendation:* yes, before the release.
+**Found by an independent review and confirmed**
 
-## Release checklist
+- A compressed backup of an earlier format was expanded completely before its size was checked. With a limit of 1 MiB the old code expanded 40 MiB. Every path that reads a compressed file now counts while it expands and stops at the limit.
+- A file that had to be read a second time kept the rows of the first reading: 9 staged words instead of 6, so a valid backup with another property order did not restore. The second reading now starts from an empty stage.
+- The 30-second check uploaded a session of 500 questions 20 times in ten minutes instead of 10. All automatic triggers now follow one pace.
 
-1. On every device: synchronize, then download a backup in v0.17.7 and keep it.
-2. Approve the release. Then: set the version, run the release checks, fast-forward `main`, verify the Pages run.
-3. Open Kotoba on one device. Wait for the first start, check the number of words and answers, and continue an unfinished session.
-4. Answer ten questions, undo one, and finish.
-5. Download a backup and look at its size.
-6. Synchronize, update the second device and check that both show the same.
-7. On the phone: type Japanese with the usual keyboard, with the keyboard open and closed.
-8. Try each design for one session on phone and desktop. Reset what you changed.
-9. Choose a question count for one learned pack and practice two sessions.
-10. Only then write prompt hints.
+**Found while fixing them**
+
+- A backup of a library that never stops changing was finally read whole. It is now read piece by piece in one transaction: 161 MiB of extra memory for a 124 MiB library, longest block 56 ms, 13.5 s. Writes in other tabs wait during that last reading.
+- Only the 30-second check had sent answers that follow each other within 2.5 s. Such a series is now sent after 12 s, or within the minute for long sessions.
+- Leaving the page during a running synchronization now also sends what was answered meanwhile. A paused long session no longer slows a short one down.
+- Rows staged by a restore whose tab was closed are removed at a later start, no longer only at the next restore.
+
+**Synchronization triggers, on a simulated clock (`schedule.test.ts`).** Long session: at most once a minute. Finishing: within 12 s. Leaving, returning, reconnecting and Sync now: at once. Answers without a pause: never put off. An idle page: every 30 s as before. Switching devices keeps the existing checks (`v0171-sync.spec.ts`, `rowSync.test.ts`, `merge.test.ts`); two visible windows on one device each keep their own pace.
+
+**Storage reviewed as a whole.** `together.test.ts` takes a library as v0.17.7 stored it through packing, practice, backup, restore and Undo. Journals, shared entries, staged rows and rollback copies leave nothing obsolete behind; one small copy per pack journey stays by design. A v0.17.7 page beside an ongoing v0.18.0 session changes nothing locally, and it validates each row before an upload, which the new stored forms do not pass.
+
+**The owner's library**, one backup supplied for this check, in a throwaway browser profile without network access. No content was printed or kept.
+
+Compared before and after the update, after the repacking of finished sessions, after a restore from the new backup and after a restore from the v0.17.7 backup: words, packs, folders, sentences, sessions, answers, corrections, study time, settings, pack progress and Undo records, and what Statistics and each pack's Progress, Difficult and Exams pages show. **All 124 comparisons were the same.** A second run used a copy in which v0.17.7 had left a session unfinished: all 126 were the same, and the session resumed at the same question and count.
+
+| With this library | v0.17.7 | v0.18.0 |
+| --- | --- | --- |
+| Backup file | 10.4 MiB | 1.8 MiB |
+| Answer to feedback, slow phone, median / slowest | 153 / 214 ms | 147 / 196 ms |
+| Continue, slow phone | 143 ms | 150 ms |
+| Undo, slow phone | 251 ms | 136 ms |
+| Open Home, slow phone | 599 ms | 576 ms |
+| Packs, slow phone | 511 ms | 297 ms |
+| Vocabulary, slow phone | 421 ms | 429 ms |
+| Restore, desktop | | 4 s |
+
+The first visit to Vocabulary and Statistics directly after the restore was slower on the slow phone (447 → 570 and 209 → 530 ms, one measurement each); later visits were not. The check ran without an account, so synchronization of this library was not part of it.
+
+**Final checks of v0.18.0** (application code `553f209`; later commits change documents and a checking script only)
+
+| Check | Result |
+| --- | --- |
+| Unit and database tests | 1,410 passed, 27 opt-in tests skipped |
+| Complete browser run | 797 passed, none failed, 30 opt-in tests skipped |
+| Upgrade from v0.17.7, 100,000 answers, with an ongoing session and an old page beside it | Passed |
+| Installed application, v0.17.7 → v0.18.0, online and offline | Passed, 5 of 5 steps |
+| All five designs: open keyboard, long feedback, answer languages, navigation, change during a session, 360 to 2560 px | Passed as part of the browser run |
+
+Not verified: a physical phone and its keyboard, Safari, Firefox, live synchronization.
+
+## Later improvements
+
+Left out of v0.18.0 by the owner's decision:
+
+- Synchronizing long sessions as changes. It needs new server functions and a migration.
+- Perfect speed above 25,000 words.
+
+## Checklist after the release
+
+1. Keep the v0.17.7 backup of every device.
+2. Update every device: Settings → About Kotoba → Apply available update. Check the version.
+3. Compare the number of words and answers, then answer ten questions, undo one and finish.
+4. Synchronize and check the second device.
+5. On the phone, type Japanese with the usual keyboard, open and closed, and try each design for one session.
+6. Only then write prompt hints.

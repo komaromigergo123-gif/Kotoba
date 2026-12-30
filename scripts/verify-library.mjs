@@ -3,9 +3,12 @@
 // up, restored again and practiced. Everything runs on this computer, no request leaves it, the
 // profile is deleted, and only counts, times and same/different are printed: never vocabulary.
 // Usage: node scripts/verify-library.mjs <released checkout with dist> <backup.json> [--cpu=1]
+//   [--times] only measures both versions, one after the other. Run it alone.
+//   [--unfinished=<file>] also saves the released copy with a session left unfinished; run the
+//   script again with that file to check that such a session survives.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { copyFileSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -14,6 +17,7 @@ import path from 'node:path';
 const [released, file] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 if (!released || !file) throw new Error('Give the released checkout and a backup file.');
 const cpu = Number(process.argv.find((a) => a.startsWith('--cpu='))?.split('=')[1] ?? 1);
+const unfinished = process.argv.find((a) => a.startsWith('--unfinished='))?.slice(13);
 const origin = 'http://127.0.0.1:4295';
 const servers = [released, '.'].map((cwd, i) =>
   spawn('node', ['scripts/serve.mjs'], {
@@ -188,43 +192,36 @@ async function pages(it, times = 'pages') {
       await page.locator(ready).first().waitFor();
     });
 }
-/** Ten answers in a session of its own, then Undo. Only on a copy that is thrown away. */
-async function practice(it) {
+/** Ten answers, then Undo, in the unfinished session when there is one and otherwise in a new
+ *  session. Only on a copy that is thrown away. */
+async function practice(it, resume) {
   const { page } = it;
-  await page.goto(`${origin}/practice`);
-  await page.getByText('Activities', { exact: true }).first().waitFor();
-  for (const name of [/^Finish/, /^Leave/, /^End/])
-    if (
-      await page
-        .getByRole('button', { name })
-        .first()
-        .isVisible()
-        .catch(() => false)
-    )
-      break;
-  await page.goto(`${origin}/practice?activity=custom`);
-  const setup = page.getByRole('dialog', { name: 'Custom practice' });
-  if (
-    !(await setup.waitFor({ timeout: 15_000 }).then(
-      () => true,
-      () => false,
-    ))
-  )
-    return false;
-  const details = setup.locator('.setup-exercises-details');
-  if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
-  const checked = setup.locator('.setup-exercises input:checked');
-  while (await checked.count()) await checked.first().uncheck();
-  await setup.getByLabel('Type the meaning', { exact: true }).check();
-  await setup.getByLabel('Question count').fill('20');
   const answer = page.locator('[data-practice-answer]');
-  await timed(it, 'start practice', async () => {
-    await setup.getByRole('button', { name: 'Start practice' }).click();
-    const replace = page.locator('.confirm-dialog .dialog-actions > .btn').last();
-    await Promise.race([answer.waitFor(), replace.waitFor()]);
-    if (await replace.isVisible()) await replace.click();
-    await answer.waitFor();
-  });
+  if (resume) {
+    await page.goto(origin);
+    const link = page.locator('.dashboard [data-session-id]');
+    await link.waitFor();
+    await timed(it, 'resume the unfinished session', async () => {
+      await link.click();
+      await answer.waitFor();
+    });
+    it.resumedAt = await page.locator('.exercise-count').innerText();
+    it.prompt = await page.locator('.question-prompt').innerText();
+  } else {
+    await page.goto(`${origin}/practice?activity=custom`);
+    const setup = page.getByRole('dialog', { name: 'Custom practice' });
+    const details = setup.locator('.setup-exercises-details');
+    await details.waitFor();
+    if (!(await details.evaluate((node) => node.open))) await details.locator('summary').click();
+    const checked = setup.locator('.setup-exercises input:checked');
+    while (await checked.count()) await checked.first().uncheck();
+    await setup.getByLabel('Type the meaning', { exact: true }).check();
+    await setup.getByLabel('Question count').fill('24');
+    await timed(it, 'start practice', async () => {
+      await setup.getByRole('button', { name: 'Start practice' }).click();
+      await answer.waitFor();
+    });
+  }
   await page.waitForTimeout(1500);
   const feedback = [];
   const next = [];
@@ -262,6 +259,7 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 1200));
   const original = read(file);
   console.log('The library:', JSON.stringify(summary(original)));
+  const resume = summary(original)['unfinished sessions'] > 0;
   const packs = original.packs.map(({ id }) => id).slice(0, 40);
   // One device is upgraded; the other shows how fast the released version is with this library.
   const [upgraded, before] = [await device('upgraded'), await device('released')];
@@ -270,7 +268,8 @@ try {
     await pages(before, 'first');
     await before.page.waitForTimeout(8000);
     await pages(before);
-    before.practiced = await practice(before);
+    before.practiced = await practice(before, resume);
+    if (unfinished) copyFileSync(await download(before, 'unfinished.json'), unfinished);
   };
   const upgrade = async () => {
     await timed(upgraded, 'v0.17.7 restore', () => restore(upgraded, file));
@@ -313,9 +312,21 @@ try {
     );
     compare('restored from the v0.17.7 backup', old, read(await download(upgraded, 'old.json.gz')));
     await upgraded.page.waitForTimeout(3000);
-    upgraded.practiced = await practice(upgraded);
+    upgraded.practiced = await practice(upgraded, resume);
   };
-  await Promise.all([released_(), upgrade()]);
+  const measured = async () => {
+    upgraded.legacy = false;
+    await restore(upgraded, file);
+    await pages(upgraded, 'first');
+    // Finished sessions are packed 30 seconds after a start.
+    await upgraded.page.waitForTimeout(40_000);
+    await pages(upgraded);
+    upgraded.practiced = await practice(upgraded, resume);
+  };
+  if (process.argv.includes('--times')) {
+    await released_();
+    await measured();
+  } else await Promise.all([released_(), upgrade()]);
   console.log('\nTimes in ms, released → this version');
   for (const name of new Set([...Object.keys(before.times), ...Object.keys(upgraded.times)]))
     console.log(`${name}: ${before.times[name] ?? '–'} → ${upgraded.times[name] ?? '–'}`);
@@ -324,7 +335,15 @@ try {
     !before.errors.length && !upgraded.errors.length,
     [...before.errors, ...upgraded.errors].join(', '),
   );
-  report('practice on the copy', !!upgraded.practiced);
+  report('practice on the copy', !!before.practiced && !!upgraded.practiced);
+  if (resume) {
+    report('resumed at the same question', before.prompt === upgraded.prompt);
+    report(
+      'resumed at the same count',
+      before.resumedAt === upgraded.resumedAt,
+      upgraded.resumedAt,
+    );
+  }
   console.log(`Requests that wanted to leave this computer: ${outside.length}`);
   await Promise.all([before.context.close(), upgraded.context.close()]);
   console.log(failed ? '\nSomething differs. See the lines above.' : '\nEverything is the same.');
