@@ -2,6 +2,15 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## Unreleased — Practice fixes from issue #26
+
+- Exam preparation asks as many questions as you chose while the pack has them, session after session.
+- Typed exercises always say whether to answer in English, kana or Japanese.
+- Every exercise starts and is answered at the same place on the screen, on phones and desktops.
+- The progress bar and the counter show the same question.
+- Add a prompt hint to one English meaning in Edit word. It shows when that meaning is the question. Update all devices before using it.
+- See the [checkpoint](docs/audit/issue-26-checkpoint.md).
+
 ## v0.17.7 — Export and correct packs in one ZIP, faster with a large library (2026-12-29)
 
 - Export all packs, a folder or a selection as one ZIP with readable folders. Import a ZIP directly, with one review for all its packs and one Undo.
