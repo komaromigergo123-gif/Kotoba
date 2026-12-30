@@ -8689,4 +8689,7 @@ mark.practiced {
   .practice-active .answer-form {
     margin-top: 10px;
   }
+  .practice-active:not(.exam-session):has([data-practice-answer]:focus) .exercise-footer {
+    padding-block: 6px;
+  }
 }
