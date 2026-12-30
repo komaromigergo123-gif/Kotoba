@@ -9,7 +9,6 @@ import {
 
 import {
   canCoverRecognition,
-  objectiveEvidence,
   clearsManualMark,
   difficulty,
   dimension,
@@ -288,7 +287,7 @@ export function vocabularyWeight(
   if (effectiveDifficulty(w, m) || w.familiarity === 'unfamiliar') return 4;
   if (!m?.count && w.familiarity !== 'familiar')
     return config.mixedNew === 'less' ? 1 : config.mixedNew === 'more' ? 5 : 2;
-  if (m && !objectiveEvidence(m.bySkill.meaning).length && w.familiarity !== 'familiar') return 2.5;
+  if (m && !m.meaningChecked && w.familiarity !== 'familiar') return 2.5;
   if (w.familiarity === 'familiar' || m?.status === 'Strong') return 1;
   return 1.5;
 }

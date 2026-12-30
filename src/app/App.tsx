@@ -21,6 +21,7 @@ import { useApp } from './context';
 import { PHONE, useMedia } from './useMedia';
 import { db } from '../db/database';
 import { packFinishedSessions } from '../db/snapshots';
+import { warmUndoGuard } from '../practice/undo';
 import { startSync } from '../sync/service';
 import { markLocalReady } from './startup';
 import { HomePage } from '../pages/Home';
@@ -60,6 +61,7 @@ const links = [
 ] as const;
 /** Destinations phones keep behind More, so the bottom navigation is one row (decision 71). */
 const moreLinks: readonly string[] = ['/statistics', '/settings'];
+const WARM_AFTER_MS = 400;
 const PACK_AFTER_MS = 30_000;
 /** A pause that ends when the browser has nothing better to do. */
 const idle = () =>
@@ -111,6 +113,13 @@ export default function App() {
       cancelAnimationFrame(frame);
       clearTimeout(timer);
     };
+  }, [ready]);
+  // The comparison Undo needs is prepared while the learner looks around (v0.18.0), so the first
+  // answer of a session never waits for it.
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => void warmUndoGuard(), WARM_AFTER_MS);
+    return () => clearTimeout(timer);
   }, [ready]);
   // Sessions stored whole by earlier versions are packed once, long after the page is usable.
   useEffect(() => {

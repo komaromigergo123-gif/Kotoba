@@ -4,7 +4,7 @@ import { retainGroupUnlocks } from '../guided/models';
 import { db } from '../db/database';
 import { tableVersion } from '../db/changes';
 import { allRows } from '../db/tableObserver';
-import { rowHash } from '../sync/rowHash';
+import { rowHashParts } from '../sync/rowHash';
 import { discardLegacyWordFields, ignoreLegacyWordFields } from '../domain/legacyVocabulary';
 import { now, type Session, type Word, type Pack, type Example } from '../domain/models';
 import type { UndoCheckpoint } from './undoModels';
@@ -89,8 +89,7 @@ const rowParts = new WeakMap<GuardedRow, readonly [number, number]>();
 function rowPart(table: GuardTable, row: GuardedRow) {
   let part = rowParts.get(row);
   if (!part) {
-    const hash = rowHash(`${table}/${row.id}`, guardSource(table, [row] as Word[]));
-    part = [parseInt(hash.slice(0, 8), 16), parseInt(hash.slice(8), 16)];
+    part = rowHashParts(`${table}/${row.id}`, guardSource(table, [row] as Word[]));
     rowParts.set(row, part);
   }
   return part;
@@ -113,7 +112,9 @@ const guardedRows = (table: GuardTable): PromiseLike<GuardedRow[]> => {
 };
 /** A table's digest, reused while its version shows that nothing changed (v0.17.0). */
 async function readDigest(table: GuardTable, fresh: boolean) {
-  if (fresh) return tableDigest(table, await db[table].toArray());
+  // Undo trusts no remembered version (v0.18.0: nor reads the library again for it). Inside its
+  // transaction the rows are the ones the page holds plus every change the log names since.
+  if (fresh) return tableDigest(table, await guardedRows(table));
   const version = tableVersion(table);
   const kept = digests.get(table);
   if (version && kept?.version === version) return kept.digest;
@@ -163,7 +164,7 @@ export async function warmUndoGuard() {
 const ROW_GUARD = 'rows:';
 /**
  * Content/membership changes invalidate a checkpoint; unrelated attempts never get rewritten.
- * `fresh` reads everything again: Undo itself never relies on a remembered version.
+ * `fresh` compares the rows as the transaction sees them: Undo never relies on a remembered version.
  */
 export async function readUndoGuard(fresh = false) {
   const parts = await Promise.all(guardTables.map((table) => readDigest(table, fresh)));

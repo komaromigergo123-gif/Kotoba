@@ -1,6 +1,8 @@
 // Synthetic libraries and page instrumentation shared by the browser benchmarks. The functions run
 // inside the page (Playwright serializes them), so each must stay self-contained.
 export const sizes = {
+  medium: { words: 1000, sessions: 300, perSession: 20 },
+  huge: { words: 25000, sessions: 7500, perSession: 20 },
   history: { words: 5000, sessions: 2500, perSession: 20 },
   // About the most history a whole-library upload can hold (48 MiB).
   synced: { words: 5000, sessions: 1500, perSession: 20 },

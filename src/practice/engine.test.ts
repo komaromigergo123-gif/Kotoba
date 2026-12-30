@@ -1,5 +1,4 @@
 ﻿import { beforeEach, describe, it, expect } from 'vitest';
-import { vi } from 'vitest';
 import { db } from '../db/database';
 import {
   defaultConfig as adaptiveDefaults,
@@ -50,21 +49,28 @@ describe('session engine', () => {
   it('chooses up to ten eligible pack words before generating multiple exercise types', async () => {
     await db.words.bulkPut(packWords);
     const config = { ...packConfig, exercises: ['ja-en-type', 'en-ja-type', 'matching'] } as const;
-    const random = vi.spyOn(Math, 'random');
-    try {
-      random.mockReturnValueOnce(0.1);
-      const session = await startSession({ ...config, exercises: [...config.exercises] });
-      expect(targetIds(session).size).toBe(10);
-      expect(scoredCount(session.questions)).toBe(18);
-      expect(new Set(session.questions.map((q) => q.exercise)).size).toBeGreaterThan(1);
-      await finishSession(session.id);
-      random.mockReturnValueOnce(0.7);
-      const fresh = await startSession(session.config);
-      expect(targetIds(fresh)).not.toEqual(targetIds(session));
-      await finishSession(fresh.id);
-    } finally {
-      random.mockRestore();
-    }
+    const plan = (seed: number) =>
+      generateQuestions(
+        packWords,
+        { ...config, exercises: [...config.exercises] },
+        seed,
+        undefined,
+        {
+          packWords,
+        },
+      );
+    const planned = (questions: Question[]) =>
+      new Set(questions.flatMap((q) => q.targets.map((w) => w.id)));
+    const questions = plan(1);
+    expect(planned(questions).size).toBe(10);
+    expect(scoredCount(questions)).toBe(18);
+    expect(new Set(questions.map((q) => q.exercise)).size).toBeGreaterThan(1);
+    expect(planned(plan(7))).not.toEqual(planned(questions));
+    // A session with a question count goes round the whole pack instead (issue #27 phase 5).
+    const counted = await startSession({ ...config, exercises: [...config.exercises] });
+    expect(scoredCount(counted.questions)).toBe(18);
+    expect(targetIds(counted).size).toBe(18);
+    await finishSession(counted.id);
 
     const standalone = await startSession({
       ...packConfig,

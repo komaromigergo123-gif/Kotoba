@@ -8,7 +8,7 @@ import { WordEditorDialog } from '../components/WordEditor';
 import { openQuickCapture } from '../capture/QuickCapture';
 import { vocabularySpeech } from '../pronunciation/policy';
 import { PronunciationButton } from '../pronunciation/Pronunciation';
-import { memo, useState, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { memo, useState, useMemo, type Dispatch, type SetStateAction, useEffect } from 'react';
 import {
   Plus,
   Search,
@@ -38,7 +38,7 @@ import { hiddenNotes } from '../domain/notes';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { exportExclusionList } from '../transfer/packFormat';
 import { exportVocabulary } from '../transfer/files';
-import { searchIndex, searchQuery, matchesQuery, selectPage } from './librarySearch';
+import { searchText, searchQuery, matchesQuery, selectPage, warmSearch } from './librarySearch';
 import { usePackLaunch } from '../guided/PackLaunch';
 import { sessionHref } from '../guided/activity';
 import { Familiarization } from '../practice/Familiarization';
@@ -107,12 +107,13 @@ export function VocabularyPage() {
     [words, settings.vocabularyTags],
   );
   const activeTag = tags.some(({ name }) => tagKey(name) === tag) ? tag : '';
-  const index = useMemo(() => searchIndex(words), [words]);
+  useEffect(() => warmSearch(words), [words]);
   const query = useMemo(() => searchQuery(search), [search]);
   const metrics = useMemo(() => {
+    // Looked up per word: opening the page measures only the words it shows (v0.18.0).
     const empty = wordMetrics([]);
-    return new Map(words.map((w) => [w.id, savedMetrics.get(w.id) ?? empty]));
-  }, [words, savedMetrics]);
+    return { get: (id: string) => savedMetrics.get(id) ?? empty };
+  }, [savedMetrics]);
   // Text changes cannot affect the relative order of results. Keep the expensive
   // Japanese collation and all non-text filters independent of the search input.
   const sorted = useMemo(
@@ -147,8 +148,8 @@ export function VocabularyPage() {
     [words, archived, showExcluded, excludedFrom, pack, activeTag, status, sort, metrics],
   );
   const filtered = useMemo(
-    () => (query.text ? sorted.filter((w) => matchesQuery(index.get(w.id)!, query)) : sorted),
-    [query, index, sorted],
+    () => (query.text ? sorted.filter((w) => matchesQuery(searchText(w), query)) : sorted),
+    [query, sorted],
   );
   const pageKey = JSON.stringify([search, pack, tag, status, sort, archived, showExcluded]);
   const [lastPageKey, setLastPageKey] = useState(pageKey);

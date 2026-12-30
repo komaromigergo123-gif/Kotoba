@@ -7,7 +7,7 @@ import { ExportPacks } from '../transfer/ExportPacks';
 import { ImportDialog } from '../transfer/ImportDialog';
 import { deleteFolder, saveFolder } from '../db/folders';
 import { usePackManagement } from './PackManagement';
-import { useEffect, useContext, useMemo, useState } from 'react';
+import { startTransition, useEffect, useContext, useMemo, useState } from 'react';
 import { useLocation, Link, Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronRight, Download, FolderPlus, Pencil, Plus, Trash2, Upload } from 'lucide-react';
@@ -21,6 +21,8 @@ import { folderHref, folderSummaries, unfiledName } from './packFolders';
 
 /** Cards shown at once; more on request, so a large collection opens quickly. */
 const PAGE = 24;
+/** Cards of the first paint; the rest of the page follows without blocking it (v0.18.0). */
+const FIRST = 6;
 
 export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) {
   const { packs, words, sessions, run } = useApp();
@@ -38,6 +40,11 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
   const location = useLocation();
   const [search, setSearch] = useState<string>(location.state?.packSearch ?? '');
   const [shown, setShown] = useState<number>(location.state?.packLimit ?? PAGE);
+  const [painted, setPainted] = useState(FIRST);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setPainted(Infinity)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   // Keep the search and page limit only on this history entry, never in the sync snapshot.
   useEffect(() => {
     if (packId) return;
@@ -111,7 +118,7 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
             )
           : !insideFolder || folderOf(pack)?.id === folder?.id,
       );
-  const visiblePacks = listed.slice(0, shown);
+  const visiblePacks = listed.slice(0, Math.min(shown, painted));
   const filters = [
     { name: 'All packs', href: '/packs', count: packs.length, current: !insideFolder },
     ...[...folders]
@@ -279,13 +286,13 @@ export function PacksPage({ insideFolder = false }: { insideFolder?: boolean }) 
           <p>Create a pack and add your words, or import a pack or word list.</p>
         </Empty>
       )}
-      {listed.length > visiblePacks.length && (
+      {listed.length > shown && (
         <Button
           variant="secondary"
           className="packs-more"
           onClick={() => setShown((count) => count + PAGE)}
         >
-          Show {Math.min(PAGE, listed.length - visiblePacks.length)} more packs
+          Show {Math.min(PAGE, listed.length - shown)} more packs
         </Button>
       )}
       {conflictDialog}

@@ -5,6 +5,11 @@
  * are its owner's, and uploads are bound to a SHA-256.
  */
 export function rowHash(key: string, text: string) {
+  const [b, a] = rowHashParts(key, text);
+  return hex(b) + hex(a);
+}
+/** The hash as its two halves, for sums that stay in memory. */
+export function rowHashParts(key: string, text: string): [number, number] {
   let a = 0xdeadbeef;
   let b = 0x41c6ce57;
   // One loop over plain locals: this runs over every synchronized row and every guarded word.
@@ -25,7 +30,7 @@ export function rowHash(key: string, text: string) {
   }
   a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
   b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return hex(b) + hex(a);
+  return [b, a];
 }
 const hex = (value: number) => (value >>> 0).toString(16).padStart(8, '0');
 export const EMPTY_DIGEST = '0'.repeat(16);

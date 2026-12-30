@@ -610,6 +610,8 @@ export function wordMetrics(attempts: Attempt[], dismissals?: WordDismissals) {
     self,
     recallSessions,
     independentObservations,
+    /** Whether recalling the meaning was ever checked, which decides how often a word is asked. */
+    meaningChecked: objectiveEvidence(bySkill.meaning).length > 0,
     get profiles() {
       return (profiles ??= buildProfiles());
     },

@@ -73,11 +73,12 @@ async function measure({ page, context, origin }, count) {
   await setup.getByLabel('Type the meaning', { exact: true }).check();
   await setup.getByLabel('Choose exercises adaptively').uncheck();
   await setup.getByLabel('Question count').fill(String(count));
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await setup.getByRole('button', { name: 'Start practice' }).click();
   const answer = page.locator('[data-practice-answer]');
   await answer.waitFor();
-  await page.waitForTimeout(1500);
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: cpu });
+  // About as soon as a learner can read the first word and type.
+  await page.waitForTimeout(1000);
   const result = { first: 0, feedback: [], next: [], undo: [], long: 0 };
   const act = (find, ready) => page.evaluate(([f, r]) => window.benchAct(f, r), [find, ready]);
   const submit = async () => {
@@ -86,7 +87,12 @@ async function measure({ page, context, origin }, count) {
     return act('button[type=submit][data-practice-primary]', 'feedback');
   };
   const proceed = () => act('button[data-practice-primary]:enabled', 'question');
-  await page.evaluate(() => void (window.bench.long = []));
+  const longest = () => {
+    const value = Math.round(Math.max(0, ...window.bench.long));
+    window.bench.long = [];
+    return value;
+  };
+  await page.evaluate(longest);
   // Up to two questions are kept for the write count, so a short session does not end.
   const timed = Math.min(samples, Math.max(3, count - 4));
   for (let i = 0; i < timed; i++) {
@@ -97,6 +103,7 @@ async function measure({ page, context, origin }, count) {
     result.next.push(await proceed());
     await page.waitForTimeout(250);
   }
+  result.long = await page.evaluate(longest);
   for (let i = 0; i < 3; i++) {
     await submit();
     await page.waitForTimeout(600);
@@ -121,7 +128,7 @@ async function measure({ page, context, origin }, count) {
     );
     await page.waitForTimeout(600);
   }
-  result.long = await page.evaluate(() => Math.round(Math.max(0, ...window.bench.long)));
+  result.longUndo = await page.evaluate(longest);
   // Writes are counted separately: measuring their size takes time itself.
   await page.evaluate(() =>
     Object.assign(window.written, { counting: true, bytes: 0, stores: {} }),
@@ -134,9 +141,9 @@ async function measure({ page, context, origin }, count) {
     window.written.counting = false;
     return window.written;
   });
-  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await cdp.send('HeapProfiler.collectGarbage');
   const heap = (await cdp.send('Runtime.getHeapUsage')).usedSize / 2 ** 20;
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
   await page.getByRole('button', { name: 'Finish session', exact: true }).click();
   await page.locator('.confirm-dialog .dialog-actions > .btn').last().click();
   await page.locator('.session-results').waitFor();
@@ -170,6 +177,7 @@ try {
         next: `${at(r.next, 0.5)} / ${at(r.next, 0.95)}`,
         undo: at(r.undo, 0.5),
         long: r.long,
+        longUndo: r.longUndo,
         writtenKiB: Math.round(r.kib * 10) / 10,
         heapMiB: Math.round(r.heap),
       };

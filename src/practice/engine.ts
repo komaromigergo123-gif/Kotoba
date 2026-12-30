@@ -417,7 +417,9 @@ export function generateQuestions(
           usable.map((word) => word.id),
         )
       : new Map<string, ExerciseId>();
-  const rotation = packPractice && rotatesPack(config);
+  // A counted session goes round only as part of its pack's rotation (`rotationQuestions`).
+  const rotation =
+    packPractice && rotatesPack(config) && (!!config.unlimited || !!evidence.reviewed);
   if (rotation) {
     // One batch of the rotation: only words the current round has not asked yet. A word added
     // during the session joins the current round instead of repeating until it catches up.

@@ -46,7 +46,7 @@ export type DerivedState = {
   writer: string;
   counts?: number[];
 };
-const FORMAT = 2;
+const FORMAT = 3;
 
 /** What most pages read of a word's metrics; the rest is measured again on demand. */
 type SavedMetrics = Pick<
@@ -64,6 +64,7 @@ type SavedMetrics = Pick<
   | 'difficultyRate'
   | 'recallSessions'
   | 'independentObservations'
+  | 'meaningChecked'
   | 'last'
 >;
 const saveMetrics = (m: WordMetrics): string =>
@@ -81,6 +82,7 @@ const saveMetrics = (m: WordMetrics): string =>
     difficultyRate: m.difficultyRate,
     recallSessions: m.recallSessions,
     independentObservations: m.independentObservations,
+    meaningChecked: m.meaningChecked,
     last: m.last,
   } satisfies SavedMetrics);
 function loadMetrics(text: string, attempts: Lazy<Attempt[]>): WordMetrics {

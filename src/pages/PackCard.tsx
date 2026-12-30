@@ -1,3 +1,4 @@
+import { examplesByWord, wordsByPack } from '../domain/libraryIndex';
 import { NextGroupUnlock } from '../guided/NextGroupUnlock';
 import { useMemo } from 'react';
 import { ChevronRight, Play, Plus, Upload } from 'lucide-react';
@@ -55,16 +56,12 @@ export function PackCard({
   const history = useAttemptHistory();
   const { attemptsBySession, metrics } = history;
   const members = useMemo(
-    () => orderedMembers(words, pack.id, pack.wordOrder),
+    () => orderedMembers(wordsByPack(words).get(pack.id) ?? [], pack.id, pack.wordOrder),
     [words, pack.id, pack.wordOrder],
   );
-  const ids = useMemo(() => new Set(members.map((word) => word.id)), [members]);
   const authored = useMemo(
-    () =>
-      examples.filter(
-        (example) => example.targetVocabularyId && ids.has(example.targetVocabularyId),
-      ),
-    [examples, ids],
+    () => members.flatMap((word) => examplesByWord(examples).get(word.id) ?? []),
+    [examples, members],
   );
   const stage = useMemo(
     () =>
@@ -85,7 +82,13 @@ export function PackCard({
   const difficultConfig = packDifficultConfig(settings.config, pack.id, scope.groupId);
   // The same scope and selection the session uses, so the count is what practice draws on.
   const difficultCount = useMemo(
-    () => packDifficultPool(words, difficultConfig, scope.introduced, metrics).length,
+    () =>
+      packDifficultPool(
+        wordsByPack(words).get(pack.id) ?? [],
+        difficultConfig,
+        scope.introduced,
+        metrics,
+      ).length,
     [words, metrics, settings.config, pack.id, scope.groupId, journey],
   );
   // Another paused activity no longer hides these: launching asks how to switch (v0.14.5).

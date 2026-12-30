@@ -8,6 +8,7 @@ import { ProgressLine } from '../components/LearningSummary';
 import { Fragment, useMemo } from 'react';
 import { db } from '../db/database';
 import { startSession } from '../practice/engine';
+import { wordsByPack } from '../domain/libraryIndex';
 import { installStarter } from '../domain/starter';
 import { sessionHref } from '../guided/activity';
 import { usePackLaunch } from '../guided/PackLaunch';
@@ -49,7 +50,7 @@ export function HomePage() {
   );
   const available = words.filter((word) => !word.archived);
   const wordCount = (pack: Pack) =>
-    available.filter((word) => word.packIds.includes(pack.id)).length;
+    (wordsByPack(words).get(pack.id) ?? []).filter((word) => !word.archived).length;
   const packIdentity = (pack: Pack, type?: string) => (
     <div className="hero-identity">
       <h3>{pack.name}</h3>
