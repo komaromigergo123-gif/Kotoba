@@ -60,18 +60,24 @@ export default defineConfig({
         ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/],
         globPatterns: ['**/*.{js,css,html,svg,png,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        // The Japanese faces of the designs (v0.18.0) are hundreds of small files, of which a page
-        // needs a few: each is kept after its first use instead of downloaded with the app.
-        globIgnores: ['**/{biz-udgothic,shippori-mincho,klee-one}-*.woff2'],
+        // Typefaces belong to designs not everyone chooses, and the Japanese ones are hundreds of
+        // small files of which a page needs a few. Each is kept after its first use instead of
+        // downloaded with the application.
+        globIgnores: [
+          '**/*.woff2',
+          '**/{dm-sans,plex-mono,source-serif,space-grotesk,gothic,mincho,klee}-*.css',
+        ],
         runtimeCaching: [
           {
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin &&
-              /\/assets\/(biz-udgothic|shippori-mincho|klee-one)-[^/]+\.woff2$/.test(url.pathname),
+              /\/assets\/([^/]+\.woff2|(dm-sans|plex-mono|source-serif|space-grotesk|gothic|mincho|klee)-[^/]+\.css)$/.test(
+                url.pathname,
+              ),
             handler: 'CacheFirst',
             options: {
-              cacheName: 'kotoba-japanese-fonts',
-              expiration: { maxEntries: 400 },
+              cacheName: 'kotoba-fonts',
+              expiration: { maxEntries: 500 },
               cacheableResponse: { statuses: [200] },
             },
           },

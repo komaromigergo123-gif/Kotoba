@@ -1,4 +1,4 @@
-// Pass the released v0.17.6 checkout built at / as the first argument. Route
+// Pass the released v0.17.7 checkout built at / as the first argument. Route
 // only its assets through the same isolated origin, never an installed profile.
 import { chromium, expect } from '@playwright/test';
 import { spawn } from 'node:child_process';
@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { seed, sizes, instrument, awaitSavedHistory } from './bench-fixture.mjs';
 
 const base = process.argv[2];
-if (!base) throw new Error('Provide the v0.17.6 checkout with a production dist directory.');
+if (!base) throw new Error('Provide the v0.17.7 checkout with a production dist directory.');
 const origin = 'http://127.0.0.1:4291';
 const servers = [base, '.'].map((cwd, i) =>
   spawn('node', ['scripts/serve.mjs'], {
@@ -69,15 +69,15 @@ try {
   await page.evaluate(seed, { ...sizes.stress, guided: true });
   await page.goto(origin + '/idle');
   const before = await state();
-  assert.equal(before.version, 140);
+  assert.equal(before.version, 150);
   assert.equal(before.snapshot.attempts, 100000);
   assert.ok(before.snapshot.active);
   await page.evaluate(
     () =>
       new Promise((resolve, reject) => {
-        const request = indexedDB.open('kotoba', 150);
+        const request = indexedDB.open('kotoba', 160);
         request.onupgradeneeded = () => {
-          request.result.createObjectStore('changeLog', { keyPath: 'seq', autoIncrement: true });
+          request.result.createObjectStore('sessionJournal', { keyPath: ['id', 'n'] });
           request.transaction.objectStore('attempts').clear();
           request.transaction.abort();
         };
@@ -94,9 +94,9 @@ try {
   await page.goto(origin);
   await page.locator('.learning-hero').waitFor();
   const after = await state();
-  assert.equal(after.version, 150);
+  assert.equal(after.version, 160);
   assert.deepEqual(after.snapshot, before.snapshot);
-  console.log('PASS v14 → v15 with 10,000 words and 100,000 attempts');
+  console.log('PASS v15 → v16 with 10,000 words and 100,000 attempts');
   await awaitSavedHistory(page);
   await page.reload();
   await page.locator('.learning-hero').waitFor();
@@ -112,7 +112,7 @@ try {
     timeout: 60000,
   });
   assert.deepEqual(await state(), after);
-  console.log('PASS v0.17.6 reports read-only after upgrade');
+  console.log('PASS v0.17.7 reports read-only after upgrade');
   legacy = false;
   await page.goto(origin + '/packs/bench-pack-0/learn');
   await page.locator('[data-practice-answer]').waitFor();

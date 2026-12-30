@@ -1,6 +1,7 @@
 // Where a library's storage goes (issue #27, phase 2.1): rows and JSON size per table of synthetic
 // libraries, what the fields of sessions and answers add, and what the browser stores on disk.
 // Usage: node scripts/measure-storage.mjs <checkout with dist> [--fixture=small,large,history]
+//   [--packed] waits until finished sessions share their words and sentences.
 import { chromium } from '@playwright/test';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -30,6 +31,28 @@ try {
     await page.goto(origin);
     await page.locator('.learning-hero').waitFor();
     await awaitSavedHistory(page);
+    const unpacked = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const open = indexedDB.open('kotoba');
+            open.onsuccess = () => {
+              const db = open.result;
+              let whole = 0;
+              const cursor = db.transaction('sessions').objectStore('sessions').openCursor();
+              cursor.onsuccess = () => {
+                const at = cursor.result;
+                if (at) {
+                  if (!at.value.packed && at.value.status !== 'active') whole++;
+                  return at.continue();
+                }
+                db.close();
+                resolve(whole);
+              };
+            };
+          }),
+      );
+    while (args.includes('--packed') && (await unpacked())) await page.waitForTimeout(5000);
     const report = await page.evaluate(async () => {
       const db = await new Promise((resolve) => {
         const open = indexedDB.open('kotoba');

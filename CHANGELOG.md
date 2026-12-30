@@ -2,7 +2,17 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## Unreleased — Practice fixes from issue #26
+## Unreleased — Smaller backups, quicker answers and four new designs (issue #27)
+
+- Choose a design in Settings → Appearance: Classic stays as it is, and Refined, Cadence, Paper and Playback are new. Adjust theme, colors, fonts, text size and density, and turn on answer sounds or a black cat. Nothing changes until you choose.
+- Decide how many questions a pack asks after its exam is passed: 10, 20, 50, your own number or Unlimited. The next session goes on with the words not asked yet.
+- Backups are compressed to about a fifteenth of their size and work for every library an account can hold. Older backup files still restore.
+- Answers, Continue and Undo take the same time in a session of 500 questions as in one of 10.
+- Home, Packs, Vocabulary and starting practice are quicker with thousands of words. Finished sessions take less space on the device.
+- Prompt hints also show in exams. The three answer languages look different beside every typed answer.
+- Update all devices together. Storage upgrades to version 16. See [SETUP.md](SETUP.md#updating-to-the-issue-27-candidate-not-released) and the [report](docs/audit/issue-27.md).
+
+### Practice fixes from issue #26
 
 - Exam preparation asks as many questions as you chose while the pack has them, session after session.
 - Typed exercises always say whether to answer in English, kana or Japanese.

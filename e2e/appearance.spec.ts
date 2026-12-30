@@ -428,3 +428,26 @@ test('answer sounds are off by default, follow the result and stay out of exams'
   await expect(page.locator('.exercise-count')).toHaveText('5 / 10');
   expect(await tones()).toBe(0);
 });
+
+test('an installed design opens offline with its typefaces', async ({ page, context }) => {
+  await seedAppearance(page);
+  await page.evaluate(async () => void (await navigator.serviceWorker.ready));
+  await page.reload();
+  await open(page, settings);
+  await page.getByRole('button', { name: /^Paper/ }).click();
+  await open(page, '/');
+  await expect(page.locator('.paper-current .design-cat')).toBeVisible();
+  const faces = () =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      return [...document.fonts]
+        .filter(({ status }) => status === 'loaded')
+        .map(({ family }) => family.replaceAll('"', ''));
+    });
+  await expect.poll(faces).toContain('Shippori Mincho');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('.paper-current .design-cat')).toBeVisible();
+  await expect.poll(faces).toContain('Shippori Mincho');
+  await expect.poll(faces).toContain('Source Serif 4 Variable');
+});
