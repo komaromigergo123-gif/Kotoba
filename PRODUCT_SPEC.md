@@ -1,6 +1,6 @@
 # Kotoba product specification
 
-This document describes the v0.18.1 candidate and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
+This document describes the v0.18.1 release and permanent owner requirements. Approved future corrections, open questions and rejected changes have persistent IDs in [STABILIZATION.md](STABILIZATION.md).
 
 ### Pack transfer and performance diagnostics (D53)
 

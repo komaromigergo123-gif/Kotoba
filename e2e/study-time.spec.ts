@@ -18,7 +18,11 @@ import { localDay, type StudyTime } from '../src/study/ledger';
 import { checkpointMs } from '../src/study/tracker';
 
 type ClockWindow = Window & {
-  studyClock: { advance: (ms: number, event?: string) => void; counting: () => boolean };
+  studyClock: {
+    watchNewTimers: () => void;
+    advance: (ms: number, event?: string) => void;
+    counting: () => boolean;
+  };
 };
 
 async function deterministicTime(context: BrowserContext) {
@@ -52,6 +56,7 @@ async function deterministicTime(context: BrowserContext) {
     });
     document.hasFocus = () => focused;
     (window as unknown as ClockWindow).studyClock = {
+      watchNewTimers: () => checkpoints.clear(),
       counting: () => checkpoints.size > 0,
       advance(ms, event) {
         elapsed += ms;
@@ -733,10 +738,16 @@ test('guided introduction counts reveal viewing and pauses on a mobile freeze', 
   const word = { ...fixture.words[0], packIds: [pack.id], familiarity: undefined };
   await seed(page, { words: [word], packs: [pack] });
   await page.goto('/packs/folders');
-  await page.getByRole('button', { name: 'Start learning' }).click();
+  const start = page.getByRole('button', { name: 'Start learning' });
+  await expect(start).toBeVisible();
+  // App schedules background packing at the same 30 s delay. Ignore timers already
+  // registered on the pack page before the study clock requests its lock.
+  await page.evaluate(() => (window as unknown as ClockWindow).studyClock.watchNewTimers());
+  await start.click();
   await expect(page.locator('.discovery-question .question-prompt')).toBeVisible();
   await clockHeld(page);
   await tick(page, 5000);
+  await expect(page.locator('.study-indicator')).toContainText('0m 05s');
   // The introduction's Continue sits in the action footer on phones (v0.14.11).
   await page.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(page.locator('.discovery-question')).toContainText(word.meanings[0]);

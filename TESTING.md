@@ -100,6 +100,8 @@ Record command, revision, cases actually run, passed, failed, skipped with reaso
 
 ### v0.18.1 (D58)
 
+- After promotion, check the [Pages run](https://github.com/komaromigergo123-gif/Kotoba/actions/workflows/pages.yml) for the promoted SHA. The deploy job downloads the published HTML, service worker, entry scripts, stylesheets and JMdict shard 1002 and compares them with the build’s SHA-256 checksums.
+
 - Test the installed update with the synthetic configuration above and `node scripts/prepare-pwa-upgrade.mjs --v0180-only` followed by `node scripts/test-pwa-upgrade.mjs --v0180-only`. The two builds use the release subpath on an isolated local server.
 
 - Use a production build. `KOTOBA_PICTURES=artifacts/appearance npm run test:e2e -- v0181` saves real synthetic exercises, feedback, lookup, results, Packs, Overview and expanded Audio settings at phone and desktop sizes in all designs. Check the line below progress, reachability with the viewport reduced, same-row action geometry, metric notes, dismissal and Undo. Keep the saved v0.18.0 captures as the comparison.

@@ -216,7 +216,7 @@ Local constraints remain independent. A full backup holds up to 512 MiB of JSON 
 
 ### Updating to v0.18.1
 
-From v0.18.0 there is no migration or service configuration change. Device database and backup versions remain 16. Use the normal in-place update after approval. Use npm scripts for development and production builds so the pinned [dictionary](docs/licensing.md#jmdict) is generated. Publish the entire build including the versioned JSON directory. Each device fetches dictionary parts on demand.
+From v0.18.0 there is no migration or service configuration change. Device database and backup versions remain 16. Use the normal in-place update. Use npm scripts for development and production builds so the pinned [dictionary](docs/licensing.md#jmdict) is generated. Publish the entire build including the versioned JSON directory. Each device fetches dictionary parts on demand.
 
 ### Updating to v0.18.0
 

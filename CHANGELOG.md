@@ -2,10 +2,10 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
-## v0.18.1 — Practice refinements and answer lookup (unreleased)
+## v0.18.1 — Practice refinements and answer lookup (2027-01-01)
 
-- Exercise instructions now sit below progress in every design. Session results pair the next action with Return.
-- Preparation shows how many individual words still need work.
+- Exercise instructions now sit below progress in every design. The answer language stays beside the input. Session results pair the next action with Return.
+- Preparation shows how many individual words still need work, excluding words removed from practice.
 - Select an incorrect typed answer to see matching vocabulary. Japanese lookups can also use JMdict. In exams, lookups are available during review.
 - Pronunciation releases finished and interrupted recordings. Answer sounds close their audio contexts. The browser and device still control background music.
 
