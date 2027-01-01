@@ -1,5 +1,11 @@
 # Kotoba architecture
 
+## v0.18.1 practice, lookup and playback (D58)
+
+- Shared exercise directions sit after progress and the optional Playback timeline. Keep prompt support inside the stage. Results use one responsive grid for each action row. Remaining vocabulary uses the existing preparation entries and ready count. The group aggregate counts completed requirements during its existing sum.
+- The dictionary dialog mounts its search only while open. It walks the current word list in cancellable batches and uses the existing kana converter and accepted meanings. The grading and evidence modules never consult it. The build reindexes the JMdict English data by reading and written form. A Japanese miss fetches one numbered, versioned JSON file at the application base path. The path narrows the possible query to a bucket and conveys no literal answer. Workbox excludes JSON from precache and caches at most 64 public dictionary files on demand. See [data terms and maintenance](docs/licensing.md#jmdict).
+- The pronunciation service owns one request and player. Teardown detaches event handlers, pauses, removes the source, resets resource selection and revokes the blob URL. Foreground navigation, visibility loss and pagehide all stop playback. Optional answer tones close their Web Audio context on completion, supersession, error or a blocked start. Keep silent audio preparation independent of playback.
+
 ## v0.18.0 implementation constraints (D56, D57)
 
 - **Three storage layers under Dexie.** From the top: the change log and the outdated-tab check, `sessionJournal.ts` (level -10), `snapshots.ts` (level -20), IndexedDB. Everything above them reads and writes whole records; only `src/db` knows the stored form. Never read `sessions`, `undoCheckpoints` or `syncRows` through the raw IndexedDB API outside these files; browser tests use `readTable`.

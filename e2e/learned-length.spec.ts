@@ -75,10 +75,21 @@ test('a learned pack ends after the chosen count and goes on with the other word
             .isEnabled({ timeout: 50 })
             .catch(() => false)
         ) {
+          // A slow save can leave the old action visible for longer than a fixed pause.
+          // Require a changed question or feedback before trying the next action.
+          const step = () =>
+            page.evaluate(() => ({
+              position: document.querySelector('.exercise-count')?.textContent,
+              ratings: !!document.querySelector('.recall-ratings'),
+              feedback: !!document.querySelector('.feedback'),
+              matched: document.querySelectorAll('.matching-board [data-result]').length,
+              results: !!document.querySelector('.session-results'),
+            }));
+          const before = await step();
           await control.first().click();
+          await expect.poll(step).not.toEqual(before);
           break;
         }
-      await page.waitForTimeout(60);
     }
     expect(await active()).toBeUndefined();
     // Results lead straight into the next session.

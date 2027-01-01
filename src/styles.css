@@ -4144,12 +4144,36 @@ progress::-moz-progress-bar {
   background: var(--border);
 }
 
+/* A shared line below progress (below the timeline in Playback). It borrows from the
+   space above the prompt, wraps in normal flow and never disappears on feedback. */
+.exercise-instruction {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: var(--text-md);
+  line-height: 1.4;
+  text-align: left;
+}
+/* Keep room for wrapping in wide typefaces on phones. Deduct that same space
+   from the original stage padding. An open keyboard leaves only one line reserved. */
+.practice-active:has(> .exercise-instruction) {
+  --directions-height: calc(6px + 1.4 * var(--text-md));
+}
+@media (max-width: 540px) and (min-height: 481px) {
+  .practice-active:has(> .exercise-instruction) {
+    --directions-height: calc(6px + 2.8 * var(--text-md));
+  }
+}
+.practice-active > .exercise-instruction {
+  min-height: var(--directions-height);
+  margin: 0;
+  padding-top: 6px;
+}
 .practice-active .question-area {
   /* One centered answer column: the answering control and its feedback share width and axis. */
   --answer-column: 640px;
   --feedback-gap: 18px;
   text-align: center;
-  padding: max(12px, calc(clamp(14px, 3vh, 30px) - var(--stage-lift, 0px))) 0 0;
+  padding: max(12px, calc(clamp(12px, 1.6vh, 16px) - var(--stage-lift, 0px))) 0 0;
 }
 .practice-active .question-area[data-renderer='choice'] {
   --answer-column: 740px;
@@ -4290,6 +4314,76 @@ progress::-moz-progress-bar {
 }
 .practice-active .answer-form[data-answered] > .btn {
   display: none;
+}
+/* The locked input keeps its position, value and language styling. The lookup
+   covers its whole surface and leaves space for its icon even with long text. */
+.answer-form .japanese-input:has(.lookup-field) input:disabled {
+  padding-inline-end: 48px;
+}
+.lookup-field,
+.lookup-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--touch-min);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+}
+.lookup-field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  justify-content: flex-end;
+  padding-inline: var(--answer-inset, 14px);
+  border-radius: var(--radius-sm);
+}
+.lookup-field svg,
+.lookup-inline svg {
+  flex: none;
+}
+.lookup-inline {
+  padding: 0;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.dictionary-dialog {
+  max-width: min(100%, 30rem);
+}
+.dictionary-results {
+  overflow-wrap: anywhere;
+  gap: 10px;
+}
+.dictionary-dialog .dialog-header {
+  margin-bottom: 10px;
+}
+.dictionary-results > strong:focus {
+  outline: none;
+}
+.dictionary-results :is(p, ul) {
+  margin: 0;
+}
+.dictionary-results ul {
+  list-style: none;
+  padding: 0;
+}
+.dictionary-results li {
+  padding-block: 12px;
+  border-top: 1px solid var(--border);
+}
+.dictionary-results [lang='ja'] {
+  font-size: calc(1.15rem * var(--study-scale, 1));
+  margin-bottom: 4px;
+}
+.dictionary-results small {
+  line-height: 1.55;
+}
+.dictionary-results a {
+  text-decoration: underline;
+  color: inherit;
 }
 .practice-active .answer-form input:disabled {
   color: var(--text);
@@ -4499,7 +4593,13 @@ progress::-moz-progress-bar {
   }
   /* Feedback that would not fit lifts the question by `--stage-lift` (ExerciseStage, v0.14.11). */
   .practice-active .question-area {
-    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 136px), 104px) - var(--stage-lift, 0px)));
+    padding-top: max(
+      12px,
+      calc(
+        clamp(12px, calc(25dvh - 136px), 104px) - var(--directions-height, 0px) -
+          var(--stage-lift, 0px)
+      )
+    );
   }
   /* Slightly shorter cards and row gaps keep revealed feedback, Undo and Finish session in view. */
   .practice-active .matching-board > div {
@@ -4519,7 +4619,13 @@ progress::-moz-progress-bar {
     --study-topbar-height: 0px;
   }
   .practice-active .question-area {
-    padding-top: max(12px, calc(clamp(12px, calc(25dvh - 100px), 104px) - var(--stage-lift, 0px)));
+    padding-top: max(
+      12px,
+      calc(
+        clamp(12px, calc(25dvh - 100px), 104px) - var(--directions-height, 0px) -
+          var(--stage-lift, 0px)
+      )
+    );
   }
   /* A revealed pair's feedback sits under the full five-pair board: a smaller gap keeps
      Undo and Finish session within thumb reach. The completed board keeps the usual gap. */
@@ -5729,8 +5835,7 @@ input.range-slider:focus-visible::-moz-range-thumb {
   }
 }
 
-/* Session results (v0.16.0, PD-03): metrics, secondary actions beside them, then the primary
-   action and Return. Phones keep the primary action in a sticky footer above the navigation. */
+/* Keep the continuation and Return together above the review actions. */
 .session-results {
   display: flex;
   flex-direction: column;
@@ -5743,20 +5848,41 @@ input.range-slider:focus-visible::-moz-range-thumb {
 .session-results > .results-heading {
   margin-bottom: 4px;
 }
-.results-secondary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+.session-results > :is(.results-footer, .results-secondary) {
+  display: grid;
+  width: min(100%, 640px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-block: 0;
 }
-.results-secondary:empty {
+.session-results > .results-secondary:empty {
   display: none;
 }
-.results-secondary > .dialog-action {
-  display: contents;
+.session-results > :is(.results-footer, .results-secondary) > .btn {
+  min-height: 48px;
+  min-width: 0;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
-.session-results > .results-footer {
-  justify-content: flex-start;
-  align-items: center;
+.session-results > :is(.results-footer, .results-secondary) > :last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.preparation-detail {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+}
+.preparation-detail small {
+  font-size: var(--text-sm);
+}
+.preparation-detail .result-correct {
+  color: var(--green);
+}
+@media (max-width: 359px) {
+  .session-results > :is(.results-footer, .results-secondary) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .session-results > .results-note {
   text-align: left;
@@ -5812,29 +5938,6 @@ input.range-slider:focus-visible::-moz-range-thumb {
   display: grid;
   gap: 2px;
 }
-@media (max-width: 600px) {
-  .results-secondary {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .results-secondary > :last-child:nth-child(odd),
-  .results-secondary > .dialog-action:last-child:nth-child(odd) > .btn {
-    grid-column: 1 / -1;
-  }
-  .results-secondary .btn {
-    width: 100%;
-  }
-  .session-results > .results-footer {
-    display: grid;
-    gap: 8px;
-  }
-  .session-results > .results-footer > .btn {
-    width: 100%;
-    min-height: 48px;
-  }
-}
-
 /* Statistics history summary (v0.16.0, PD-04): one panel, four plain metrics. */
 .statistics-summary {
   display: grid;
@@ -8712,8 +8815,15 @@ mark.practiced {
   .practice-active :is(.question-prompt, .prompt-support) {
     min-height: 0;
   }
+  .practice-active > .exercise-instruction:empty {
+    display: none;
+  }
+  /* Leave the focus ring clear of the footer above the keyboard. */
+  .practice-active .question-area[data-renderer='typing'] {
+    padding-top: 6px;
+  }
   .practice-active .answer-form {
-    margin-top: 10px;
+    margin-top: 8px;
   }
   .practice-active:not(.exam-session):has([data-practice-answer]:focus) .exercise-footer {
     padding-block: 6px;

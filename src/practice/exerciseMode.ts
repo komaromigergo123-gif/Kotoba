@@ -15,9 +15,11 @@ export interface ModeRules {
   outcome: boolean;
   /** Offers Reveal answer. */
   reveal: boolean;
+  /** Explain submitted mistakes only outside protected questions. */
+  lookup: boolean;
   /** Offers corrections and content edits: Accept once, Always accept, Edit word, Undo. */
   correct: boolean;
-  /** One line under the prompt that says what to type. A sectioned Final exam names it above. */
+  /** One line below progress that says what to type. A sectioned Final exam names it above. */
   instruction: boolean;
   /** Plays word and sentence audio. */
   audio: boolean;
@@ -29,6 +31,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   introduction: {
     outcome: false,
     reveal: false,
+    lookup: false,
     correct: true,
     instruction: false,
     audio: true,
@@ -37,6 +40,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   practice: {
     outcome: true,
     reveal: true,
+    lookup: true,
     correct: true,
     instruction: true,
     audio: true,
@@ -45,6 +49,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   preview: {
     outcome: true,
     reveal: true,
+    lookup: true,
     correct: false,
     instruction: true,
     audio: false,
@@ -53,6 +58,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   assessment: {
     outcome: true,
     reveal: false,
+    lookup: false,
     correct: false,
     instruction: true,
     audio: true,
@@ -62,6 +68,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   exam: {
     outcome: false,
     reveal: false,
+    lookup: false,
     correct: false,
     instruction: true,
     audio: false,
@@ -71,6 +78,7 @@ export const modeRules: Record<ExerciseMode, ModeRules> = {
   'final-exam': {
     outcome: false,
     reveal: false,
+    lookup: false,
     correct: false,
     instruction: false,
     audio: false,

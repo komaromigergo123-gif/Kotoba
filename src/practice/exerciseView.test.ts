@@ -197,6 +197,17 @@ describe('one renderer for every mode', () => {
     expect(feedback('incorrect', true)).not.toContain('I saved him.');
   });
 
+  it('offers lookup only for incorrect typed submissions outside protected questions', () => {
+    const q = question('reading');
+    for (const mode of ['practice', 'preview'] as const) {
+      expect(shown(q, mode, 'incorrect')).toContain('Look up answer');
+      for (const result of [undefined, 'correct', 'revealed'] as const)
+        expect(shown(q, mode, result)).not.toContain('Look up');
+    }
+    for (const mode of ['assessment', 'exam', 'final-exam'] as const)
+      expect(shown(q, mode, 'incorrect')).not.toContain('Look up');
+  });
+
   it('states every restriction as a rule of the mode', () => {
     expect(modeRules.preview.records).toBe(false);
     expect(modeRules.preview.audio).toBe(false);

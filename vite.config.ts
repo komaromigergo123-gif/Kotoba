@@ -68,6 +68,17 @@ export default defineConfig({
           '**/{dm-sans,plex-mono,source-serif,space-grotesk,gothic,mincho,klee}-*.css',
         ],
         runtimeCaching: [
+          // Public JMdict partitions only, fetched on demand. No search terms in URLs.
+          {
+            urlPattern: ({ url, sameOrigin }) =>
+              sameOrigin && /\/jmdict\/\d{4}-\d{2}-\d{2}\/\d+\.json$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'kotoba-jmdict',
+              expiration: { maxEntries: 64 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ url, sameOrigin }) =>
               sameOrigin &&

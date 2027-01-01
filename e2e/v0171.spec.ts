@@ -807,7 +807,7 @@ for (const [name, viewport] of [
     await put(page, { words: words.map((w) => ({ ...w, manuallyDifficult: false })) });
     await page.reload();
     await expect(card.locator('strong')).toHaveText('0');
-    await expect(again).toBeDisabled();
+    await expect(again).toHaveCount(0);
     // A session saved before v0.17.1 claims no change.
     const { difficultAtStart: _, ...earlier } = active;
     await put(page, { sessions: [{ ...earlier, status: 'completed', endedAt: t }] });

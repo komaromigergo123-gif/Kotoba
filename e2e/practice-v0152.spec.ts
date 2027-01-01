@@ -101,7 +101,8 @@ test('difficult practice uses unique questions and repeats from the current pool
       .click();
     await expect(left).toHaveText('4');
   }
-  await expect(repeatAction).toBeDisabled();
+  await expect(repeatAction).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Return to Practice' })).toBeVisible();
   // The fifth difficult word belongs to another pack and stays outside the repeat scope.
   await expect(page.getByText('No difficult words to practice')).toBeVisible();
   await page.screenshot({ path: info.outputPath('difficult-results-zero.png'), fullPage: true });

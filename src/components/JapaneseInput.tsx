@@ -88,6 +88,7 @@ export function JapaneseInput({
   enabled,
   onToggle,
   inputRef,
+  children,
   showToggle = true,
   onCompositionStart,
   onCompositionUpdate,
@@ -256,6 +257,7 @@ export function JapaneseInput({
           </div>
         </div>
       )}
+      {children}
       {showToggle && (
         <IconButton
           className="kana-toggle"

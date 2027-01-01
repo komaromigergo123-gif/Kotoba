@@ -1,3 +1,4 @@
+import { ReviewedAnswer } from './ExerciseView';
 import { RetryStatus } from './ExerciseHeader';
 import { useState } from 'react';
 import { ChevronLeft, History, RotateCcw } from 'lucide-react';
@@ -325,7 +326,7 @@ function ExerciseDetail({ entry }: { entry: SessionHistoryEntry }) {
           <div>
             <dt>Your answer</dt>
             <dd lang={englishAnswer.includes(question.exercise) ? 'en' : 'ja'}>
-              {attempt.answer || '—'}
+              <ReviewedAnswer question={question} attempt={attempt} />
             </dd>
           </div>
         )}

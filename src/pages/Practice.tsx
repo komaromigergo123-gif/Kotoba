@@ -4,6 +4,7 @@ import {
   introducedInPacks,
   packProgression,
   preparationPercent,
+  remainingWords,
 } from '../guided/progression';
 import { PracticeSetup, setupTitles, type Setup } from '../practice/PracticeSetup';
 import {
@@ -481,7 +482,8 @@ function Results({
   );
   const studyTime = time?.length ? formatStudyTime(sumStudyTime(time)) : 'Not recorded';
   const primaryShortcut = !isolated && continuation ? 'next' : 'repeat';
-  const primaryEnabled = !busy && (isolated ? difficultWords > 0 : canRestart);
+  const hasContinuation = isolated ? difficultWords > 0 : canRestart;
+  const primaryEnabled = !busy && hasContinuation;
   const primaryAction = isolated ? onDifficult : onNew;
   const forward = !isolated && !!continuation;
   useShortcuts({ [primaryShortcut]: primaryEnabled ? primaryAction : undefined });
@@ -502,10 +504,13 @@ function Results({
             label={EXAM_READINESS_LABEL}
             value={preparationPercent(preparation.percent)}
           >
-            <small className={sessionGain > 0 ? 'result-correct' : undefined}>
-              {sessionGain > 0 ? '+' : ''}
-              {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
-            </small>
+            <div className="preparation-detail">
+              <small className={sessionGain > 0 ? 'result-correct' : undefined}>
+                {sessionGain > 0 ? '+' : ''}
+                {sessionGain.toLocaleString(undefined, { maximumFractionDigits: 2 })}% this session
+              </small>
+              <small>{remainingWords(preparation)}</small>
+            </div>
           </ResultMetric>
         )}
         <ResultMetric label="Study time" value={studyTime} />
@@ -518,15 +523,17 @@ function Results({
         )}
       </div>
       <div className="results-actions results-footer">
-        <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
-          {/* A pack continues forward (a trailing arrow, like other forward actions); circular
+        {hasContinuation && (
+          <Button data-practice-primary disabled={!primaryEnabled} onClick={primaryAction}>
+            {/* A pack continues forward (a trailing arrow, like other forward actions); circular
               arrows mean the same Difficult words or Custom practice again (v0.16.3). */}
-          {!forward && <RotateCcw size={16} aria-hidden="true" />}
-          {isolated ? 'Practice difficult words again' : (continuation ?? 'New session')}
-          {forward && <ArrowRight size={16} aria-hidden="true" />}{' '}
-          <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
-        </Button>
-        <ButtonLink variant="ghost" to={back}>
+            {!forward && <RotateCcw size={16} aria-hidden="true" />}
+            {isolated ? 'Practice difficult words again' : (continuation ?? 'New session')}
+            {forward && <ArrowRight size={16} aria-hidden="true" />}{' '}
+            <ShortcutKey action={primaryShortcut} active={primaryEnabled} />
+          </Button>
+        )}
+        <ButtonLink variant="secondary" to={back}>
           {back === '/packs'
             ? 'Return to Packs'
             : back.startsWith('/packs/')
@@ -551,6 +558,7 @@ function Results({
         <p className="muted results-note">No difficult words to practice</p>
       )}
       {unlock && <NextGroupUnlock {...unlock} />}
+      {unlock && preparation && <p className="muted">{remainingWords(preparation)}</p>}
       {mixedNext && <MixedPreparationNote />}
       {recent && <RecentAccuracy recent={recent} />}
       {isolated && session.recovery === 'practice' && (

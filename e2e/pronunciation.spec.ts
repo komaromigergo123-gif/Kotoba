@@ -807,3 +807,26 @@ test('a played Japanese option and the automatic word share one neural recording
     .poll(async () => (await audioState(page)).spoken)
     .toEqual([q.targets[0].reading, q.targets[0].reading]);
 });
+
+test('hiding the page stops pronunciation and returning never resumes a stale utterance', async ({
+  page,
+}) => {
+  await mockSpeech(page);
+  await seed(page, 'ja-en-type');
+  const speak = page.getByRole('button', { name: 'Pronounce word', exact: true });
+  await speak.click();
+  await expect.poll(async () => (await audioState(page)).spoken.length).toBe(1);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(async () => (await audioState(page)).cancellations).toBe(1);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await speak.click();
+  await expect.poll(async () => (await audioState(page)).spoken.length).toBe(2);
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+  await expect.poll(async () => (await audioState(page)).cancellations).toBe(2);
+});

@@ -37,10 +37,13 @@ export function groupPreparation(group: Pick<LearningGroup, 'wordIds'>, preparat
     .filter((i): i is number => i !== undefined)
     .sort((a, b) => a - b)
     .map((i) => preparation.entries[i]);
-  const percent = entries.length
-    ? entries.reduce((sum, entry) => sum + entry.percent, 0) / entries.length
-    : 0;
-  return { entries, percent };
+  let sum = 0;
+  let ready = 0;
+  for (const entry of entries) {
+    sum += entry.percent;
+    if (!entry.remaining.length) ready++;
+  }
+  return { entries, percent: entries.length ? sum / entries.length : 0, ready };
 }
 
 /** The introduced scope of pack difficult-word practice (D10), the same scope the session uses. */
@@ -71,6 +74,14 @@ export function introducedInPacks(
         allowed.add(word.id);
   });
   return allowed;
+}
+
+export function remainingWords({ entries, ready }: Pick<Preparation, 'entries' | 'ready'>) {
+  const total = entries.length;
+  if (!total) return '';
+  return ready === total
+    ? 'All words ready'
+    : `${total - ready} of ${total} ${total === 1 ? 'word' : 'words'} remaining`;
 }
 
 export const preparationPercent = (percent: number) => `${Math.floor(percent)}%`;
@@ -422,7 +433,7 @@ export function packProgression(
             : {
                 label: EXAM_READINESS_LABEL,
                 percent: preparation.percent,
-                detail: `${preparation.ready} of ${members.length} words ready`,
+                detail: remainingWords(preparation),
               };
     return {
       ...stage(
@@ -476,7 +487,7 @@ export function packProgression(
       EXAM_READINESS_LABEL,
       'Practice',
       preparation.percent,
-      `${preparation.ready} of ${members.length} words ready`,
+      remainingWords(preparation),
     );
   }
 }

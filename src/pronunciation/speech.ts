@@ -1,3 +1,4 @@
+import { stopAnswerSound } from '../appearance/sound';
 import type { PronunciationPreferences } from '../domain/models';
 import { neuralAudio, type AudioSource } from './neural';
 import { readVolume, subscribeVolume } from './volume';
@@ -65,18 +66,32 @@ export class PronunciationService {
     this.volume = Math.min(100, Math.max(0, percent)) / 100;
     if (this.media) this.media.volume = this.volume;
   };
+  // The playing indicator clears while buffering, but feedback tones must still wait.
+  get busy() {
+    return !!this.pendingKey;
+  }
   cancelMatching = (key: string) => {
     if (key && this.pendingKey.startsWith(key)) this.cancel();
   };
   cancel = () => {
+    stopAnswerSound();
     this.pendingKey = '';
     this.request?.abort();
     this.request = undefined;
     const media = this.media;
     this.media = undefined;
     if (media) {
+      media.onplaying =
+        media.onended =
+        media.onwaiting =
+        media.onpause =
+        media.onabort =
+        media.onerror =
+          null;
       media.pause();
       media.removeAttribute('src');
+      // Restart resource selection with no source so the browser can release the player.
+      media.load();
     }
     if (this.mediaUrl) {
       URL.revokeObjectURL(this.mediaUrl);
@@ -96,6 +111,7 @@ export class PronunciationService {
     onEnd?: () => void,
     source?: AudioSource,
   ) {
+    if (typeof document !== 'undefined' && document.hidden) return false;
     if (!preferences.enabled || !allowed() || !text.trim()) return false;
     this.cancel();
     if (preferences.provider !== 'local' && typeof Audio !== 'undefined') {
@@ -186,6 +202,7 @@ export class PronunciationService {
             fallback('Neural recording playback failed.');
           };
           media.onerror = () => failed();
+          stopAnswerSound();
           void media.play().catch(failed);
         })
         .catch(() => fallback('Neural request failed or timed out.'));

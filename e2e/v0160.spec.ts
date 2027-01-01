@@ -140,7 +140,9 @@ test('results keep the primary action near the top above the navigation (PD-03)'
     footer.getByRole('link', { name: 'Return to Practice' }).boundingBox(),
   ]);
   expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y);
-  expect(back!.y).toBeGreaterThan(primary!.y + primary!.height - 1);
+  expect(back!.y).toBe(primary!.y);
+  expect(back!.x).toBeGreaterThan(primary!.x + primary!.width);
+  expect(back!.height).toBe(primary!.height);
   expect(primary!.height).toBeGreaterThanOrEqual(44);
   // Secondary actions sit with the metrics; v0.16.5: the ordinary difficult action appears only
   // with difficult words (one wrong answer makes none), and Review mistakes after a mistake.

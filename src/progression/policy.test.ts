@@ -1,3 +1,4 @@
+import { remainingWords } from '../guided/progression';
 import { generateQuestions, selectPool, startSession } from '../practice/engine';
 import { registry } from '../practice/exercises';
 import { vocabularyWeight } from '../practice/policy';
@@ -81,6 +82,24 @@ const success = (exercise: Attempt['exercise'], changes: Partial<Attempt> = {}) 
   });
 
 describe('pack preparation', () => {
+  it('counts unfinished words directly, including partial and unintroduced words', () => {
+    const complete = words.flatMap((w) =>
+      packExercises.map((exercise) => success(exercise, { vocabularyId: w.id })),
+    );
+    const evidence = complete.filter(
+      (a) =>
+        a.vocabularyId === words[0].id ||
+        (a.vocabularyId === words[1].id && a.exercise !== 'reading'),
+    );
+    const partial = packPreparation(words, evidence);
+    expect(partial.entries[0].percent).toBe(100);
+    expect(partial.entries[1].percent).toBeGreaterThan(50);
+    expect(partial.entries[2].percent).toBe(0);
+    expect(remainingWords(partial)).toBe('2 of 3 words remaining');
+    expect(remainingWords(packPreparation(words, complete))).toBe('All words ready');
+    expect(remainingWords(packPreparation([], []))).toBe('');
+    expect(remainingWords(packPreparation(words.slice(0, 1), []))).toBe('1 of 1 word remaining');
+  });
   it('uses nine active weights and keeps retired evidence out of preparation and session gains', () => {
     expect(preparationWeights).toEqual({
       matching: 5,

@@ -1,6 +1,6 @@
 {
   "name": "kotoba",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,9 @@
     "test:e2e": "playwright test",
     "check": "tsc -p tsconfig.test.json && prettier --check \"src/**/*.{ts,tsx,css}\" \"e2e/**/*.ts\" \"scripts/**/*.mjs\" playwright.config.ts playwright.inventory.config.ts",
     "examples": "node scripts/generate-examples.mjs",
-    "check-pack": "node scripts/check-pack.mjs"
+    "check-pack": "node scripts/check-pack.mjs",
+    "predev": "node --experimental-strip-types scripts/dictionary.mjs",
+    "prebuild": "node --experimental-strip-types scripts/dictionary.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "6.0.2",
@@ -48,6 +50,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.1",
+    "@johnmorrisdotca/jisho": "2.14.1",
     "@playwright/test": "^1.56.1",
     "@tailwindcss/vite": "^4.1.17",
     "@types/node": "^24.10.1",

@@ -16,7 +16,8 @@ const v061 = process.argv.includes('--v061-only');
 const v0120 = process.argv.includes('--v0120-only');
 const v0146 = process.argv.includes('--v0146-only');
 const v0148 = process.argv.includes('--v0148-only');
-const v0177 = process.argv.includes('--v0177-only');
+const v0180 = process.argv.includes('--v0180-only');
+const v0177 = v0180 || process.argv.includes('--v0177-only');
 const v0176 = v0177 || process.argv.includes('--v0176-only');
 const v0175 = v0176 || process.argv.includes('--v0175-only');
 const v0174 = v0175 || process.argv.includes('--v0174-only');
@@ -38,6 +39,7 @@ const v014x = v0146 || v0148 || v0169;
 const applicationSettings = v091 || v0100 || v0101 || v0110 || v0120 || v0135 || v014x;
 const currentAudioCache = v061 || v080 || v090 || applicationSettings;
 const roots = {
+  '0.18.0': path.resolve('artifacts/upgrade/v0180-base/dist'),
   '0.17.7': path.resolve('artifacts/upgrade/v0177-base/dist'),
   '0.17.6': path.resolve('artifacts/upgrade/v0176-base/dist'),
   '0.17.5': path.resolve('artifacts/upgrade/v0175-base/dist'),
@@ -52,7 +54,9 @@ const roots = {
   '0.13.5': path.resolve('artifacts/upgrade/v0135-base/dist'),
   candidate: path.resolve(
     v0177
-      ? 'artifacts/upgrade/v0177'
+      ? v0180
+        ? 'artifacts/upgrade/v0180'
+        : 'artifacts/upgrade/v0177'
       : v0176
         ? 'artifacts/upgrade/v0176'
         : v0175
@@ -97,7 +101,8 @@ const packageVersion = JSON.parse(await readFile(path.resolve('package.json'), '
 const label = (release) => (release === 'candidate' ? packageVersion : release);
 const releaseOnly = currentAudioCache || process.argv.includes('--v060-only');
 const upgrades = [
-  [v0177, '0.17.7', 'candidate'],
+  [v0180, '0.18.0', 'candidate'],
+  [v0177 && !v0180, '0.17.7', 'candidate'],
   [v0176 && !v0177, '0.17.6', 'candidate'],
   [v0175, '0.17.5', 'candidate'],
   [v0174, '0.17.4', 'candidate'],
@@ -238,6 +243,7 @@ async function snapshot(page) {
 const listSettings = (release) =>
   [
     'candidate',
+    '0.18.0',
     '0.17.7',
     '0.17.6',
     '0.17.5',
@@ -983,7 +989,9 @@ try {
   }
   await writeFile(
     v0177
-      ? 'artifacts/upgrade/results-v0177.json'
+      ? v0180
+        ? 'artifacts/upgrade/results-v0180.json'
+        : 'artifacts/upgrade/results-v0177.json'
       : v0176
         ? 'artifacts/upgrade/results-v0176.json'
         : v0175

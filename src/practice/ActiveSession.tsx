@@ -57,6 +57,7 @@ import { wordTileActions } from './shortcutPolicy';
 import { RecallCard } from './RecallCard';
 import {
   answerCategory,
+  ExerciseInstruction,
   ChoiceOptions,
   MatchingBoard,
   MatchingComplete,
@@ -386,7 +387,13 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
       // focus, and a prompt Continue keypress would reach it as typing and be ignored (R15).
       if (saved) stepSaved();
       else stepFailed();
-      if (saved && rules.outcome && currentPreferences().sound && saved.known === undefined)
+      if (
+        saved &&
+        rules.outcome &&
+        currentPreferences().sound &&
+        !speech.busy &&
+        saved.known === undefined
+      )
         answerSound(saved.result === 'correct' || saved.assessment === 'knew');
       if (saved) awaitingRevision.current = { sessionId: s.id, revision: (s.revision ?? 0) + 1 };
       if (saved && exercise.render === 'matching') {
@@ -786,6 +793,7 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
         retry={q.phase === 'corrective' ? q.id : undefined}
       />
       {logged && <logged.SessionTape session={s} />}
+      <ExerciseInstruction question={q} mode={mode} acceptKana={s.config.acceptKana} />
       <ExerciseStage layoutKey={q.id}>
         <section
           className="question-area"
@@ -849,7 +857,6 @@ function SessionQuestion({ session: s, groupActivity }: SessionProps) {
                 audio={promptAudio}
                 readingVisible={readingVisible}
                 answered={!!feedback || mentalRevealed}
-                acceptKana={s.config.acceptKana}
               >
                 {readingControl}
               </QuestionPrompt>

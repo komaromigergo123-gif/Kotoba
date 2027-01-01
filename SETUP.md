@@ -214,6 +214,10 @@ Local constraints remain independent. A full backup holds up to 512 MiB of JSON 
 
 - **Private access** (`20261222130000_private_access_v0170.sql`): apply the SQL, add the owner to `kotoba_private.account_owners`, register `public.require_invitation` as the Before User Created hook, point the email templates at `?account=recovery|signup&token_hash=…`, and only then build with `VITE_KOTOBA_ACCOUNT_ACCESS=1` and consider sign-ups.
 
+### Updating to v0.18.1
+
+From v0.18.0 there is no migration or service configuration change. Device database and backup versions remain 16. Use the normal in-place update after approval. Use npm scripts for development and production builds so the pinned [dictionary](docs/licensing.md#jmdict) is generated. Publish the entire build including the versioned JSON directory. Each device fetches dictionary parts on demand.
+
 ### Updating to v0.18.0
 
 No SQL, secret or hosted configuration change. Backup format 16 and the synchronization protocol stay. **Local storage upgrades to IndexedDB version 16**, which adds device-only stores and rewrites no learning record.

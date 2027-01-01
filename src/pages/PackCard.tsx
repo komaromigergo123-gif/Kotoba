@@ -23,6 +23,7 @@ import {
   difficultScope,
   packProgression,
   preparationPercent,
+  remainingWords,
   type PackNext,
 } from '../guided/progression';
 import { formatStudyTime } from '../study/ledger';
@@ -98,6 +99,8 @@ export function PackCard({
   const canRetake = stage.canRetake;
   const passed = exams.learned && stage.unlocked;
   const latestExam = exams.history[0];
+  const remaining = remainingWords(stage.preparation);
+  const preparationNote = remaining && <p className="muted">{remaining}</p>;
   const PrimaryIcon = stage.next === 'empty' ? Plus : Play;
 
   return (
@@ -127,6 +130,7 @@ export function PackCard({
         // A passed pack shows one exam status with the latest result (v0.15.3).
         <div className="pack-stage" data-tone="success">
           <PassedExam exams={exams} />
+          {preparationNote}
           <RecentAccuracy recent={stage.recent} />
           {stage.session && (
             <p className="muted">
@@ -162,11 +166,13 @@ export function PackCard({
                     </span>
                   </p>
                 ) : (
+                  stage.status.detail !== remaining &&
                   stage.status.detail && <p className="muted">{stage.status.detail}</p>
                 )}
               </div>
             )
           )}
+          {preparationNote}
         </div>
       ) : (
         <div
@@ -192,8 +198,9 @@ export function PackCard({
               </span>
             </p>
           ) : (
-            stage.detail && <p className="muted">{stage.detail}</p>
+            stage.detail !== remaining && stage.detail && <p className="muted">{stage.detail}</p>
           )}
+          {preparationNote}
           <RecentAccuracy recent={stage.recent} />
         </div>
       )}

@@ -59,17 +59,6 @@ export function RecallCard({
 }) {
   return (
     <div className="recall-answer stack">
-      {!discovery && (
-        <p className="muted">
-          {direction === 'production'
-            ? 'Recall the Japanese word.'
-            : direction === 'reading'
-              ? 'Recall the reading.'
-              : direction === 'meaning'
-                ? 'Recall the meaning.'
-                : 'Recall the meaning and reading.'}
-        </p>
-      )}
       {/* On phones the reveal and the ratings sit in the action footer (v0.14.11). */}
       {!revealed ? (
         <FooterSlot>

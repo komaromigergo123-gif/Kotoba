@@ -81,7 +81,7 @@ it('an ongoing group practice shows its answered count and the pack readiness (p
   expect(current.status).toEqual({
     label: 'Preparation progress',
     percent: current.preparation.percent,
-    detail: `${current.preparation.ready} of 12 words ready`,
+    detail: `${12 - current.preparation.ready} of 12 words remaining`,
   });
   // Resumed after reload: the saved session state gives the same count.
   await answerOne(practice.id);
@@ -111,16 +111,16 @@ it('all words introduced: readiness with the ready count, and excluded words lea
   let current = await stage();
   expect(current.pending).toHaveLength(0);
   expect(current.status?.label).toBe('Preparation progress');
-  expect(current.status?.detail).toMatch(/ of 12 words ready$/);
+  expect(current.status?.detail).toMatch(/ of 12 words remaining$/);
   await excludeFromPack(fixture.words[11].id, packId);
   current = await stage();
-  expect(current.status?.detail).toMatch(/ of 11 words ready$/);
+  expect(current.status?.detail).toMatch(/ of 11 words remaining$/);
   expect(current.session?.planned).toBe(
     sessionProgress((await db.sessions.get(practice.id))!).planned,
   );
   await restoreToPack(fixture.words[11].id, packId);
   current = await stage();
-  expect(current.status?.detail).toMatch(/ of 12 words ready$/);
+  expect(current.status?.detail).toMatch(/ of 12 words remaining$/);
 });
 
 it('an ongoing Final exam counts its saved responses', async () => {

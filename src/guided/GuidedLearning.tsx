@@ -1,7 +1,12 @@
 import { exampleFor } from '../practice/wordExample';
 import { RecoveryChanges } from '../progression/DifficultWords';
 import { usePackLaunch } from './PackLaunch';
-import { EXAM_READINESS_LABEL, guidedActivity, packProgression } from './progression';
+import {
+  EXAM_READINESS_LABEL,
+  remainingWords,
+  guidedActivity,
+  packProgression,
+} from './progression';
 import { touchPackActivity } from './activity';
 import { useFreshActivity } from '../practice/useFreshActivity';
 import { freshness } from '../sync/service';
@@ -317,21 +322,22 @@ export function GuidedLearningPage() {
               {stage.action} <ShortcutKey action="next" active={canContinue} />
             </Button>
           )}
-          <Button variant="ghost" onClick={leave}>
+          <Button variant="secondary" onClick={leave}>
             Return to pack
           </Button>
         </div>
-        {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
-        {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
-          <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
-        )}
-        {stage.next === 'prepare' && <MixedPreparationNote />}
         {lastPractice && (
           <div className="results-secondary">
             <ResultHistory sessionId={lastPractice.id} />
           </div>
         )}
 
+        {stage.nextGroupUnlock && <NextGroupUnlock {...stage.nextGroupUnlock} />}
+        {!stage.nextGroupUnlock && !stage.pending.length && !!members.length && (
+          <ProgressLine label={EXAM_READINESS_LABEL} value={stage.preparation.percent} />
+        )}
+        {!!members.length && <p className="muted">{remainingWords(stage.preparation)}</p>}
+        {stage.next === 'prepare' && <MixedPreparationNote />}
         {lastPractice && <SessionRecovery sessionId={lastPractice.id} />}
         {!!wordProgress.length && <WordProgress entries={wordProgress} />}
         {conflictDialog}

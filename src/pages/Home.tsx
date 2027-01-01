@@ -92,7 +92,10 @@ export function HomePage() {
     ) : stage.exams.learned && stage.unlocked ? (
       <p className="muted">Exam passed</p>
     ) : stage.status?.percent !== undefined ? (
-      <ProgressLine label={stage.status.label} value={stage.status.percent} />
+      <>
+        <ProgressLine label={stage.status.label} value={stage.status.percent} />
+        {stage.status.detail && <p className="muted">{stage.status.detail}</p>}
+      </>
     ) : null;
   const continuePack = (pack: Pack, stage: Stage) => (
     <Button disabled={busy} onClick={() => launchPack(pack.id, stage.next, stage.active)}>

@@ -65,3 +65,4 @@ supabase/.branches/
 .DS_Store
 Thumbs.db
 Desktop.ini
+/public/jmdict/

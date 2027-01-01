@@ -146,6 +146,18 @@ export default function App() {
     document.documentElement.dataset.motion = settings.animations ? 'on' : 'off';
   }, [ready, settings.theme, settings.animations]);
   useEffect(() => {
+    const hidden = () => {
+      if (document.hidden) speech.cancel();
+    };
+    document.addEventListener('visibilitychange', hidden);
+    window.addEventListener('pagehide', speech.cancel);
+    return () => {
+      document.removeEventListener('visibilitychange', hidden);
+      window.removeEventListener('pagehide', speech.cancel);
+      speech.cancel();
+    };
+  }, []);
+  useEffect(() => {
     setMore(false);
     speech.cancel();
     const saved = positions.current;

@@ -22,6 +22,7 @@ import {
   groupPreparation,
   packProgression,
   preparationPercent,
+  remainingWords,
 } from './progression';
 import { NextGroupUnlock } from './NextGroupUnlock';
 import { examSummary, ExamHistory, PassedExam, WordPreparation } from '../progression/PackProgress';
@@ -170,6 +171,7 @@ export function LearningOverviewPage() {
           {passed ? (
             <div className="overview-exam-status">
               <PassedExam exams={exams} />
+              <span className="muted">{remainingWords(preparation)}</span>
               {exams.best && exams.best.session.id !== exams.learnedResult?.session.id && (
                 <span className="muted">Personal best · {examSummary(exams.best.result)}</span>
               )}
@@ -179,9 +181,7 @@ export function LearningOverviewPage() {
             <>
               <div className="stack overview-readiness">
                 <ProgressLine label={EXAM_READINESS_LABEL} value={preparation.percent} />
-                <span className="muted">
-                  {preparation.ready} of {members.length} words ready
-                </span>
+                <span className="muted">{remainingWords(preparation)}</span>
                 <RecentAccuracy recent={stage.recent} />
               </div>
               {/* Introduced words and the next unlock are separate measures (PA-06). */}
@@ -356,6 +356,7 @@ export function LearningOverviewPage() {
               {selected.status} · {selected.count} {selected.count === 1 ? 'word' : 'words'}
             </p>
             <ProgressLine label="Preparation progress" value={selected.progress.percent} />
+            <span className="muted">{remainingWords(selected.progress)}</span>
             <Readiness
               filterLabel={selected.name}
               entries={selected.progress.entries}

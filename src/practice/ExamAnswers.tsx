@@ -1,3 +1,4 @@
+import { ReviewedAnswer } from './ExerciseView';
 import { useState } from 'react';
 import { outcomeLabel } from '../analytics/metrics';
 import { Button } from '../components/ui';
@@ -157,7 +158,9 @@ export function AnswerCards({ rows }: { rows: AnswerRow[] }) {
                 <dl className="exam-answer-details">
                   <div>
                     <dt>Your answer</dt>
-                    <dd>{attempt?.answer || (attempt?.result === 'skipped' ? 'Skipped' : '—')}</dd>
+                    <dd>
+                      <ReviewedAnswer question={question} attempt={attempt} />
+                    </dd>
                   </div>
                   <div>
                     <dt>Correct answer</dt>

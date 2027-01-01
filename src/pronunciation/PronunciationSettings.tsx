@@ -158,6 +158,10 @@ export function PronunciationSettings() {
         title="Advanced audio settings"
         summary="Voice source, fallback voice, recordings on this device and generation usage"
       >
+        <p className="muted">
+          Your browser and device decide whether other music gets quieter during pronunciation.
+          Voice volume only changes Kotoba’s audio.
+        </p>
         <Field label="Voice source">
           <select
             value={value.provider ?? 'neural'}

@@ -19,6 +19,7 @@ class Media {
   onwaiting?: () => void;
   pause = vi.fn(() => this.onpause?.());
   removeAttribute = vi.fn();
+  load = vi.fn();
   constructor() {
     Media.instances.push(this);
   }
@@ -208,4 +209,38 @@ it('mutes at zero and changes the playing recording without restarting or reques
   service.setVolume(250);
   service.play('みず', 'local', { ...defaultPronunciation, provider: 'local' });
   expect((speak.mock.calls.at(-1)![0] as Utterance).volume).toBe(1);
+});
+
+it('unloads and revokes each recording once across replay, failed playback, cancellation and natural end', async () => {
+  neural.mockResolvedValue(new Blob(['synthetic']));
+  const revoke = vi.spyOn(URL, 'revokeObjectURL');
+  const next = vi.fn();
+  try {
+    for (const event of ['repeat', 'error', 'cancel', 'end']) {
+      service.play('みず', 'word', defaultPronunciation, undefined, undefined, next);
+      expect(service.busy).toBe(true);
+      await settled();
+      const media = Media.instances.at(-1)!;
+      media.onwaiting?.();
+      expect(service.busy).toBe(true);
+      const delayedEnd = media.onended;
+      if (event === 'repeat') continue;
+      if (event === 'error') media.onerror?.();
+      if (event === 'cancel') service.cancelMatching('word');
+      if (event === 'end') media.onended?.();
+      delayedEnd?.();
+      expect(service.snapshot().active).toBe('');
+    }
+    expect(service.busy).toBe(false);
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(revoke).toHaveBeenCalledTimes(4);
+    for (const media of Media.instances) {
+      expect(media.load).toHaveBeenCalledTimes(1);
+      expect(media.removeAttribute).toHaveBeenCalledWith('src');
+      expect(revoke).toHaveBeenCalledWith(media.src);
+      expect(media.onplaying).toBeNull();
+    }
+  } finally {
+    revoke.mockRestore();
+  }
 });

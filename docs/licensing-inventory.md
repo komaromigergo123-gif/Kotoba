@@ -93,7 +93,7 @@
 | xmlchars | 2.2.0 | MIT | Copyright Louis-Dominique Dubeau and contributors to xmlchars | LICENSE |
 | zod | 4.6.7 | MIT | Copyright (c) 2025 Colin McDonnell | LICENSE |
 
-## Every installed package, development tools included (672)
+## Every installed package, development tools included (673)
 
 | License | Packages |
 | --- | ---: |
@@ -106,6 +106,7 @@
 | 0BSD | 7 |
 | OFL-1.1 | 7 |
 | BSD-2-Clause | 4 |
+| (MIT AND CC-BY-SA-4.0 AND CC-BY-4.0 AND CC-BY-3.0 AND CC-BY-2.0 AND CC-BY-SA-3.0) | 1 |
 | (MIT AND Zlib) | 1 |
 | (MIT OR CC0-1.0) | 1 |
 | (MIT OR GPL-3.0-or-later) | 1 |

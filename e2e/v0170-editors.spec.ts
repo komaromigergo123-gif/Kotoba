@@ -781,6 +781,8 @@ test('77B practice and its preview draw the same exercise', async ({ page }) => 
   await setup.getByRole('button', { name: 'Start practice', exact: true }).click();
   const practice = page.locator('.question-area');
   await expect(practice).toBeVisible();
+  const instruction = await page.locator('.practice-active > .exercise-instruction').innerText();
+  expect(instruction).toBe('Complete the sentence using the correct form.');
   const asked = await shape(practice);
   await page.getByLabel('Your answer').fill('ちがう');
   await page.getByRole('button', { name: /^Check answer/ }).click();
@@ -790,10 +792,12 @@ test('77B practice and its preview draw the same exercise', async ({ page }) => 
   const editor = page.locator('.editor-dialog');
   await editor.getByRole('button', { name: 'Preview', exact: true }).click();
   const panel = editor.locator('.preview-panel .question-area');
+  await expect(editor.locator('.preview-panel > .exercise-instruction')).toHaveText(instruction);
   expect(await shape(panel)).toEqual(asked);
   await panel.getByLabel('Your answer').fill('ちがう');
   await panel.getByRole('button', { name: 'Check answer', exact: true }).click();
   await expect(panel.locator('.feedback-incorrect')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Look up ちがう' })).toBeVisible();
   expect(await shape(panel)).toEqual(answered);
 });
 

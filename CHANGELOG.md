@@ -2,6 +2,13 @@
 
 Published application changes, newest first. Commit details contain the original rationale, compatibility notes and verification reports. Active requirements live in [PRODUCT_SPEC.md](PRODUCT_SPEC.md). The v0.14.0 stabilization project and its release record are in [STABILIZATION.md](STABILIZATION.md).
 
+## v0.18.1 — Practice refinements and answer lookup (unreleased)
+
+- Exercise instructions now sit below progress in every design. Session results pair the next action with Return.
+- Preparation shows how many individual words still need work.
+- Select an incorrect typed answer to see matching vocabulary. Japanese lookups can also use JMdict. In exams, lookups are available during review.
+- Pronunciation releases finished and interrupted recordings. Answer sounds close their audio contexts. The browser and device still control background music.
+
 ## v0.18.0 — Smaller backups, quicker answers and four new designs (2026-12-30)
 
 - Choose a design in Settings → Appearance: Classic stays as it is, and Refined, Cadence, Paper and Playback are new. Adjust theme, colors, fonts, text size and density, and turn on answer sounds or a black cat. Nothing changes until you choose.

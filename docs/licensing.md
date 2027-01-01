@@ -15,13 +15,21 @@ Prepared for owner issue #22, decision 83. This is an inventory and a list of op
 | Fonts | None bundled. Inter, Noto and Yu fonts are named only as system fallbacks | Not distributed | Not applicable |
 | Benchmark sentences | `docs/furigana/reference.txt` | Test reference in the repository, not shipped in the application | Not applicable |
 
+## JMdict
+
+[JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) is the property of the Electronic Dictionary Research and Development Group (EDRDG). Kotoba uses the English glosses of JMdict_e under the [Group’s licence](https://www.edrdg.org/edrdg/licence.html) and [Creative Commons Attribution-ShareAlike 4.0 International](https://creativecommons.org/licenses/by-sa/4.0/). The EDRDG retains copyright. The dictionary dialog credits and links these sources.
+
+The 2026-12-24 data comes through [@johnmorrisdotca/jisho 2.14.1](https://www.npmjs.com/package/@johnmorrisdotca/jisho/v/2.14.1) (build tool code under MIT, see its LICENSE and NOTICE.md). Only JMdict word data is redistributed. Kotoba combines the full readings, groups forms, flattens English glosses and indexes by normalized spelling and reading. The resulting JSON files are adaptations shared under CC BY-SA 4.0. Other datasets in the development package are unused. No endorsement is implied.
+
+**Monthly refresh procedure.** Check the package for a newer JMdict_e release at least monthly. Review its NOTICE, licence and data schema. Pin the reviewed version with npm, update the date in `src/dictionary/shard.ts` and this notice, and build from a clean checkout. The generator checks the release and base row count and requires the supplemental data. Run dictionary tests and verify ambiguous kana, written forms, credit links, the installed cache and a cold offline miss before requesting release approval. A changed partition format also requires a fresh URL namespace.
+
 ## Services the application can use
 
 | Service | Used for | Data it receives |
 | --- | --- | --- |
 | Supabase (optional) | Sign-in and synchronization | Email address, password at sign-in, the whole library with progress and study time |
 | Azure Speech through Kotoba's own function (optional) | Japanese pronunciation | The text of the word or sentence to speak and the chosen voice, not the account |
-| GitHub Pages | Application files | Ordinary web requests |
+| GitHub Pages | Application files and requested dictionary partitions | Ordinary web requests including the numbered dictionary partition, never the literal lookup text |
 
 ## Decisions the owner still has to make
 

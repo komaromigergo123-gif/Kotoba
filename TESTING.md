@@ -98,6 +98,14 @@ Start with affected unit and browser tests. Before an ordinary release run the m
 
 Record command, revision, cases actually run, passed, failed, skipped with reasons, and environment limitations. Investigate every unexpected failure. Link genuine defects and acceptance decisions to their evidence. Distinguish browser-emulated viewports, synthetic IME events and mocked services from real devices, real keyboards and hosted service checks. Reserve owner acceptance for subjective learning experience, visual quality and physical one-handed/keyboard behavior. Release verification includes reviewing the complete diff, checking migrations when applicable and verifying the remote release SHA and successful deployment.
 
+### v0.18.1 (D58)
+
+- Test the installed update with the synthetic configuration above and `node scripts/prepare-pwa-upgrade.mjs --v0180-only` followed by `node scripts/test-pwa-upgrade.mjs --v0180-only`. The two builds use the release subpath on an isolated local server.
+
+- Use a production build. `KOTOBA_PICTURES=artifacts/appearance npm run test:e2e -- v0181` saves real synthetic exercises, feedback, lookup, results, Packs, Overview and expanded Audio settings at phone and desktop sizes in all designs. Check the line below progress, reachability with the viewport reduced, same-row action geometry, metric notes, dismissal and Undo. Keep the saved v0.18.0 captures as the comparison.
+- Run `dictionary.spec.ts`, `pronunciation.spec.ts`, and the appearance and positioning specs. Cover local and cold/cached dictionary use, cancellation, English, exam review and page lifecycle. Test actual volume restoration separately on hardware with a second music app.
+- Compare ordinary answers with `node scripts/measure-answers.mjs base=<v0.18.0 checkout> cand=. --fixture=large --cpu=4` on an otherwise idle machine. Use equally configured builds and keep generated files out of source control.
+
 ### v0.18.0 (D56, D57)
 
 Give measuring scripts the released checkout with its own root build, and run them alone.

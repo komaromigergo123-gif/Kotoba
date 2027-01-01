@@ -16,6 +16,7 @@ import {
   ChoiceOptions,
   MatchingBoard,
   MatchingComplete,
+  ExerciseInstruction,
   QuestionPrompt,
   RevealAnswer,
   TypedAnswer,
@@ -156,11 +157,14 @@ export function QuestionPreview({
                 )
               ) : (
                 entry.question && (
-                  <PreviewQuestion
-                    key={`${round}:${questionKey(entry.question)}`}
-                    question={entry.question}
-                    onAcceptAnswer={onAcceptAnswer}
-                  />
+                  <>
+                    <ExerciseInstruction question={entry.question} mode="preview" />
+                    <PreviewQuestion
+                      key={`${round}:${questionKey(entry.question)}`}
+                      question={entry.question}
+                      onAcceptAnswer={onAcceptAnswer}
+                    />
+                  </>
                 )
               )}
             </ShortcutHints.Provider>

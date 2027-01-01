@@ -47,7 +47,11 @@ test('old preferences open with active exercises and Mental recall hides the rea
   await page.getByRole('button', { name: 'Start practice', exact: true }).click();
   for (const [index, key] of ['Enter', 'Space'].entries()) {
     const area = page.locator('.question-area');
-    await expect(area.getByText('Recall the meaning and reading.', { exact: true })).toBeVisible();
+    await expect(
+      page
+        .locator('.exercise-instruction')
+        .filter({ hasText: /^Recall the meaning and reading\.$/ }),
+    ).toBeVisible();
     await expect(area.getByText('みず', { exact: true })).toHaveCount(0);
     await expect(area.getByRole('button', { name: 'Show reading' })).toHaveCount(0);
     await expect(area.getByRole('button', { name: 'Pronounce word' })).toHaveCount(0);

@@ -78,7 +78,7 @@ for (const [name, viewport] of layouts)
     await expect(stage).toContainText('Practice in progress');
     await expect(stage).toContainText(`${active.answered} of ${active.planned} answered`);
     await expect(stage).toContainText('Preparation progress');
-    await expect(stage).toContainText(/\d+ of 12 words ready/);
+    await expect(stage).toContainText(/\d+ of 12 words remaining/);
     await expect(card(page).getByRole('button', { name: /^Resume practice/ })).toBeVisible();
     // No empty space: the stage block is no taller than its content.
     const box = (await stage.boundingBox())!;
@@ -148,7 +148,7 @@ for (const [name, viewport] of layouts)
     await expect(stage).toContainText('Practice in progress');
     await expect(stage).toContainText(/0 of \d+ answered/);
     await expect(stage).toContainText('Preparation progress');
-    await expect(stage).toContainText(/\d+ of \d+ words ready/);
+    await expect(stage).toContainText(/\d+ of \d+ words remaining/);
     await shoot(page, `pack-card-group-practice-${name}`, false);
   });
 

@@ -6,11 +6,13 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
+import { AnswerLookup } from '../dictionary/AnswerLookup';
 import { Eye, Info } from 'lucide-react';
 import { Button } from '../components/ui';
 import { JapaneseInput } from '../components/JapaneseInput';
 import { SentenceText } from '../furigana/SentenceText';
-import type { Question, Word } from '../domain/models';
+import type { Attempt, Question, Word } from '../domain/models';
+import { registry } from './exercises';
 import { FooterSlot } from './ExerciseFooter';
 import { PromptWord } from './PromptWord';
 import {
@@ -64,14 +66,72 @@ function Held({ answered, children }: { answered: boolean; children: ReactNode }
   );
 }
 
-/** The prompt with everything that belongs to it: speaker, reading, translation, instruction. */
-export function QuestionPrompt({
+/** Task directions stay above the stage, including while feedback is open. */
+export function ExerciseInstruction({
   question: q,
   mode,
+  acceptKana,
+}: {
+  question: Question;
+  mode: ExerciseMode;
+  acceptKana?: boolean;
+}) {
+  if (!modeRules[mode].instruction) return null;
+  let text: ReactNode;
+  switch (q.exercise) {
+    case 'matching':
+      text = 'Match each Japanese word to its meaning.';
+      break;
+    case 'mental':
+      text =
+        q.recallDirection === 'production'
+          ? 'Recall the Japanese word.'
+          : q.recallDirection === 'reading'
+            ? 'Recall the reading.'
+            : q.recallDirection === 'meaning'
+              ? 'Recall the meaning.'
+              : 'Recall the meaning and reading.';
+      break;
+    case 'en-ja-type':
+      text = acceptKana ? 'Type the Japanese word (kana accepted).' : 'Type the written form.';
+      break;
+    case 'sentence-completion':
+      text = 'Complete the sentence using the correct form.';
+      break;
+    case 'context-meaning': {
+      const target = q.example?.targetSurface;
+      text =
+        target && q.prompt.includes(target) ? (
+          <>
+            Type the highlighted expression’s meaning.
+            <span className="sr-only">
+              {' '}
+              Answer for <span lang="ja">{target}</span>.
+            </span>
+          </>
+        ) : (
+          'Type the meaning in this sentence.'
+        );
+      break;
+    }
+  }
+  if (!text && mode === 'preview') return null;
+  return (
+    <p
+      className="exercise-instruction"
+      id={q.exercise === 'context-meaning' ? `context-${q.id}` : undefined}
+    >
+      {text}
+    </p>
+  );
+}
+
+/** The prompt with everything that belongs to it: speaker, reading, translation and hints. */
+export function QuestionPrompt({
+  question: q,
   audio,
   readingVisible = false,
   answered = false,
-  acceptKana = false,
   children,
 }: {
   question: Question;
@@ -79,9 +139,8 @@ export function QuestionPrompt({
   audio?: ReactNode;
   /** The word's reading is shown over the prompt (automatic or Show reading). */
   readingVisible?: boolean;
-  /** After submission the instruction is no longer needed. */
+  /** After submission hold space for help that is no longer needed. */
   answered?: boolean;
-  acceptKana?: boolean;
   /** Between the prompt and its translation: the reading control. */
   children?: ReactNode;
 }) {
@@ -99,7 +158,6 @@ export function QuestionPrompt({
     </ruby>
   );
   const translation = promptTranslation(q);
-  const { instruction } = modeRules[mode];
   const hint = questionHint(q);
   return (
     <div className="prompt-block">
@@ -156,36 +214,10 @@ export function QuestionPrompt({
             {translation}
           </p>
         )}
-        {q.exercise === 'context-meaning' && (!answered || !highlighted) && (
-          <p className="muted" id={`context-${q.id}`}>
-            {highlighted ? (
-              <>
-                Type the highlighted expression’s meaning.{' '}
-                <span className="sr-only">
-                  Answer for <span lang="ja">{contextTarget}</span>.
-                </span>
-              </>
-            ) : answered ? (
-              <>
-                Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
-              </>
-            ) : (
-              <>
-                Type the meaning of <strong lang="ja">{contextTarget || target.japanese}</strong> in
-                this sentence.
-              </>
-            )}
-          </p>
-        )}
-        {instruction && !answered && q.exercise === 'en-ja-type' && (
+        {q.exercise === 'context-meaning' && !highlighted && (
           <p className="muted">
-            {acceptKana ? 'Type the Japanese word (kana accepted).' : 'Type the written form.'}
+            Meaning of <strong lang="ja">{contextTarget || target.japanese}</strong>
           </p>
-        )}
-        {instruction && q.exercise === 'sentence-completion' && (
-          <Held answered={answered}>
-            <p className="muted">Complete the sentence using the correct form.</p>
-          </Held>
         )}
       </div>
     </div>
@@ -341,7 +373,6 @@ export function MatchingBoard({
   const wrong = outcome ? missed : undefined;
   return (
     <>
-      <p className="muted">Select a Japanese word, then its English meaning.</p>
       <div className="matching-board">
         <div>
           {q.targets.map((word, index) => {
@@ -514,8 +545,25 @@ export function TypedAnswer({
         placeholder={category ? 'ここに入力…' : 'Type the meaning…'}
         value={value}
         disabled={disabled}
-      />
+      >
+        {modeRules[mode].lookup && submitted && result === 'incorrect' && !!value.trim() && (
+          <AnswerLookup field answer={value} isEnglish={language === 'English'} />
+        )}
+      </JapaneseInput>
       {children}
     </form>
   );
+}
+
+/** Only saved, incorrect text is eligible in history and submitted exam review. */
+export function ReviewedAnswer({ question, attempt }: { question: Question; attempt?: Attempt }) {
+  if (
+    attempt?.result === 'incorrect' &&
+    attempt.answer.trim() &&
+    registry[question.exercise].render === 'typing'
+  )
+    return (
+      <AnswerLookup answer={attempt.answer} isEnglish={answerLanguage(question) === 'English'} />
+    );
+  return attempt?.answer || (attempt?.result === 'skipped' ? 'Skipped' : '—');
 }

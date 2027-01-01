@@ -65,7 +65,7 @@ for (const [width, height] of [
     const tops = Object.values(starts).map((box) => box.prompt.top);
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(1);
     const answers = Object.values(starts).map((box) => box.answer.top);
-    // A sentence shows its translation and instruction between the two.
+    // A sentence keeps its translation below the prompt.
     expect(Math.max(...answers) - Math.min(...answers)).toBeLessThanOrEqual(24);
   });
 

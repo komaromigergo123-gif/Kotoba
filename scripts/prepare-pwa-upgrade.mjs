@@ -5,6 +5,7 @@ import path from 'node:path';
 import { loadEnv } from 'vite';
 const workspace = process.cwd();
 const historicalBuilds = {
+  v0180: [['v0180-base', 'fcc2b41']],
   // Production v0.17.7 → the current working tree (the issue #27 candidate).
   v0177: [['v0177-base', '39401af']],
   v0176: [['v0176-base', 'df5a879']],
@@ -62,6 +63,10 @@ for (const [name, ref] of process.argv.includes('--current-only') ? [] : builds)
     stdio: 'inherit',
   });
 }
+// Vite is called directly below, so include the same public dictionary files as npm run build.
+execFileSync(process.execPath, ['--experimental-strip-types', 'scripts/dictionary.mjs'], {
+  stdio: 'inherit',
+});
 execFileSync(
   process.execPath,
   [
