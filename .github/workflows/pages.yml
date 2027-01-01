@@ -12,6 +12,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
+    outputs:
+      checksums: ${{ steps.assets.outputs.checksums }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +30,13 @@ jobs:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
           VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+      - name: Record release assets
+        id: assets
+        working-directory: dist
+        run: |
+          echo 'checksums<<END' >> "$GITHUB_OUTPUT"
+          sha256sum index.html sw.js assets/index-*.js assets/index-*.css jmdict/*/1002.json >> "$GITHUB_OUTPUT"
+          echo END >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
@@ -40,3 +49,20 @@ jobs:
     steps:
       - uses: actions/deploy-pages@v4
         id: deployment
+      - name: Verify published release assets
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          CHECKSUMS: ${{ needs.build.outputs.checksums }}
+        run: |
+          set -o pipefail
+          test -n "$CHECKSUMS" && test -n "$SITE" || exit 1
+          while read -r expected file; do
+            for attempt in {1..10}; do
+              if actual=$(curl -fsSL --max-time 20 "${SITE%/}/$file?release=$GITHUB_SHA" | sha256sum) && [[ "${actual%% *}" == "$expected" ]]; then
+                echo "Verified $file"
+                break
+              fi
+              if [[ "$attempt" == 10 ]]; then exit 1; fi
+              sleep 10
+            done
+          done <<< "$CHECKSUMS"
