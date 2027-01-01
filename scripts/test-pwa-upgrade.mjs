@@ -496,12 +496,29 @@ try {
     )
     .toBe(1);
   await page.evaluate(
-    ({ owner }) =>
+    ({ owner, v0180 }) =>
       new Promise((resolve, reject) => {
         const open = indexedDB.open('kotoba');
         open.onsuccess = () => {
           const db = open.result,
-            tx = db.transaction('deviceState', 'readwrite');
+            tx = db.transaction(
+              v0180 ? ['deviceState', 'folders', 'packs', 'words'] : ['deviceState'],
+              'readwrite',
+            );
+          // Keep the full before/after comparison meaningful for folders and recovery too.
+          if (v0180) {
+            const folderId = 'synthetic-folder';
+            tx.objectStore('folders').add({ id: folderId, name: 'Upgrade check' });
+            const pack = tx.objectStore('packs').get('starter-everyday');
+            pack.onsuccess = () => tx.objectStore('packs').put({ ...pack.result, folderId });
+            const first = tx.objectStore('words').openCursor();
+            first.onsuccess = () =>
+              first.result.update({
+                ...first.result.value,
+                manuallyDifficult: true,
+                difficultyRecovery: { enabled: true, markedAt: '2026-12-30T12:00:00.000Z' },
+              });
+          }
           tx.objectStore('deviceState').put({
             key: 'sync-state',
             value: { owner, revision: 7, base: 'synthetic acknowledged prior library' },
@@ -517,7 +534,7 @@ try {
           tx.onerror = () => reject(tx.error);
         };
       }),
-    { owner },
+    { owner, v0180 },
   );
   await page.evaluate(
     (v061) =>
@@ -565,6 +582,11 @@ try {
     currentAudioCache,
   );
   const before = await snapshot(page);
+  if (v0180) {
+    assert.equal(before.folders[0].id, 'synthetic-folder');
+    assert.ok(before.packs.some((p) => p.folderId === before.folders[0].id));
+    assert.ok(before.words.some((w) => w.manuallyDifficult && w.difficultyRecovery?.enabled));
+  }
   assert.equal(before.words.length, v091 ? 65 : 60);
   assert.equal(before.attempts.length, 1);
   assert.equal(before.sessions[0].status, 'active');
